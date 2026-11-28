@@ -1,6 +1,6 @@
 // Runs on web pages once the user allows the extension on all sites (see the settings page). It tells the background worker which page this is and which feeds it advertises (for the toolbar dot), and — when highlighting is on for this site — sends the page's visible text to the user's IntelFeed server to find known entities, marks them, and shows a card on hover.
 //
-// Everything the server returns is written with textContent: into <mark> elements in the page for the highlights, and into a closed shadow root for the card and the panel. Nothing from the server or the page is parsed as HTML.
+// The highlights are CSS Custom Highlights over the page's own text: the page's DOM is never edited (see "highlighting" below). Everything the server returns is written with textContent into a closed shadow root for the card and the panel. Nothing from the server or the page is parsed as HTML.
 
 (function () {
   if (window.top !== window || window.__intelfeedPage) return;
@@ -10,8 +10,7 @@
 
   const MAX_TEXT = 120000;
   const MAX_MARKS = 600;
-  const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "CANVAS", "IFRAME", "MARK"]);
-  const MARK_ATTR = "data-intelfeed";
+  const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "SELECT", "OPTION", "SVG", "CANVAS", "IFRAME"]);
 
   let matches = [];
   let theme = null;
@@ -40,7 +39,7 @@
       acceptNode(node) {
         if (!node.nodeValue || node.nodeValue.trim().length < 2) return NodeFilter.FILTER_REJECT;
         for (let el = node.parentElement; el && el !== document.body; el = el.parentElement) {
-          if (SKIP.has(el.tagName.toUpperCase()) || el.isContentEditable || el.hasAttribute(MARK_ATTR)) {
+          if (SKIP.has(el.tagName.toUpperCase()) || el.isContentEditable) {
             return NodeFilter.FILTER_REJECT;
           }
         }
@@ -60,49 +59,150 @@
     return text.slice(0, MAX_TEXT);
   }
 
-  // ── marking ─────────────────────────────────────────────────────────
+  // ── highlighting ────────────────────────────────────────────────────
+  //
+  // Highlights are CSS Custom Highlights (CSS.highlights): Ranges over the page's own text nodes, painted by the browser. The page's DOM is never changed: Vue, React and Svelte keep references to the exact text nodes they rendered (some are fragment anchors), and replacing or merging those nodes (wrapping words in <mark>, body.normalize()) makes the framework's next update throw on a null parent and stops the page updating. Chrome 105+ and Firefox 140+ have the API, below the extension's minimums (Chrome 116, Firefox 142).
 
-  function unmark() {
-    for (const mark of document.querySelectorAll(`mark[${MARK_ATTR}]`)) {
-      mark.replaceWith(document.createTextNode(mark.textContent));
+  const HAS_HIGHLIGHTS = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight === "function";
+  let hits = []; // {range, node, start, end, idx}, idx into matches
+  let byNode = new Map(); // text node → its hits
+  let palette = new Map(); // color → slot: one highlight name per entity color
+  let styleEl = null;
+  let observer = null;
+  let rebuildTimer = null;
+
+  const safeColor = (c) => (/^#[0-9a-f]{3,8}$/i.test(String(c || "")) ? c : "#888888");
+  const baseName = (slot) => `intelfeed-${slot}`;
+  const hoverName = (slot) => `intelfeed-hover-${slot}`;
+
+  /** The ::highlight rules, one pair per color. A <style> under <html> (beside the card's host), never inside the body a framework renders. */
+  function writeStyles() {
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.setAttribute("data-intelfeed", "");
     }
-    document.body?.normalize();
+    // The app's highlight (InlineEntityHighlighter.module.css): a dotted underline in the entity's color; solid with a faint tint on hover. 3px where the app has 2px: at a site's own text size the app's weight reads lighter.
+    styleEl.textContent = [...palette]
+      .map(
+        ([color, slot]) =>
+          `::highlight(${baseName(slot)}) { text-decoration: underline dotted ${color} 3px; }\n` +
+          `::highlight(${hoverName(slot)}) { text-decoration: underline solid ${color} 3px; background-color: rgba(127,127,127,.15); }`,
+      )
+      .join("\n");
+    if (!styleEl.isConnected) document.documentElement.append(styleEl);
   }
 
-  function markAll(nodes) {
+  function clearHighlights() {
+    if (!HAS_HIGHLIGHTS) return;
+    for (const slot of palette.values()) {
+      CSS.highlights.delete(baseName(slot));
+      CSS.highlights.delete(hoverName(slot));
+    }
+  }
+
+  /** Find every match in the page's text and register the ranges. Reads the DOM only; safe to run again whenever the page changes. */
+  function highlightAll() {
+    if (!HAS_HIGHLIGHTS) return;
     const byForm = new Map();
     for (const [i, m] of matches.entries()) for (const form of m.forms) if (!byForm.has(form)) byForm.set(form, i);
     const pattern = IntelFeedMatcher.buildPattern([...byForm.keys()]);
-    let count = 0;
-    for (const node of nodes) {
-      if (count >= MAX_MARKS) break;
-      const found = IntelFeedMatcher.findMatches(node.nodeValue, pattern);
-      if (!found.length || !node.parentNode) continue;
-      const frag = document.createDocumentFragment();
-      let at = 0;
-      for (const f of found) {
-        if (count >= MAX_MARKS) break;
-        const m = matches[byForm.get(f.form)];
-        frag.append(node.nodeValue.slice(at, f.start));
-        const mark = document.createElement("mark");
-        mark.setAttribute(MARK_ATTR, String(byForm.get(f.form)));
-        mark.textContent = f.form;
-        const color = m.color || "#888888";
-        // The app's highlight (InlineEntityHighlighter.module.css): a dotted underline in the entity's color, no background; solid with a faint tint on hover (see the mouseover handler). 3px where the app has 2px: at a site's own text size the app's weight reads lighter.
-        mark.style.cssText = [
-          "background:transparent",
-          "color:inherit",
-          "border-bottom:3px dotted " + color,
-          "padding:0 0 1px",
-          "transition:background-color .15s",
-        ].join(";");
-        // No cursor of its own: the page's (text, or a link's pointer) stays, since hovering is what opens the card.
-        frag.append(mark);
-        at = f.end;
-        count += 1;
+    const next = [];
+    const nextByNode = new Map();
+    const groups = new Map(); // slot → ranges
+    for (const node of textNodes()) {
+      if (next.length >= MAX_MARKS) break;
+      for (const f of IntelFeedMatcher.findMatches(node.nodeValue, pattern)) {
+        if (next.length >= MAX_MARKS) break;
+        const idx = byForm.get(f.form);
+        const color = safeColor(matches[idx].color);
+        if (!palette.has(color)) palette.set(color, palette.size);
+        const range = document.createRange();
+        range.setStart(node, f.start);
+        range.setEnd(node, f.end);
+        const hit = { range, node, start: f.start, end: f.end, idx, slot: palette.get(color) };
+        next.push(hit);
+        if (!nextByNode.has(node)) nextByNode.set(node, []);
+        nextByNode.get(node).push(hit);
+        if (!groups.has(hit.slot)) groups.set(hit.slot, []);
+        groups.get(hit.slot).push(range);
       }
-      frag.append(node.nodeValue.slice(at));
-      node.parentNode.replaceChild(frag, node);
+    }
+    clearHighlights();
+    hits = next;
+    byNode = nextByNode;
+    if (!hits.length) return;
+    writeStyles();
+    for (const [slot, ranges] of groups) CSS.highlights.set(baseName(slot), new Highlight(...ranges));
+    // Keep the hovered word's hover style across a rebuild, when it's still there.
+    const again = hovered && (byNode.get(hovered.node) || []).find((h) => sameHit(h, hovered));
+    hovered = again || null;
+    setHover(hovered);
+  }
+
+  function unhighlightAll() {
+    clearHighlights();
+    hits = [];
+    byNode = new Map();
+    hovered = null;
+    observer?.disconnect();
+    observer = null;
+    clearTimeout(rebuildTimer);
+    rebuildTimer = null;
+  }
+
+  /** Re-find the matches when the page changes (a framework re-render replaces text nodes, which leaves their ranges collapsed). The observer only reads; at most one rebuild every 500 ms however busy the page is. */
+  function watchPage() {
+    if (observer || !document.body) return;
+    observer = new MutationObserver(() => {
+      if (rebuildTimer) return;
+      rebuildTimer = setTimeout(() => {
+        rebuildTimer = null;
+        if (matches.length) highlightAll();
+      }, 500);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+
+  // ── hit-testing ─────────────────────────────────────────────────────
+
+  let hovered = null;
+
+  const sameHit = (a, b) => Boolean(a && b && a.node === b.node && a.start === b.start && a.end === b.end);
+
+  function caretAt(x, y) {
+    if (document.caretPositionFromPoint) {
+      const p = document.caretPositionFromPoint(x, y);
+      return p && { node: p.offsetNode, offset: p.offset };
+    }
+    if (document.caretRangeFromPoint) {
+      const r = document.caretRangeFromPoint(x, y);
+      return r && { node: r.startContainer, offset: r.startOffset };
+    }
+    return null;
+  }
+
+  /** The highlighted word under the pointer, if any. The caret lands on the nearest character boundary, so the word's own boxes (and the underline just below them) decide. */
+  function hitAt(x, y) {
+    if (!hits.length) return null;
+    const caret = caretAt(x, y);
+    const list = caret && byNode.get(caret.node);
+    if (!list) return null;
+    for (const h of list) {
+      if (caret.offset < h.start || caret.offset > h.end || !h.node.isConnected) continue;
+      for (const r of h.range.getClientRects()) {
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom + 4) return h;
+      }
+    }
+    return null;
+  }
+
+  function setHover(hit) {
+    if (!HAS_HIGHLIGHTS) return;
+    for (const slot of palette.values()) CSS.highlights.delete(hoverName(slot));
+    if (hit) {
+      const hl = new Highlight(hit.range);
+      hl.priority = 1;
+      CSS.highlights.set(hoverName(hit.slot), hl);
     }
   }
 
@@ -111,7 +211,7 @@
   let host;
   let card;
   let hideTimer;
-  let shownMark = null;
+  let shownHit = null;
 
   // Copies of TYPE_LABELS in lib/notes.js and (below) contrastText in lib/theme.js: a content script can't import modules, so keep the copies in sync.
   const TYPE_LABELS = {
@@ -237,8 +337,8 @@
     return e;
   }
 
-  function show(mark) {
-    const m = matches[Number(mark.getAttribute(MARK_ATTR))];
+  function show(hit) {
+    const m = matches[hit.idx];
     if (!m) return;
     clearTimeout(hideTimer);
     const card = ensureCard();
@@ -315,14 +415,14 @@
       card.append(links);
     }
     card.append(actionsFor(m));
-    shownMark = mark;
+    shownHit = hit;
     host.style.display = "block";
-    place(mark);
+    place(hit);
   }
 
   /** Below the word, or above it when there's no room below. Again when the card grows. */
-  function place(mark) {
-    const r = mark.getBoundingClientRect();
+  function place(hit) {
+    const r = hit.range.getBoundingClientRect();
     const width = Math.min(340, window.innerWidth - 16);
     const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
     const below = r.bottom + 6;
@@ -346,7 +446,7 @@
       more.addEventListener("click", () => {
         open = !open;
         draw();
-        if (shownMark) place(shownMark);
+        if (shownHit) place(shownHit);
       });
       span.append(" ", more);
     };
@@ -388,7 +488,7 @@
           m.recent = reply;
           if (box.isConnected) {
             render(reply);
-            if (shownMark) place(shownMark);
+            if (shownHit) place(shownHit);
           }
         } else if (box.isConnected) {
           box.remove();
@@ -483,20 +583,32 @@
     }, 250);
   }
 
-  document.addEventListener("mouseover", (event) => {
-    const mark = event.target instanceof Element && event.target.closest(`mark[${MARK_ATTR}]`);
-    if (!mark) return;
-    mark.style.borderBottomStyle = "solid";
-    mark.style.backgroundColor = "rgba(127,127,127,.15)";
-    show(mark);
-  });
-  document.addEventListener("mouseout", (event) => {
-    const mark = event.target instanceof Element && event.target.closest(`mark[${MARK_ATTR}]`);
-    if (!mark) return;
-    mark.style.borderBottomStyle = "dotted";
-    mark.style.backgroundColor = "transparent";
-    scheduleHide();
-  });
+  // Hovering a highlight opens its card. There's no element to listen on, so the pointer is hit-tested against the ranges, once per frame.
+  let pointer = null;
+  document.addEventListener(
+    "mousemove",
+    (event) => {
+      if (!hits.length) return;
+      const first = !pointer;
+      pointer = event;
+      if (first) requestAnimationFrame(() => {
+        const e = pointer;
+        pointer = null;
+        // Over the card or the panel: leave the card to its own mouseenter/mouseleave.
+        if (e.target === host || e.target === panelHost) return;
+        const hit = hitAt(e.clientX, e.clientY);
+        if (sameHit(hit, hovered)) {
+          if (hit) clearTimeout(hideTimer);
+          return;
+        }
+        hovered = hit;
+        setHover(hit);
+        if (hit) show(hit);
+        else scheduleHide();
+      });
+    },
+    { passive: true },
+  );
 
   // ── the CVE / ATT&CK panel ──────────────────────────────────────────
 
@@ -636,9 +748,16 @@
       const text = pageText(nodes);
       if (!text.trim()) return;
       const reply = await send({ type: "scan", url: location.href, text });
-      if (!reply || !reply.matches || !reply.matches.length) return;
+      if (!reply || !reply.matches) return;
+      if (!reply.matches.length) {
+        // A rescan (a single-page app's new view) that finds nothing drops the last view's highlights.
+        unhighlightAll();
+        matches = [];
+        return;
+      }
       matches = reply.matches;
-      markAll(textNodes());
+      highlightAll();
+      watchPage();
     } finally {
       running = false;
     }
@@ -646,11 +765,10 @@
 
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type === "unhighlight") {
-      unmark();
+      unhighlightAll();
       matches = [];
       if (host) host.style.display = "none";
     } else if (message?.type === "rescan") {
-      unmark();
       run();
     }
   });

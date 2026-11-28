@@ -148,12 +148,17 @@ pattern, and any other instance by the `application-name` meta tag the web app
 carries. The full page HTML is sent only
 when you press Send. Every request goes to your server, except the daily update check, which asks GitHub for the list of releases.
 
-Highlights are `<mark>` elements added to the page; the hover card and the
-CVE/ATT&CK panel are built inside a closed shadow root. Both are filled with
-DOM text nodes: nothing the server returns is inserted into the page as HTML.
-Links on the card are shown only when they start with `https://`. Because the
-highlights are part of the page, the site's own scripts can see which names
-were marked.
+Highlights are CSS Custom Highlights (`CSS.highlights`): ranges over the
+page's own text, painted by the browser. The page's DOM is left as it is, so
+single-page apps built with Vue, React or Svelte, which keep references to the
+text nodes they render, keep working. A read-only `MutationObserver` re-finds
+the matches at most twice a second when the page changes. The hover card
+opens by hit-testing the pointer against those ranges. The card and the
+CVE/ATT&CK panel are built inside a closed shadow root and filled with DOM
+text nodes: nothing the server returns is inserted into the page as HTML.
+Links on the card are shown only when they start with `https://`. The
+highlight registry is shared with the page, so the site's own scripts can see
+which names were marked.
 
 The server records the sender in the entry's `metadata.uploaded_by` and the
 extension version in `metadata.client`, and marks the entry

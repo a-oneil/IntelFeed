@@ -1,0 +1,112 @@
+<!doctype html>
+<!--
+  Manual check for the page highlighter on a framework-rendered page. Serve the extension folder and open this page:
+
+    cd extension && python3 -m http.server 8765
+    open http://localhost:8765/test/pages/spa-rerender.html
+
+  It loads src/content/matcher.js and src/content/page.js with a stand-in `chrome` object that answers the scan with three
+  entities. The list below is drawn by a small renderer that behaves like Vue's: it keeps a reference to every text node it
+  created, uses an empty text node as the list's anchor, and updates with anchor.parentNode.insertBefore() and
+  node.nodeValue. If anything replaces or merges those nodes, the next update throws, which is what froze Vue apps.
+
+  Pass: after a minute, "Errors" is still 0, "Updates" keeps counting, the button still re-renders, the entity names are
+  underlined, and hovering one opens the card.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Highlighter SPA check</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem; max-width: 40rem; }
+      #status { font-family: ui-monospace, monospace; }
+      .bad { color: #c00; font-weight: 600; }
+    </style>
+    <script>
+      // Stand-in for the extension runtime: highlighting on, three entities found.
+      const MATCHES = [
+        { id: "1", type: "malware", name: "Akira", forms: ["Akira"], color: "#e5534b", href: "https://example.invalid/akira" },
+        { id: "2", type: "threat_actor", name: "Lazarus Group", forms: ["Lazarus", "Lazarus Group"], color: "#c38000", href: "https://example.invalid/lazarus" },
+        { id: "3", type: "tool", name: "Cobalt Strike", forms: ["Cobalt Strike"], color: "#539bf5", href: "https://example.invalid/cs" },
+      ];
+      const listeners = [];
+      window.chrome = {
+        runtime: {
+          lastError: null,
+          onMessage: { addListener: (fn) => listeners.push(fn) },
+          sendMessage(message, reply) {
+            const answer = {
+              pageSeen: { highlight: true, contextPanel: false, theme: null },
+              scan: { matches: MATCHES },
+              articles: [],
+            }[message.type];
+            setTimeout(() => reply(answer ?? null), 20);
+          },
+        },
+      };
+      // For poking from the console: rescan() / unhighlight() as the background worker sends them.
+      window.rescan = () => listeners.forEach((fn) => fn({ type: "rescan" }));
+      window.unhighlight = () => listeners.forEach((fn) => fn({ type: "unhighlight" }));
+    </script>
+  </head>
+  <body>
+    <h1>Highlighter SPA check</h1>
+    <p id="status">Errors: 0 · Updates: 0</p>
+    <button id="shuffle" type="button">Re-render now</button>
+    <div id="app"></div>
+
+    <script>
+      const WORDS = [
+        "Akira hit a hospital",
+        "Lazarus Group stole tokens",
+        "Cobalt Strike beacons seen",
+        "Plain line with nothing in it",
+        "Lazarus again, and Akira",
+      ];
+      let errors = 0;
+      let updates = 0;
+      const status = document.getElementById("status");
+      const showStatus = () => {
+        status.textContent = `Errors: ${errors} · Updates: ${updates}`;
+        status.className = errors ? "bad" : "";
+      };
+
+      // The renderer: rows are <li>s whose text nodes it keeps and updates in place; new rows go in before the anchor.
+      const app = document.getElementById("app");
+      const ul = document.createElement("ul");
+      const anchor = document.createTextNode("");
+      app.append(ul);
+      ul.append(anchor);
+      const rows = []; // {li, text}
+
+      function render() {
+        try {
+          const count = 3 + (updates % 3);
+          while (rows.length < count) {
+            const li = document.createElement("li");
+            const text = document.createTextNode("");
+            li.append(text);
+            anchor.parentNode.insertBefore(li, anchor); // throws if the anchor was replaced
+            rows.push({ li, text });
+          }
+          while (rows.length > count) rows.pop().li.remove();
+          rows.forEach((row, i) => {
+            if (!row.text.isConnected) throw new Error(`row ${i}'s text node is no longer in the page`);
+            row.text.nodeValue = `${WORDS[(i + updates) % WORDS.length]} (#${updates})`;
+          });
+          updates += 1;
+        } catch (e) {
+          errors += 1;
+          console.error("render failed:", e);
+        }
+        showStatus();
+      }
+
+      render();
+      setInterval(render, 2000);
+      document.getElementById("shuffle").addEventListener("click", render);
+    </script>
+    <script src="../../src/content/matcher.js"></script>
+    <script src="../../src/content/page.js"></script>
+  </body>
+</html>
