@@ -18,30 +18,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -61,7 +54,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,7 +69,24 @@ import com.example.intelfeed.ui.IntelFeedViewModel
 import com.example.intelfeed.ui.WorkbenchTab
 import com.example.intelfeed.ui.i18n.LocalStrings
 import com.example.intelfeed.ui.workbench.AttackMatrixView
+import com.example.intelfeed.ui.workbench.HuntPackSheet
+import com.example.intelfeed.ui.entity.RelationshipEvidenceSheet
+import com.example.intelfeed.ui.workbench.ReviewCard
+import com.example.intelfeed.ui.workbench.ReportCard
+import com.example.intelfeed.ui.workbench.ReportSheet
+import com.example.intelfeed.ui.workbench.TelemetryNoteCard
+import com.example.intelfeed.ui.workbench.ThreatCard
+import com.example.intelfeed.ui.workbench.WorkbenchQueryBar
+import com.example.intelfeed.ui.workbench.WorkbenchTabPicker
+import com.example.intelfeed.ui.workbench.WorkbenchTabs
+import com.example.intelfeed.ui.workbench.loadWorkbenchFilters
+import com.example.intelfeed.ui.workbench.WorkbenchRow
+import com.example.intelfeed.data.model.EntityType
+import com.example.intelfeed.ui.entity.EntityRef
+import androidx.compose.runtime.key
+import androidx.compose.material3.TextButton
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import com.example.intelfeed.ui.components.EmptyState
 import com.example.intelfeed.ui.components.ErrorState
 import com.example.intelfeed.ui.components.InlineLoading
@@ -95,30 +104,32 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val tab = uiState.selectedWorkbenchTab
+    val tabs = remember(uiState.isAdmin) { WorkbenchTab.entries.filter { !it.adminOnly || uiState.isAdmin } }
+    val selectTab: (WorkbenchTab) -> Unit = {
+        focusManager.clearFocus()
+        viewModel.setWorkbenchTab(it)
+    }
     val accent = tab.type?.color()
         ?: if (tab == WorkbenchTab.RANSOMWARE) com.example.intelfeed.theme.ThemeEngine.domainAccentColor("ops")
         else com.example.intelfeed.theme.ThemeEngine.domainAccentColor("dash")
-    val listState = rememberLazyListState()
+    val query = uiState.workbenchQuery
+    val listState = key(tab, query) { rememberLazyListState() }
+    var evidenceId by rememberSaveable(tab) { mutableStateOf<String?>(null) }
+    var selectedReport by rememberSaveable(tab) { mutableStateOf<String?>(null) }
+    var selectedHunt by rememberSaveable(tab) { mutableStateOf<String?>(null) }
+    var busyThreats by remember { mutableStateOf(emptySet<String>()) }
 
     var showCreateCampaignDialog by remember { mutableStateOf(false) }
 
-    val nearEnd by remember {
+    val nearEnd by remember(listState) {
         derivedStateOf {
             val total = listState.layoutInfo.totalItemsCount
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             total > 0 && last >= total - 4
         }
     }
-    LaunchedEffect(nearEnd, uiState.workbenchItems.size, uiState.workbenchHasMore) {
-        if (nearEnd && uiState.workbenchHasMore) viewModel.loadMoreWorkbench()
-    }
-    // Scroll to the top only when the tab actually changes: this screen is re-created when you come back from a profile, and scrolling to the top then would lose your place in the list.
-    var scrolledForTab by rememberSaveable { mutableStateOf(tab) }
-    LaunchedEffect(tab) {
-        if (tab != scrolledForTab) {
-            scrolledForTab = tab
-            listState.scrollToItem(0)
-        }
+    LaunchedEffect(nearEnd, uiState.workbenchNextOffset, uiState.workbenchLoading, uiState.workbenchHasMore) {
+        if (nearEnd && uiState.workbenchHasMore && uiState.workbenchMoreError == null) viewModel.loadMoreWorkbench()
     }
 
     val strings = LocalStrings.current
@@ -131,6 +142,7 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
             TopAppBar(
                 title = { Text(strings.navWorkbench, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary) },
                 actions = {
+                    WorkbenchTabPicker(tabs, tab, selectTab, onRequirements = viewModel::openRequirements)
                     if (tab == WorkbenchTab.CAMPAIGNS) {
                         IconButton(onClick = { showCreateCampaignDialog = true }) {
                             Icon(Icons.Default.Add, contentDescription = "New Campaign", tint = CyberPurple)
@@ -150,71 +162,9 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
         containerColor = SlateDark900
     ) { padding ->
         Column(modifier.fillMaxSize().padding(padding)) {
-            val searchPlaceholder = when (tab) {
-                WorkbenchTab.ACTORS -> strings.searchThreatActors
-                WorkbenchTab.MALWARE -> strings.searchMalware
-                WorkbenchTab.CVES -> strings.searchVulnerabilities
-                WorkbenchTab.TTPS -> strings.searchTechniques
-                else -> "Search ${tab.label.lowercase(Locale.US)}"
-            }
-            if (!tab.isView) {
-                OutlinedTextField(
-                    value = uiState.workbenchSearchQuery,
-                    onValueChange = { viewModel.setWorkbenchSearch(it) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    placeholder = { Text(searchPlaceholder, color = TextMuted) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary) },
-                    trailingIcon = if (uiState.workbenchSearchQuery.isNotEmpty()) {
-                        { IconButton(onClick = { viewModel.setWorkbenchSearch("") }) { Icon(Icons.Default.Close, contentDescription = "Clear search", tint = TextMuted) } }
-                    } else null,
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = SlateDark700,
-                        focusedContainerColor = SlateDark800,
-                        unfocusedContainerColor = SlateDark800,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() })
-                )
-            }
-
-            PrimaryScrollableTabRow(
-                selectedTabIndex = tab.ordinal,
-                containerColor = SlateDark900,
-                contentColor = accent,
-                edgePadding = 12.dp,
-                divider = { HorizontalDivider(color = SlateDark700) }
-            ) {
-                WorkbenchTab.entries.forEach { t ->
-                    val selected = t == tab
-                    val tabLabel = when (t) {
-                        WorkbenchTab.ACTORS -> strings.tabThreatActors
-                        WorkbenchTab.MALWARE -> strings.tabMalware
-                        WorkbenchTab.CVES -> strings.tabVulnerabilities
-                        WorkbenchTab.TTPS -> strings.tabTechniques
-                        else -> t.label
-                    }
-                     Tab(
-                        selected = selected,
-                        onClick = { viewModel.setWorkbenchTab(t) },
-                        text = {
-                            val tAccent = t.type?.color()
-                                ?: if (t == WorkbenchTab.RANSOMWARE) com.example.intelfeed.theme.ThemeEngine.domainAccentColor("ops")
-                                else com.example.intelfeed.theme.ThemeEngine.domainAccentColor("dash")
-                            Text(
-                                tabLabel,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) tAccent else TextMuted
-                            )
-                        }
-                    )
-
-                }
-            }
+            WorkbenchTabs(tabs, tab, accent, selectTab)
+            WorkbenchQueryBar(tab, accent, query, onSearch = viewModel::setWorkbenchSearch,
+                onFilters = viewModel::setWorkbenchFilters, loadFields = viewModel.repository::loadWorkbenchFilters)
 
             if (tab == WorkbenchTab.ATTACK_MATRIX) {
                 val matrixState by matrixVm.state.collectAsStateWithLifecycle()
@@ -234,18 +184,20 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
                     )
                     uiState.workbenchItems.isEmpty() -> LazyColumn(Modifier.fillMaxSize()) {
                         item {
-                            if (tab == WorkbenchTab.WATCHLIST && uiState.workbenchSearchQuery.isBlank()) {
+                            if (tab == WorkbenchTab.WATCHLIST && query.search.isBlank() && query.filters.isEmpty()) {
                                 EmptyState(
                                     Icons.Default.Visibility,
                                     "You're not watching anything yet",
                                     "Open a threat actor, malware family, CVE, vendor or product and tap Watch. Its articles then get a boost in your Priority Queue."
                                 )
                             } else {
-                                EmptyState(
-                                    Icons.Default.Hub,
-                                    "No ${tab.label.lowercase(Locale.US)} found",
-                                    if (uiState.workbenchSearchQuery.isNotBlank()) "Nothing matches \"${uiState.workbenchSearchQuery}\"." else "There's nothing here yet."
-                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                    EmptyState(Icons.Default.Hub, "No results",
+                                        if (query.filters.isNotEmpty() || query.search.isNotBlank()) "No items match your search and filters." else "There’s nothing in this section yet.")
+                                    if (query.filters.isNotEmpty() || query.search.isNotBlank()) {
+                                        TextButton(onClick = viewModel::clearWorkbenchQuery) { Text("Clear search and filters") }
+                                    }
+                                }
                             }
                         }
                     }
@@ -266,10 +218,27 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
                                     color = TextMuted
                                 )
                             }
-                            items(uiState.workbenchItems, key = { it.ref.type.key + ":" + it.ref.id }, contentType = { "workbench_card" }) { item ->
-                                WorkbenchCard(item, onClick = { viewModel.openEntity(item.ref) })
+                            items(uiState.workbenchItems, key = WorkbenchRow::key, contentType = { it.javaClass }) { row ->
+                                when (row) {
+                                    is WorkbenchRow.Review -> ReviewCard(row, viewModel::openEntity, { viewModel.openEntry(it) }, { evidenceId = it })
+                                    is WorkbenchRow.Entity -> WorkbenchCard(row.item, onClick = { viewModel.openEntity(row.item.ref) })
+                                    is WorkbenchRow.Report -> ReportCard(row.item) { selectedReport = row.key }
+                                    is WorkbenchRow.Note -> TelemetryNoteCard(row.item)
+                                    is WorkbenchRow.Threat -> ThreatCard(row.item, row.key in busyThreats,
+                                        onState = { state ->
+                                            busyThreats = busyThreats + row.key
+                                            viewModel.updateThreatState(row.item, query.filters["window"] ?: "14d", state) {
+                                                busyThreats = busyThreats - row.key
+                                            }
+                                        },
+                                        onOpenEntity = viewModel::openEntity, onOpenThread = viewModel::openThread,
+                                        onOpenEntry = { viewModel.openEntry(it) }, onHuntPack = { selectedHunt = row.key })
+                                }
                             }
-                            if (uiState.workbenchLoadingMore) item(key = "more", contentType = "loading") { InlineLoading(color = accent) }
+                            if (uiState.workbenchLoadingMore) item(key = "more") { InlineLoading(color = accent) }
+                            else if (uiState.workbenchHasMore && uiState.workbenchMoreError != null) item(key = "retry") {
+                                ErrorState(uiState.workbenchMoreError, onRetry = viewModel::loadMoreWorkbench)
+                            }
                         }
                     }
                 }
@@ -277,6 +246,22 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
         }
     }
 
+    evidenceId?.let { id ->
+        RelationshipEvidenceSheet(id, viewModel.repository, onDismiss = { evidenceId = null }) { entryId ->
+            evidenceId = null
+            viewModel.openEntry(entryId)
+        }
+    }
+    selectedReport?.let { id ->
+        val report = uiState.workbenchItems.filterIsInstance<WorkbenchRow.Report>().find { it.key == id }?.item
+        if (report != null) ReportSheet(report, viewModel.repository, viewModel.viewModelScope, uiState.serverUrl, uiState.isAdmin) { selectedReport = null }
+    }
+    selectedHunt?.let { key ->
+        val threat = uiState.workbenchItems.filterIsInstance<WorkbenchRow.Threat>().find { it.key == key }?.item
+        if (threat != null) EntityType.fromKey(threat.entityType)?.let { type ->
+            HuntPackSheet(EntityRef(type, threat.entityKey, threat.label), query.filters["window"] ?: "14d", viewModel.repository, viewModel.viewModelScope) { selectedHunt = null }
+        }
+    }
     if (showCreateCampaignDialog) {
         var name by remember { mutableStateOf("") }
         var description by remember { mutableStateOf("") }

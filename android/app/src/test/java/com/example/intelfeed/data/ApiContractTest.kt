@@ -1,5 +1,8 @@
 package com.example.intelfeed.data
 
+import com.example.intelfeed.ui.WorkbenchTab
+import com.example.intelfeed.ui.workbench.WorkbenchQuery
+import com.example.intelfeed.ui.workbench.filterFields
 import com.example.intelfeed.data.model.BulkActionRequest
 import com.example.intelfeed.data.model.CreateEntityNoteRequest
 import com.example.intelfeed.data.model.NoteRequest
@@ -176,5 +179,139 @@ class ApiContractTest {
         ok("""{ "items": [], "total": 0 }""")
         api.getFeeds()
         assertTrue(server.takeRequest().path!!.contains("limit=1000"))
+    }
+
+    @Test
+    fun cveFiltersApplyToFirstAndLaterPagesAndCanBeCleared() = runTest {
+        val fields = WorkbenchTab.CVES.filterFields()
+        val values = fields.associate { it.key to it.options.first().value }
+        val query = WorkbenchQuery("router", values)
+        for (offset in listOf(0, 30)) {
+            ok("""{"items":[],"total":43}""")
+            api.getCves(search = query.search, offset = offset, filters = query.parameters())
+            val url = server.takeRequest().requestUrl!!
+            assertEquals("/api/cves", url.encodedPath)
+            assertEquals("CRITICAL", url.queryParameter("severity"))
+            assertEquals("true", url.queryParameter("kev_only"))
+            assertEquals("risk_tier", url.queryParameter("sort_by"))
+            assertEquals("desc", url.queryParameter("sort_order"))
+            assertEquals("router", url.queryParameter("search"))
+            assertEquals(offset.toString(), url.queryParameter("offset"))
+            assertEquals(null, url.queryParameter("sort"))
+        }
+        ok("""{"items":[]}""")
+        api.getCves(filters = WorkbenchQuery().parameters())
+        assertEquals(setOf("limit", "offset"), server.takeRequest().requestUrl!!.queryParameterNames)
+    }
+
+    @Test
+    fun enrichmentFilterUsesTheServerColumnIdAlongsideActorSort() = runTest {
+        ok("""[{"id":"ctx:catalog:region","source_label":"Catalog","label":"Region"}]""")
+        val column = api.getContextColumns("threat_actor").single()
+        assertEquals("/api/entities/threat_actor/context-columns", server.takeRequest().path)
+        val params = WorkbenchQuery(filters = mapOf(column.id to "North America", "sort" to "name:asc")).parameters()
+        ok("""{"items":[],"total":0}""")
+        api.getThreatActors(filters = params)
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("North America", url.queryParameter("ctx:catalog:region"))
+        assertEquals("name", url.queryParameter("sort_by"))
+        assertEquals("asc", url.queryParameter("sort_order"))
+    }
+
+    @Test
+    fun ruleHistoryReadsLocalAndUpstreamVersions() = runTest {
+        ok("""[{"id":"v2","version_number":2,"rule_content":"updated rule","created_at":"2026-11-30"}]""")
+        assertEquals("updated rule", api.getRuleVersions("r1").single().content)
+        assertEquals("/api/detection-rules/r1/versions", server.takeRequest().path)
+        ok("""{"repo":"detections","commits":[{"short_sha":"1234abcd","message":"Update coverage"}]}""")
+        assertEquals("1234abcd", api.getRuleCommits("r1").commits.single().shortSha)
+        assertEquals("/api/detection-rules/r1/commits", server.takeRequest().path)
+    }
+
+    @Test
+    fun filteredReportOptionsAndPublicLinkLifecycle() = runTest {
+        ok("""{"templates":[{"type":"team_custom","name":"Team brief","sections":[]}]}""")
+        assertEquals("team_custom", api.getReportTemplates().templates.single().type)
+        assertEquals("/api/intel-reports/templates", server.takeRequest().path)
+        ok("null")
+        assertEquals(JsonNull, api.getReportShare("r1"))
+        assertEquals("GET", server.takeRequest().method)
+        ok("""{"token":"share-token","url":"/shared/report/share-token"}""")
+        assertEquals("share-token", api.shareReport("r1").token)
+        assertEquals("POST", server.takeRequest().method)
+        ok()
+        assertTrue(api.revokeReportShare("r1").isSuccessful)
+        val request = server.takeRequest()
+        assertEquals("DELETE", request.method)
+        assertEquals("/api/intel-reports/r1/share", request.path)
+    }
+
+    @Test
+    fun combinedThreatBoardKeepsFoldedCveIdsAndUsesTheVisibleWindowForDecisions() = runTest {
+        val threat = """{"entity_type":"threat_actor","entity_key":"actor-1","label":"Example actor","merged_from":[{"entity_type":"cve","entity_key":"CVE-2026-0001","label":"CVE-2026-0001"}]}"""
+        ok("""{"window":"30d","items":[$threat],"total":1}""")
+        val row = api.getThreatBoard("all", "30d", 5, true).items.single()
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("all", url.queryParameter("facet"))
+        assertEquals("true", url.queryParameter("include_handled"))
+        assertEquals("5", url.queryParameter("min_attention"))
+        assertEquals("CVE-2026-0001", row.mergedFrom.single().entityKey)
+        ok(threat)
+        api.updateThreatState(row.entityType, row.entityKey, "30d", com.example.intelfeed.data.model.ThreatStateUpdate("muted"))
+        val update = server.takeRequest()
+        assertEquals("PUT", update.method)
+        assertEquals("/api/threat-board/threat_actor/actor-1/state?window=30d", update.path)
+        assertEquals("muted", bodyOf(update)["state"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun huntPacksUseServerLanguageAndKeepProfileAndBoardScopesDistinct() = runTest {
+        val result = """{"status":"ready","language_name":"Splunk SPL","pack":{"hypotheses":[{"id":"H1","title":"Check authentication logs","telemetry":[{"source":"Identity logs","have":true}],"runnable":true}]}}"""
+        ok(result)
+        val pack = api.getHuntPack("cve", "CVE-2026-0001", "all")
+        assertTrue(pack.pack!!.hypotheses.single().telemetry.single().have)
+        assertEquals("/api/hunt-packs/cve/CVE-2026-0001?scope=all", server.takeRequest().path)
+        ok(result)
+        api.draftHuntPack("cve", "CVE-2026-0001", "7d", true)
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/api/hunt-packs/cve/CVE-2026-0001?scope=7d&more=true", req.path)
+        server.enqueue(MockResponse().setBody("package bytes").setHeader("Content-Type", "application/zip"))
+        api.downloadHuntPackage("cve", "CVE-2026-0001").use { assertEquals("package bytes", it.string()) }
+        assertEquals("/api/hunt-packs/cve/CVE-2026-0001/package.zip", server.takeRequest().path)
+    }
+
+    @Test
+    fun reportMarkingsAndTelemetryQueriesMatchTheServer() = runTest {
+        ok("""{"items":[{"id":"r1","title":"Quarterly","status":"published","template_type":"manual","tlp_marking":"TLP:AMBER+STRICT"}],"total":1}""")
+        val restricted = api.getIntelReports(0, 30, mapOf("status" to "published")).items.single()
+        assertEquals(false, restricted.allowsPublicLink)
+        assertTrue(restricted.copy(tlp = "TLP:GREEN").allowsPublicLink)
+        assertEquals(false, restricted.copy(tlp = "unknown").allowsPublicLink)
+        assertEquals("published", server.takeRequest().requestUrl!!.queryParameter("status"))
+        ok("""{"items":[{"id":"n1","source_name":"Identity logs","content":"Collect sign-in events"}]}""")
+        assertEquals("Identity logs", api.getTelemetryNotes("sign-in", "Identity logs", 30, 30).items.single().sourceName)
+        val notes = server.takeRequest().requestUrl!!
+        assertEquals("/api/telemetry-sources/notes", notes.encodedPath)
+        assertEquals("Identity logs", notes.queryParameter("source"))
+        assertEquals("sign-in", notes.queryParameter("q"))
+        assertEquals("30", notes.queryParameter("offset"))
+    }
+
+    @Test
+    fun reviewHistoryUsesItsOwnPaginationAndEvidenceIncludesPerArticleReviews() = runTest {
+        ok("""{"rows":[{"id":"1","source":"entity_maintenance","action":"link","applied_by_name":"A. Analyst"}],"next_offset":75,"has_more":true}""")
+        val history = api.getReviewFeed(null, 25, 50, null, "apply", mapOf("applied_by" to "person"))
+        assertEquals(75, history.nextOffset)
+        assertEquals("A. Analyst", history.rows.single().appliedByName)
+        val req = server.takeRequest().requestUrl!!
+        assertEquals("apply", req.queryParameter("mode"))
+        assertEquals("person", req.queryParameter("applied_by"))
+        assertEquals(null, req.queryParameter("pending"))
+        ok("""{"adjudication_verdict":"confirmed","article_count":2,"articles":[{"entry_id":"e1","title":"Source","passages":["Passage"]}],"reviews":[{"reviewer":"analyst","verdict":"confirmed","entry_id":"e1"}]}""")
+        val evidence = api.getRelationshipEvidence("rel")
+        assertEquals("/api/entity-relationships/rel/evidence", server.takeRequest().path)
+        assertEquals(2, evidence.articleCount)
+        assertEquals(evidence.articles.single().entryId, evidence.reviews.single().entryId)
     }
 }

@@ -64,8 +64,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import com.example.intelfeed.LocalSnackbarHostState
 import com.example.intelfeed.data.model.EntityNote
+import com.example.intelfeed.ui.entity.RelationshipEvidenceSheet
+import com.example.intelfeed.ui.entity.ruleHistoryTab
+import com.example.intelfeed.ui.workbench.HuntPackSheet
+import com.example.intelfeed.ui.workbench.supportsHuntPack
 import com.example.intelfeed.data.model.EntityRelationship
 import com.example.intelfeed.data.model.EntityType
 import com.example.intelfeed.theme.CyberAmber
@@ -100,7 +105,7 @@ import com.example.intelfeed.util.ExternalLinks
 import java.text.NumberFormat
 import java.util.Locale
 
-private enum class ProfileTab(val label: String) { OVERVIEW("Overview"), TIMELINE("Timeline"), ARTICLES("Articles"), RELATIONSHIPS("Relationships"), NOTES("Notes") }
+private enum class ProfileTab(val label: String) { OVERVIEW("Overview"), TIMELINE("Timeline"), ARTICLES("Articles"), RELATIONSHIPS("Relationships"), NOTES("Notes"), HISTORY("History") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,6 +113,7 @@ fun EntityProfileScreen(
     viewModel: EntityViewModel,
     type: EntityType,
     fallbackTitle: String,
+    serverUrl: String,
     onBack: () -> Unit,
     onOpenEntry: (String, List<String>) -> Unit,
     onOpenEntity: (EntityRef) -> Unit,
@@ -117,6 +123,17 @@ fun EntityProfileScreen(
     val context = LocalContext.current
     val profile = state.profile
     var menuOpen by remember { mutableStateOf(false) }
+    var showHuntPack by rememberSaveable { mutableStateOf(false) }
+    var evidenceId by rememberSaveable { mutableStateOf<String?>(null) }
+    if (showHuntPack && profile != null && !profile.placeholder) {
+        HuntPackSheet(EntityRef(type, profile.serverId, profile.title), "all", viewModel.repository, viewModel.viewModelScope) { showHuntPack = false }
+    }
+    evidenceId?.let { id ->
+        RelationshipEvidenceSheet(id, viewModel.repository, onDismiss = { evidenceId = null }, onOpenEntry = { entryId ->
+            evidenceId = null
+            onOpenEntry(entryId, listOf(entryId))
+        })
+    }
     var tab by rememberSaveable { mutableStateOf(ProfileTab.OVERVIEW) }
     var editing by remember { mutableStateOf<EntityNoteDraft?>(null) }
     var noteToDelete by remember { mutableStateOf<EntityNote?>(null) }
@@ -126,6 +143,7 @@ fun EntityProfileScreen(
     val tabs = remember(type, placeholder) {
         buildList {
             add(ProfileTab.OVERVIEW)
+            if (type == EntityType.RULE && !placeholder) add(ProfileTab.HISTORY)
             if (type.timelinePath != null && !placeholder) add(ProfileTab.TIMELINE)
             if (type.searchField != null) add(ProfileTab.ARTICLES)
             if (type != EntityType.RULE && !placeholder) { add(ProfileTab.RELATIONSHIPS); add(ProfileTab.NOTES) }
@@ -133,6 +151,7 @@ fun EntityProfileScreen(
     }
     LaunchedEffect(tab, profile) {
         when (tab) {
+            ProfileTab.HISTORY -> viewModel.loadRuleHistory()
             ProfileTab.RELATIONSHIPS -> viewModel.loadRelationships()
             ProfileTab.NOTES -> viewModel.loadNotes()
             ProfileTab.TIMELINE -> viewModel.loadTimeline()
@@ -154,6 +173,18 @@ fun EntityProfileScreen(
                     if (profile != null) {
                         IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextSecondary) }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (type.supportsHuntPack && !profile.placeholder) {
+                                DropdownMenuItem(text = { Text("Hunt pack") }, onClick = { menuOpen = false; showHuntPack = true })
+                            }
+                            if (type == EntityType.RULE && !profile.placeholder && serverUrl.isNotBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text("Open web editor") },
+                                    onClick = {
+                                        menuOpen = false
+                                        ExternalLinks.openWorkbenchRecord(context, serverUrl, "rule", profile.serverId)
+                                    }
+                                )
+                            }
                             if (type.watchable && !profile.placeholder) {
                                 DropdownMenuItem(
                                     text = { Text(if (state.watchMode == "mute") "Unmute" else "Mute in Priority Queue") },
@@ -205,6 +236,7 @@ fun EntityProfileScreen(
                 }
                 when (tab) {
                     ProfileTab.OVERVIEW -> overview(profile, onOpenEntity, onOpenSource = { id -> onOpenEntry(id, emptyList()) }, onLink = { ExternalLinks.openInBrowser(context, it) })
+                    ProfileTab.HISTORY -> ruleHistoryTab(state, viewModel::loadRuleHistory) { ExternalLinks.openInBrowser(context, it) }
                     ProfileTab.TIMELINE -> timelineTab(
                         timeline = state.timeline,
                         type = type,
@@ -218,7 +250,7 @@ fun EntityProfileScreen(
                     )
                     ProfileTab.ARTICLES -> articles(state, onOpenEntry, retry = { viewModel.loadArticles(reset = true) }, more = { viewModel.loadArticles() })
                     ProfileTab.RELATIONSHIPS -> relationships(
-                        state, profile, onOpenEntity,
+                        state, profile, onOpenEntity, onEvidence = { evidenceId = it },
                         retry = { viewModel.loadRelationships(reset = true) },
                         more = { viewModel.loadRelationships() },
                         onGraphWindow = viewModel::setGraphWindow,
@@ -488,6 +520,7 @@ private fun LazyListScope.relationships(
     state: EntityUiState,
     profile: EntityProfile,
     onOpenEntity: (EntityRef) -> Unit,
+    onEvidence: (String) -> Unit,
     retry: () -> Unit,
     more: () -> Unit,
     onGraphWindow: (Int?) -> Unit = {},
@@ -519,14 +552,14 @@ private fun LazyListScope.relationships(
                     fontSize = 12.sp, color = TextMuted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
-            items(section.items, key = { "r:" + it.id }, contentType = { "relationship" }) { rel -> RelationshipRow(rel, profile, onOpenEntity) }
+            items(section.items, key = { "r:" + it.id }, contentType = { "relationship" }) { rel -> RelationshipRow(rel, profile, onOpenEntity, onEvidence) }
             if (section.hasMore) item(key = "r-more", contentType = "more") { LoadMoreButton("Load more", section.loading, more) }
         }
     }
 }
 
 @Composable
-private fun RelationshipRow(rel: EntityRelationship, profile: EntityProfile, onOpenEntity: (EntityRef) -> Unit) {
+private fun RelationshipRow(rel: EntityRelationship, profile: EntityProfile, onOpenEntity: (EntityRef) -> Unit, onEvidence: (String) -> Unit) {
     val outgoing = rel.sourceId == profile.serverId
     val otherType = EntityType.fromKey(if (outgoing) rel.targetType else rel.sourceType)
     val otherId = if (outgoing) rel.targetId else rel.sourceId
@@ -555,6 +588,7 @@ private fun RelationshipRow(rel: EntityRelationship, profile: EntityProfile, onO
                 }
                 rel.source?.takeIf { it.startsWith("analyst") }?.let { Pill("Analyst", CyberAmber) }
             }
+            TextButton(onClick = { onEvidence(rel.id) }) { Text("Evidence and reviews") }
         }
     }
 }

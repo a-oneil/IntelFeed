@@ -3,6 +3,7 @@ package com.example.intelfeed.ui.entity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.intelfeed.data.model.EntityNote
+import com.example.intelfeed.data.model.RuleHistory
 import com.example.intelfeed.data.model.EntityRelationship
 import com.example.intelfeed.data.model.EntityType
 import com.example.intelfeed.data.model.EntryItem
@@ -66,6 +67,9 @@ data class EntityUiState(
     val graphError: String? = null,
     // Time window for the graph (window_days); null = all time.
     val graphWindowDays: Int? = null,
+    val ruleHistory: RuleHistory? = null,
+    val ruleHistoryLoading: Boolean = false,
+    val ruleHistoryError: String? = null,
     val notes: List<EntityNote> = emptyList(),
     val notesLoaded: Boolean = false,
     val notesLoading: Boolean = false,
@@ -87,7 +91,7 @@ class EntityViewModel(
     private val type: EntityType,
     private val idOrName: String,
     private val name: String?,
-    private val repository: IntelFeedRepository,
+    internal val repository: IntelFeedRepository,
     private val messenger: UiMessenger
 ) : ViewModel() {
 
@@ -136,6 +140,19 @@ class EntityViewModel(
                         }
                     }
                 }
+            )
+        }
+    }
+
+    fun loadRuleHistory() {
+        val state = _state.value
+        val profile = state.profile ?: return
+        if (type != EntityType.RULE || profile.placeholder || state.ruleHistoryLoading || state.ruleHistory != null) return
+        _state.update { it.copy(ruleHistoryLoading = true, ruleHistoryError = null) }
+        viewModelScope.launch {
+            repository.getRuleHistory(profile.serverId).fold(
+                { history -> _state.update { it.copy(ruleHistory = history, ruleHistoryLoading = false) } },
+                { error -> _state.update { it.copy(ruleHistoryLoading = false, ruleHistoryError = ErrorText.describe(error)) } }
             )
         }
     }

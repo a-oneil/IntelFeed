@@ -1,9 +1,16 @@
 package com.example.intelfeed.data.repository
 
+import java.io.OutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.intelfeed.data.local.AuthPreferences
 import com.example.intelfeed.data.model.AttachEntryRequest
 import com.example.intelfeed.data.model.BulkActionRequest
 import com.example.intelfeed.data.model.Campaign
+import com.example.intelfeed.data.model.BoardThreat
+import com.example.intelfeed.data.model.IntelReport
+import com.example.intelfeed.data.model.TelemetryNote
+import com.example.intelfeed.data.model.ThreatStateUpdate
 import com.example.intelfeed.data.model.Category
 import com.example.intelfeed.data.model.CreateCampaignRequest
 import com.example.intelfeed.data.model.Country
@@ -17,6 +24,8 @@ import com.example.intelfeed.data.model.Cwe
 import com.example.intelfeed.data.model.DailySummary
 import com.example.intelfeed.data.model.DayIntel
 import com.example.intelfeed.data.model.DetectionRule
+import com.example.intelfeed.data.model.RuleHistory
+import com.example.intelfeed.data.model.ShareLink
 import com.example.intelfeed.data.model.DiscoveredFeed
 import com.example.intelfeed.data.model.EntityNote
 import com.example.intelfeed.data.model.EntityRelationship
@@ -142,6 +151,32 @@ data class DayScope(
 
 /** One page of an offset-paged list: the items plus whether another page exists. */
 data class OffsetPage<T>(val items: List<T>, val total: Int?, val hasMore: Boolean, val nextOffset: Int)
+
+/** Campaigns only supports status on the server. Walk its pages until this page of name
+ * matches is full. The resume offset counts server rows, including non-matches. */
+internal suspend fun searchCampaignPage(
+    search: String, offset: Int, limit: Int, fetch: suspend (Int) -> OffsetPage<Campaign>
+): OffsetPage<Campaign> {
+    require(limit > 0)
+    val matches = mutableListOf<Campaign>()
+    var start = offset
+    while (true) {
+        val page = fetch(start)
+        for ((index, item) in page.items.withIndex()) {
+            if (item.name.contains(search, ignoreCase = true) || item.description?.contains(search, ignoreCase = true) == true) {
+                matches.add(item)
+                if (matches.size == limit) {
+                    val more = index < page.items.lastIndex || page.hasMore
+                    return OffsetPage(matches, null, more, start + index + 1)
+                }
+            }
+        }
+        if (!page.hasMore || page.nextOffset <= start) {
+            return OffsetPage(matches, if (offset == 0) matches.size else null, false, maxOf(start, page.nextOffset))
+        }
+        start = page.nextOffset
+    }
+}
 
 /** The app's single source of server data. There is exactly one instance per process (see IntelFeedApplication), so every ViewModel shares one OkHttp client and one token-refresh lock. */
 class IntelFeedRepository(
@@ -620,22 +655,110 @@ class IntelFeedRepository(
         getApi().markThreadOpened(threadId).requireSuccess()
     }
 
+    suspend fun getRuleHistory(id: String): Result<RuleHistory> = apiCall {
+        val api = getApi()
+        RuleHistory(api.getRuleVersions(id), api.getRuleCommits(id))
+    }
+
+    suspend fun getHuntPack(type: String, key: String, scope: String) = apiCall { getApi().getHuntPack(type, key, scope) }
+
+    suspend fun draftHuntPack(type: String, key: String, scope: String, more: Boolean) = apiCall {
+        getApi().draftHuntPack(type, key, scope, more)
+    }
+
+    suspend fun saveHuntPackage(type: String, key: String, openDestination: () -> OutputStream) =
+        withContext(Dispatchers.IO) {
+            apiCall {
+                getApi().downloadHuntPackage(type, key).use { body ->
+                    openDestination().use { output -> body.byteStream().copyTo(output) }
+                }
+            }
+        }
+
+    suspend fun getThreatBoard(facet: String, window: String, minimumSources: Int, includeHandled: Boolean) = apiCall {
+        val board = getApi().getThreatBoard(facet, window, minimumSources, includeHandled)
+        OffsetPage(board.items, board.total, false, board.items.size)
+    }
+
+    suspend fun updateThreatState(threat: BoardThreat, window: String, state: String) = apiCall {
+        getApi().updateThreatState(threat.entityType, threat.entityKey, window, ThreatStateUpdate(state))
+    }
+
+    suspend fun getContextColumns(type: String) = apiCall { getApi().getContextColumns(type) }
+
+    suspend fun getReportTemplates() = apiCall { getApi().getReportTemplates().templates }
+
+    suspend fun getTelemetryNoteCounts() = apiCall { getApi().getTelemetryNoteCounts() }
+
+    suspend fun getIntelReports(offset: Int, filters: Map<String, String>): Result<OffsetPage<IntelReport>> = apiCall {
+        getApi().getIntelReports(offset, PAGE, filters).toOffsetPage(offset)
+    }
+
+    suspend fun getReportMarkdown(id: String): Result<String> = apiCall {
+        getApi().getReportMarkdown(id).use { it.string() }
+    }
+
+    suspend fun hasReportShare(id: String): Result<Boolean> = apiCall {
+        val link = getApi().getReportShare(id)
+        link !is JsonNull && apiClient.json.decodeFromJsonElement(ShareLink.serializer(), link).token != null
+    }
+
+    suspend fun revokeReportShare(id: String): Result<Unit> = apiCall {
+        getApi().revokeReportShare(id).requireSuccess()
+    }
+
+    suspend fun shareReport(report: IntelReport): Result<String> = apiCall {
+        require(report.allowsPublicLink) { "This report’s TLP marking restricts public sharing." }
+        val token = getApi().shareReport(report.id).token ?: error("The server did not return a share token")
+        currentServerUrl().trimEnd('/') + "/shared/report/" + android.net.Uri.encode(token)
+    }
+
+    suspend fun getTelemetryNotes(search: String?, source: String?, offset: Int): Result<OffsetPage<TelemetryNote>> = apiCall {
+        getApi().getTelemetryNotes(search, source, PAGE, offset).toOffsetPage(offset)
+    }
+
     // WORKBENCH LISTS (offset-paged)
 
-    suspend fun getThreatActors(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<ThreatActor>> =
-        apiCall { getApi().getThreatActors(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getThreatActors(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<ThreatActor>> = apiCall {
+        getApi().getThreatActors(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getMalware(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<Malware>> =
-        apiCall { getApi().getMalware(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getMalware(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<Malware>> = apiCall {
+        getApi().getMalware(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getCves(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<Cve>> =
-        apiCall { getApi().getCves(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getCves(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<Cve>> = apiCall {
+        getApi().getCves(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getTtps(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<Ttp>> =
-        apiCall { getApi().getTtps(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getTtps(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<Ttp>> = apiCall {
+        getApi().getTtps(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getCampaigns(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<Campaign>> =
-        apiCall { getApi().getCampaigns(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getCampaigns(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE, status: String? = null
+    ): Result<OffsetPage<Campaign>> = apiCall {
+        val api = getApi()
+        if (search.isNullOrBlank()) {
+            api.getCampaigns(status, limit, offset).toOffsetPage(offset)
+        } else {
+            searchCampaignPage(search.trim(), offset, limit) { start ->
+                api.getCampaigns(status, limit = 100, offset = start).toOffsetPage(start)
+            }
+        }
+    }
 
     suspend fun createCampaign(name: String, description: String? = null): Result<Campaign> =
         apiCall { getApi().createCampaign(CreateCampaignRequest(name = name.trim(), description = description?.trim())) }
@@ -672,29 +795,62 @@ class IntelFeedRepository(
         )
     }
 
-    suspend fun getDetectionRules(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<DetectionRule>> =
-        apiCall { getApi().getDetectionRules(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getDetectionRules(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<DetectionRule>> = apiCall {
+        getApi().getDetectionRules(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getVendors(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<Vendor>> =
-        apiCall { getApi().getVendors(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getVendors(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<Vendor>> = apiCall {
+        getApi().getVendors(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getProducts(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<Product>> =
-        apiCall { getApi().getProducts(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getProducts(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<Product>> = apiCall {
+        getApi().getProducts(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getTools(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<Tool>> =
-        apiCall { getApi().getTools(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getTools(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<Tool>> = apiCall {
+        getApi().getTools(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getCountries(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<Country>> =
-        apiCall { getApi().getCountries(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getCountries(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<Country>> = apiCall {
+        getApi().getCountries(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getMitigations(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<Mitigation>> =
-        apiCall { getApi().getMitigations(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getMitigations(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<Mitigation>> = apiCall {
+        getApi().getMitigations(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getCwes(search: String? = null, offset: Int = 0, limit: Int = PAGE): Result<OffsetPage<Cwe>> =
-        apiCall { getApi().getCwes(search = search, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getCwes(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<Cwe>> = apiCall {
+        getApi().getCwes(search = search, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
-    suspend fun getObservables(search: String? = null, offset: Int = 0, limit: Int = PAGE, kind: String? = null): Result<OffsetPage<ObservableItem>> =
-        apiCall { getApi().getObservables(search = search, kind = kind, offset = offset, limit = limit).toOffsetPage(offset) }
+    suspend fun getObservables(
+        search: String? = null, offset: Int = 0, limit: Int = PAGE,
+        kind: String? = null,
+        filters: Map<String, String> = emptyMap()
+    ): Result<OffsetPage<ObservableItem>> = apiCall {
+        getApi().getObservables(search = search, kind = kind, offset = offset, limit = limit, filters = filters).toOffsetPage(offset)
+    }
 
     // ENTITY DETAIL
 
@@ -712,6 +868,22 @@ class IntelFeedRepository(
     suspend fun getTool(id: String): Result<Tool> = apiCall { getApi().getTool(id) }
     suspend fun getCountry(id: String): Result<Country> = apiCall { getApi().getCountry(id) }
     suspend fun getMitigation(id: String): Result<Mitigation> = apiCall { getApi().getMitigation(id) }
+
+    suspend fun getReviewFeed(history: Boolean, search: String?, offset: Int, filters: Map<String, String>) = apiCall {
+        val page = getApi().getReviewFeed(search, PAGE, offset, pending = true.takeUnless { history },
+            mode = "apply".takeIf { history }, filters = filters)
+        OffsetPage(page.rows, null, page.hasMore && page.nextOffset > offset, page.nextOffset)
+    }
+
+    suspend fun getReviewEntities(search: String?, offset: Int, filters: Map<String, String>) = apiCall {
+        getApi().getReviewEntities(search, PAGE, offset, filters = mapOf("status" to "review") + filters).toOffsetPage(offset)
+    }
+
+    suspend fun getUnreviewedRelationships(search: String?, offset: Int, filters: Map<String, String>) = apiCall {
+        getApi().getUnreviewedRelationships(search, PAGE, offset, filters = filters).toOffsetPage(offset)
+    }
+
+    suspend fun getRelationshipEvidence(id: String) = apiCall { getApi().getRelationshipEvidence(id) }
 
     suspend fun getRelationships(entityType: String, entityId: String, offset: Int = 0): Result<OffsetPage<EntityRelationship>> =
         apiCall { getApi().getRelationships(entityType, entityId, limit = 50, offset = offset).toOffsetPage(offset) }

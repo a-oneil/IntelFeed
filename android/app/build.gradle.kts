@@ -116,4 +116,5 @@ dependencies {
 
   // API contract tests against a local mock server
   testImplementation(libs.okhttp.mockwebserver)
+  androidTestImplementation(libs.okhttp.mockwebserver)
 }
