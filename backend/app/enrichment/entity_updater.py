@@ -170,7 +170,6 @@ async def _existing_vendor(db: AsyncSession, value) -> uuid.UUID | None:
 async def existing_country(db: AsyncSession, value):
     """The country a source names by ISO code, name or alias, if IntelFeed has
     it; None for a placeholder ("[Unknown]", "Unknown"). Never creates one."""
-    from sqlalchemy import func
 
     from app.intelligence.actor_attributes import normalize_country
     from app.intelligence.entity_dedup import find_entity_by_name_or_alias
@@ -180,7 +179,9 @@ async def existing_country(db: AsyncSession, value):
     if not name:
         return None
     if len(name) == 2 and name.isalpha():
-        return (await db.execute(select(Country).where(func.lower(Country.iso_code) == name.lower()))).scalar()
+        from app.intelligence.actor_attributes import country_by_iso
+
+        return await country_by_iso(db, name)
     return await find_entity_by_name_or_alias(db, Country, name)
 
 

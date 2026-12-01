@@ -116,7 +116,6 @@ async def main(args) -> None:
             if not await set_actor_country(db, actor, value if decision == "set" else None):
                 print(f"  ! {actor.name}: {value!r} is not a country; skipped")
                 continue
-            names.setdefault(actor.origin_country_id, actor.country)
             await record_analyst_value(db, entity_types.THREAT_ACTOR, actor.id, "country", actor.country, user_id)
             changed.append(actor)
             print(f"  {decision:5} {actor.name}: {before} → {_show(actor, names)}")

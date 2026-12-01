@@ -170,3 +170,22 @@ async def test_the_profile_refuses_what_is_not_a_country(client, db_session, cou
     assert res.status_code == 422
     rows = (await db_session.execute(select(EntityFieldClaim).where(EntityFieldClaim.entity_id == actor.id))).all()
     assert rows == []
+
+
+# ── an ISO code names the catalog country, not a duplicate ────────
+
+
+async def test_a_code_shared_by_a_state_resolves_to_the_country(db_session):
+    """Prod held "Hawaii", "Wisconsin" and a bare "US" row with code US; the
+    first row the database returned took the victims ransomware.live sent."""
+    from app.intelligence.actor_attributes import country_by_iso
+
+    tag = uuid.uuid4().hex[:2].upper()  # a code no seeded row uses
+    code = "Q" + tag[0]
+    state = Country(name=f"State {tag}", iso_code=code, aliases=[])
+    real = Country(name=f"Country {tag}", iso_code=code, aliases=["The Country", "TC"])
+    bare = Country(name=code, iso_code=code, aliases=[])
+    db_session.add_all([state, bare, real])
+    await db_session.flush()
+
+    assert (await country_by_iso(db_session, code.lower())).id == real.id

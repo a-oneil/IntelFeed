@@ -31,6 +31,7 @@ from app.adapters.base import ParsedEntry
 from app.adapters.ransomware_live import RansomwareLiveAdapter, _parse_dt
 from app.api.events import publish_event
 from app.enrichment.gateway import JOB_TOKEN_WAIT, SOURCE_REFUSALS, AuthFailed, GatewayUnavailable, SourceGateway
+from app.intelligence.actor_attributes import country_by_iso
 from app.intelligence.entity_dedup import find_entity_by_name_or_alias
 from app.intelligence.entity_resolution import gate_aliases, resolve_entity_creation
 from app.intelligence.sectors import normalize_sector, sector_label, sector_uuid
@@ -193,9 +194,12 @@ async def _resolve_country_id(db: AsyncSession, code: str | None):
     code = code.strip()
     if not code:
         return None
-    cid = await db.scalar(select(Country.id).where(func.lower(Country.iso_code) == code.lower()))
-    if cid is not None:
-        return cid
+    if len(code) == 2 and code.isalpha():
+        # The catalog country, not a region or state that shares the code
+        # ("US" once filed victims under Hawaii).
+        country = await country_by_iso(db, code)
+        if country is not None:
+            return country.id
     hit = await find_entity_by_name_or_alias(db, Country, code)
     return hit.id if hit is not None else None
 
