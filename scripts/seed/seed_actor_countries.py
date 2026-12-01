@@ -34,6 +34,8 @@ from app.services.claim_provenance import record_claim
 # names and values are lowercase actor names.
 ACTOR_COUNTRIES: dict[str, list[str]] = {
     "China": [
+        "rancor",
+        "indigozebra",
         "alloy taurus",
         "aoqin dragon",
         "apt1",
@@ -126,7 +128,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
         "gelsemium",
         "ghostemperor",
         "ghostnet",
-        "ghostrider",
         "gleaming pisces",
         "goblin panda",
         "gold waterfall",
@@ -293,7 +294,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
         "hive0065",
         "inception",
         "inception framework",
-        "indigozebra",
         "indrik spider",
         "iron twilight",
         "iron viking",
@@ -423,7 +423,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
         "ruby sleet",
         "sapphire sleet",
         "scarcruft",
-        "scarred manticore",
         "sharptongue",
         "silent chollima",
         "sparkling pisces",
@@ -443,6 +442,7 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
         "velvet chollima",
     ],
     "Iran": [
+        "scarred manticore",
         "agrius",
         "ajax security team",
         "alireza shafie nasab",
@@ -591,9 +591,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
     ],
     "Uzbekistan": [
         "nomadic octopus",
-    ],
-    "Thailand": [
-        "rancor",
     ],
 }
 
