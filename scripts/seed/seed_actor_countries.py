@@ -5,9 +5,10 @@ prominent criminal groups with high-confidence public attribution. Groups whose
 attribution is contested or unknown are deliberately absent — an empty country
 is more useful than a wrong one.
 
-Sets both the denormalized ``threat_actors.country`` text used by search facets
-and the ``origin_country_id`` FK that drives the country profile pages, so the
-two stay consistent.
+Writes through ``app/services/actor_country.py``, so the ``country`` text and the
+``origin_country_id`` link always name the same country, and records each value
+as a "Seed data" claim so the profile shows where it came from. Never refills a
+country an analyst cleared.
 
 Only fills blanks by default; pass --overwrite to replace existing values.
 
@@ -25,8 +26,9 @@ sys.path.insert(0, "/app")
 from sqlalchemy import select
 
 from app.database import async_session
-from app.intelligence.enrichment import _resolve_country_id
 from app.models.threat_actor import ThreatActor
+from app.services.actor_country import analyst_cleared, resolve_country, set_actor_country
+from app.services.claim_provenance import record_claim
 
 # Matching is on the lowercased actor name, so keys here are country display
 # names and values are lowercase actor names.
@@ -541,7 +543,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
         "sloppylemming",
     ],
     "Vietnam": [
-        "apt-c-23",
         "apt32",
         "canvas cyclone",
         "dubnium",
@@ -611,37 +612,50 @@ async def main(dry_run: bool, overwrite: bool) -> None:
     by_name: dict[str, str] = {}
     for country, names in ACTOR_COUNTRIES.items():
         for name in names:
+            if name in by_name and by_name[name] != country:
+                raise SystemExit(f"{name!r} is listed under both {by_name[name]} and {country}; fix the list first.")
             by_name[name] = country
 
     async with async_session() as db:
         actors = (await db.execute(select(ThreatActor))).scalars().all()
-        country_ids: dict[str, object] = {}
 
-        matched = 0
+        matched = claimed = 0
         unresolved: set[str] = set()
         for actor in actors:
             country = by_name.get(actor.name.strip().lower())
             if not country:
                 continue
-            if (actor.country or actor.origin_country_id) and not overwrite:
+            if await analyst_cleared(db, "threat_actor", actor.id, "country"):
                 continue
+            if not (actor.country or actor.origin_country_id) or overwrite:
+                # Text and link together, by the shared writer.
+                if not await set_actor_country(db, actor, country):
+                    unresolved.add(country)
+                    continue
+                matched += 1
+            else:
+                listed = await resolve_country(db, country)
+                if listed is None or actor.origin_country_id != listed.id:
+                    continue
+            # The list is this value's source: say so on the profile, for
+            # values it set now and for ones it set before claims existed.
+            if await record_claim(
+                db,
+                entity_type="threat_actor",
+                entity_id=actor.id,
+                field="country",
+                value=country,
+                source_kind="seed",
+                source_ref="seed_actor_countries",
+            ):
+                claimed += 1
 
-            if country not in country_ids:
-                country_ids[country] = await _resolve_country_id(db, country)
-            country_id = country_ids[country]
-            if country_id is None:
-                unresolved.add(country)
-
-            actor.country = country
-            actor.origin_country_id = country_id
-            matched += 1
-
-        print(f"Attributed {matched} / {len(actors)} threat actors.")
+        print(f"Attributed {matched} / {len(actors)} threat actors; recorded {claimed} list claims.")
         if unresolved:
             print(
                 "No countries row for: "
                 + ", ".join(sorted(unresolved))
-                + " — run scripts/seed/seed_countries.py first to link the FK."
+                + " — run scripts/seed/seed_countries.py first."
             )
 
         if dry_run:

@@ -1,4 +1,5 @@
-/** SignalBadges: the per-type signal chips in the profile header. Badges with an `editKey` can be clicked to edit in place (an empty value renders a ghost chip with the placeholder). Country badges link to the country profile when the country id can be resolved, and targeted-sector badges link to the sector profile. */
+/** SignalBadges: the per-type signal chips in the profile header. Badges with an `editKey` can be clicked to edit in place (an empty value renders a ghost chip with the placeholder). Country badges link to the country profile when the country id can be resolved, with a pencil beside the link that opens the editor; targeted-sector badges link to the sector profile. */
+import { useState } from "react";
 import type { EntitySearchResult } from "@/api/types";
 import type { EntityType } from "@/stores/intelStore";
 import { InlineEditField } from "@/components/InlineEditField";
@@ -41,6 +42,8 @@ export function SignalBadges({
   onOpenEntity?: (type: EntityType, id: string, label?: string) => void;
   onOpenArticle?: (entryId: string) => void;
 }) {
+  // Key of the linked country badge currently swapped for its editor.
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const visible = badges.filter((b) => b.label || (b.editKey && onUpdateField));
   if (!visible.length) return null;
 
@@ -64,8 +67,8 @@ export function SignalBadges({
         const key = `${b.editKey || b.label}-${i}`;
         const cls = `${styles.signalBadge} ${TONE_CLASS[b.tone]}${b.label ? "" : ` ${styles.signalBadgeGhost}`}`;
 
-        // Country badges become a link to the country profile when the country id can be resolved; otherwise fall through to the inline editor so the value can still be set.
-        if (b.editKind === "country" && b.label && entity && onOpenEntity) {
+        // Country badges become a link to the country profile when the country id can be resolved, with a pencil that swaps in the inline editor; otherwise fall through to the editor so the value can still be set.
+        if (b.editKind === "country" && b.label && entity && onOpenEntity && editingKey !== key) {
           const countryId =
             entity.origin_country_id ??
             entity.country_id ??
@@ -81,6 +84,19 @@ export function SignalBadges({
                 >
                   {b.label}
                 </button>
+                {b.editKey && onUpdateField && (
+                  <button
+                    type="button"
+                    className={styles.badgeEditButton}
+                    title={`Edit ${(b.title || "country").toLowerCase()}`}
+                    aria-label={`Edit ${(b.title || "country").toLowerCase()}`}
+                    onClick={() => setEditingKey(key)}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    </svg>
+                  </button>
+                )}
                 {sources(b)}
               </span>
             );
@@ -112,6 +128,8 @@ export function SignalBadges({
                   displayValue={b.label}
                   placeholder={b.placeholder || `set ${(b.title || b.editKey).toLowerCase()}`}
                   onSave={(v) => onUpdateField(b.editKey!, v)}
+                  startEditing={editingKey === key}
+                  onDone={editingKey === key ? () => setEditingKey(null) : undefined}
                 />
               </span>
               {sources(b)}

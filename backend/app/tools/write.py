@@ -189,7 +189,6 @@ async def _create_threat_actor(
         name=name,
         aliases=await gate_aliases(db, "threat_actor", name, aliases),
         description=description,
-        country=country,
         motivation=motivation,
         first_seen_at=now,
         last_seen_at=now,
@@ -197,7 +196,18 @@ async def _create_threat_actor(
     )
     db.add(actor)
     await db.flush()
-    return {"id": str(actor.id), "created": True, "name": name}
+    result = {"id": str(actor.id), "created": True, "name": name}
+    if (country or "").strip():
+        # Text and link together, recorded as the user's claim; a value that is
+        # not a country is left off rather than stored unlinked.
+        from app.services.actor_country import set_actor_country
+        from app.services.claim_provenance import record_analyst_value
+
+        if await set_actor_country(db, actor, country):
+            await record_analyst_value(db, "threat_actor", actor.id, "country", actor.country, user_id)
+        else:
+            result["country_skipped"] = f"{country!r} is not a country IntelFeed knows"
+    return result
 
 
 @_tool(
@@ -1814,6 +1824,13 @@ async def _update_entity_profile(
             return tlp_err
         updates = {**updates, "tlp_marking": tlp}
 
+    # Refuse a country that is not one before anything else is written.
+    if entity_type == "threat_actor" and (updates.get("country") or "").strip():
+        from app.services.actor_country import resolve_country
+
+        if await resolve_country(db, updates["country"]) is None:
+            return {"error": f"{updates['country']!r} is not a country IntelFeed knows; use a country name or ISO code"}
+
     # Removing aliases unlinks entries matched only via those aliases (API parity).
     original_aliases = list(getattr(entity, "aliases", None) or [])
     if junction is not None and "aliases" in updates and updates["aliases"] is not None:
@@ -1826,7 +1843,23 @@ async def _update_entity_profile(
             eid,
         )
 
-    updated = []
+    # An actor's country goes through the shared writer (text and link
+    # together) and is recorded as the user's claim, as the profile edit does.
+    country_written = False
+    if entity_type == "threat_actor" and "country" in updates:
+        from app.services.actor_country import set_actor_country
+        from app.services.claim_provenance import record_analyst_value
+
+        updates = dict(updates)
+        country_value = updates.pop("country")
+        before = entity.country
+        if not await set_actor_country(db, entity, country_value):
+            return {"error": f"{country_value!r} is not a country IntelFeed knows; use a country name or ISO code"}
+        if (entity.country or "") != (before or ""):
+            await record_analyst_value(db, "threat_actor", entity.id, "country", entity.country, user_id)
+        country_written = True
+
+    updated = ["country", "origin_country_id"] if country_written else []
     for key, value in updates.items():
         if key in safe_fields and hasattr(entity, key):
             if key == "vendor_id" and value is not None:

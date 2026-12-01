@@ -12,7 +12,15 @@ BASE = "/api/entities"
 
 
 @pytest.mark.asyncio
-async def test_create_threat_actor(client: AsyncClient, auth_headers: dict):
+async def test_create_threat_actor(client: AsyncClient, auth_headers: dict, db_session):
+    from sqlalchemy import select
+
+    from app.models.country import Country
+
+    # The country must be one IntelFeed knows; the test DB has no seeded catalog.
+    if not (await db_session.execute(select(Country).where(Country.name == "Russia"))).scalar():
+        db_session.add(Country(name="Russia", iso_code="RU"))
+        await db_session.flush()
     resp = await client.post(
         f"{BASE}/threat-actors",
         json={

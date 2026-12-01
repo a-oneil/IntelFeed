@@ -16,10 +16,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, or_
+from sqlalchemy import and_, exists, func, or_
 
 from app import entity_types
 from app.models.cve import CVE
+from app.models.entity_field_claim import EntityFieldClaim
 from app.models.malware_family import MalwareFamily
 from app.models.product import Product
 from app.models.threat_actor import ThreatActor
@@ -33,7 +34,19 @@ ENRICH_GAP_SPECS: dict[tuple[str, str], dict[str, Any]] = {
     },
     (entity_types.THREAT_ACTOR, "country"): {
         "model": ThreatActor,
-        "condition": lambda: ThreatActor.origin_country_id.is_(None),
+        # Both columns blank, and not cleared by an analyst: the writer skips
+        # those, so listing them would spend a model call on each, every run.
+        "condition": lambda: and_(
+            ThreatActor.origin_country_id.is_(None),
+            ThreatActor.country.is_(None),
+            ~exists().where(
+                EntityFieldClaim.entity_type == entity_types.THREAT_ACTOR,
+                EntityFieldClaim.entity_id == ThreatActor.id,
+                EntityFieldClaim.field == "country",
+                EntityFieldClaim.source_kind == "analyst",
+                EntityFieldClaim.value_text == "",
+            ),
+        ),
         "order": lambda: ThreatActor.article_count.desc(),
         "name_attr": "name",
     },

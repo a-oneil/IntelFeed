@@ -39,7 +39,7 @@ function ClaimRow({ claim, onOpenArticle }: { claim: FieldClaim; onOpenArticle?:
       {claim.agrees === false && (
         <div className={styles.stale}>
           Reported a different value than the profile shows now:
-          <span className={styles.staleValue}>{claim.value}</span>
+          <span className={styles.staleValue}>{claim.value || "cleared (no value)"}</span>
         </div>
       )}
 

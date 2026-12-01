@@ -896,7 +896,7 @@ Generate the {{ rule_type }} detection rule(s) now in the requested format, per 
 For each threat actor, record:
 1. Name (e.g., APT29, Lazarus Group, Volt Typhoon)
 2. Any aliases mentioned
-3. Country / attribution if mentioned
+3. Country: the group's home country or state sponsor, only when the article states it. Leave it empty otherwise. Never the victim's country; victim locations are "targets" relationships.
 4. Motivation if mentioned — exactly one of: espionage, financial, disruption, hacktivism, sabotage. Omit it rather than inventing a phrase outside this list.
 5. Confidence level (high, medium, low)
 
@@ -1996,6 +1996,7 @@ For each entity, decide `filled` (with cited value) or `unknown`. Return strict 
 - Extract ONLY what the article actually states. Never invent entities, IDs, or relationships.
 - `threat_actors`: named adversary groups (APT29, Scattered Spider).
 	- `evidence` — the exact sentence, copied VERBATIM, that names the group as the one attacking, claiming an attack, or being attributed one. A sentence where the name is a researcher, a vendor, a victim, or a political or military body is not evidence: leave that name out.
+	- `country` — the group's home country or state sponsor, and only when the article says so ("a Russia-based group", "North Korean hackers", "attributed to China's MSS"). Return an empty string otherwise, which is most of the time. The victim's country is never the actor's country: a US hospital hit by a ransomware gang says nothing about where the gang is from. Victim locations are `targets` relationships.
 	- **DO NOT**: extract vendors, researchers, or victim companies as threat actors
 	- **DO NOT**: extract security research teams and threat intel units ("Team82", "watchTowr", "Team Cymru"), the people who found or reported a bug, or a leak-site post's victim
 	- **DO NOT**: extract political parties, militias or armies that the article does not describe running cyber operations

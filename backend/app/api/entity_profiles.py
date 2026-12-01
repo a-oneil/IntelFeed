@@ -556,7 +556,6 @@ async def create_threat_actor_manual(
             name=body.name,
             aliases=body.aliases or [],
             description=body.description,
-            country=body.country,
             motivation=body.motivation,
         )
         db.add(actor)
@@ -567,10 +566,20 @@ async def create_threat_actor_manual(
             actor.aliases = body.aliases
         if body.description:
             actor.description = body.description
-        if body.country:
-            actor.country = body.country
         if body.motivation:
             actor.motivation = body.motivation
+    if body.country:
+        # Text and link together, recorded as this analyst's claim.
+        from app.services.actor_country import set_actor_country
+        from app.services.claim_provenance import record_analyst_value
+
+        if not await set_actor_country(db, actor, body.country):
+            raise AppError(
+                code="validation_error",
+                message=f"{body.country!r} is not a country IntelFeed knows. Use a country name or ISO code.",
+                status_code=422,
+            )
+        await record_analyst_value(db, entity_types.THREAT_ACTOR, actor.id, "country", actor.country, user.id)
 
     if body.entry_id:
         # Atomic upsert: the resolver may have matched an existing actor that is
@@ -949,9 +958,25 @@ async def update_threat_actor(
         entity_types.THREAT_ACTOR,
         actor,
         body,
-        ["name", "aliases", "description", "mitre_id", "country", "motivation"],
+        ["name", "aliases", "description", "mitre_id", "motivation"],
         user,
     )
+    if body.country is not None:
+        # Text and link together (the chip shows the text and opens the link;
+        # a country profile lists its actors by the link). Clearing is recorded
+        # too, so ingest and enrichment leave the country blank afterwards.
+        from app.services.actor_country import set_actor_country
+        from app.services.claim_provenance import record_analyst_value
+
+        before = actor.country
+        if not await set_actor_country(db, actor, body.country):
+            raise AppError(
+                code="validation_error",
+                message=f"{body.country!r} is not a country IntelFeed knows. Use a country name or ISO code.",
+                status_code=422,
+            )
+        if (actor.country or "") != (before or ""):
+            await record_analyst_value(db, entity_types.THREAT_ACTOR, actor.id, "country", actor.country, user.id)
 
     db.add(actor)
     await db.flush()

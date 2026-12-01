@@ -99,18 +99,29 @@ Single fields (an actor's motivation, origin country, targeted sectors, assessme
 
 | Source kind | Written by |
 |---|---|
-| `analyst` | Per-type `PUT /api/entities/...` endpoints via `_apply_fields` (only on a real change), and the sector tool |
+| `analyst` | Per-type `PUT /api/entities/...` endpoints via `_apply_fields` (only on a real change), the sector tool, and an actor's country from the profile, `POST /api/entities/threat-actors` and the `update_entity_profile` tool via `record_analyst_value`. A cleared value is an analyst claim with an empty value |
 | `ai_extraction` | `intelligence/enrichment.py` while reading an article (records the `entry_id`) |
 | `ai_assessment` | The AI gap-fill in `workers/entity_maintenance_tasks.py` and the assessment writer in `services/entity_summary.py` (the model's reason is the quote) |
 | `enrichment` | `enrichment/entity_updater.py` (Wikipedia, MITRE ATT&CK, Malpedia, Wikidata, endoflife.date and the other sources' declared columns), the NVD and KEV syncs (`intelligence/cve.py`, `intelligence/external_feeds.py`), the GitHub PoC and Metasploit jobs (`workers/enrichment_tasks.py`) and the sector rollup in `workers/maintenance.py`, which writes `threat_actor_target_sectors` / `malware_target_sectors` rows from the entity's articles and rebuilds the `targeted_sectors` cache (`services/sector_links.py`). |
 | `external_feed` | The ransomware.live sync (`intelligence/ransomware_sync.py`) |
-| `seed` | Reserved for seeded reference data; nothing writes it. |
+| `seed` | `scripts/seed/seed_actor_countries.py`, for each actor country its curated list sets or already matches (`source_ref` `seed_actor_countries`) |
 
 Rules:
 - **Recording never blocks the edit.** `record_claim` (`services/claim_provenance.py`) returns a bool and catches its own errors.
 - **Agreement is computed, never stored.** `get_entity_claims` compares claims with the current value on read; losing claims stay as history.
 
+- **Placeholder countries are not claims.** A country of "unknown", "N/A", "none" or "unattributed" is dropped (`normalize_country`), so a model that answers "unknown" does not show as disagreeing with the stored value. Other fields keep these words ("none" is a real exploit maturity).
+
 Fields with a value but no claim return in `unsourced_fields`, marked unsourced.
+
+### A threat actor's origin country
+
+An actor's country is stored as text (`country`, what the profile chip shows) and as a link (`origin_country_id`, what the chip opens and what a country profile lists its actors by). Every writer goes through `services/actor_country.py`, so the two name the same country, and a value that is not a country IntelFeed has (a region such as "West Africa", a placeholder) is refused; ISO codes resolve to the country's name.
+
+- **Ingest never stores one article's answer.** `entry_analysis` records each article's country as an `ai_extraction` claim. `settle_country_from_claims` fills a blank country only when at least 2 articles from at least 2 feeds name the same country (codes and names count together) and no other country is named as often. The prompt defines the field as the group's home country or state sponsor stated in the article, never the victim's country. A stored country is never replaced by ingest.
+- **Reference sources and the AI gap-fill** (ETDA, MISP Galaxy, Malpedia, `ai_enrich_gap_batch`) fill a blank country; after any enrichment write the link is made to follow the text (`sync_actor_country`).
+- **An analyst's clear sticks.** Clearing the country on the profile (the pencil beside the chip) records an empty analyst claim. While that is the analyst's latest claim on the field, `analyst_cleared` stops ingest, the gap-fill (which also stops listing the actor as a gap), the seed script and the enrichment sources from writing it again. Setting a value lifts it. Other fields record no clear, so this applies to the country only.
+- The edit endpoints answer 422 for a value that is not a country.
 
 Claims merge on `claim_key` (entity + field + value + source + article). A nightly sync that repeats a value only updates its timestamp. Different sources or articles stay separate rows, and their count is the agreement count the profile shows.
 

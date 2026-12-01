@@ -1070,14 +1070,6 @@ async def _ai_enrich_gap_batch_async(entity_type: str, field: str, batch: list[d
         if not system_user_id:
             return {"status": "no_admin_user"}
 
-        # Pre-load country reference data for FK resolution — cheap one-shot.
-        country_index: list[dict] | None = None
-        if entity_type == "threat_actor" and field == "country":
-            from app.models.country import Country
-
-            rows = (await db.execute(select(Country.id, Country.name, Country.aliases))).all()
-            country_index = [{"id": r[0], "name": r[1], "aliases": list(r[2] or [])} for r in rows]
-
         vendor_index: list[dict] | None = None
         if entity_type == "product" and field == "vendor_id":
             rows = (await db.execute(select(Vendor.id, Vendor.name))).all()
@@ -1173,8 +1165,8 @@ async def _ai_enrich_gap_batch_async(entity_type: str, field: str, batch: list[d
                 entity,
                 field,
                 raw_value,
-                country_index=country_index,
                 vendor_index=vendor_index,
+                db=db,
             )
             if updated:
                 # Field-level provenance for the profile popover: what was
@@ -1291,8 +1283,8 @@ async def _apply_ai_gap_value(
     field: str,
     raw_value: str,
     *,
-    country_index: list[dict] | None,
     vendor_index: list[dict] | None,
+    db=None,
 ) -> bool:
     """Write the AI-provided value into the right column. Returns False if the
     field is already set or the value couldn't be coerced (e.g., country name
@@ -1326,14 +1318,16 @@ async def _apply_ai_gap_value(
         entity.motivation = raw_value.strip().lower()[:100]
         return True
 
-    if field == "country" and country_index is not None:
-        if getattr(entity, "origin_country_id", None) is not None:
+    if field == "country" and db is not None:
+        # Text and link together, by the shared writer; a country an analyst
+        # cleared stays clear.
+        from app.services.actor_country import analyst_cleared, set_actor_country
+
+        if getattr(entity, "country", None) or getattr(entity, "origin_country_id", None) is not None:
             return False
-        cid = _resolve_fk_by_name(country_index, raw_value)
-        if not cid:
+        if await analyst_cleared(db, "threat_actor", entity.id, "country"):
             return False
-        entity.origin_country_id = cid
-        return True
+        return await set_actor_country(db, entity, raw_value)
 
     if field == "vendor_id" and vendor_index is not None:
         if getattr(entity, "vendor_id", None) is not None:
