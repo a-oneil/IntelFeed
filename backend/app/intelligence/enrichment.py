@@ -28,6 +28,7 @@ from app.models.malware_family import EntryMalware, MalwareFamily
 from app.models.observable import ALL_KINDS as ALL_OBSERVABLE_KINDS
 from app.models.sector import Sector
 from app.models.threat_actor import EntryThreatActor, ThreatActor
+from app.services.actor_country import settle_country_from_claims
 from app.services.claim_provenance import record_claims
 
 logger = logging.getLogger(__name__)
@@ -496,12 +497,6 @@ async def store_threat_actors(
                         existing_set.add(alias.lower())
                 if len(merged) != len(actor.aliases or []):
                     actor.aliases = merged
-            if not actor.country and actor_data.get("country"):
-                actor.country = actor_data["country"]
-            if not actor.origin_country_id and actor_data.get("country"):
-                resolved = await _resolve_country_id(db, actor_data["country"])
-                if resolved:
-                    actor.origin_country_id = resolved
             if not actor.motivation and actor_data.get("motivation"):
                 actor.motivation = actor_data["motivation"]
             if not actor.description and actor_data.get("description"):
@@ -510,12 +505,11 @@ async def store_threat_actors(
                 actor.mitre_id = actor_data["mitre_id"]
             is_new = False
         else:
-            resolved_country = await _resolve_country_id(db, actor_data.get("country"))
+            # No country at creation: one article's answer is only a claim
+            # (recorded below), settled once independent articles agree.
             actor = ThreatActor(
                 name=name,
                 aliases=await gate_aliases(db, "threat_actor", name, actor_data.get("aliases")),
-                country=actor_data.get("country"),
-                origin_country_id=resolved_country,
                 motivation=actor_data.get("motivation"),
                 created_via="ai_extraction",
                 created_from_entry_id=entry_id,
@@ -556,6 +550,8 @@ async def store_threat_actors(
             entry_id=entry_id,
             confidence=actor_data.get("confidence"),
         )
+        if actor_data.get("country"):
+            await settle_country_from_claims(db, actor)
 
         stored.append((actor, is_new))
 

@@ -19,13 +19,20 @@ interface InlineEditFieldProps {
   linkEntities?: boolean;
   /** Entity whose profile is shown — excluded from self-linking. */
   excludeEntityId?: string;
+  /** Open already in edit mode (for a caller that shows its own edit button). */
+  startEditing?: boolean;
+  /** Called when editing ends, whether saved or cancelled. */
+  onDone?: () => void;
 }
 
-export function InlineEditField({ value, displayValue, onSave, multiline, placeholder, renderMarkdown, linkEntities, excludeEntityId }: InlineEditFieldProps) {
-  const [editing, setEditingState] = useState(false);
+export function InlineEditField({ value, displayValue, onSave, multiline, placeholder, renderMarkdown, linkEntities, excludeEntityId, startEditing, onDone }: InlineEditFieldProps) {
   // Public read-only mode: every inline field in the app displays, none edits.
   const isVisitor = useIsVisitor();
-  const setEditing = (on: boolean) => setEditingState(on && !isVisitor);
+  const [editing, setEditingState] = useState(!!startEditing && !isVisitor);
+  const setEditing = (on: boolean) => {
+    setEditingState(on && !isVisitor);
+    if (!on) onDone?.();
+  };
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);

@@ -1042,6 +1042,28 @@
   text-decoration: underline;
 }
 
+/* Pencil beside a linked country chip: the chip itself opens the country profile. */
+.badgeEditButton {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  margin-left: 2px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0.6;
+}
+.badgeEditButton:hover,
+.badgeEditButton:focus-visible {
+  opacity: 1;
+  color: var(--text-primary);
+}
+.badgeEditButton svg {
+  width: 12px;
+  height: 12px;
+}
+
 .signalBadgeEditable:hover {
   filter: brightness(1.25);
 }

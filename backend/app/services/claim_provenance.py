@@ -23,11 +23,12 @@ import logging
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import entity_types
+from app.intelligence.actor_attributes import normalize_country
 from app.models.entity_field_claim import EntityFieldClaim
 
 logger = logging.getLogger(__name__)
@@ -144,6 +145,12 @@ async def record_claim(
     value_text = render_value(value)
     if not value_text:
         return False
+    # A country of "unknown" / "n/a" is the absence of one, not a competing
+    # value: the column drops it (normalize_country), so a claim for it would
+    # only show as a conflict. Other fields keep these words ("none" is a real
+    # exploit maturity).
+    if field == "country" and normalize_country(value_text) is None:
+        return False
     try:
         key = claim_key(entity_type, entity_id, field, value_text, source_kind, source_ref, entry_id)
         stmt = pg_insert(EntityFieldClaim).values(
@@ -209,6 +216,47 @@ async def record_claims(
         ):
             written += 1
     return written
+
+
+async def record_analyst_value(
+    db: AsyncSession,
+    entity_type: str,
+    entity_id: uuid.UUID,
+    field: str,
+    value,
+    user_id: uuid.UUID | None,
+) -> bool:
+    """Record an analyst's edit of one field, including clearing it.
+
+    A cleared field is recorded as an empty analyst claim: it is the analyst's
+    answer ("no value"), and automated writers read it to leave the field
+    blank (``app.services.actor_country.analyst_cleared``). Stamped with the
+    wall clock, not the transaction start, so a clear and a later set in one
+    transaction still have an order."""
+    value_text = render_value(value)
+    try:
+        key = claim_key(entity_type, entity_id, field, value_text, "analyst", None, None)
+        stmt = pg_insert(EntityFieldClaim).values(
+            id=uuid.uuid4(),
+            entity_type=entity_type,
+            entity_id=entity_id,
+            field=field,
+            value_text=value_text[:4000],
+            source_kind="analyst",
+            created_by=user_id,
+            claim_key=key,
+            first_asserted_at=func.clock_timestamp(),
+            last_asserted_at=func.clock_timestamp(),
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[EntityFieldClaim.claim_key],
+            set_={"last_asserted_at": func.clock_timestamp(), "created_by": stmt.excluded.created_by},
+        )
+        await db.execute(stmt)
+        return True
+    except Exception:
+        logger.warning("Failed to record analyst value %s.%s for %s", entity_type, field, entity_id, exc_info=True)
+        return False
 
 
 async def get_entity_claims(

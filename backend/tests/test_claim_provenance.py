@@ -11,6 +11,7 @@ import pytest_asyncio
 from sqlalchemy import func, select
 
 from app import entity_types
+from app.models.country import Country
 from app.models.entity_field_claim import EntityFieldClaim
 from app.models.entry import Entry
 from app.models.feed import Feed
@@ -92,6 +93,24 @@ async def test_empty_values_are_not_claims(db_session, actor):
                 field="motivation",
                 value=empty,
                 source_kind="analyst",
+            )
+            is False
+        )
+    assert (await db_session.execute(select(func.count()).select_from(EntityFieldClaim))).scalar_one() == 0
+
+
+async def test_placeholder_values_are_not_claims(db_session, actor):
+    """An extraction answering "unknown" says nothing; recorded, it showed up as
+    a conflict against the stored country."""
+    for placeholder in ("unknown", "Unknown", "N/A", "unattributed"):
+        assert (
+            await record_claim(
+                db_session,
+                entity_type=entity_types.THREAT_ACTOR,
+                entity_id=actor.id,
+                field="country",
+                value=placeholder,
+                source_kind="ai_extraction",
             )
             is False
         )
@@ -295,6 +314,30 @@ async def test_resaving_an_unchanged_value_records_nothing(client, db_session, a
 
     total = (await db_session.execute(select(func.count()).select_from(EntityFieldClaim))).scalar_one()
     assert total == 0
+
+
+async def test_country_edit_moves_the_country_link(client, db_session, actor, auth_headers):
+    """The chip and the country profile follow origin_country_id, so an edit of
+    the text must move it too, and clearing the text must drop it."""
+    old = Country(name=f"Oldland {uuid.uuid4().hex[:6]}")
+    new = Country(name=f"Newland {uuid.uuid4().hex[:6]}")
+    db_session.add_all([old, new])
+    await db_session.flush()
+    actor.country = old.name
+    actor.origin_country_id = old.id
+    await db_session.flush()
+
+    res = await client.put(f"/api/entities/threat-actors/{actor.id}", json={"country": new.name}, headers=auth_headers)
+    assert res.status_code == 200
+    await db_session.refresh(actor)
+    assert actor.country == new.name
+    assert actor.origin_country_id == new.id
+
+    res = await client.put(f"/api/entities/threat-actors/{actor.id}", json={"country": ""}, headers=auth_headers)
+    assert res.status_code == 200
+    await db_session.refresh(actor)
+    assert actor.country is None
+    assert actor.origin_country_id is None
 
 
 async def test_provenance_rejects_unknown_entity_types(client, actor, auth_headers):

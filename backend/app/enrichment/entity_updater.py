@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.enrichment.manifest import Column, Policy
 from app.enrichment.relations import apply_relations
 from app.models.entity_field_claim import EntityFieldClaim
+from app.services.actor_country import analyst_cleared, sync_actor_country
 from app.services.claim_provenance import record_claim, render_value
 
 logger = logging.getLogger(__name__)
@@ -291,6 +292,11 @@ def _same(text: str, value) -> bool:
     return text.casefold() == render_value(value).casefold()
 
 
+#: An actor's country columns: an analyst's clear (recorded on ``country``)
+#: keeps sources from filling either.
+_COUNTRY_PATHS = frozenset({"country", "origin_country_id"})
+
+
 #: Who holds a ranked column's value. ``None``: no source may replace it (an
 #: analyst asserted it, or nothing did). Otherwise (rank, sources): the best
 #: rank among the enrichment sources that claim it and those sources; an
@@ -438,6 +444,13 @@ async def apply_enrichment_results_to_entity(
         if policy == Policy.FILL_BLANK:
             if not _blank(current):
                 continue
+            # An actor's country an analyst cleared stays clear.
+            if (
+                entity_type == "threat_actor"
+                and path in _COUNTRY_PATHS
+                and await analyst_cleared(db, entity_type, entity_id, "country")
+            ):
+                continue
             for src, column in outputs:
                 value = await _value(db, column, by_source[src], entity)
                 if value is not None:
@@ -477,6 +490,10 @@ async def apply_enrichment_results_to_entity(
     for src, data in by_source.items():
         related |= await apply_relations(db, entity_type, entity_id, src, data)
 
+    if changed and entity_type == "threat_actor":
+        # A source may write the country text, the link, or both: make them
+        # name the same country (and drop a value that is not one).
+        await sync_actor_country(db, entity)
     if changed or stamped:
         db.add(entity)
     for path, value, src in claimed:
