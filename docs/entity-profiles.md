@@ -123,6 +123,12 @@ An actor's country is stored as text (`country`, what the profile chip shows) an
 - **An analyst's clear sticks.** Clearing the country on the profile (the pencil beside the chip) records an empty analyst claim. While that is the analyst's latest claim on the field, `analyst_cleared` stops ingest, the gap-fill (which also stops listing the actor as a gap), the seed script and the enrichment sources from writing it again. Setting a value lifts it. Other fields record no clear, so this applies to the country only.
 - The edit endpoints answer 422 for a value that is not a country.
 
+### The country catalog
+
+The catalog is seeded with the world's countries. Article analysis (`store_countries` in `intelligence/enrichment.py`) links the country a name or alias names, and creates a row only for a place with an assigned ISO 3166-1 alpha-2 code that no existing row holds (`intelligence/country_catalog.py`). Regions ("Middle East", "NATO"), US states, bare codes ("US") and placeholders ("Unknown") are never created, here or through `POST /api/entities/countries` (422; a code another row holds is 409), and the model's `iso_code` and `region` are never written onto an existing row. An ISO code resolves to one row: `country_by_iso` (`intelligence/actor_attributes.py`) picks the one with the most aliases, then the oldest, which is how the ransomware sync, enrichment sources and actor countries turn "US" into United States. Merging countries (`POST /api/entities/country/merge`) moves every reference to the merged row (`move_country_references`): article links, ransomware victims and disclosures, vendors, actor origins and target countries, campaign countries and entities, intel profiles, notes and watches. `scripts/maintenance/clean_country_catalog.py` folds other names for a country into it and deletes regions, blocs and placeholders, re-filing victims a region took through a real country's code.
+
+Threat-actor creation refuses an AI model's name (`ai_model`), and a single ordinary English word ("Trim") is created flagged `needs_review`, since real groups carry such names too (Akira, Hive).
+
 Claims merge on `claim_key` (entity + field + value + source + article). A nightly sync that repeats a value only updates its timestamp. Different sources or articles stay separate rows, and their count is the agreement count the profile shows.
 
 ## Backend endpoints

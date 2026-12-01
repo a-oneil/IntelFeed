@@ -781,10 +781,33 @@ async def create_country_manual(
     country = await find_entity_by_name_or_alias(db, Country, body.name, body.aliases)
     is_new = country is None
 
+    # A region, US state, bare code or placeholder is not a country, and a code
+    # another row holds would split its links (ransomware victims, actor origin).
+    from app.intelligence.country_catalog import ISO_3166_ALPHA2, country_name_reason
+
+    code = (body.iso_code or "").strip().upper() or None
+    if is_new and (reason := country_name_reason(body.name)):
+        raise AppError(
+            code="validation_error",
+            message=f"{body.name!r} is not a country ({reason.replace('_', ' ')}).",
+            status_code=422,
+        )
+    if code:
+        if code not in ISO_3166_ALPHA2:
+            raise AppError(
+                code="validation_error", message=f"{code!r} is not an ISO 3166-1 alpha-2 code.", status_code=422
+            )
+        others = select(Country).where(func.upper(Country.iso_code) == code)
+        if country is not None:
+            others = others.where(Country.id != country.id)
+        holder = (await db.execute(others.limit(1))).scalar()
+        if holder is not None:
+            raise AppError(code="conflict", message=f"{code} already belongs to {holder.name}.", status_code=409)
+
     if is_new:
         country = Country(
             name=body.name,
-            iso_code=body.iso_code,
+            iso_code=code,
             aliases=body.aliases or [],
             region=body.region,
             description=body.description,
@@ -793,8 +816,8 @@ async def create_country_manual(
         await db.flush()
         await db.refresh(country)
     else:
-        if body.iso_code:
-            country.iso_code = body.iso_code
+        if code:
+            country.iso_code = code
         if body.aliases:
             country.aliases = body.aliases
         if body.region:
@@ -1944,6 +1967,12 @@ async def merge_entities(
     new_aliases = list(keeper.aliases or [])
 
     for target in targets:
+        if entity_type == "country":
+            # Victims, vendors, actor origins and target countries, campaigns,
+            # intel profiles, notes and watches: the delete below would lose them.
+            from app.intelligence.country_catalog import move_country_references
+
+            await move_country_references(db, target.id, body.keeper_id)
         # 1. Reassign entry links: update FK, skip conflicts (entry already linked to keeper)
         # Get entries linked to target but not to keeper
         target_entries = await db.execute(select(junction_cls.entry_id).where(fk_col == target.id))

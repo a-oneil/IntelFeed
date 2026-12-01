@@ -1124,7 +1124,18 @@ def _description_reason(name: str, possessive: bool = True) -> str | None:
     return None
 
 
+#: An AI model or assistant named in a story ("OpenAI GPT-5.6 Sol Model Agent")
+#: is the tool or the subject, never the threat actor.
+_AI_MODEL_RE = re.compile(
+    r"\b(?:chatgpt|openai|anthropic|gpt[- ]?\d[\w.]*|claude(?:[- ](?:opus|sonnet|haiku|code|\d))|"
+    r"gemini[- ]\d[\w.]*|llama[- ]?\d[\w.]*|copilot|deepseek|qwen[\d.]*|mistral)\b",
+    re.IGNORECASE,
+)
+
+
 def _actor_junk_reason(name: str) -> str | None:
+    if _AI_MODEL_RE.search(name):
+        return "ai_model"
     toks = _tokens(name)
     while len(toks) > 1 and toks[0] in _LEADING_ARTICLES:
         toks = toks[1:]
@@ -1230,8 +1241,13 @@ def generic_name_reason(entity_type: str, name: str, norm: NormalizedName | None
     reason = _shared_junk_reason(name, norm)
     if reason:
         return reason
-    if entity_type != "country" and is_region_name(name):
+    if is_region_name(name):
         return "region_name"
+    if entity_type == "country":
+        # US states, bare codes and placeholders are not countries either.
+        from app.intelligence.country_catalog import country_name_reason
+
+        return country_name_reason(name)
     check = _TYPE_JUNK_CHECKS.get(entity_type)
     reason = check(name) if check else None
     return reason or non_entity_reason(entity_type, name)
@@ -2079,6 +2095,26 @@ async def resolve_entity_creation(
             detail=gate_detail,
             link_target=link_target if gate_action == "held" else None,
         )
+
+    # --- 5b. One ordinary word ---------------------------------------------
+    # "Trim" was an actor made from code samples. Real groups are named with
+    # ordinary words too (Akira, Hive), so it is created, flagged for review
+    # (callers store shadow_reason as needs_review), never blocked.
+    if mode != "off" and entity_type in ("threat_actor", "malware", "tool"):
+        from app.intelligence.autolinker import is_common_english_word
+
+        if is_common_english_word(name):
+            _log(
+                db,
+                entity_type=entity_type,
+                action="resolution_created",
+                mode="apply",
+                applied=True,
+                before=ctx,
+                after={"norm_exact": norm.norm_exact, "flag": "common_word"},
+                reasoning=f"'{name}' is an ordinary English word; created and flagged for review",
+            )
+            return ResolutionDecision(action="create", shadow_reason="common_word")
 
     # --- 6. Clear to create -------------------------------------------------
     _log(

@@ -159,10 +159,11 @@ def test_f5_real_actor_names_pass(name):
     assert generic_name_reason("threat_actor", name) is None
 
 
-@pytest.mark.parametrize("entity_type", ["malware", "tool", "vendor", "product"])
-def test_region_names_are_junk_for_every_catalog_but_countries(entity_type):
+@pytest.mark.parametrize("entity_type", ["malware", "tool", "vendor", "product", "country"])
+def test_region_names_are_junk_for_every_catalog(entity_type):
+    """Countries too: "Middle East" and "NATO" rows took Montenegro's and
+    Namibia's ISO codes."""
     assert generic_name_reason(entity_type, "North America") == "region_name"
-    assert generic_name_reason("country", "North America") is None
 
 
 F9_MALWARE_JUNK = [

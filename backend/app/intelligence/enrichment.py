@@ -782,7 +782,16 @@ async def store_countries(
     entry_id: uuid.UUID,
     countries_data: list[dict],
 ) -> list[tuple[Country, bool]]:
-    """Persist AI-extracted countries + entry links (shared with entry_analysis)."""
+    """Persist AI-extracted countries + entry links (shared with entry_analysis).
+
+    Links the catalog country the name (or an alias) names. A new row is made
+    only for a place with an assigned ISO code no existing row holds
+    (``country_catalog.country_creation_reason``): regions, US states, bare
+    codes and placeholders are not countries, and a second row on a taken code
+    sent victims and actor links to the wrong one. The model's ``iso_code`` and
+    ``region`` are never written onto an existing row for the same reason."""
+    from app.intelligence.country_catalog import country_creation_reason
+
     stored: list[tuple[Country, bool]] = []
     for country_data in countries_data:
         name = country_data.get("name", "").strip()
@@ -794,28 +803,32 @@ async def store_countries(
         if country:
             country.last_seen_at = datetime.now(UTC)
             country.article_count += 1
-            new_aliases = country_data.get("aliases", [])
+            from app.intelligence.country_catalog import country_name_reason
+
+            new_aliases = [
+                a.strip() for a in country_data.get("aliases") or [] if a and a.strip() and not country_name_reason(a)
+            ]
             if new_aliases:
                 existing_set = {a.lower() for a in (country.aliases or [])}
                 merged = list(country.aliases or [])
                 for alias in new_aliases:
-                    if alias.strip() and alias.lower() not in existing_set and alias.lower() != country.name.lower():
-                        merged.append(alias.strip())
+                    if alias.lower() not in existing_set and alias.lower() != country.name.lower():
+                        merged.append(alias)
                         existing_set.add(alias.lower())
                 if len(merged) != len(country.aliases or []):
                     country.aliases = merged
-            if not country.iso_code and country_data.get("iso_code"):
-                country.iso_code = country_data["iso_code"]
-            if not country.region and country_data.get("region"):
-                country.region = country_data["region"]
             if not country.description and country_data.get("description"):
                 country.description = country_data["description"]
             is_new = False
         else:
+            reason = await country_creation_reason(db, name, country_data.get("iso_code"))
+            if reason:
+                logger.info("Not creating country %r from entry %s: %s", name, entry_id, reason)
+                continue
             country = Country(
                 name=name,
-                aliases=country_data.get("aliases", []),
-                iso_code=country_data.get("iso_code"),
+                aliases=[],
+                iso_code=country_data["iso_code"].strip().upper(),
                 region=country_data.get("region"),
                 description=country_data.get("description"),
             )
