@@ -255,7 +255,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
         "cyber army of russia",
         "cyberarmyofrussia_reborn",
         "darkcasino",
-        "darkhotel",
         "darknet parliament",
         "darkside",
         "dcleaks",
@@ -276,7 +275,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
         "fancy bear",
         "fancybear",
         "fighting ursa",
-        "fin7",
         "forest blizzard",
         "frozenbarents",
         "frozenlake",
@@ -401,7 +399,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
         "bluenoroff",
         "citrine sleet",
         "contagious interview",
-        "cosmic leopard",
         "diamond fleet",
         "diamond sleet",
         "emerald sleet",
@@ -462,7 +459,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
         "charmingcypress",
         "cleaver",
         "cobalt dickens",
-        "cobalt foxglove",
         "cobalt gypsy",
         "cobalt illusion",
         "cotton sandstorm",
@@ -545,12 +541,12 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
     "Vietnam": [
         "apt32",
         "canvas cyclone",
-        "dubnium",
         "oceanlotus",
         "oceanlotus group",
     ],
     "South Korea": [
         "darkhotel",
+        "dubnium",
         "higaisa",
     ],
     "Palestine": [
@@ -587,9 +583,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
     "United States": [
         "the white company",
     ],
-    "Ukraine": [
-        "fin7",
-    ],
     "Nigeria": [
         "silverterrier",
     ],
@@ -598,9 +591,6 @@ ACTOR_COUNTRIES: dict[str, list[str]] = {
     ],
     "Uzbekistan": [
         "nomadic octopus",
-    ],
-    "Morocco": [
-        "cobalt foxglove",
     ],
     "Thailand": [
         "rancor",

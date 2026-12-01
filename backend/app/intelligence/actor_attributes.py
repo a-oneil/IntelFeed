@@ -102,6 +102,31 @@ def normalize_country(raw: str | None) -> str | None:
     return cleaned
 
 
+async def country_by_iso(db: AsyncSession, code: str):
+    """The Country an ISO alpha-2 code names, or None.
+
+    Several rows can carry one code: a region, a US state or a bare-code row
+    created later from article text ("Hawaii", "Wisconsin" and "US" all hold
+    US). The catalog country is the one with the most aliases, then the oldest,
+    so a code never lands on whichever duplicate the database returns first."""
+    from sqlalchemy import func, select
+
+    from app.models.country import Country
+
+    return (
+        await db.execute(
+            select(Country)
+            .where(func.lower(Country.iso_code) == code.strip().lower())
+            .order_by(
+                func.coalesce(func.cardinality(Country.aliases), 0).desc(),
+                Country.first_seen_at.asc(),
+                Country.name.asc(),
+            )
+            .limit(1)
+        )
+    ).scalar()
+
+
 async def resolve_country_name(db: AsyncSession, raw: str | None) -> str | None:
     """Turn an ISO alpha-2 code into the country name stored on profiles.
 
@@ -110,14 +135,10 @@ async def resolve_country_name(db: AsyncSession, raw: str | None) -> str | None:
     groups on the stored string. Placeholders are dropped (`normalize_country`)
     and anything that isn't a bare two-letter code passes through untouched.
     """
-    from sqlalchemy import func, select
-
-    from app.models.country import Country
-
     value = normalize_country(raw)
     if value is None:
         return None
     if len(value) != 2 or not value.isalpha():
         return value
-    name = await db.scalar(select(Country.name).where(func.lower(Country.iso_code) == value.lower()))
-    return name or value
+    country = await country_by_iso(db, value)
+    return country.name if country else value
