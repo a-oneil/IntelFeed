@@ -19,6 +19,16 @@ fi
 
 mkdir -p "$BACKUP_DIR"
 
+# Dump to a name no retention glob matches, and rename it only once the dump
+# has finished, so a failed dump never counts as a backup. The trap removes the
+# partial file; the sweep removes ones a killed run left behind.
+PARTIAL_FILE="${BACKUP_FILE}.partial"
+trap 'rm -f "$PARTIAL_FILE"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+find "$BACKUP_DIR" -name "intelfeed_*.partial" -mtime +0 -delete
+
 echo "[backup] Starting database backup..."
 
 # Dump database from the running postgres container
@@ -27,13 +37,14 @@ if [ -n "$BACKUP_ENCRYPT_KEY" ]; then
         pg_dump -U "${POSTGRES_USER:-intelfeed}" "${POSTGRES_DB:-intelfeed}" \
         --clean --if-exists --no-owner \
         | gzip | gpg --batch --yes --symmetric --cipher-algo AES256 \
-            --passphrase "$BACKUP_ENCRYPT_KEY" -o "$BACKUP_FILE"
+            --passphrase "$BACKUP_ENCRYPT_KEY" -o "$PARTIAL_FILE"
 else
     docker compose -f "$COMPOSE_FILE" exec -T db \
         pg_dump -U "${POSTGRES_USER:-intelfeed}" "${POSTGRES_DB:-intelfeed}" \
         --clean --if-exists --no-owner \
-        | gzip > "$BACKUP_FILE"
+        | gzip > "$PARTIAL_FILE"
 fi
+mv "$PARTIAL_FILE" "$BACKUP_FILE"
 
 SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
 echo "[backup] Created $BACKUP_FILE ($SIZE)"
