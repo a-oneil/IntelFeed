@@ -46,3 +46,12 @@ async def test_metrics_forbidden_for_unparseable_ip():
     async with _client_from("not-an-ip") as c:
         response = await c.get("/metrics")
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_metrics_include_queue_lengths_and_entry_inserts(client: AsyncClient):
+    """Read from Redis and PostgreSQL at scrape time, so any api worker can answer."""
+    body = (await client.get("/metrics")).text
+    assert 'intelfeed_celery_queue_length{queue="ai"}' in body
+    assert 'intelfeed_celery_queue_length{queue="celery"}' in body
+    assert "# TYPE intelfeed_entries_inserted_total counter" in body

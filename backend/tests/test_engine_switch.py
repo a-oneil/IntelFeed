@@ -74,6 +74,56 @@ async def test_unreachable_database_with_no_answer_yet_means_running(monkeypatch
     assert engine_switch._cached is not None and engine_switch._cached[1] is False
 
 
+async def test_an_outage_is_logged_once_with_its_cause(monkeypatch, caplog):
+    async def times_out(*args, **kwargs):
+        raise TimeoutError
+
+    monkeypatch.setattr(engine_switch, "_failures", 0)
+    monkeypatch.setattr(engine_switch.asyncpg, "connect", times_out)
+    engine_switch.disconnect()
+    with caplog.at_level("WARNING", logger=engine_switch.__name__):
+        for _ in range(5):
+            await engine_switch.is_stopped_async(fresh=True)
+    failures = [r.getMessage() for r in caplog.records if "Could not read" in r.getMessage()]
+    assert len(failures) == 1
+    assert "TimeoutError: no answer within" in failures[0]
+
+    monkeypatch.undo()
+    monkeypatch.setattr(engine_switch, "_failures", 5)
+    caplog.clear()
+    with caplog.at_level("WARNING", logger=engine_switch.__name__):
+        await engine_switch.is_stopped_async(fresh=True)
+    assert any("after 5 failed reads" in r.getMessage() for r in caplog.records)
+    assert engine_switch._failures == 0
+
+
+def test_a_forked_child_leaves_the_parents_connection_working(caplog):
+    """Celery's prefork pool forks children from a parent that has already
+    read the switch. A child closing its inherited copy used to unregister the
+    parent's socket from the epoll they share, so the parent's next read
+    timed out."""
+    import os
+
+    engine_switch.disconnect()
+    engine_switch.is_stopped(fresh=True)
+    parent_conn = engine_switch._conn
+    pid = os.fork()
+    if pid == 0:  # pragma: no cover - the child
+        try:
+            engine_switch.is_stopped(fresh=True)
+            ok = engine_switch._conn is not parent_conn
+        except BaseException:
+            ok = False
+        os._exit(0 if ok else 1)
+    _, status = os.waitpid(pid, 0)
+    assert os.waitstatus_to_exitcode(status) == 0
+
+    with caplog.at_level("WARNING", logger=engine_switch.__name__):
+        engine_switch.is_stopped(fresh=True)
+    assert not [r for r in caplog.records if "Could not read" in r.getMessage()]
+    assert engine_switch._conn is parent_conn
+
+
 async def test_reads_reuse_one_connection(monkeypatch):
     opened = []
     real_connect = engine_switch.asyncpg.connect

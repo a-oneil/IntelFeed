@@ -7,4 +7,29 @@
 	header @sw Cache-Control "no-store"
 
 	reverse_proxy frontend:80
+
+	# Access log: every request at the edge, with status, upstream latency and
+	# 502s when the frontend is down. JSON, one request per line, in
+	# logs/access.log on the host (docker-compose.prod.yml) for Elastic
+	# Agent or any other shipper to tail. The visitor's address is in
+	# request.headers.Cf-Connecting-Ip; request.remote_ip is the Cloudflare edge.
+	#
+	# Caddy already writes Authorization, Cookie and Set-Cookie as REDACTED.
+	# The two other places a credential travels in a URL are masked here: the
+	# ?token= query parameter (a JWT for media/TTS/docs links, or a publish
+	# token) and the share token in /shared/..., /shared/report/... and
+	# /shared/copilot/... paths (the frontend routes and /api/shared/...).
+	# Referer carries the same URLs from the next page, so it gets the same mask.
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 100MiB
+			roll_keep 14
+			roll_keep_for 720h
+			mode 0640
+		}
+		format filter {
+			request>uri regexp "(/shared/(?:report/|copilot/)?)[^/?&#]+|([?&]token=)[^&#]*" "${1}${2}REDACTED"
+			request>headers>Referer regexp "(/shared/(?:report/|copilot/)?)[^/?&#]+|([?&]token=)[^&#]*" "${1}${2}REDACTED"
+		}
+	}
 }
