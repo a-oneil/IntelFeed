@@ -79,6 +79,8 @@ services:
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
       MEILI_ENV: production
+      # Meilisearch sends usage analytics to Segment by default; keep it offline.
+      MEILI_NO_ANALYTICS: "true"
     volumes:
       - meilidata:/meili_data
     networks:
@@ -175,6 +177,13 @@ services:
     oom_score_adj: -700
     expose:
       - "8000"
+    # Loopback only, for a scraper on the host (Elastic Agent's Prometheus
+    # input) to reach /metrics: nginx returns 404 for it and only Caddy is
+    # public. This puts the whole api on the host's 127.0.0.1:8000, not just
+    # /metrics. The scraper arrives from the bridge gateway (172.16.0.0/12),
+    # which app/api/metrics.py admits.
+    ports:
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./docs:/app/docs:ro # in-app documentation (app/api/documentation.py)
       - ./scripts:/app/scripts:ro # maintenance/seed scripts (see scripts/README.md)
@@ -353,7 +362,10 @@ services:
     oom_score_adj: 600
     # "claude_code" is the legacy queue name — kept in --queues only to drain
     # messages enqueued before the rename to "ai"; safe to drop once empty.
-    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=${CLAUDE_CODE_CONCURRENCY:-1} --queues=ai,claude_code --prefetch-multiplier=1 --max-tasks-per-child=20
+    # Run by the interpreter copy named intelfeed-ai (backend/Dockerfile), so
+    # EDR on the host sees AI calls under that process name instead of the
+    # python3.14 every other service runs as.
+    command: intelfeed-ai -m celery -A app.workers.celery_app worker --loglevel=info --concurrency=${CLAUDE_CODE_CONCURRENCY:-1} --queues=ai,claude_code --prefetch-multiplier=1 --max-tasks-per-child=20
     deploy:
       resources:
         limits:
@@ -458,6 +470,9 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
+      # Access log (logs/access.log, see the Caddyfile), beside the
+      # app's own logs for a log shipper to read.
+      - ./logs:/var/log/caddy
       - caddy_config:/config
     networks:
       - frontend

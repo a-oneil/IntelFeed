@@ -39,6 +39,10 @@ CACHE_SECONDS = 10.0
 READ_TIMEOUT = 1.0
 
 _cached: tuple[float, bool] | None = None
+#: Reads that have failed in a row. Only the first of a run is logged (every
+#: process retries every ``CACHE_SECONDS``, so an outage would otherwise log
+#: once per process every ten seconds); the recovery is logged with the count.
+_failures = 0
 
 #: The process's one connection for reading the setting, and the (pid, loop)
 #: it was opened on: a connection belongs to the loop that opened it, and a
@@ -48,6 +52,28 @@ _conn_owner: tuple[int, asyncio.AbstractEventLoop] | None = None
 #: The loop ``is_stopped`` runs on in code with no loop of its own.
 _loop: asyncio.AbstractEventLoop | None = None
 _loop_pid: int | None = None
+
+
+#: A forked child's copies of its parent's connection and loop, kept and never
+#: touched (see ``_forget_parent_connection``).
+_inherited: list[tuple[asyncpg.Connection | None, asyncio.AbstractEventLoop | None]] = []
+
+
+def _forget_parent_connection() -> None:
+    """After a fork, drop the parent's connection and loop without closing
+    them. The child shares the parent's socket and epoll instance, so closing
+    either here (or letting them be garbage-collected, which closes them)
+    removes the parent's socket from the parent's own epoll: its next read
+    never sees the reply and times out. Celery's prefork pool forks a new
+    child every time it recycles one, so that was every few seconds."""
+    global _conn, _conn_owner, _loop, _loop_pid, _failures
+    if _conn is not None or _loop is not None:
+        _inherited.append((_conn, _loop))
+    _conn = _conn_owner = _loop = _loop_pid = None
+    _failures = 0
+
+
+os.register_at_fork(after_in_child=_forget_parent_connection)
 
 
 def _dsn() -> str:
@@ -93,7 +119,7 @@ async def is_stopped_async(*, fresh: bool = False) -> bool:
     """Whether the engine is stopped, read from the database. Cached for
     ``CACHE_SECONDS`` unless ``fresh``. If the database can't be reached, the
     last answer stands; with none yet, the engine is taken to be running."""
-    global _cached
+    global _cached, _failures
     cached = _from_cache(fresh)
     if cached is not None:
         return cached
@@ -101,8 +127,20 @@ async def is_stopped_async(*, fresh: bool = False) -> bool:
         stored = await _read_setting()
         stopped = settings.engine_stopped if stored is None else stored
     except (OSError, asyncpg.PostgresError, asyncpg.InterfaceError) as e:
-        logger.warning("Could not read the engine switch: %s", e)
         stopped = _cached[1] if _cached else False
+        _failures += 1
+        if _failures == 1:
+            # A timeout's text is empty, so name the type.
+            logger.warning(
+                "Could not read the engine switch (%s: %s); keeping engine %s",
+                type(e).__name__,
+                str(e) or f"no answer within {READ_TIMEOUT}s",
+                "stopped" if stopped else "running",
+            )
+    else:
+        if _failures:
+            logger.warning("Engine switch readable again after %d failed reads", _failures)
+            _failures = 0
     _cached = (time.monotonic(), stopped)
     return stopped
 

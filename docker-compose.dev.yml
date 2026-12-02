@@ -53,6 +53,8 @@ services:
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-changeme}
       MEILI_ENV: development
+      # Meilisearch sends usage analytics to Segment by default; keep it offline.
+      MEILI_NO_ANALYTICS: "true"
     volumes:
       - meilidata:/meili_data
     healthcheck:
@@ -228,7 +230,7 @@ services:
         condition: service_healthy
     # "claude_code" is the legacy queue name — kept in --queues only to drain
     # messages enqueued before the rename to "ai"; safe to drop once empty.
-    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=${CLAUDE_CODE_CONCURRENCY:-1} --queues=ai,claude_code --prefetch-multiplier=1
+    command: intelfeed-ai -m celery -A app.workers.celery_app worker --loglevel=info --concurrency=${CLAUDE_CODE_CONCURRENCY:-1} --queues=ai,claude_code --prefetch-multiplier=1
 
   celery-beat:
     restart: unless-stopped

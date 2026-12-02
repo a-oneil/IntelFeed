@@ -49,8 +49,13 @@ FROM base AS deps
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.lock ./
+# intelfeed-ai is a copy of the interpreter (not a symlink, which EDR resolves
+# back to python3.14) for celery-worker-ai to run as, so a network call from
+# the AI worker carries its own process name. It sits in the venv's bin so it
+# still finds the venv.
 RUN python -m venv /opt/venv \
-    && pip install --no-cache-dir --require-hashes --no-deps -r requirements.lock
+    && pip install --no-cache-dir --require-hashes --no-deps -r requirements.lock \
+    && cp "$(readlink -f /opt/venv/bin/python)" /opt/venv/bin/intelfeed-ai
 
 # The test toolchain (pytest, ruff, factory-boy, ...) on top, for development
 # only. requirements-dev.lock is a superset with identical pins.

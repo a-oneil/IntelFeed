@@ -194,6 +194,10 @@ Code: `backend/app/core/security.py`.
 
 Caddy defaults: Let's Encrypt certificates, auto-renewal, HTTP-to-HTTPS redirect, TLS 1.2+. Certificates persist in the `caddy_data` volume across restarts.
 
+**Edge access log.** Caddy writes every request as one JSON line to `logs/access.log` in the repo directory on the host, beside the app's logs (`./logs` is mounted at `/var/log/caddy` in the container). The api's log viewer doesn't serve it: `GET /api/logs` reads only the files it names. It holds the status, including the 502 Caddy returns when the frontend is down, the duration, bytes and the request headers. It rolls at 100 MiB and keeps 14 files or 30 days. Rolled files are gzipped as `access-<time>.log.gz`, so a shipper (Elastic Agent's filestream input, for example) should read `access.log` and ignore the rolled files. Behind Cloudflare, `request.remote_ip` is the Cloudflare edge; the visitor is `request.headers.Cf-Connecting-Ip`.
+
+Credentials are masked before the line is written. Caddy writes `Authorization`, `Cookie` and `Set-Cookie` as `REDACTED` by default. The Caddyfile also masks the `token` query parameter and the share token in `/shared/...` paths, in both the URI and `Referer`.
+
 ### Cloudflare Origin Lockdown
 
 Behind Cloudflare, anyone who learns the server's IP can bypass Cloudflare's firewall and rate limits. [scripts/ops/cf-origin-lockdown.sh](../scripts/ops/cf-origin-lockdown.sh) allows ports 80 and 443 only from Cloudflare's published ranges (via ufw). On the host:
@@ -309,7 +313,7 @@ Admins read them in **Settings → Logs** or via the API:
 
 ### Prometheus Metrics
 
-`/metrics` answers only a direct peer on loopback or a private (RFC 1918) address (`backend/app/api/metrics.py`); it ignores `X-Real-IP` and other forwarding headers. In prod the frontend nginx always returns **404** for it, since behind the proxy every request looks private. Scrape `http://api:8000/metrics` from Prometheus on the compose `backend` network; in dev, use `http://localhost:8000/metrics`.
+`/metrics` answers only a direct peer on loopback or a private (RFC 1918) address (`backend/app/api/metrics.py`); it ignores `X-Real-IP` and other forwarding headers. In prod the frontend nginx always returns **404** for it, since behind the proxy every request looks private. Scrape `http://api:8000/metrics` from Prometheus on the compose `backend` network. A scraper on the prod host itself uses `http://127.0.0.1:8000/metrics`: `docker-compose.prod.yml` publishes the api on loopback only, which puts the whole api there, not just `/metrics`. It arrives from the bridge gateway, a private address. In dev, use `http://localhost:8000/metrics`.
 
 ```yaml
 scrape_configs:
