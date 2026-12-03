@@ -53,7 +53,7 @@ Ports are the dev stack (`docker-compose.dev.yml`). Production (`docker-compose.
 | celery-worker | — | Background tasks on the default queue (fetching, linking, scheduled enrichment syncs) |
 | celery-worker-ai | — | The `ai` queue, one task at a time. Background AI tasks run here |
 | celery-worker-enrichment | — | The `enrichment` queue, one task at a time: the enrichment dispatcher |
-| celery-beat | — | Scheduler for the 84 jobs in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) |
+| celery-beat | — | Scheduler for the 83 jobs in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) |
 | telegram-listener | — | Long-running Telegram client |
 | meilisearch | 7700 | Full-text search |
 | libretranslate | 5050 | Article translation |
@@ -647,7 +647,7 @@ A setting's value comes from the first of these that has one:
 2. **`.env` or environment variables.**
 3. **Defaults in `config.py`.**
 
-`settings.get(key)` follows that order. 168 of the 219 settings can be edited in the UI; the other 51 are infrastructure and secrets. UI changes reach the API within about 5 seconds and each Celery task when it starts, with no restart.
+`settings.get(key)` follows that order. 167 of the 218 settings can be edited in the UI; the other 51 are infrastructure and secrets. UI changes reach the API within about 5 seconds and each Celery task when it starts, with no restart.
 
 **Every setting is listed in [engine-settings.md](engine-settings.md)** with its default and where to edit it.
 

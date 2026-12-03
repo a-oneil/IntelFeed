@@ -303,13 +303,6 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
         "category": "maintenance",
         "default_schedule": {"type": "crontab", "minute": "35", "hour": "4"},
     },
-    "backup-database": {
-        "settings_keys": ["backup_retention_days"],
-        "task": "app.workers.maintenance.backup_database",
-        "description": "Run pg_dump with gzip compression for database backup",
-        "category": "maintenance",
-        "default_schedule": {"type": "crontab", "minute": "0", "hour": "2"},
-    },
     "refresh-correlation-cache": {
         "settings_keys": ["correlation_cache_ttl_seconds"],
         "task": "app.workers.maintenance.refresh_correlation_cache",

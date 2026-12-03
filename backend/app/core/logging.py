@@ -1,3 +1,4 @@
+import fcntl
 import logging
 import os
 import sys
@@ -41,10 +42,56 @@ def _json_formatter() -> structlog.stdlib.ProcessorFormatter:
     )
 
 
+class SharedRotatingFileHandler(RotatingFileHandler):
+    """Rotating handler for a file that several processes (and containers) write.
+
+    The stock handler rotates on its own and never notices that another process
+    already did, so it keeps writing to a renamed, eventually deleted, file.
+    This one reopens the file whenever its path points somewhere new, and
+    rotates only while holding a lock that the other writers honor.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self._reopen_if_replaced()
+            if self.shouldRollover(record):
+                self._rotate_once(record)
+            logging.FileHandler.emit(self, record)
+        except Exception:
+            self.handleError(record)
+
+    def _reopen_if_replaced(self) -> None:
+        if self.stream is None:
+            self.stream = self._open()
+            return
+        opened = os.fstat(self.stream.fileno())
+        try:
+            current = os.stat(self.baseFilename)
+        except FileNotFoundError:
+            current = None
+        if current is None or (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino):
+            self.stream.close()
+            self.stream = self._open()
+
+    def _rotate_once(self, record: logging.LogRecord) -> None:
+        # lockf, not flock: a forked Celery child must not share its parent's
+        # lock. Never wait for it: if another process is rotating, this record
+        # goes to the file already open, which rotation keeps as a backup.
+        with open(self.baseFilename + ".lock", "a") as lock:
+            try:
+                fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except (BlockingIOError, PermissionError):
+                return
+            # Another process may have rotated before this one got the lock.
+            self._reopen_if_replaced()
+            if self.shouldRollover(record):
+                self.doRollover()
+
+
 def _make_file_handler(filename: str, level: int = logging.INFO) -> RotatingFileHandler:
     """Create a rotating file handler writing JSON to LOG_DIR/filename."""
     path = os.path.join(LOG_DIR, filename)
-    handler = RotatingFileHandler(path, maxBytes=MAX_BYTES, backupCount=BACKUP_COUNT)
+    handler = SharedRotatingFileHandler(path, maxBytes=MAX_BYTES, backupCount=BACKUP_COUNT)
     handler.setFormatter(_json_formatter())
     handler.setLevel(level)
     return handler

@@ -67,7 +67,7 @@ engine = create_async_engine(
 
 ### Task Catalog and Schedules
 
-`JOB_REGISTRY` (`backend/app/workers/job_registry.py:45`) lists all **84** scheduled jobs. Each has a task, a description, a category, a default schedule and, where it has them, the `settings_keys` that tune it. The Engine → Jobs screen reads it and shows those settings next to the job. Every setting named there is listed in [engine-settings.md](engine-settings.md#setting--scheduled-job).
+`JOB_REGISTRY` (`backend/app/workers/job_registry.py:45`) lists all **83** scheduled jobs. Each has a task, a description, a category, a default schedule and, where it has them, the `settings_keys` that tune it. The Engine → Jobs screen reads it and shows those settings next to the job. Every setting named there is listed in [engine-settings.md](engine-settings.md#setting--scheduled-job).
 
 All times are UTC. "AI" means the job calls an AI provider. "(`ai` queue)" means that work runs on the `ai` worker.
 
@@ -149,7 +149,6 @@ When `sync_cybergeist_feeds` creates new entities, it queues `refresh_autolinker
 
 | Task | Default schedule | What it does |
 |------|------------------|--------------|
-| `backup_database` | Daily 02:00 | `pg_dump` with gzip |
 | `cleanup_expired_entries` | Daily 02:05 | Delete entries past their feed's retention period, and remove them from search |
 | `decay_observable_confidence` | Daily 02:20 | Lower confidence on aging observables (IOCs) and move them through their lifecycle |
 | `prune_engine_tables` | Daily 02:40 | Delete engine bookkeeping rows (`job_runs`, …) older than 30 days |
@@ -193,7 +192,7 @@ When `sync_cybergeist_feeds` creates new entities, it queues `refresh_autolinker
 
 ### Beat Schedule and Runtime Overrides
 
-`build_beat_schedule()` (`backend/app/workers/job_registry.py:682`) builds the schedule when beat starts:
+`build_beat_schedule()` (`backend/app/workers/job_registry.py:675`) builds the schedule when beat starts:
 
 1. Read overrides from the Redis key `intelfeed:job_schedule_overrides`.
 2. For each job, skip it if the override disables it, or if it has `enabled_by_default: False` and no override turns it on.
@@ -584,7 +583,6 @@ Built from the `JOB_REGISTRY` defaults. Admins can change any of these in Engine
 00:30 ├─ check_requirement_expiry_task
 01:00 ├─ run_malpedia_sync (Sat)
 01:30 ├─ run_cve_nvd_backfill
-02:00 ├─ backup_database
 02:05 ├─ cleanup_expired_entries
 02:20 ├─ decay_observable_confidence
 02:30 ├─ sync_cybergeist_feeds

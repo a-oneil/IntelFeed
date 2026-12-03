@@ -2,9 +2,9 @@
 
 This is the list of every IntelFeed setting: what it does, its default, and where you change it. It is for admins tuning an instance and for developers adding a setting. [engine.md](engine.md) explains the systems these settings control.
 
-IntelFeed has **219 settings**:
+IntelFeed has **218 settings**:
 
-- **168** can be changed in the web UI. They are listed in `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:26`). One of them, `registration_invite_code`, lives only in the database.
+- **167** can be changed in the web UI. They are listed in `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:26`). One of them, `registration_invite_code`, lives only in the database.
 - **51** come only from the environment (`.env`). See [Env-only settings](#env-only-settings).
 - Six are **secrets**. They are encrypted in the database and never sent back to the browser: `github_token`, `nvd_api_key`, `observables_publish_token`, `registration_invite_code`, `sentry_dsn`, `smtp_password` (`SECRET_KEYS`, `backend/app/services/system_settings.py:14`).
 
@@ -12,7 +12,7 @@ IntelFeed has **219 settings**:
 
 ## How a setting resolves
 
-Code reads a setting with `settings.get(key)` (`backend/app/config.py:543`). The value comes from the first of these that has one:
+Code reads a setting with `settings.get(key)` (`backend/app/config.py:549`). The value comes from the first of these that has one:
 
 1. **Database.** If the key is in `CONFIGURABLE_KEYS` and the `system_settings` table holds a value, that value wins.
 2. **Environment.** A value in `.env` or a real environment variable, read when the process starts.
@@ -34,10 +34,10 @@ A database value that equals the default does nothing useful, and it stops you g
 |---|---|---|
 | `CONFIGURABLE_KEYS` | `backend/app/services/system_settings.py:26` | Which keys the UI can edit, and each value's type |
 | `SETTING_METADATA` | `backend/app/services/system_settings.py:227` | Label, description and group shown in the UI |
-| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1501` | Moves engine keys into the group of the Engine panel that owns them |
+| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1494` | Moves engine keys into the group of the Engine panel that owns them |
 | `SECRET_KEYS` | `backend/app/services/system_settings.py:14` | Encrypted in the database, hidden on read |
-| `GROUP_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:26` | Which Engine screen shows each group; drives the Engine settings search |
-| `KEY_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:72` | Single keys that live somewhere other than their group's screen |
+| `GROUP_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:23` | Which Engine screen shows each group; drives the Engine settings search |
+| `KEY_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:63` | Single keys that live somewhere other than their group's screen |
 
 To add a setting, add it to `config.py` (default), `CONFIGURABLE_KEYS` (type) and `SETTING_METADATA` (label, description, group). If a scheduled job reads it, also add it to that job's `settings_keys` in `backend/app/workers/job_registry.py`. A key missing from `CONFIGURABLE_KEYS` always returns the env default, and the UI can never change it.
 
@@ -483,7 +483,6 @@ These are editable in the UI too, but live on other Settings pages.
 | `sentry_dsn` | secret, empty | Sentry error-reporting address. Empty turns Sentry off. Read when the API starts, so a change needs a restart. |
 | `sentry_traces_sample_rate` | float, `0.1` | Share of requests traced. Read at startup. |
 | `sentry_profiles_sample_rate` | float, `0.1` | Share of requests profiled. Read at startup. |
-| `backup_retention_days` | int, `7` | Days of database backups kept. Job `backup-database`, daily 02:00 UTC. |
 
 ### Settings → AI Configuration → User keys
 
@@ -559,11 +558,10 @@ Each job in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) lists the set
 | `evict-old-telegram-media` | 04:25 | `telegram_media_ttl_days` |
 | `evict-old-ingest-files` | 04:35 | `ingest_files_ttl_days` |
 | `prune-engine-tables` | 02:40 | `engine_run_retention_days` |
-| `backup-database` | 02:00 | `backup_retention_days` |
 
 `entity_maintenance_mode` is read by `actor-profile-refresh` but is not in its `settings_keys`, so the Jobs screen doesn't show it there. Edit it on the Maintenance screen.
 
-All 84 jobs, including those with no settings, are in [workers-search-dashboards.md](workers-search-dashboards.md).
+All 83 jobs, including those with no settings, are in [workers-search-dashboards.md](workers-search-dashboards.md).
 
 ---
 
@@ -592,7 +590,7 @@ Three networking keys need explanation:
 - `webhook_allow_private_networks` (default `true`): the same rule for automation webhooks.
 - `trusted_client_ip_header` (default empty): the header your edge proxy uses for the visitor's real IP, such as `CF-Connecting-IP` behind Cloudflare. Set it only when the server accepts traffic from that proxy alone. Empty uses the first `X-Forwarded-For` address.
 
-`postgres_password`, `meili_master_key`, `secret_key` and `encryption_key` are checked at startup. The value `changeme` gives a warning in development and **stops startup** in production (`_reject_insecure_defaults`, `backend/app/config.py:506`). `encryption_key` must also be a valid Fernet key (32 bytes, URL-safe base64).
+`postgres_password`, `meili_master_key`, `secret_key` and `encryption_key` are checked at startup. The value `changeme` gives a warning in development and **stops startup** in production (`_reject_insecure_defaults`, `backend/app/config.py:508`). `encryption_key` must also be a valid Fernet key (32 bytes, URL-safe base64).
 
 ---
 

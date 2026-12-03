@@ -159,9 +159,6 @@ class Settings(BaseSettings):
     worker_db_pool_size: int = 3
     worker_db_max_overflow: int = 5
 
-    # Backup
-    backup_retention_days: int = 7
-
     # Sentry
     sentry_dsn: str = ""
     sentry_traces_sample_rate: float = 0.1

@@ -21,13 +21,13 @@ const SETTINGS = {
     description: "Shorter entity names are never matched by the dictionary scan",
     group: "autolink",
   },
-  backup_retention_days: {
-    value: 7,
+  sentry_dsn: {
+    value: "",
     is_secret: false,
     source: "default" as const,
-    label: "Backup retention days",
-    description: "How long nightly dumps are kept",
-    group: "backup",
+    label: "Sentry DSN",
+    description: "Error-reporting address; threads of errors go here",
+    group: "monitoring",
   },
   content_tone: {
     value: "neutral",
@@ -38,7 +38,7 @@ const SETTINGS = {
     group: "content",
   },
 };
-const GROUPS = { threads: "Story Threads", autolink: "Autolinking", backup: "Backup", content: "Content Generation" };
+const GROUPS = { threads: "Story Threads", autolink: "Autolinking", monitoring: "Monitoring", content: "Content Generation" };
 
 vi.mock("@/hooks/useSystemSettings", () => ({
   useSystemSettings: () => ({ data: { settings: SETTINGS, groups: GROUPS } }),
@@ -59,8 +59,8 @@ describe("searchEngineSettings", () => {
 
   it("drops settings no console surface owns and ranks off-console ones last", () => {
     expect(searchEngineSettings("content tone", SETTINGS, GROUPS)).toHaveLength(0);
-    const hits = searchEngineSettings("retention", SETTINGS, GROUPS);
-    expect(hits[hits.length - 1].key).toBe("backup_retention_days");
+    const hits = searchEngineSettings("threads", SETTINGS, GROUPS);
+    expect(hits[hits.length - 1].key).toBe("sentry_dsn");
   });
 
   it("ignores queries shorter than two characters", () => {

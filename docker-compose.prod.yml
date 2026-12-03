@@ -17,6 +17,10 @@ services:
     # OOM ordering: never sacrifice the database. If the host runs out of memory
     # the kernel kills the highest-scored process first — push db to the bottom.
     oom_score_adj: -900
+    # Docker's default 64MB /dev/shm is too small for parallel queries, which
+    # fail with "could not resize shared memory segment". This is a ceiling, not
+    # a reservation; what is used counts toward the memory limit below.
+    shm_size: 256mb
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -189,7 +193,6 @@ services:
       - ./scripts:/app/scripts:ro # maintenance/seed scripts (see scripts/README.md)
       - ./logs:/app/logs
       - image_cache:/app/data/image_cache
-      - ./backups:/app/backups
       - ./telegram_data:/data
       - ./telegram_media:/app/data/telegram_media
       - ./tts_media:/app/data/tts_media
@@ -268,7 +271,6 @@ services:
     volumes:
       - ./logs:/app/logs
       - image_cache:/app/data/image_cache
-      - ./backups:/app/backups
       - ./telegram_data:/data
       - ./telegram_media:/app/data/telegram_media
       - ./tts_media:/app/data/tts_media

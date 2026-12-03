@@ -296,7 +296,7 @@ Back up `ENCRYPTION_KEY`: without it these are unreadable, even from a good back
 
 ### Structured Logging
 
-`structlog` (`backend/app/core/logging.py`) writes JSON lines to host-mounted `logs/`, rotating at 10 MB, 5 old files kept:
+`structlog` (`backend/app/core/logging.py`) writes JSON lines to host-mounted `logs/`, rotating at 10 MB, 5 old files kept. Every service writes the same files: `SharedRotatingFileHandler` takes a lock (`<file>.lock`) to rotate, and each process reopens a file another one rotated.
 
 | File | Contents |
 |---|---|
@@ -390,12 +390,9 @@ Code: `backend/app/api/health.py`.
 
 ## Backups & Recovery
 
-Two ways:
+[scripts/ops/backup.sh](../scripts/ops/backup.sh) is the only database backup. It runs on the host, can encrypt, and also requests a Meilisearch snapshot. **Nothing schedules it for you:** add the cron line below, or there are no backups.
 
-1. **Nightly job.** `backup-database` runs `pg_dump` in the worker daily at 02:00 UTC, writing `backups/intelfeed_YYYYMMDD_HHMMSS.sql.gz` (host `./backups`) and keeping `backup_retention_days` days (default 7, **Settings → System**). No encryption or Meilisearch snapshot; schedule is in the Jobs view (**Settings → Engine**).
-2. **[scripts/ops/backup.sh](../scripts/ops/backup.sh)** on the host, which can encrypt and also requests a Meilisearch snapshot.
-
-Copy backups off the server either way.
+Copy backups off the server.
 
 ### Backup Strategy
 
@@ -478,7 +475,7 @@ Host folders (relative to the repo):
 | Folder | Used by | Notes |
 |---|---|---|
 | `./logs` | api, workers, beat, telegram-listener | Log files |
-| `./backups` | api, celery-worker | Nightly-job and `backup.sh` backups |
+| `./backups` | `backup.sh` and `restore.sh`, on the host | Database backups; no container mounts it |
 | `./docs` | api (read-only) | In-app documentation (`app/api/documentation.py`); without it the docs page is empty |
 | `./scripts` | api (read-only) | Seed and maintenance scripts |
 | `./intelfeed-mcp` | celery-worker-ai (read-only) | MCP server for the Claude CLI provider |
