@@ -121,7 +121,7 @@ Everything else is editable in the web UI and needs no `.env` entry, in the sect
 | AI providers, models and prompts | **Settings → AI Configuration** |
 | Pipeline thresholds, enrichment and the NVD and GitHub API keys, feed fetching, rate limits, the image proxy | **Settings → Engine** |
 | Registration and the invite code | **Settings → Users** |
-| Monitoring and backups | **Settings → System** |
+| Email and monitoring | **Settings → System** |
 
 A few settings are env-only (database and Redis connections, secrets, build stamps). [docs/engine-settings.md](docs/engine-settings.md) lists which is which.
 

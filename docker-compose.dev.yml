@@ -160,7 +160,6 @@ services:
       - ./backend:/app
       - ./logs:/app/logs
       - image_cache:/app/data/image_cache
-      - ./backups:/app/backups
       - telegram_data:/data
       - telegram_media:/app/data/telegram_media
       - tts_media:/app/data/tts_media

@@ -21,7 +21,7 @@ The switches live in the `system_settings` database table (editable at Settings 
 | `pipeline_engine_enabled` | `false` | Use pipeline plans instead of each feed's own extraction switches (`backend/app/config.py:117`) |
 | `adjudication_mode` | `apply` | The `adjudicate` stage: `off`, `shadow` (file verdicts as proposals) or `apply` (apply confident verdicts, file the rest) |
 
-Setting metadata is in `backend/app/services/system_settings.py`: `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:26`) says which keys may be overridden and their type, `SETTING_METADATA` (`backend/app/services/system_settings.py:227`) holds labels and help text, and `_ENGINE_SECTION_GROUPS` (`backend/app/services/system_settings.py:1501`) places engine keys on console sections.
+Setting metadata is in `backend/app/services/system_settings.py`: `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:26`) says which keys may be overridden and their type, `SETTING_METADATA` (`backend/app/services/system_settings.py:227`) holds labels and help text, and `_ENGINE_SECTION_GROUPS` (`backend/app/services/system_settings.py:1494`) places engine keys on console sections.
 
 Related docs: [entries.md](entries.md) (the full entry lifecycle), [intelligence-engine.md](intelligence-engine.md) (the autolinker and correlation code the stages call), [data-model.md](data-model.md) (table schemas), [workers-search-dashboards.md](workers-search-dashboards.md) (Celery and beat schedules).
 
@@ -349,7 +349,7 @@ Celery signal handlers in `backend/app/workers/task_tracking.py` (`task_prerun`,
 
 ### Retention: `prune_engine_tables`
 
-`prune_engine_tables` (`backend/app/workers/maintenance.py:887`; job `prune-engine-tables`, daily 02:40 UTC) deletes rows older than `engine_run_retention_days` (default 30) from `entry_pipeline_runs`, `job_runs`, non-pending `ai_analysis_requests` and `ai_batch_jobs`, and deletes resolved `pending_autolink_matches`. Unresolved held matches expire after 14 days (their article never got an analysis). It also deletes pending link proposals older than 30 days that the adjudicator did not file, since nothing re-judges them (`expire_legacy_link_proposals`, `backend/app/services/proposal_dismissals.py`), and pending proposals about entities that are gone. `entry_signals` is never pruned; signals are kept as long as their entry.
+`prune_engine_tables` (`backend/app/workers/maintenance.py:794`; job `prune-engine-tables`, daily 02:40 UTC) deletes rows older than `engine_run_retention_days` (default 30) from `entry_pipeline_runs`, `job_runs`, non-pending `ai_analysis_requests` and `ai_batch_jobs`, and deletes resolved `pending_autolink_matches`. Unresolved held matches expire after 14 days (their article never got an analysis). It also deletes pending link proposals older than 30 days that the adjudicator did not file, since nothing re-judges them (`expire_legacy_link_proposals`, `backend/app/services/proposal_dismissals.py`), and pending proposals about entities that are gone. `entry_signals` is never pruned; signals are kept as long as their entry.
 
 ---
 

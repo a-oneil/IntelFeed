@@ -216,8 +216,6 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "smtp_password": str,
     "smtp_from_address": str,
     "smtp_max_per_hour": int,
-    # Backup
-    "backup_retention_days": int,
     # Public RSS
     "public_rss_enabled": bool,
     "public_rss_per_feed_limit": int,
@@ -1127,11 +1125,6 @@ SETTING_METADATA: dict[str, dict] = {
         ),
         "group": "email",
     },
-    "backup_retention_days": {
-        "label": "Backup Retention",
-        "description": "Days to keep database backups",
-        "group": "backup",
-    },
     "public_rss_enabled": {
         "label": "Enable Public RSS",
         "description": (
@@ -1487,7 +1480,6 @@ GROUP_LABELS: dict[str, str] = {
     "security": "Security",
     "monitoring": "Monitoring",
     "email": "Email (SMTP)",
-    "backup": "Backup",
     "public_rss": "Public RSS",
 }
 

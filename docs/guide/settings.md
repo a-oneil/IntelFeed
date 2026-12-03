@@ -123,7 +123,7 @@ the image proxy. See [the engine reference](../engine.md).
 **Logs**: automation run history, plus the server's application, error, HTTP,
 task, audit and update logs.
 
-**System**: error monitoring (Sentry), backup retention, and maintenance
+**System**: email, error monitoring (Sentry), and maintenance
 buttons: **Rebuild Search Index**, **Sync Entity Indexes** and
 **Revalidate Autolinks**.
 

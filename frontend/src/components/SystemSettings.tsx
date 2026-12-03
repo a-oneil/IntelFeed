@@ -118,7 +118,6 @@ export default function SystemSettings({
     "rate_limiting",
     "email",
     "monitoring",
-    "backup",
     "public_rss",
   ];
   // A group the backend names but this list doesn't would otherwise render nowhere at all — append the leftovers instead of silently dropping them.
