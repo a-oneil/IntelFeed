@@ -55,6 +55,7 @@ import com.example.intelfeed.theme.TextSecondary
 import com.example.intelfeed.ui.ErrorText
 import com.example.intelfeed.ui.WorkbenchTab
 import com.example.intelfeed.ui.i18n.LocalStrings
+import com.example.intelfeed.ui.i18n.tr
 import java.util.Locale
 
 @Composable
@@ -93,7 +94,7 @@ internal fun WorkbenchQueryBar(
                     WorkbenchTab.MALWARE -> strings.searchMalware
                     WorkbenchTab.CVES -> strings.searchVulnerabilities
                     WorkbenchTab.TTPS -> strings.searchTechniques
-                    else -> "Search ${tab.label.lowercase(Locale.US)}"
+                    else -> tab.displayName().let { tr("Search {0}", if (strings.language == "en") it.lowercase(Locale.US) else it) }
                 }
                 val focus = LocalFocusManager.current
                 OutlinedTextField(
@@ -104,7 +105,7 @@ internal fun WorkbenchQueryBar(
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextSecondary) },
                     trailingIcon = if (query.search.isNotEmpty()) ({
                         IconButton(onClick = { onSearch("") }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search", tint = TextMuted)
+                            Icon(Icons.Default.Close, contentDescription = tr("Clear search"), tint = TextMuted)
                         }
                     }) else null,
                     singleLine = true,
@@ -124,7 +125,7 @@ internal fun WorkbenchQueryBar(
             if (fields.isNotEmpty()) {
                 TextButton(onClick = { editing = true }) {
                     Icon(Icons.Default.Tune, contentDescription = null)
-                    Text(if (filters.isEmpty()) "Filters" else "Filters (${filters.size})", modifier = Modifier.padding(start = 4.dp))
+                    Text(if (filters.isEmpty()) tr("Filters") else tr("Filters ({0})", filters.size), modifier = Modifier.padding(start = 4.dp))
                 }
             }
         }
@@ -134,10 +135,10 @@ internal fun WorkbenchQueryBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             fields.forEach { field ->
                 filters[field.key]?.let { value ->
-                    val label = field.options.find { it.value == value }?.label ?: value
+                    val label = field.options.find { it.value == value }?.let { tr(it.label) } ?: value
                     InputChip(selected = true, onClick = { onFilters(filters - field.key) },
-                        label = { Text("${field.label} · $label") },
-                        trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove ${field.label} filter") })
+                        label = { Text("${tr(field.label)} · $label") },
+                        trailingIcon = { Icon(Icons.Default.Close, contentDescription = tr("Remove {0} filter", tr(field.label))) })
                 }
             }
         }
@@ -163,31 +164,31 @@ private fun WorkbenchFilterSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SlateDark800,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("$title filters", color = TextPrimary, fontWeight = FontWeight.Bold)
+            Text(tr("{0} filters", title), color = TextPrimary, fontWeight = FontWeight.Bold)
             if (error != null) {
                 Text(error, color = TextPrimary)
-                TextButton(onClick = onRetry) { Text("Retry loading filter options") }
+                TextButton(onClick = onRetry) { Text(tr("Retry loading filter options")) }
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 fields.forEach { field ->
                     if (field.options.isEmpty()) {
                         OutlinedTextField(draft[field.key].orEmpty(), { change(field.key, it) },
-                            label = { Text(field.label) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                            placeholder = if (field.key.startsWith("ctx:")) ({ Text("Text, comparison, * for present, ! for missing") }) else null)
+                            label = { Text(tr(field.label)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            placeholder = if (field.key.startsWith("ctx:")) ({ Text(tr("Text, comparison, * for present, ! for missing")) }) else null)
                     } else {
                         var expanded by remember { mutableStateOf(false) }
-                        val value = field.options.find { it.value == draft[field.key] }?.label ?: draft[field.key] ?: field.defaultLabel
+                        val value = field.options.find { it.value == draft[field.key] }?.let { tr(it.label) } ?: draft[field.key] ?: tr(field.defaultLabel)
                         Column {
                             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text("${field.label} · $value", Modifier.weight(1f))
+                                Text("${tr(field.label)} · $value", Modifier.weight(1f))
                                 Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                             }
                             DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-                                DropdownMenuItem(text = { Text(field.defaultLabel) },
+                                DropdownMenuItem(text = { Text(tr(field.defaultLabel)) },
                                     onClick = { change(field.key, ""); expanded = false })
                                 field.options.forEach { choice ->
-                                    DropdownMenuItem(text = { Text(choice.label) },
+                                    DropdownMenuItem(text = { Text(tr(choice.label)) },
                                         onClick = { change(field.key, choice.value); expanded = false })
                                 }
                             }
@@ -196,9 +197,9 @@ private fun WorkbenchFilterSheet(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { draft = hashMapOf() }, enabled = draft.isNotEmpty()) { Text("Reset filters") }
+                TextButton(onClick = { draft = hashMapOf() }, enabled = draft.isNotEmpty()) { Text(tr("Reset filters")) }
                 Button(onClick = { onApply(draft.mapValues { it.value.trim() }.filterValues { it.isNotBlank() }) }) {
-                    Text("Apply filters")
+                    Text(tr("Apply filters"))
                 }
             }
         }

@@ -255,6 +255,7 @@ class ApiContractTest {
         assertEquals("all", url.queryParameter("facet"))
         assertEquals("true", url.queryParameter("include_handled"))
         assertEquals("5", url.queryParameter("min_attention"))
+        assertEquals("100", url.queryParameter("limit"))
         assertEquals("CVE-2026-0001", row.mergedFrom.single().entityKey)
         ok(threat)
         api.updateThreatState(row.entityType, row.entityKey, "30d", com.example.intelfeed.data.model.ThreatStateUpdate("muted"))

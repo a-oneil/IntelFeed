@@ -100,6 +100,7 @@ import com.example.intelfeed.ui.entity.EntityProfile
 import com.example.intelfeed.ui.entity.EntityRef
 import com.example.intelfeed.ui.entity.EntityUiState
 import com.example.intelfeed.ui.entity.EntityViewModel
+import com.example.intelfeed.ui.i18n.tr
 import com.example.intelfeed.util.Clipboard
 import com.example.intelfeed.util.ExternalLinks
 import java.text.NumberFormat
@@ -174,11 +175,11 @@ fun EntityProfileScreen(
                         IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextSecondary) }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             if (type.supportsHuntPack && !profile.placeholder) {
-                                DropdownMenuItem(text = { Text("Hunt pack") }, onClick = { menuOpen = false; showHuntPack = true })
+                                DropdownMenuItem(text = { Text(tr("Hunt pack")) }, onClick = { menuOpen = false; showHuntPack = true })
                             }
                             if (type == EntityType.RULE && !profile.placeholder && serverUrl.isNotBlank()) {
                                 DropdownMenuItem(
-                                    text = { Text("Open web editor") },
+                                    text = { Text(tr("Open web editor")) },
                                     onClick = {
                                         menuOpen = false
                                         ExternalLinks.openWorkbenchRecord(context, serverUrl, "rule", profile.serverId)
@@ -227,6 +228,7 @@ fun EntityProfileScreen(
                                 val label = when (t) {
                                     ProfileTab.ARTICLES -> (state.articles.total ?: profile.articleCount.takeIf { it > 0 })?.let { "Articles · ${compact(it)}" } ?: t.label
                                     ProfileTab.NOTES -> if (state.notes.isNotEmpty()) "Notes · ${state.notes.size}" else t.label
+                                    ProfileTab.HISTORY -> tr(t.label)
                                     else -> t.label
                                 }
                                 Tab(selected = tab == t, onClick = { tab = t }, text = { Text(label, color = if (tab == t) type.color() else TextMuted) })
@@ -588,7 +590,7 @@ private fun RelationshipRow(rel: EntityRelationship, profile: EntityProfile, onO
                 }
                 rel.source?.takeIf { it.startsWith("analyst") }?.let { Pill("Analyst", CyberAmber) }
             }
-            TextButton(onClick = { onEvidence(rel.id) }) { Text("Evidence and reviews") }
+            TextButton(onClick = { onEvidence(rel.id) }) { Text(tr("Evidence and reviews")) }
         }
     }
 }

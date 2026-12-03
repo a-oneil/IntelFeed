@@ -408,7 +408,8 @@ interface IntelFeedApi {
         @Query("window") window: String,
         @Query("min_attention") minimumSources: Int,
         @Query("include_handled") includeHandled: Boolean,
-        @Query("limit") limit: Int = 40
+        // The most the server allows; the board has no second page.
+        @Query("limit") limit: Int = 100
     ): CursorPage<BoardThreat>
 
     @PUT("api/threat-board/{type}/{key}/state")

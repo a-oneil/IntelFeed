@@ -24,7 +24,8 @@ import com.example.intelfeed.data.model.Cwe
 import com.example.intelfeed.data.model.DailySummary
 import com.example.intelfeed.data.model.DayIntel
 import com.example.intelfeed.data.model.DetectionRule
-import com.example.intelfeed.data.model.RuleHistory
+import com.example.intelfeed.data.model.RuleCommitTimeline
+import com.example.intelfeed.data.model.RuleVersion
 import com.example.intelfeed.data.model.ShareLink
 import com.example.intelfeed.data.model.DiscoveredFeed
 import com.example.intelfeed.data.model.EntityNote
@@ -153,9 +154,10 @@ data class DayScope(
 data class OffsetPage<T>(val items: List<T>, val total: Int?, val hasMore: Boolean, val nextOffset: Int)
 
 /** Campaigns only supports status on the server. Walk its pages until this page of name
- * matches is full. The resume offset counts server rows, including non-matches. */
+ * matches is full, or with [stopEarly] until a server page has any match, so a list can show
+ * it while the rest loads. The resume offset counts server rows, including non-matches. */
 internal suspend fun searchCampaignPage(
-    search: String, offset: Int, limit: Int, fetch: suspend (Int) -> OffsetPage<Campaign>
+    search: String, offset: Int, limit: Int, stopEarly: Boolean = false, fetch: suspend (Int) -> OffsetPage<Campaign>
 ): OffsetPage<Campaign> {
     require(limit > 0)
     val matches = mutableListOf<Campaign>()
@@ -175,6 +177,7 @@ internal suspend fun searchCampaignPage(
             return OffsetPage(matches, if (offset == 0) matches.size else null, false, maxOf(start, page.nextOffset))
         }
         start = page.nextOffset
+        if (stopEarly && matches.isNotEmpty()) return OffsetPage(matches, null, true, start)
     }
 }
 
@@ -655,10 +658,9 @@ class IntelFeedRepository(
         getApi().markThreadOpened(threadId).requireSuccess()
     }
 
-    suspend fun getRuleHistory(id: String): Result<RuleHistory> = apiCall {
-        val api = getApi()
-        RuleHistory(api.getRuleVersions(id), api.getRuleCommits(id))
-    }
+    suspend fun getRuleVersions(id: String): Result<List<RuleVersion>> = apiCall { getApi().getRuleVersions(id) }
+
+    suspend fun getRuleCommits(id: String): Result<RuleCommitTimeline> = apiCall { getApi().getRuleCommits(id) }
 
     suspend fun getHuntPack(type: String, key: String, scope: String) = apiCall { getApi().getHuntPack(type, key, scope) }
 
@@ -748,13 +750,13 @@ class IntelFeedRepository(
     }
 
     suspend fun getCampaigns(
-        search: String? = null, offset: Int = 0, limit: Int = PAGE, status: String? = null
+        search: String? = null, offset: Int = 0, limit: Int = PAGE, status: String? = null, stopEarly: Boolean = false
     ): Result<OffsetPage<Campaign>> = apiCall {
         val api = getApi()
         if (search.isNullOrBlank()) {
             api.getCampaigns(status, limit, offset).toOffsetPage(offset)
         } else {
-            searchCampaignPage(search.trim(), offset, limit) { start ->
+            searchCampaignPage(search.trim(), offset, limit, stopEarly) { start ->
                 api.getCampaigns(status, limit = 100, offset = start).toOffsetPage(start)
             }
         }

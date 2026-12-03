@@ -31,6 +31,7 @@ import com.example.intelfeed.theme.TextSecondary
 import com.example.intelfeed.ui.ErrorText
 import com.example.intelfeed.ui.components.CardSurface
 import com.example.intelfeed.ui.components.ErrorState
+import com.example.intelfeed.ui.i18n.tr
 import com.example.intelfeed.ui.components.InlineLoading
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,15 +50,15 @@ fun RelationshipEvidenceSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Text("Relationship evidence", color = TextPrimary, fontWeight = FontWeight.Bold) }
+            item { Text(tr("Relationship evidence"), color = TextPrimary, fontWeight = FontWeight.Bold) }
             val data = evidence
             when {
                 error != null -> item { ErrorState(error.orEmpty(), onRetry = { retry++ }) }
                 data == null -> item { InlineLoading() }
                 else -> {
                     item {
-                        val count = if (data.articleCount > data.articles.size) "Showing ${data.articles.size} of ${data.articleCount} articles"
-                            else "${data.articleCount} ${if (data.articleCount == 1) "article" else "articles"}"
+                        val count = if (data.articleCount > data.articles.size) tr("Showing {0} of {1} articles", data.articles.size, data.articleCount)
+                            else tr(if (data.articleCount == 1) "{0} article" else "{0} articles", data.articleCount)
                         Text(listOfNotNull(count, data.verdict).joinToString(" · "), color = CyberBlue)
                     }
                     items(data.articles, key = { it.entryId }) { article ->
@@ -69,21 +70,21 @@ fun RelationshipEvidenceSheet(
                                     Text("“$it”", color = TextPrimary)
                                 }
                                 if (article.passages.isEmpty() && article.analysisSentence.isNullOrBlank()) {
-                                    article.sourceOnly?.let { Text("Source entity · $it", color = TextSecondary) }
-                                    article.targetOnly?.let { Text("Target entity · $it", color = TextSecondary) }
+                                    article.sourceOnly?.let { Text(tr("Source entity · {0}", it), color = TextSecondary) }
+                                    article.targetOnly?.let { Text(tr("Target entity · {0}", it), color = TextSecondary) }
                                 }
-                                TextButton(onClick = { onOpenEntry(article.entryId) }) { Text("Read article") }
+                                TextButton(onClick = { onOpenEntry(article.entryId) }) { Text(tr("Read article")) }
                             }
                         }
                     }
-                    item { Text(if (data.reviews.isEmpty()) "No reviews yet" else "Reviews (${data.reviews.size})", color = TextPrimary, fontWeight = FontWeight.Bold) }
+                    item { Text(if (data.reviews.isEmpty()) tr("No reviews yet") else tr("Reviews ({0})", data.reviews.size), color = TextPrimary, fontWeight = FontWeight.Bold) }
                     items(data.reviews) { review ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(listOfNotNull(review.reviewer, review.verdict, review.confidence).joinToString(" · "), color = CyberBlue)
-                            if (!review.counted) Text("Excluded from the verdict", color = TextSecondary)
+                            if (!review.counted) Text(tr("Excluded from the verdict"), color = TextSecondary)
                             review.reason?.let { Text(it, color = TextPrimary) }
                             review.quote?.let { Text("“$it”", color = TextSecondary) }
-                            review.entryId?.let { id -> TextButton(onClick = { onOpenEntry(id) }) { Text(review.entryTitle ?: "Read article") } }
+                            review.entryId?.let { id -> TextButton(onClick = { onOpenEntry(id) }) { Text(review.entryTitle ?: tr("Read article")) } }
                         }
                     }
                 }

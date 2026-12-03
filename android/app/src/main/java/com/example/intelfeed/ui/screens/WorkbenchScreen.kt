@@ -68,6 +68,7 @@ import com.example.intelfeed.ui.IntelFeedUiState
 import com.example.intelfeed.ui.IntelFeedViewModel
 import com.example.intelfeed.ui.WorkbenchTab
 import com.example.intelfeed.ui.i18n.LocalStrings
+import com.example.intelfeed.ui.i18n.tr
 import com.example.intelfeed.ui.workbench.AttackMatrixView
 import com.example.intelfeed.ui.workbench.HuntPackSheet
 import com.example.intelfeed.ui.entity.RelationshipEvidenceSheet
@@ -192,10 +193,10 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
                                 )
                             } else {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                                    EmptyState(Icons.Default.Hub, "No results",
-                                        if (query.filters.isNotEmpty() || query.search.isNotBlank()) "No items match your search and filters." else "There’s nothing in this section yet.")
+                                    EmptyState(Icons.Default.Hub, tr("No results"),
+                                        tr(if (query.filters.isNotEmpty() || query.search.isNotBlank()) "No items match your search and filters." else "There’s nothing in this section yet."))
                                     if (query.filters.isNotEmpty() || query.search.isNotBlank()) {
-                                        TextButton(onClick = viewModel::clearWorkbenchQuery) { Text("Clear search and filters") }
+                                        TextButton(onClick = viewModel::clearWorkbenchQuery) { Text(tr("Clear search and filters")) }
                                     }
                                 }
                             }

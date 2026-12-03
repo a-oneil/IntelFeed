@@ -43,6 +43,7 @@ import com.example.intelfeed.theme.SlateDark900
 import com.example.intelfeed.theme.TextMuted
 import com.example.intelfeed.theme.TextPrimary
 import com.example.intelfeed.ui.WorkbenchTab
+import com.example.intelfeed.ui.i18n.tr
 import com.example.intelfeed.ui.i18n.LocalStrings
 
 @Composable
@@ -53,7 +54,7 @@ internal fun WorkbenchTab.displayName(): String {
         WorkbenchTab.MALWARE -> strings.tabMalware
         WorkbenchTab.CVES -> strings.tabVulnerabilities
         WorkbenchTab.TTPS -> strings.tabTechniques
-        else -> label
+        else -> tr(label)
     }
 }
 
@@ -88,7 +89,7 @@ internal fun WorkbenchTabPicker(
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { open = true }) {
-        Text("All tabs")
+        Text(tr("All tabs"))
         Icon(Icons.Default.ArrowDropDown, contentDescription = null)
     }
     if (!open) return
@@ -96,7 +97,8 @@ internal fun WorkbenchTabPicker(
     var search by rememberSaveable { mutableStateOf("") }
     val query = search.trim()
     val matches = tabs.map { it to it.displayName() }.filter { (_, label) -> label.contains(query, ignoreCase = true) }
-    val showRequirements = "Requirements".contains(query, ignoreCase = true)
+    val requirements = tr("Requirements")
+    val showRequirements = requirements.contains(query, ignoreCase = true)
 
     ModalBottomSheet(
         onDismissRequest = { open = false },
@@ -107,7 +109,7 @@ internal fun WorkbenchTabPicker(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                label = { Text("Find a tab") },
+                label = { Text(tr("Find a tab")) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -136,12 +138,12 @@ internal fun WorkbenchTabPicker(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Requirements", color = TextPrimary)
+                            Text(requirements, color = TextPrimary)
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
                         }
                     }
                 } else if (matches.isEmpty()) {
-                    item { Text("No matching tabs", modifier = Modifier.padding(12.dp), color = TextMuted) }
+                    item { Text(tr("No matching tabs"), modifier = Modifier.padding(12.dp), color = TextMuted) }
                 }
             }
         }

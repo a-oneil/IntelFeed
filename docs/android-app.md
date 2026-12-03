@@ -68,7 +68,7 @@ try a build from a PR that is not merged yet.
 | **Requirements** | The server's intelligence requirements and the articles that match them. |
 | **Alerts** | Background notifications, checked about every 15 minutes (`notifications/IntelNotificationWorker.kt`): new unread articles in your campaigns and saved searches, and every unread Priority Queue item at or above the score set in Settings (default 9.5). Each article or story alerts once; a story doesn't alert again as it grows. Tapping one opens the article or story. |
 | **Share to IntelFeed** | Share an http(s) link from a browser and pick "Add to IntelFeed". After you confirm, the app adds the page as an article (`POST /api/entries/ingest/url`). |
-| **Languages** | English, Spanish, French, German, Ukrainian, Russian, Chinese, Japanese, Portuguese and Italian (`ui/i18n/AppStrings.kt`). |
+| **Languages** | English, Spanish, French, German, Ukrainian, Russian, Chinese, Japanese, Portuguese and Italian (`ui/i18n/AppStrings.kt`, and `ui/i18n/WorkbenchStrings.kt` for the Workbench). |
 
 
 ---

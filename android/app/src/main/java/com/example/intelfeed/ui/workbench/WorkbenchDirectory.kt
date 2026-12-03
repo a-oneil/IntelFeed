@@ -29,7 +29,7 @@ sealed interface WorkbenchRow {
         override val key: String, val title: String, val action: String, val description: String? = null,
         val source: String? = null, val confidence: String? = null, val appliedBy: String? = null,
         val entity: EntityRef? = null, val entryId: String? = null, val entryTitle: String? = null,
-        val relationshipId: String? = null
+        val relationshipId: String? = null, val duplicateOf: String? = null
     ) : WorkbenchRow
 
     data class Note(val item: TelemetryNote) : WorkbenchRow {
@@ -197,7 +197,7 @@ internal suspend fun IntelFeedRepository.fetchWorkbenchPage(
         WorkbenchTab.PRODUCTS -> getProducts(search, offset, filters = params).rows { WorkbenchRow.Entity(it.toWorkbenchItem()) }
         WorkbenchTab.COUNTRIES -> getCountries(search, offset, filters = params).rows { WorkbenchRow.Entity(it.toWorkbenchItem()) }
         WorkbenchTab.RULES -> getDetectionRules(search, offset, filters = params).rows { WorkbenchRow.Entity(it.toWorkbenchItem()) }
-        WorkbenchTab.CAMPAIGNS -> getCampaigns(search, offset, status = params["status"]).rows { WorkbenchRow.Entity(it.toWorkbenchItem()) }
+        WorkbenchTab.CAMPAIGNS -> getCampaigns(search, offset, status = params["status"], stopEarly = true).rows { WorkbenchRow.Entity(it.toWorkbenchItem()) }
         WorkbenchTab.MITIGATIONS -> getMitigations(search, offset, filters = params).rows { WorkbenchRow.Entity(it.toWorkbenchItem()) }
         WorkbenchTab.REVIEW_QUEUE, WorkbenchTab.REVIEW_HISTORY ->
             getReviewFeed(tab == WorkbenchTab.REVIEW_HISTORY, search, offset, params).rows { row ->
@@ -210,7 +210,7 @@ internal suspend fun IntelFeedRepository.fetchWorkbenchPage(
             }
         WorkbenchTab.REVIEW_ENTITIES -> getReviewEntities(search, offset, params).rows { row ->
             WorkbenchRow.Review("${row.entityType}:${row.id}", row.name, row.status,
-                description = row.duplicateOf?.let { "Possible duplicate of $it" }, confidence = row.confidence,
+                duplicateOf = row.duplicateOf, confidence = row.confidence,
                 entity = EntityType.fromKey(row.entityType)?.let { EntityRef(it, row.id, row.name) },
                 entryId = row.entryId, entryTitle = row.entryTitle)
         }

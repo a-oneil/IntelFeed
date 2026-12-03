@@ -54,6 +54,8 @@ import com.example.intelfeed.ui.components.ErrorState
 import com.example.intelfeed.ui.components.InlineLoading
 import com.example.intelfeed.ui.components.Pill
 import com.example.intelfeed.ui.entity.EntityRef
+import com.example.intelfeed.ui.i18n.LocalStrings
+import com.example.intelfeed.ui.i18n.tr
 import com.example.intelfeed.ui.reader.ReaderFontSize
 import com.example.intelfeed.util.ExternalLinks
 import com.example.intelfeed.util.MarkdownText
@@ -77,32 +79,33 @@ fun ThreatCard(
                 Text(threat.label, modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Column {
                     IconButton(onClick = { menu = true }, enabled = !busy) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Change state for ${threat.label}", tint = TextSecondary)
+                        Icon(Icons.Default.MoreVert, contentDescription = tr("Change state for {0}", threat.label), tint = TextSecondary)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         listOf("tracked" to "Track", "handled" to "Mark handled", "muted" to "Dismiss", "open" to "Reopen")
                             .filter { it.first != threat.state }.forEach { (state, label) ->
-                                DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; onState(state) })
+                                DropdownMenuItem(text = { Text(tr(label)) }, onClick = { menu = false; onState(state) })
                             }
                     }
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Pill(type?.label ?: "Story", CyberBlue)
-                Pill(threat.state.replaceFirstChar { it.uppercase() }, TextSecondary)
+                Pill(tr(type?.label ?: "Story"), CyberBlue)
+                Pill(tr(threat.state.replaceFirstChar { it.uppercase() }), TextSecondary)
                 if (threat.isKev) Pill("CISA KEV", CyberAmber)
-                if (threat.inStack) Pill("In your stack", CyberAmber)
+                if (threat.inStack) Pill(tr("In your stack"), CyberAmber)
             }
             (threat.brief?.takeIf { it.isNotBlank() } ?: threat.headline?.title)?.let { Text(it, color = TextSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis) }
-            Text("${threat.stories} ${if (threat.stories == 1) "story" else "stories"} · ${threat.attention} ${if (threat.attention == 1) "source" else "sources"}",
+            Text(tr(if (threat.stories == 1) "{0} story" else "{0} stories", threat.stories) + " · " +
+                tr(if (threat.attention == 1) "{0} source" else "{0} sources", threat.attention),
                 fontSize = 12.sp, color = TextMuted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (!story && type != null) TextButton(onClick = { onOpenEntity(EntityRef(type, threat.entityKey, threat.label)) }) { Text("Profile") }
+                if (!story && type != null) TextButton(onClick = { onOpenEntity(EntityRef(type, threat.entityKey, threat.label)) }) { Text(tr("Profile")) }
                 val slug = threat.threadSlug ?: threat.entityKey.takeIf { story }
-                if (slug != null) TextButton(onClick = { onOpenThread(slug, threat.threadTitle ?: threat.label) }) { Text("Story") }
-                threat.headline?.entryId?.let { id -> TextButton(onClick = { onOpenEntry(id) }) { Text("Lead article") } }
+                if (slug != null) TextButton(onClick = { onOpenThread(slug, threat.threadTitle ?: threat.label) }) { Text(tr("Story")) }
+                threat.headline?.entryId?.let { id -> TextButton(onClick = { onOpenEntry(id) }) { Text(tr("Lead article")) } }
                 if (!story && threat.entityType in setOf("threat_actor", "malware", "cve")) {
-                    TextButton(onClick = onHuntPack) { Text("Hunt pack") }
+                    TextButton(onClick = onHuntPack) { Text(tr("Hunt pack")) }
                 }
                 threat.mergedFrom.forEach { entity ->
                     EntityType.fromKey(entity.entityType)?.let { foldedType ->
@@ -114,12 +117,17 @@ fun ThreatCard(
     }
 }
 
+/** The server's lowercase status; English keeps it as sent. */
+@Composable
+private fun reportStatus(status: String): String =
+    if (LocalStrings.current.language == "en") status else tr(status.replaceFirstChar { it.uppercase() })
+
 @Composable
 fun ReportCard(report: IntelReport, onOpen: () -> Unit) {
     CardSurface(Modifier.clickable(onClick = onOpen)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(report.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("${report.tlp} · ${report.status} · v${report.version}", color = CyberBlue, fontSize = 13.sp)
+            Text("${report.tlp} · ${reportStatus(report.status)} · v${report.version}", color = CyberBlue, fontSize = 13.sp)
             report.summary?.takeIf { it.isNotBlank() }?.let { Text(it, color = TextSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
     }
@@ -134,6 +142,7 @@ fun ReportSheet(
     serverUrl: String, isAdmin: Boolean, onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val strings = LocalStrings.current
     var markdown by remember(report.id) { mutableStateOf<String?>(null) }
     var error by remember(report.id) { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
@@ -154,10 +163,10 @@ fun ReportSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Text("${report.tlp} · ${report.status} · v${report.version}", color = CyberBlue)
+                Text("${report.tlp} · ${reportStatus(report.status)} · v${report.version}", color = CyberBlue)
                 if (serverUrl.isNotBlank()) {
                     TextButton(onClick = { ExternalLinks.openWorkbenchRecord(context, serverUrl, "report", report.id) }) {
-                        Text("Open web editor")
+                        Text(tr("Open web editor"))
                     }
                 }
                 if (report.allowsPublicLink) {
@@ -170,11 +179,11 @@ fun ReportSheet(
                                 { shareError = ErrorText.describe(it) })
                             sharing = false
                         }
-                    }) { Text("Share public link") }
+                    }) { Text(tr("Share public link")) }
                 }
                 // The server only tells you about your own link, but an admin's revoke removes everyone's.
                 if (hasPublicLink || isAdmin) {
-                    TextButton(enabled = !checkingLink && !sharing, onClick = { confirmRevoke = true }) { Text("Revoke public link") }
+                    TextButton(enabled = !checkingLink && !sharing, onClick = { confirmRevoke = true }) { Text(tr("Revoke public link")) }
                 }
                 shareError?.let { Text(it, color = CyberAmber) }
             }
@@ -192,9 +201,9 @@ fun ReportSheet(
     if (confirmRevoke) {
         AlertDialog(
             onDismissRequest = { confirmRevoke = false },
-            title = { Text("Revoke public link?") },
-            text = { Text(if (isAdmin) "All public links to this report will stop working."
-                else "People who have your link will lose access through it.") },
+            title = { Text(tr("Revoke public link?")) },
+            text = { Text(tr(if (isAdmin) "All public links to this report will stop working."
+                else "People who have your link will lose access through it.")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRevoke = false
@@ -203,13 +212,13 @@ fun ReportSheet(
                     scope.launch {
                         repository.revokeReportShare(report.id).fold(
                             { hasPublicLink = false },
-                            { shareError = if ((it as? HttpException)?.code() == 404) "This report has no active public links."
+                            { shareError = if ((it as? HttpException)?.code() == 404) strings.tr("This report has no active public links.")
                                 else ErrorText.describe(it) })
                         sharing = false
                     }
-                }) { Text("Revoke") }
+                }) { Text(tr("Revoke")) }
             },
-            dismissButton = { TextButton(onClick = { confirmRevoke = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmRevoke = false }) { Text(tr("Cancel")) } }
         )
     }
 }
@@ -229,7 +238,7 @@ fun TelemetryNoteCard(note: TelemetryNote) {
             }
             val byline = listOfNotNull(note.username, note.createdAt?.take(10)).joinToString(" · ")
             if (byline.isNotEmpty()) Text(byline, color = TextMuted, fontSize = 12.sp)
-            note.url?.let { url -> TextButton(onClick = { ExternalLinks.openInBrowser(context, url) }) { Text("Open source link") } }
+            note.url?.let { url -> TextButton(onClick = { ExternalLinks.openInBrowser(context, url) }) { Text(tr("Open source link")) } }
         }
     }
 }
@@ -240,13 +249,13 @@ fun ReviewCard(row: WorkbenchRow.Review, onEntity: (EntityRef) -> Unit, onEntry:
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(row.action.replace('_', ' ').replaceFirstChar { it.uppercase() }, color = CyberBlue, fontSize = 13.sp)
             Text(row.title, color = TextPrimary, fontWeight = FontWeight.Bold)
-            row.description?.let { Text(it, color = TextSecondary) }
-            val details = listOfNotNull(row.source?.replace('_', ' '), row.confidence?.let { "$it confidence" },
-                row.appliedBy?.let { "Applied by ${it.replace('_', ' ')}" })
+            (row.duplicateOf?.let { tr("Possible duplicate of {0}", it) } ?: row.description)?.let { Text(it, color = TextSecondary) }
+            val details = listOfNotNull(row.source?.replace('_', ' '), row.confidence?.let { tr("{0} confidence", it) },
+                row.appliedBy?.let { tr("Applied by {0}", it.replace('_', ' ')) })
             if (details.isNotEmpty()) Text(details.joinToString(" · "), color = TextMuted, fontSize = 13.sp)
-            row.entity?.let { ref -> TextButton(onClick = { onEntity(ref) }) { Text("Open profile") } }
-            row.entryId?.let { id -> TextButton(onClick = { onEntry(id) }) { Text(row.entryTitle?.ifBlank { null } ?: "Read source article") } }
-            row.relationshipId?.let { id -> TextButton(onClick = { onEvidence(id) }) { Text("Evidence and reviews") } }
+            row.entity?.let { ref -> TextButton(onClick = { onEntity(ref) }) { Text(tr("Open profile")) } }
+            row.entryId?.let { id -> TextButton(onClick = { onEntry(id) }) { Text(row.entryTitle?.ifBlank { null } ?: tr("Read source article")) } }
+            row.relationshipId?.let { id -> TextButton(onClick = { onEvidence(id) }) { Text(tr("Evidence and reviews")) } }
         }
     }
 }

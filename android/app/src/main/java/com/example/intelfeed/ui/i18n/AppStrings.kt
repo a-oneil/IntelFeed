@@ -18,6 +18,9 @@ fun FeedFilter.localizedLabel(s: AppStrings): String = when (this) {
 }
 
 data class AppStrings(
+    // Picks the column in WorkbenchStrings.kt
+    val language: String = "en",
+
     // App & Navigation
     val appName: String = "IntelFeed",
     val navFeed: String = "Feed",
@@ -124,6 +127,7 @@ data class AppStrings(
 val EnglishStrings = AppStrings()
 
 val SpanishStrings = AppStrings(
+    language = "es",
     navFeed = "Titulares",
     navWorkbench = "Workbench",
     navSearch = "Buscar",
@@ -192,6 +196,7 @@ val SpanishStrings = AppStrings(
 )
 
 val FrenchStrings = AppStrings(
+    language = "fr",
     navFeed = "Flux",
     navWorkbench = "Atelier",
     navSearch = "Recherche",
@@ -260,6 +265,7 @@ val FrenchStrings = AppStrings(
 )
 
 val GermanStrings = AppStrings(
+    language = "de",
     navFeed = "Feed",
     navWorkbench = "Workbench",
     navSearch = "Suche",
@@ -328,6 +334,7 @@ val GermanStrings = AppStrings(
 )
 
 val UkrainianStrings = AppStrings(
+    language = "uk",
     navFeed = "Стрічка",
     navWorkbench = "Аналітика",
     navSearch = "Пошук",
@@ -396,6 +403,7 @@ val UkrainianStrings = AppStrings(
 )
 
 val RussianStrings = AppStrings(
+    language = "ru",
     navFeed = "Лента",
     navWorkbench = "Аналитика",
     navSearch = "Поиск",
@@ -464,6 +472,7 @@ val RussianStrings = AppStrings(
 )
 
 val ChineseStrings = AppStrings(
+    language = "zh",
     navFeed = "信息流",
     navWorkbench = "工作台",
     navSearch = "搜索",
@@ -532,6 +541,7 @@ val ChineseStrings = AppStrings(
 )
 
 val JapaneseStrings = AppStrings(
+    language = "ja",
     navFeed = "フィード",
     navWorkbench = "ワークベンチ",
     navSearch = "検索",
@@ -600,6 +610,7 @@ val JapaneseStrings = AppStrings(
 )
 
 val PortugueseStrings = AppStrings(
+    language = "pt",
     navFeed = "Feed",
     navWorkbench = "Painel",
     navSearch = "Pesquisar",
@@ -668,6 +679,7 @@ val PortugueseStrings = AppStrings(
 )
 
 val ItalianStrings = AppStrings(
+    language = "it",
     navFeed = "Feed",
     navWorkbench = "Workbench",
     navSearch = "Cerca",

@@ -58,8 +58,6 @@ data class RuleCommitTimeline(
     val commits: List<UpstreamCommit> = emptyList()
 )
 
-data class RuleHistory(val versions: List<RuleVersion>, val upstream: RuleCommitTimeline)
-
 @Serializable
 data class IntelReport(
     val id: String,
