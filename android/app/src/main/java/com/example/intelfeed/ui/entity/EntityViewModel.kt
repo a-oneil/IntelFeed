@@ -3,6 +3,8 @@ package com.example.intelfeed.ui.entity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.intelfeed.data.model.EntityNote
+import com.example.intelfeed.data.model.RuleCommitTimeline
+import com.example.intelfeed.data.model.RuleVersion
 import com.example.intelfeed.data.model.EntityRelationship
 import com.example.intelfeed.data.model.EntityType
 import com.example.intelfeed.data.model.EntryItem
@@ -54,6 +56,14 @@ data class TimelineUiState(
     val shownEvents: Int = TimelinePresentation.PAGE
 )
 
+/** Half of a rule's History tab: its saved versions or its upstream commits. */
+data class HistoryPart<T>(val data: T? = null, val loading: Boolean = false, val error: String? = null) {
+    val needsLoad: Boolean get() = data == null && !loading
+
+    fun loaded(result: Result<T>): HistoryPart<T> =
+        result.fold({ HistoryPart(it) }, { HistoryPart(error = ErrorText.describe(it)) })
+}
+
 data class EntityUiState(
     val profile: EntityProfile? = null,
     val loading: Boolean = true,
@@ -66,6 +76,9 @@ data class EntityUiState(
     val graphError: String? = null,
     // Time window for the graph (window_days); null = all time.
     val graphWindowDays: Int? = null,
+    // Loaded apart, so one can show when the other fails.
+    val ruleVersions: HistoryPart<List<RuleVersion>> = HistoryPart(),
+    val ruleCommits: HistoryPart<RuleCommitTimeline> = HistoryPart(),
     val notes: List<EntityNote> = emptyList(),
     val notesLoaded: Boolean = false,
     val notesLoading: Boolean = false,
@@ -87,7 +100,7 @@ class EntityViewModel(
     private val type: EntityType,
     private val idOrName: String,
     private val name: String?,
-    private val repository: IntelFeedRepository,
+    internal val repository: IntelFeedRepository,
     private val messenger: UiMessenger
 ) : ViewModel() {
 
@@ -137,6 +150,26 @@ class EntityViewModel(
                     }
                 }
             )
+        }
+    }
+
+    /** Loads whichever half is missing, so a retry keeps the half that worked. */
+    fun loadRuleHistory() {
+        val profile = _state.value.profile ?: return
+        if (type != EntityType.RULE || profile.placeholder) return
+        if (_state.value.ruleVersions.needsLoad) {
+            _state.update { it.copy(ruleVersions = HistoryPart(loading = true)) }
+            viewModelScope.launch {
+                val result = repository.getRuleVersions(profile.serverId)
+                _state.update { it.copy(ruleVersions = it.ruleVersions.loaded(result)) }
+            }
+        }
+        if (_state.value.ruleCommits.needsLoad) {
+            _state.update { it.copy(ruleCommits = HistoryPart(loading = true)) }
+            viewModelScope.launch {
+                val result = repository.getRuleCommits(profile.serverId)
+                _state.update { it.copy(ruleCommits = it.ruleCommits.loaded(result)) }
+            }
         }
     }
 

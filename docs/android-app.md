@@ -9,10 +9,15 @@ server. It talks to the same REST API as the web app and uses the same
 accounts, feeds, entities, notes, tags and campaigns. The source is in
 [`android/`](../android/).
 
-It is a **mobile companion**, not a copy of the web app. It covers reading and
-triage, search, entity profiles and a read-only part of the workbench.
-Dashboards, detection-rule authoring, automation, reports, the copilot and the
-admin pages are web-only.
+The **mobile workbench** opens on **Threat actors**. Swipe the tab strip to
+browse the directories, or tap **All tabs** and type a name to jump straight
+to a tab. Threat board, Reports and Telemetry notes follow Watchlist. Admins
+also see four review tabs. Each tab remembers its search and filters when
+you switch. Tap an applied filter to remove it.
+
+Use **Open web editor** on a report or in a detection rule’s menu to continue
+editing on your server. The web app also includes dashboards, automation,
+copilot and administration tools.
 
 ---
 
@@ -54,13 +59,16 @@ try a build from a PR that is not merged yet.
 | **Read aloud** | Text-to-speech on the phone, with a choice of voice (`ui/reader/ArticleSpeaker.kt`). URLs, hashes and code are rewritten so they read sensibly. |
 | **Translation** | Translation on the phone with Google ML Kit (`util/ArticleTranslator.kt`). Language models download the first time you use them. |
 | **Search** | Unified search (`POST /api/search/unified`) with autocomplete, search operators and saved searches. |
-| **Entity profiles** | A profile for each entity type: description, mentions over time, timeline, relationship graph (`ui/entity/EntityGraphView.kt`), story threads, "what's new", watchlist and entity notes. |
+| **Entity profiles** | Descriptions, mentions over time, timelines, relationship graphs, story threads, watch modes and entity notes. Open a relationship to read its evidence and per-article reviews. Open History on a detection rule to inspect saved versions and upstream commits. |
 | **Story threads** | Open a thread from a Priority Queue story row or a similar-article link. |
-| **Workbench** | ATT&CK matrix (`ui/workbench/AttackMatrixView.kt`) and the ransomware victim tracker (`ui/workbench/RansomwareView.kt`). Both are read-only. |
+| **Threat board** | Review related threats, stories and CVEs, open the reporting, track or dismiss a threat, or draft and download its hunt pack. |
+| **Workbench directories** | Browse and filter actors, malware, vulnerabilities, techniques, weaknesses, observables, tools, vendors, products, countries, detection rules, campaigns and mitigations. The ATT&CK matrix, ransomware tracker, watchlist and telemetry notes each have their own tab. |
+| **Reports** | Read reports and share or revoke a public link when the marking allows it. |
+| **Review** | Admins can inspect the proposal queue, entities, unreviewed relationships and decision history, including the evidence and the person or process behind a decision. |
 | **Requirements** | The server's intelligence requirements and the articles that match them. |
 | **Alerts** | Background notifications, checked about every 15 minutes (`notifications/IntelNotificationWorker.kt`): new unread articles in your campaigns and saved searches, and every unread Priority Queue item at or above the score set in Settings (default 9.5). Each article or story alerts once; a story doesn't alert again as it grows. Tapping one opens the article or story. |
 | **Share to IntelFeed** | Share an http(s) link from a browser and pick "Add to IntelFeed". After you confirm, the app adds the page as an article (`POST /api/entries/ingest/url`). |
-| **Languages** | English, Spanish, French, German, Ukrainian, Russian, Chinese, Japanese, Portuguese and Italian (`ui/i18n/AppStrings.kt`). |
+| **Languages** | English, Spanish, French, German, Ukrainian, Russian, Chinese, Japanese, Portuguese and Italian (`ui/i18n/AppStrings.kt`, and `ui/i18n/WorkbenchStrings.kt` for the Workbench). |
 
 
 ---
@@ -110,11 +118,13 @@ cd android
 | Android Gradle plugin / Kotlin | 9.0.1 / 2.3.20 | `gradle/libs.versions.toml` |
 | Version | `versionCode` + `versionName` | `version.properties` |
 
-The tests are JVM unit tests in `app/src/test/`: API-contract and
-serialization tests against a mock server, URL and date helpers, alert
-timing, navigation routes, and the matrix and ransomware screens. There is one
-on-device test in `app/src/androidTest/`. CI does not run it, because it needs
-an emulator.
+The JVM suite in `app/src/test/` covers API contracts and serialization
+against a mock server, URL and date helpers, alert timing, navigation routes,
+and the matrix and ransomware screens. The device suite in
+`app/src/androidTest/` checks notification delivery, direct access to Workbench
+tabs, and filter results. On Android 13 or newer, install the debug app and
+grant it notification permission on the test device. From `android/`, run
+`./gradlew :app:connectedDebugAndroidTest`.
 
 ---
 

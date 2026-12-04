@@ -15,6 +15,10 @@ import com.example.intelfeed.data.model.CursorPage
 import com.example.intelfeed.data.model.Cve
 import com.example.intelfeed.data.model.Cwe
 import com.example.intelfeed.data.model.DetectionRule
+import com.example.intelfeed.data.model.ContextColumn
+import com.example.intelfeed.data.model.ReportTemplateList
+import com.example.intelfeed.data.model.RuleCommitTimeline
+import com.example.intelfeed.data.model.RuleVersion
 import com.example.intelfeed.data.model.EntityNote
 import com.example.intelfeed.data.model.EntityRelationship
 import com.example.intelfeed.data.model.EntryDetail
@@ -65,6 +69,16 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.QueryMap
+import retrofit2.http.Streaming
+import com.example.intelfeed.data.model.BoardThreat
+import com.example.intelfeed.data.model.ReviewFeedPage
+import com.example.intelfeed.data.model.ReviewEntity
+import com.example.intelfeed.data.model.HuntPackResponse
+import com.example.intelfeed.data.model.IntelReport
+import com.example.intelfeed.data.model.TelemetryNote
+import com.example.intelfeed.data.model.ThreatStateUpdate
+import okhttp3.ResponseBody
 
 interface IntelFeedApi {
 
@@ -376,12 +390,78 @@ interface IntelFeedApi {
 
     // Workbench lists and entity detail. List responses are offset-paged with a total.
 
+    @GET("api/hunt-packs/{type}/{key}")
+    suspend fun getHuntPack(@Path("type") type: String, @Path("key") key: String, @Query("scope") scope: String): HuntPackResponse
+
+    @POST("api/hunt-packs/{type}/{key}")
+    suspend fun draftHuntPack(
+        @Path("type") type: String, @Path("key") key: String, @Query("scope") scope: String, @Query("more") more: Boolean
+    ): HuntPackResponse
+
+    @Streaming
+    @GET("api/hunt-packs/{type}/{key}/package.zip")
+    suspend fun downloadHuntPackage(@Path("type") type: String, @Path("key") key: String): ResponseBody
+
+    @GET("api/threat-board")
+    suspend fun getThreatBoard(
+        @Query("facet") facet: String,
+        @Query("window") window: String,
+        @Query("min_attention") minimumSources: Int,
+        @Query("include_handled") includeHandled: Boolean,
+        // The most the server allows; the board has no second page.
+        @Query("limit") limit: Int = 100
+    ): CursorPage<BoardThreat>
+
+    @PUT("api/threat-board/{type}/{key}/state")
+    suspend fun updateThreatState(
+        @Path("type") type: String,
+        @Path("key") key: String,
+        @Query("window") window: String,
+        @Body update: ThreatStateUpdate
+    ): BoardThreat
+
+    @GET("api/entities/{type}/context-columns")
+    suspend fun getContextColumns(@Path("type") type: String): List<ContextColumn>
+
+    @GET("api/intel-reports/templates")
+    suspend fun getReportTemplates(): ReportTemplateList
+
+    @GET("api/telemetry-sources/notes/counts")
+    suspend fun getTelemetryNoteCounts(): Map<String, Int>
+
+    @GET("api/intel-reports")
+    suspend fun getIntelReports(
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+        @QueryMap filters: Map<String, String>
+    ): CursorPage<IntelReport>
+
+    @GET("api/intel-reports/{id}/export")
+    suspend fun getReportMarkdown(@Path("id") id: String, @Query("format") format: String = "markdown"): ResponseBody
+
+    @GET("api/intel-reports/{id}/share")
+    suspend fun getReportShare(@Path("id") id: String): kotlinx.serialization.json.JsonElement
+
+    @DELETE("api/intel-reports/{id}/share")
+    suspend fun revokeReportShare(@Path("id") id: String): Response<Unit>
+
+    @POST("api/intel-reports/{id}/share")
+    suspend fun shareReport(@Path("id") id: String): ShareLink
+
+    @GET("api/telemetry-sources/notes")
+    suspend fun getTelemetryNotes(
+        @Query("q") search: String?,
+        @Query("source") source: String?,
+        @Query("limit") limit: Int,
+        @Query("offset") offset: Int
+    ): CursorPage<TelemetryNote>
+
     @GET("api/threat-actors")
     suspend fun getThreatActors(
         @Query("search") search: String? = null,
-        @Query("sort") sort: String? = "activity",
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<ThreatActor>
 
     @GET("api/threat-actors/{id}")
@@ -391,7 +471,8 @@ interface IntelFeedApi {
     suspend fun getMalware(
         @Query("search") search: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<Malware>
 
     @GET("api/malware/{id}")
@@ -401,7 +482,8 @@ interface IntelFeedApi {
     suspend fun getCves(
         @Query("search") search: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<Cve>
 
     /** Takes the CVE identifier (e.g. CVE-2024-1234), not the row id. */
@@ -412,7 +494,8 @@ interface IntelFeedApi {
     suspend fun getCwes(
         @Query("search") search: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<Cwe>
 
     @GET("api/cwes/{cweId}")
@@ -424,7 +507,8 @@ interface IntelFeedApi {
         // The web's filter name for ipv4 / domain / url / sha256 …
         @Query("kind") kind: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<ObservableItem>
 
     @GET("api/observables/{id}")
@@ -434,7 +518,8 @@ interface IntelFeedApi {
     suspend fun getTtps(
         @Query("search") search: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<Ttp>
 
     /** There is no /api/ttps/{id}; the web client looks techniques up by ATT&CK id. */
@@ -443,7 +528,7 @@ interface IntelFeedApi {
 
     @GET("api/campaigns")
     suspend fun getCampaigns(
-        @Query("search") search: String? = null,
+        @Query("status") status: String? = null,
         @Query("limit") limit: Int = 30,
         @Query("offset") offset: Int = 0
     ): CursorPage<Campaign>
@@ -483,17 +568,25 @@ interface IntelFeedApi {
         @Query("search") search: String? = null,
         @Query("rule_type") ruleType: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<DetectionRule>
 
     @GET("api/detection-rules/{id}")
     suspend fun getDetectionRule(@Path("id") id: String): DetectionRule
 
+    @GET("api/detection-rules/{id}/versions")
+    suspend fun getRuleVersions(@Path("id") id: String): List<RuleVersion>
+
+    @GET("api/detection-rules/{id}/commits")
+    suspend fun getRuleCommits(@Path("id") id: String): RuleCommitTimeline
+
     @GET("api/vendors")
     suspend fun getVendors(
         @Query("search") search: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<Vendor>
 
     @GET("api/vendors/{id}")
@@ -503,7 +596,8 @@ interface IntelFeedApi {
     suspend fun getProducts(
         @Query("search") search: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<Product>
 
     @GET("api/products/{id}")
@@ -513,7 +607,8 @@ interface IntelFeedApi {
     suspend fun getTools(
         @Query("search") search: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<Tool>
 
     @GET("api/tools/{id}")
@@ -523,7 +618,8 @@ interface IntelFeedApi {
     suspend fun getCountries(
         @Query("search") search: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<Country>
 
     @GET("api/countries/{id}")
@@ -533,13 +629,36 @@ interface IntelFeedApi {
     suspend fun getMitigations(
         @Query("search") search: String? = null,
         @Query("limit") limit: Int = 30,
-        @Query("offset") offset: Int = 0
+        @Query("offset") offset: Int = 0,
+        @QueryMap filters: Map<String, String> = emptyMap()
     ): CursorPage<Mitigation>
 
     @GET("api/mitigations/{id}")
     suspend fun getMitigation(@Path("id") id: String): Mitigation
 
     // Relationships, entity notes, watchlist
+
+    @GET("api/admin/hygiene/feed")
+    suspend fun getReviewFeed(
+        @Query("q") search: String?, @Query("limit") limit: Int, @Query("offset") offset: Int,
+        @Query("pending") pending: Boolean?, @Query("mode") mode: String?, @QueryMap filters: Map<String, String>
+    ): ReviewFeedPage
+
+    @GET("api/engine/extraction/entities")
+    suspend fun getReviewEntities(
+        @Query("q") search: String?, @Query("limit") limit: Int, @Query("offset") offset: Int,
+        @Query("window") window: String = "all", @QueryMap filters: Map<String, String>
+    ): CursorPage<ReviewEntity>
+
+    @GET("api/entity-relationships")
+    suspend fun getUnreviewedRelationships(
+        @Query("q") search: String?, @Query("limit") limit: Int, @Query("offset") offset: Int,
+        @Query("unreviewed") unreviewed: Boolean = true, @Query("all_confidence") allConfidence: Boolean = true,
+        @QueryMap filters: Map<String, String>
+    ): CursorPage<EntityRelationship>
+
+    @GET("api/entity-relationships/{id}/evidence")
+    suspend fun getRelationshipEvidence(@Path("id") id: String): com.example.intelfeed.data.model.RelationshipEvidence
 
     @GET("api/entity-relationships")
     suspend fun getRelationships(

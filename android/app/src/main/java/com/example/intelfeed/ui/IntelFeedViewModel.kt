@@ -15,25 +15,23 @@ import com.example.intelfeed.data.model.EntryItem
 import com.example.intelfeed.data.model.EntryIntelCounts
 import com.example.intelfeed.data.model.FeedSource
 import com.example.intelfeed.data.model.SavedSearch
+import com.example.intelfeed.data.model.BoardThreat
 import com.example.intelfeed.data.model.SearchSuggestion
 import com.example.intelfeed.data.model.ThemeDto
 import com.example.intelfeed.data.model.UnifiedSearchResponse
 import com.example.intelfeed.data.model.UserProfile
-import com.example.intelfeed.data.model.WatchlistItem
 import com.example.intelfeed.data.network.ServerUrl
 import com.example.intelfeed.data.repository.BulkAction
 import com.example.intelfeed.data.repository.DayScope
 import com.example.intelfeed.data.repository.EntryFlagUpdate
 import com.example.intelfeed.data.repository.FeedFilter
 import com.example.intelfeed.data.repository.IntelFeedRepository
-import com.example.intelfeed.data.repository.OffsetPage
 import com.example.intelfeed.data.repository.ViewCounts
 import com.example.intelfeed.theme.ThemeEngine
-import com.example.intelfeed.ui.entity.Badge
 import com.example.intelfeed.ui.entity.EntityRef
-import com.example.intelfeed.ui.entity.Tone
-import com.example.intelfeed.ui.entity.WorkbenchItem
-import com.example.intelfeed.ui.entity.toWorkbenchItem
+import com.example.intelfeed.ui.workbench.WorkbenchQuery
+import com.example.intelfeed.ui.workbench.WorkbenchRow
+import com.example.intelfeed.ui.workbench.fetchWorkbenchPage
 import com.example.intelfeed.ui.navigation.Route
 import com.example.intelfeed.ui.navigation.RouteCodec
 
@@ -52,16 +50,17 @@ import retrofit2.HttpException
 
 enum class AppTab { FEED, WORKBENCH, SEARCH }
 
-/** Workbench lists. [type] is null for the Watchlist, which mixes types. */
-enum class WorkbenchTab(val label: String, val type: EntityType?) {
+enum class WorkbenchTab(
+    val label: String,
+    val type: EntityType? = null,
+    val adminOnly: Boolean = false
+) {
     ACTORS("Threat actors", EntityType.THREAT_ACTOR),
     MALWARE("Malware", EntityType.MALWARE),
     CVES("Vulnerabilities", EntityType.CVE),
     TTPS("Techniques", EntityType.TTP),
-    // A view, not a list (the web Workbench's ATT&CK Matrix).
-    ATTACK_MATRIX("ATT&CK matrix", null),
-    // The web Workbench's ransomware tracker (leak-site victims).
-    RANSOMWARE("Ransomware", null),
+    ATTACK_MATRIX("ATT&CK matrix"),
+    RANSOMWARE("Ransomware"),
     WEAKNESSES("Weaknesses", EntityType.WEAKNESS),
     OBSERVABLES("Observables", EntityType.OBSERVABLE),
     TOOLS("Tools", EntityType.TOOL),
@@ -71,10 +70,17 @@ enum class WorkbenchTab(val label: String, val type: EntityType?) {
     RULES("Detection rules", EntityType.RULE),
     CAMPAIGNS("Campaigns", EntityType.CAMPAIGN),
     MITIGATIONS("Mitigations", EntityType.MITIGATION),
-    WATCHLIST("Watchlist", null);
+    WATCHLIST("Watchlist"),
+    THREATS("Threat board"),
+    REPORTS("Reports"),
+    TELEMETRY_NOTES("Telemetry notes"),
+    REVIEW_QUEUE("Review queue", adminOnly = true),
+    REVIEW_ENTITIES("Entities to review", adminOnly = true),
+    REVIEW_RELATIONSHIPS("Unreviewed relationships", adminOnly = true),
+    REVIEW_HISTORY("Review history", adminOnly = true);
 
-    /** Tabs that show their own view instead of a searchable list. */
     val isView: Boolean get() = this == ATTACK_MATRIX || this == RANSOMWARE
+    val searchable: Boolean get() = !isView && this != THREATS && this != REPORTS
 }
 
 enum class SearchScope(val label: String) { EVERYTHING("Everything"), ARTICLES("Articles"), ENTITIES("Entities") }
@@ -137,14 +143,16 @@ data class IntelFeedUiState(
 
     // Workbench
     val selectedWorkbenchTab: WorkbenchTab = WorkbenchTab.ACTORS,
-    val workbenchSearchQuery: String = "",
-    val workbenchItems: List<WorkbenchItem> = emptyList(),
+    val workbenchQueries: Map<WorkbenchTab, WorkbenchQuery> = emptyMap(),
+    val workbenchItems: List<WorkbenchRow> = emptyList(),
     val workbenchTotal: Int? = null,
     val workbenchHasMore: Boolean = false,
     val workbenchNextOffset: Int = 0,
     val workbenchLoading: Boolean = false,
     val workbenchLoadingMore: Boolean = false,
     val workbenchError: String? = null,
+    // A failed next page. Kept apart from workbenchError so a failed refresh doesn't stop paging.
+    val workbenchMoreError: String? = null,
 
     // Search
     val searchQuery: String = "",
@@ -167,6 +175,7 @@ data class IntelFeedUiState(
     val activeThemeName: String = "GitHub Dark",
     val activeThemeSource: String = "default"
 ) {
+    val workbenchQuery: WorkbenchQuery get() = workbenchQueries[selectedWorkbenchTab] ?: WorkbenchQuery()
     val isSelecting: Boolean get() = selectedIds.isNotEmpty()
     val searchHasMore: Boolean get() = searchEntries.size < searchEntriesTotal
     val isAdmin: Boolean get() = currentUser?.role.equals("admin", ignoreCase = true)
@@ -192,8 +201,6 @@ class IntelFeedViewModel(
     private var workbenchJob: Job? = null
     // Separate from workbenchJob: sharing that reference would leave a debounced search running uncanceled, so an older query's results could replace the newer one's.
     private var workbenchMoreJob: Job? = null
-    // The tab and search the Workbench list on screen was loaded for.
-    private var workbenchItemsKey: Pair<WorkbenchTab, String?>? = null
     private var searchJob: Job? = null
     private var suggestJob: Job? = null
     private var themeJob: Job? = null
@@ -284,7 +291,7 @@ class IntelFeedViewModel(
                     loadCategoriesAndFeeds()
                     // Also loads the saved searches (a separate call here would send the request twice).
                     loadViewCounts(force = true)
-                    loadWorkbench()
+                    if (_uiState.value.currentTab == AppTab.WORKBENCH) loadWorkbench()
                     syncThemesForSignedInUser()
                 } else {
                     resetSession()
@@ -1045,116 +1052,78 @@ class IntelFeedViewModel(
     // WORKBENCH
 
     fun setWorkbenchTab(tab: WorkbenchTab) {
-        if (_uiState.value.selectedWorkbenchTab == tab && _uiState.value.workbenchItems.isNotEmpty()) return
-        _uiState.update { it.copy(selectedWorkbenchTab = tab, workbenchItems = emptyList(), workbenchTotal = null) }
-        loadWorkbench()
+        val state = _uiState.value
+        if (state.selectedWorkbenchTab == tab || (tab.adminOnly && !state.isAdmin)) return
+        _uiState.update { it.copy(selectedWorkbenchTab = tab) }
+        loadWorkbench(reset = true)
     }
 
-    fun setWorkbenchSearch(query: String) {
-        _uiState.update { it.copy(workbenchSearchQuery = query) }
-        loadWorkbench(debounceMs = 350)
+    fun setWorkbenchSearch(search: String) = changeWorkbenchQuery(_uiState.value.workbenchQuery.copy(search = search), debounce = true)
+
+    fun setWorkbenchFilters(filters: Map<String, String>) = changeWorkbenchQuery(_uiState.value.workbenchQuery.copy(filters = filters))
+
+    fun clearWorkbenchQuery() = changeWorkbenchQuery(WorkbenchQuery())
+
+    private fun changeWorkbenchQuery(query: WorkbenchQuery, debounce: Boolean = false) {
+        if (_uiState.value.workbenchQuery == query) return
+        _uiState.update { it.copy(workbenchQueries = it.workbenchQueries + (it.selectedWorkbenchTab to query)) }
+        loadWorkbench(reset = true, debounce = debounce)
     }
 
-    fun loadWorkbench(debounceMs: Long = 0) {
+    fun loadWorkbench(reset: Boolean = false, debounce: Boolean = false) {
         workbenchJob?.cancel()
         workbenchMoreJob?.cancel()
+        val state = _uiState.value
+        val tab = state.selectedWorkbenchTab
+        _uiState.update {
+            val list = if (reset) it.copy(workbenchItems = emptyList(), workbenchTotal = null,
+                workbenchNextOffset = 0, workbenchHasMore = false) else it
+            list.copy(workbenchLoading = !tab.isView, workbenchLoadingMore = false, workbenchError = null, workbenchMoreError = null)
+        }
+        if (tab.isView) return
         workbenchJob = viewModelScope.launch {
-            if (debounceMs > 0) delay(debounceMs)
-            val tab = _uiState.value.selectedWorkbenchTab
-            val query = _uiState.value.workbenchSearchQuery.trim().ifEmpty { null }
-            _uiState.update { it.copy(workbenchLoading = true, workbenchLoadingMore = false, workbenchError = null) }
-            fetchWorkbench(tab, query, 0).fold(
+            if (debounce) delay(350)
+            repository.fetchWorkbenchPage(tab, state.workbenchQuery, 0).fold(
                 onSuccess = { page ->
-                    workbenchItemsKey = tab to query
-                    _uiState.update {
-                        it.copy(
-                            workbenchItems = page.items.distinctBy { i -> i.ref.id },
-                            workbenchTotal = page.total,
-                            workbenchHasMore = page.hasMore,
-                            workbenchNextOffset = page.nextOffset,
-                            workbenchLoading = false
-                        )
-                    }
+                    _uiState.update { it.copy(workbenchItems = page.items.distinctBy(WorkbenchRow::key),
+                        workbenchTotal = page.total, workbenchHasMore = page.hasMore,
+                        workbenchNextOffset = page.nextOffset, workbenchLoading = false) }
                 },
                 onFailure = { err ->
-                    // The screen only shows the error when the list is empty. A failed refresh keeps the list and says so; a failed new search clears it, otherwise the old, unfiltered list would stay under the new search text as if it were the result.
-                    val sameList = workbenchItemsKey == (tab to query) && _uiState.value.workbenchItems.isNotEmpty()
-                    _uiState.update {
-                        if (sameList) it.copy(workbenchLoading = false, workbenchError = ErrorText.describe(err))
-                        else it.copy(workbenchLoading = false, workbenchError = ErrorText.describe(err),
-                            workbenchItems = emptyList(), workbenchTotal = null, workbenchHasMore = false)
-                    }
-                    if (sameList) messenger.showError("refresh the Workbench", err) { loadWorkbench() }
+                    _uiState.update { it.copy(workbenchLoading = false, workbenchError = ErrorText.describe(err)) }
+                    if (_uiState.value.workbenchItems.isNotEmpty()) messenger.showError("refresh the Workbench", err) { loadWorkbench() }
                 }
             )
+        }
+    }
+
+    /** Runs in viewModelScope so leaving the Workbench doesn't cancel the change. [onDone] runs whether it worked or not. */
+    fun updateThreatState(threat: BoardThreat, window: String, state: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            repository.updateThreatState(threat, window, state).fold(
+                onSuccess = { if (_uiState.value.selectedWorkbenchTab == WorkbenchTab.THREATS) loadWorkbench() },
+                onFailure = { messenger.showError("update the threat", it) }
+            )
+            onDone()
         }
     }
 
     fun loadMoreWorkbench() {
         val state = _uiState.value
         if (!state.workbenchHasMore || state.workbenchLoading || state.workbenchLoadingMore) return
-        // A first page is still pending (e.g. a debounced search): its results replace the list.
-        if (workbenchJob?.isActive == true) return
-        val tab = state.selectedWorkbenchTab
-        val query = state.workbenchSearchQuery.trim().ifEmpty { null }
+        _uiState.update { it.copy(workbenchLoadingMore = true, workbenchMoreError = null) }
         workbenchMoreJob = viewModelScope.launch {
-            _uiState.update { it.copy(workbenchLoadingMore = true) }
-            fetchWorkbench(tab, query, state.workbenchNextOffset).fold(
+            repository.fetchWorkbenchPage(state.selectedWorkbenchTab, state.workbenchQuery, state.workbenchNextOffset).fold(
                 onSuccess = { page ->
-                    _uiState.update {
-                        it.copy(
-                            workbenchItems = (it.workbenchItems + page.items).distinctBy { i -> i.ref.id },
-                            workbenchTotal = page.total ?: it.workbenchTotal,
-                            workbenchHasMore = page.hasMore,
-                            workbenchNextOffset = page.nextOffset,
-                            workbenchLoadingMore = false
-                        )
-                    }
+                    _uiState.update { it.copy(workbenchItems = (it.workbenchItems + page.items).distinctBy(WorkbenchRow::key),
+                        workbenchTotal = page.total ?: it.workbenchTotal, workbenchHasMore = page.hasMore,
+                        workbenchNextOffset = page.nextOffset, workbenchLoadingMore = false) }
                 },
                 onFailure = { err ->
-                    _uiState.update { it.copy(workbenchLoadingMore = false) }
-                    messenger.showError("load more", err) { loadMoreWorkbench() }
+                    _uiState.update { it.copy(workbenchLoadingMore = false, workbenchMoreError = ErrorText.describe(err)) }
                 }
             )
         }
-    }
-
-    private suspend fun fetchWorkbench(tab: WorkbenchTab, query: String?, offset: Int): Result<OffsetPage<WorkbenchItem>> {
-        fun <T> Result<OffsetPage<T>>.rows(map: (T) -> WorkbenchItem) =
-            map { p -> OffsetPage(p.items.map(map), p.total, p.hasMore, p.nextOffset) }
-        return when (tab) {
-            WorkbenchTab.ACTORS -> repository.getThreatActors(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.MALWARE -> repository.getMalware(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.CVES -> repository.getCves(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.TTPS -> repository.getTtps(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.WEAKNESSES -> repository.getCwes(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.OBSERVABLES -> repository.getObservables(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.TOOLS -> repository.getTools(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.VENDORS -> repository.getVendors(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.PRODUCTS -> repository.getProducts(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.COUNTRIES -> repository.getCountries(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.RULES -> repository.getDetectionRules(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.CAMPAIGNS -> repository.getCampaigns(query, offset).rows { it.toWorkbenchItem() }
-            WorkbenchTab.MITIGATIONS -> repository.getMitigations(query, offset).rows { it.toWorkbenchItem() }
-            // Views load their own data (see WorkbenchScreen).
-            WorkbenchTab.ATTACK_MATRIX, WorkbenchTab.RANSOMWARE -> Result.success(OffsetPage(emptyList(), 0, false, 0))
-            WorkbenchTab.WATCHLIST -> repository.getWatchlist().map { list ->
-                val rows = list.mapNotNull { it.toWorkbenchItem() }
-                    .filter { query == null || it.title.contains(query, ignoreCase = true) }
-                OffsetPage(rows, rows.size, false, rows.size)
-            }
-        }
-    }
-
-    private fun WatchlistItem.toWorkbenchItem(): WorkbenchItem? {
-        val type = EntityType.fromKey(entityType) ?: return null
-        val name = entityName ?: entityId
-        return WorkbenchItem(
-            ref = EntityRef(type, entityId, name),
-            title = name,
-            subtitle = type.label,
-            badges = listOf(if (mode == "mute") Badge("Muted", Tone.NEUTRAL) else Badge("Watching", Tone.SUCCESS))
-        )
     }
 
     // SEARCH

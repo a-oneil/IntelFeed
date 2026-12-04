@@ -164,6 +164,7 @@ fun MainNavigation(
                                 viewModel = entityVm,
                                 type = route.type,
                                 fallbackTitle = route.name ?: route.idOrName,
+                                serverUrl = uiState.serverUrl,
                                 onBack = { viewModel.goBack() },
                                 onOpenEntry = { id, context -> viewModel.openEntry(id, context) },
                                 onOpenEntity = { ref -> viewModel.openEntity(ref) },
