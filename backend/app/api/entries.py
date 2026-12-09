@@ -1527,6 +1527,8 @@ async def build_priority_queue(
     # (priority_raw) — an entry's own, a thread's best beat — so the merged list
     # runs highest displayed score first. The merge runs in raw units; each row
     # reports its rank on the 0–10 scale.
+    awaiting = await story_threads.awaiting_thread_check(db, [e.id for e in page.items]) if with_threads else set()
+
     items: list[PriorityQueueRow] = []
     ti = 0
     last_thread: dict | None = None
@@ -1536,7 +1538,14 @@ async def build_priority_queue(
             last_thread = pending[ti]
             items.append(_thread_row(last_thread, member_ids, cutoffs))
             ti += 1
-        items.append(PriorityQueueRow(kind="entry", score=scale_score(escore, cutoffs), entry=entry))
+        items.append(
+            PriorityQueueRow(
+                kind="entry",
+                score=scale_score(escore, cutoffs),
+                entry=entry,
+                awaiting_story=entry.id in awaiting,
+            )
+        )
 
     if not page.has_more:
         # Last page of entries — nothing left for a thread to outrank, so flush
