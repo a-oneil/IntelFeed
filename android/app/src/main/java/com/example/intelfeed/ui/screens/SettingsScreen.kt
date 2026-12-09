@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Palette
 import com.example.intelfeed.data.model.ThemeDto
@@ -266,7 +265,7 @@ fun SettingsScreen(
 
 
             val autoMarkRead by userPreferences.autoMarkRead.collectAsStateWithLifecycle(initialValue = true)
-            val feedDensity by userPreferences.feedDensity.collectAsStateWithLifecycle(initialValue = "expanded")
+            val feedDensity by userPreferences.feedDensity.collectAsStateWithLifecycle(initialValue = "compact")
             val feedLayout by userPreferences.feedLayout.collectAsStateWithLifecycle(initialValue = "list")
 
             Row(
@@ -357,7 +356,7 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(8.dp))
             Text("Feed layout", fontSize = 14.sp, color = TextSecondary)
-            listOf("list" to "List (standard vertical stream)", "grid" to "Grid (multi-column magazine cards)").forEach { (key, label) ->
+            listOf("list" to "List", "grid" to "Grid (magazine cards with images)").forEach { (key, label) ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -376,8 +375,8 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(8.dp))
-            Text("Feed card density", fontSize = 14.sp, color = TextSecondary)
-            listOf("expanded" to "Expanded (with snippet preview)", "compact" to "Compact (high density, title only)").forEach { (key, label) ->
+            Text("Feed rows", fontSize = 14.sp, color = TextSecondary)
+            listOf("compact" to "Title and intel line", "expanded" to "With a two-line snippet").forEach { (key, label) ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier

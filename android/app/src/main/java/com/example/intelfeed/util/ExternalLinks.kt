@@ -9,10 +9,12 @@ import android.widget.Toast
 object ExternalLinks {
 
     fun openWorkbenchRecord(context: Context, serverUrl: String, type: String, id: String) {
-        val url = Uri.parse(serverUrl.trimEnd('/')).buildUpon()
-            .appendPath("workbench").appendPath(type).appendPath(id).build()
-        openInBrowser(context, url.toString())
+        openInBrowser(context, workbenchRecordUrl(serverUrl, type, id))
     }
+
+    /** The web app's page for a Workbench record: <server>/workbench/<type>/<id>. */
+    fun workbenchRecordUrl(serverUrl: String, type: String, id: String): String =
+        Uri.parse(serverUrl.trimEnd('/')).buildUpon().appendPath("workbench").appendPath(type).appendPath(id).build().toString()
 
     /** Opens [url] in a browser. URLs come from feed content and aren't trusted, so only http(s) links are opened. Other schemes (deep links into other apps, file:, content:, …) are refused. A missing browser shows a toast instead of crashing. */
     fun openInBrowser(context: Context, url: String?) {

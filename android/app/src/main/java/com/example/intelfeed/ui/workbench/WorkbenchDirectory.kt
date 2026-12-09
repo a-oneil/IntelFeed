@@ -37,6 +37,9 @@ sealed interface WorkbenchRow {
     }
 }
 
+/** The badge a watched entity carries in the Watchlist; directory rows show it as an eye instead of text. */
+const val WATCHING_BADGE = "Watching"
+
 data class WorkbenchQuery(val search: String = "", val filters: Map<String, String> = emptyMap()) {
     fun parameters(): Map<String, String> = buildMap {
         putAll(filters - "sort")
@@ -72,8 +75,7 @@ fun WorkbenchTab.filterFields(): List<WorkbenchFilter> = when (this) {
     WorkbenchTab.THREATS -> listOf(
         choices("facet", "Show", "threats|Threats and stories", "vulns|Vulnerabilities", default = "All threats and vulnerabilities"),
         choices("window", "Time window", "7d|7 days", "30d|30 days", default = "14 days"),
-        choices("min_attention", "Minimum sources", "1", "5", "10", default = "3"),
-        choices("include_handled", "Handled threats", "true|Include handled", default = "Hide handled")
+        choices("min_attention", "Minimum sources", "1", "5", "10", default = "3")
     )
     WorkbenchTab.ACTORS -> listOf(sort(NAME, ARTICLES, RECENT))
     WorkbenchTab.MALWARE -> listOf(WorkbenchFilter("malware_type", "Malware type"), sort(NAME, ARTICLES, RECENT))
@@ -151,6 +153,22 @@ fun WorkbenchTab.filterFields(): List<WorkbenchFilter> = when (this) {
     WorkbenchTab.ATTACK_MATRIX, WorkbenchTab.RANSOMWARE -> emptyList()
 }
 
+/**
+ * The board states the threat switch shows for its [state] filter (null: Open). The board returns open and tracked
+ * threats, and handled and dismissed (muted) ones only when asked; Handled lists both, so a dismissed threat can be
+ * reopened.
+ */
+internal fun threatStatesShown(state: String?): Set<String> = when (state ?: "open") {
+    "handled" -> setOf("handled", "muted")
+    else -> setOf(state ?: "open")
+}
+
+/** The board rows the threat switch shows for its [state] filter. */
+internal fun threatsInState(threats: List<BoardThreat>, state: String?): List<BoardThreat> {
+    val shown = threatStatesShown(state)
+    return threats.filter { it.state in shown }
+}
+
 internal suspend fun IntelFeedRepository.loadWorkbenchFilters(tab: WorkbenchTab): Result<List<WorkbenchFilter>> {
     val fields = tab.filterFields()
     fun choicesFor(key: String, options: List<FilterOption>) =
@@ -180,10 +198,16 @@ internal suspend fun IntelFeedRepository.fetchWorkbenchPage(
         map { OffsetPage(it.items.map(transform), it.total, it.hasMore, it.nextOffset) }
 
     return when (tab) {
-        WorkbenchTab.THREATS -> getThreatBoard(
-            params["facet"] ?: "all", params["window"] ?: "14d", params["min_attention"]?.toIntOrNull() ?: 3,
-            params["include_handled"] == "true"
-        ).rows(WorkbenchRow::Threat)
+        WorkbenchTab.THREATS -> {
+            val state = params["state"]
+            getThreatBoard(
+                params["facet"] ?: "all", params["window"] ?: "14d", params["min_attention"]?.toIntOrNull() ?: 3,
+                includeHandled = threatStatesShown(state).any { it == "handled" || it == "muted" }
+            ).map { page ->
+                val kept = threatsInState(page.items, state)
+                OffsetPage(kept, kept.size, false, kept.size)
+            }.rows(WorkbenchRow::Threat)
+        }
         WorkbenchTab.REPORTS -> getIntelReports(offset, params).rows(WorkbenchRow::Report)
         WorkbenchTab.TELEMETRY_NOTES -> getTelemetryNotes(search, params["source"], offset).rows(WorkbenchRow::Note)
         WorkbenchTab.ACTORS -> getThreatActors(search, offset, filters = params).rows { WorkbenchRow.Entity(it.toWorkbenchItem()) }
@@ -224,7 +248,7 @@ internal suspend fun IntelFeedRepository.fetchWorkbenchPage(
                 val name = entry.entityName ?: entry.entityId
                 if (search != null && !name.contains(search, ignoreCase = true)) return@mapNotNull null
                 if (params["mode"] != null && entry.mode != params["mode"]) return@mapNotNull null
-                val badge = if (entry.mode == "mute") Badge("Muted") else Badge("Watching", Tone.SUCCESS)
+                val badge = if (entry.mode == "mute") Badge("Muted") else Badge(WATCHING_BADGE, Tone.SUCCESS)
                 WorkbenchRow.Entity(WorkbenchItem(EntityRef(type, entry.entityId, name), name,
                     subtitle = type.label, badges = listOf(badge)))
             }

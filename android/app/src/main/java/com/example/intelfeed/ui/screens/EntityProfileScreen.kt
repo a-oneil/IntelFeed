@@ -1,5 +1,13 @@
 package com.example.intelfeed.ui.screens
 
+import com.example.intelfeed.util.DateUtils
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shield
+import com.example.intelfeed.util.ShareSheet
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,8 +42,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,7 +93,7 @@ import com.example.intelfeed.theme.TextSecondary
 import com.example.intelfeed.ui.components.CardSurface
 import com.example.intelfeed.ui.components.CodeBlock
 import com.example.intelfeed.ui.components.EmptyState
-import com.example.intelfeed.ui.components.EntryCard
+import com.example.intelfeed.ui.components.EntryRow
 import com.example.intelfeed.ui.components.ErrorState
 import com.example.intelfeed.ui.components.FactRow
 import com.example.intelfeed.ui.components.InlineLoading
@@ -106,7 +112,7 @@ import com.example.intelfeed.util.ExternalLinks
 import java.text.NumberFormat
 import java.util.Locale
 
-private enum class ProfileTab(val label: String) { OVERVIEW("Overview"), TIMELINE("Timeline"), ARTICLES("Articles"), RELATIONSHIPS("Relationships"), NOTES("Notes"), HISTORY("History") }
+private enum class ProfileTab(val label: String) { OVERVIEW("Overview"), ARTICLES("Articles"), TIMELINE("Timeline"), RELATIONSHIPS("Links"), NOTES("Notes"), HISTORY("History") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,6 +131,7 @@ fun EntityProfileScreen(
     val profile = state.profile
     var menuOpen by remember { mutableStateOf(false) }
     var showHuntPack by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     var evidenceId by rememberSaveable { mutableStateOf<String?>(null) }
     if (showHuntPack && profile != null && !profile.placeholder) {
         HuntPackSheet(EntityRef(type, profile.serverId, profile.title), "all", viewModel.repository, viewModel.viewModelScope) { showHuntPack = false }
@@ -145,8 +152,8 @@ fun EntityProfileScreen(
         buildList {
             add(ProfileTab.OVERVIEW)
             if (type == EntityType.RULE && !placeholder) add(ProfileTab.HISTORY)
-            if (type.timelinePath != null && !placeholder) add(ProfileTab.TIMELINE)
             if (type.searchField != null) add(ProfileTab.ARTICLES)
+            if (type.timelinePath != null && !placeholder) add(ProfileTab.TIMELINE)
             if (type != EntityType.RULE && !placeholder) { add(ProfileTab.RELATIONSHIPS); add(ProfileTab.NOTES) }
         }
     }
@@ -164,19 +171,22 @@ fun EntityProfileScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary) } },
+                // The name shows here only once the header has scrolled away.
                 title = {
-                    Column {
-                        Text(type.label.uppercase(Locale.US), fontSize = 11.sp, color = type.color(), fontWeight = FontWeight.Bold)
+                    if (listState.firstVisibleItemIndex > 0) {
                         Text(profile?.title ?: fallbackTitle, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 actions = {
+                    if (profile != null && !profile.placeholder && serverUrl.isNotBlank()) {
+                        IconButton(onClick = {
+                            val url = ExternalLinks.workbenchRecordUrl(serverUrl, type.key, profile.ref.id)
+                            ShareSheet.shareText(context, "${profile.title}\n$url", profile.title)
+                        }) { Icon(Icons.Default.Share, contentDescription = "Share", tint = TextSecondary) }
+                    }
                     if (profile != null) {
                         IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextSecondary) }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            if (type.supportsHuntPack && !profile.placeholder) {
-                                DropdownMenuItem(text = { Text(tr("Hunt pack")) }, onClick = { menuOpen = false; showHuntPack = true })
-                            }
                             if (type == EntityType.RULE && !profile.placeholder && serverUrl.isNotBlank()) {
                                 DropdownMenuItem(
                                     text = { Text(tr("Open web editor")) },
@@ -211,10 +221,13 @@ fun EntityProfileScreen(
             profile == null && state.loading -> LoadingBox(Modifier.padding(padding), color = type.color())
             profile == null -> ErrorState(state.error ?: "This profile couldn't be loaded.", onRetry = viewModel::load, modifier = Modifier.padding(padding).fillMaxSize())
             else -> LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = PaddingValues(bottom = 32.dp)
             ) {
-                item(key = "header") { ProfileHeader(profile, type, state, onWatch = { viewModel.setWatchMode(it) }) }
+                item(key = "header") {
+                    ProfileHeader(profile, type, state, onWatch = { viewModel.setWatchMode(it) }, onHuntPack = { showHuntPack = true })
+                }
                 if (tabs.size > 1) {
                     stickyHeader(key = "tabs") {
                         PrimaryScrollableTabRow(
@@ -303,84 +316,122 @@ private data class EntityNoteDraft(val existing: EntityNote?, val title: String,
 
 private fun compact(n: Int): String = NumberFormat.getIntegerInstance(Locale.US).format(n)
 
+/** "First seen" and "Last seen" sit in the header's numbers, so the overview's key facts leave them out. */
+private val HEADER_FACTS = setOf("First seen", "Last seen")
+
+/** The profile's header: initial, type and name, aliases, tags, the numbers (articles, first and last seen), then Watch and the hunt pack. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileHeader(profile: EntityProfile, type: EntityType, state: EntityUiState, onWatch: (String) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(
-            profile.title,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary,
-            fontFamily = if (profile.monospaceTitle) FontFamily.Monospace else FontFamily.Default
-        )
-        profile.subtitle?.let { Text(it, fontSize = 13.sp, color = TextMuted) }
+private fun ProfileHeader(profile: EntityProfile, type: EntityType, state: EntityUiState, onWatch: (String) -> Unit, onHuntPack: () -> Unit) {
+    val color = type.color()
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.18f))
+            ) {
+                Text(profile.title.trim().take(1).uppercase(), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = color)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(type.label.uppercase(Locale.US), fontSize = 12.sp, letterSpacing = 0.8.sp, color = color, fontWeight = FontWeight.Bold)
+                Text(
+                    profile.title,
+                    fontSize = 28.sp,
+                    lineHeight = 34.sp,
+                    letterSpacing = (-0.4).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    fontFamily = if (profile.monospaceTitle) FontFamily.Monospace else FontFamily.Default,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val aka = profile.aliases.take(3).joinToString(", ") + if (profile.aliases.size > 3) " +${profile.aliases.size - 3}" else ""
+                (if (profile.aliases.isNotEmpty()) "aka $aka" else profile.subtitle)?.let {
+                    Text(it, fontSize = 13.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
         if (profile.badges.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                profile.badges.forEach { Pill(it.label, it.color()) }
+                profile.badges.forEach { badge ->
+                    val c = badge.color()
+                    Text(
+                        badge.label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
-        if (profile.aliases.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Text("Also known as " + profile.aliases.take(8).joinToString(", ") + if (profile.aliases.size > 8) " +${profile.aliases.size - 8}" else "",
-                fontSize = 13.sp, color = TextSecondary)
-        }
-        profile.description?.takeIf { it.isNotBlank() }?.let { desc ->
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = desc,
-                fontSize = 15.sp,
-                color = TextSecondary,
-                lineHeight = 22.sp,
-                maxLines = if (expanded) Int.MAX_VALUE else 5,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.animateContentSize().clickable { expanded = !expanded }
-            )
-            if (desc.length > 300) {
-                TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) { Text(if (expanded) "Show less" else "Read more") }
+        val facts = profile.facts.toMap()
+        val articles = state.articles.total ?: profile.articleCount.takeIf { it > 0 }
+        val stats = listOfNotNull(
+            articles?.let { NumberFormat.getIntegerInstance().format(it) to "articles" },
+            facts["First seen"]?.let { DateUtils.monthYear(it) to "first seen" },
+            facts["Last seen"]?.let { DateUtils.calendarDayLabel(it) to "last seen" }
+        )
+        if (stats.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SlateDark800).padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                stats.forEach { (value, label) ->
+                    Column(Modifier.weight(1f)) {
+                        Text(value, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1)
+                        Text(label, fontSize = 12.sp, color = TextMuted)
+                    }
+                }
             }
         }
-        if (type.watchable && !profile.placeholder) {
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                WatchChip(if (state.watchMode == "watch") "Watching" else "Watch", Icons.Default.Visibility, state.watchMode == "watch", CyberGreen, !state.watchBusy) { onWatch("watch") }
-                WatchChip(if (state.watchMode == "mute") "Muted" else "Mute", Icons.Default.VisibilityOff, state.watchMode == "mute", CyberAmber, !state.watchBusy) { onWatch("mute") }
+        val canWatch = type.watchable && !profile.placeholder
+        val canHunt = type.supportsHuntPack && !profile.placeholder
+        if (canWatch || canHunt) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canWatch) {
+                    val watching = state.watchMode == "watch"
+                    val muted = state.watchMode == "mute"
+                    HeaderButton(
+                        label = when { watching -> "Watching"; muted -> "Muted"; else -> "Watch" },
+                        icon = if (muted) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        primary = !watching && !muted,
+                        enabled = !state.watchBusy,
+                        modifier = Modifier.weight(1f)
+                    ) { onWatch(if (muted) "mute" else "watch") }
+                }
+                if (canHunt) HeaderButton("Hunt pack", Icons.Default.Shield, primary = false, modifier = Modifier.weight(1f), onClick = onHuntPack)
             }
-            Text(
-                when (state.watchMode) {
-                    "watch" -> "Its articles get a boost in your Priority Queue."
-                    "mute" -> "Its articles are hidden from your Priority Queue (not from search or feeds)."
-                    else -> "Watch to boost its articles in your Priority Queue; mute to hide them. Only affects you."
-                },
-                fontSize = 12.sp,
-                color = TextMuted,
-                modifier = Modifier.padding(top = 4.dp)
-            )
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
+/** A pill button in the profile header; [primary] fills it with the accent. */
 @Composable
-private fun WatchChip(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, color: androidx.compose.ui.graphics.Color, enabled: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        enabled = enabled,
-        onClick = onClick,
-        label = { Text(label) },
-        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = color.copy(alpha = 0.2f),
-            selectedLabelColor = color,
-            selectedLeadingIconColor = color,
-            containerColor = SlateDark800,
-            labelColor = TextSecondary,
-            iconColor = TextSecondary
-        ),
-        border = FilterChipDefaults.filterChipBorder(enabled = enabled, selected = selected, borderColor = SlateDark600, selectedBorderColor = color)
-    )
+private fun HeaderButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier
+            .height(44.dp)
+            .clip(shape)
+            .background(if (primary) CyberBlue else androidx.compose.ui.graphics.Color.Transparent)
+            .border(1.dp, if (primary) CyberBlue else SlateDark600, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Icon(icon, contentDescription = null, tint = if (primary) SlateDark900 else TextSecondary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (primary) SlateDark900 else TextSecondary)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -393,11 +444,27 @@ private fun LazyListScope.overview(
     item(key = "overview") {
         val context = LocalContext.current
         Column(Modifier.padding(horizontal = 16.dp)) {
-            if (profile.facts.isNotEmpty()) {
+            profile.description?.takeIf { it.isNotBlank() }?.let { desc ->
+                var expanded by rememberSaveable { mutableStateOf(false) }
+                Text(
+                    text = desc,
+                    fontSize = 15.sp,
+                    color = TextSecondary,
+                    lineHeight = 23.sp,
+                    maxLines = if (expanded) Int.MAX_VALUE else 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 16.dp).animateContentSize().clickable { expanded = !expanded }
+                )
+                if (desc.length > 220) {
+                    TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) { Text(if (expanded) "Less" else "More") }
+                }
+            }
+            val facts = profile.facts.filter { it.first !in HEADER_FACTS }
+            if (facts.isNotEmpty()) {
                 SectionHeader("Key facts")
                 CardSurface {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        profile.facts.forEach { (label, value) -> FactRow(label, value) }
+                        facts.forEach { (label, value) -> FactRow(label, value) }
                     }
                 }
             }
@@ -494,11 +561,8 @@ private fun LazyListScope.articles(
             }
             val itemIds = section.items.map { it.id }
             items(section.items, key = { "a:" + it.id }, contentType = { "entity_article" }) { entry ->
-                EntryCard(
-                    entry = entry,
-                    onClick = { onOpenEntry(entry.id, itemIds) },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp)
-                )
+                EntryRow(entry = entry, onClick = { onOpenEntry(entry.id, itemIds) })
+                HorizontalDivider(color = SlateDark700)
             }
             if (section.hasMore) item(key = "a-more", contentType = "more") { LoadMoreButton("Load more articles", section.loading, more) }
         }

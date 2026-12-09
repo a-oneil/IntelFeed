@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ draws its splash from these: the IntelFeed mark on the theme's background, no icon plate. -->
+    <style name="Theme.IntelFeed" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/launch_background_dark</item>
+        <item name="android:windowSplashScreenBackground">@color/launch_background_dark</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+
+    <style name="Theme.IntelFeed.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch_background_light</item>
+        <item name="android:windowSplashScreenBackground">@color/launch_background_light</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

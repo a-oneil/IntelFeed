@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Hub
-import androidx.compose.material.icons.filled.RssFeed
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DrawerValue
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.font.FontWeight
+import com.example.intelfeed.theme.SlateDark700
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -39,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -52,7 +53,6 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.example.intelfeed.theme.CyberBlue
-import com.example.intelfeed.theme.CyberPurple
 import com.example.intelfeed.theme.SlateDark800
 import com.example.intelfeed.theme.SlateDark900
 import com.example.intelfeed.theme.TextMuted
@@ -64,10 +64,8 @@ import com.example.intelfeed.ui.IntelFeedUiState
 import com.example.intelfeed.ui.IntelFeedViewModel
 import com.example.intelfeed.ui.entity.EntityViewModel
 import com.example.intelfeed.ui.navigation.Route
-import com.example.intelfeed.ui.reader.ReaderViewModel
 import com.example.intelfeed.ui.screens.EntityProfileScreen
 import com.example.intelfeed.ui.screens.EntryReaderScreen
-import com.example.intelfeed.ui.screens.FeedDrawerSheet
 import com.example.intelfeed.ui.screens.FeedScreen
 import com.example.intelfeed.ui.screens.LoginScreen
 import com.example.intelfeed.ui.screens.SearchScreen
@@ -119,8 +117,8 @@ fun MainNavigation(
         com.example.intelfeed.ui.components.LocalIntelNavigation provides intelNavigation
     ) {
         when {
-            // Blank until the stored session has been read, instead of flashing the login screen.
-            !uiState.sessionChecked -> Box(modifier.fillMaxSize().background(SlateDark900))
+            // The launch screen until the stored session has been read, instead of flashing the login screen.
+            !uiState.sessionChecked -> com.example.intelfeed.ui.components.LaunchScreen(modifier)
             !uiState.isLoggedIn -> LoginScreen(
                 uiState = uiState,
                 onLogin = { serverUrl, username, password -> viewModel.login(serverUrl, username, password) }
@@ -218,62 +216,35 @@ fun MainNavigation(
     }
 }
 
-/** The tabbed home screen: Feed, Workbench and Search share one bottom navigation bar (a side rail in landscape). */
+/** The tabbed home screen: Reading, Workbench and Search share one bottom navigation bar (a side rail in landscape), like the desktop app's Reading/Workbench switch plus its search. */
 @Composable
 private fun HomeShell(viewModel: IntelFeedViewModel, uiState: IntelFeedUiState) {
-    // The feeds drawer covers the whole screen, bottom bar included, so it lives here rather than inside the Feed tab.
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
     val tabStates = rememberSaveableStateHolder()
-    val closeDrawer: () -> Unit = { scope.launch { drawerState.close() } }
+    // Back on Workbench/Search returns to Reading; back while selecting clears the selection.
+    BackHandler(enabled = uiState.currentTab != AppTab.FEED || uiState.isSelecting) { viewModel.goBack() }
 
-    BackHandler(enabled = drawerState.isOpen) { closeDrawer() }
-    // Fresh unread counts for the drawer's views (skipped if they're under a minute old).
-    LaunchedEffect(drawerState.isOpen) { if (drawerState.isOpen) viewModel.loadViewCounts() }
-    // Back on Workbench/Search returns to the Feed; back while selecting clears the selection.
-    BackHandler(enabled = !drawerState.isOpen && (uiState.currentTab != AppTab.FEED || uiState.isSelecting)) { viewModel.goBack() }
-
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = uiState.currentTab == AppTab.FEED && !uiState.isSelecting,
-        drawerContent = {
-            FeedDrawerSheet(
-                uiState = uiState,
-                onFilterSelect = { viewModel.setFilter(it); closeDrawer() },
-                onCategorySelect = { id, name -> viewModel.selectCategory(id, name); closeDrawer() },
-                onFeedSelect = { id, title -> viewModel.selectFeed(id, title); closeDrawer() },
-                onOpenSettings = { closeDrawer(); viewModel.navigate(Route.Settings) },
-                onRetry = { viewModel.loadCategoriesAndFeeds() },
-                onOpenSavedSearch = { saved -> closeDrawer(); viewModel.openSavedSearch(saved) },
-                onDeleteSavedSearch = { saved -> viewModel.deleteSavedSearch(saved) },
-                onDiscoverFeeds = { url, onResult -> viewModel.discoverFeeds(url, onResult) },
-                onSubscribe = { feed, catId, interval -> viewModel.subscribeToFeed(feed, catId, interval); closeDrawer() },
-                onAddArticle = { url -> viewModel.ingestSharedUrl(url); closeDrawer() }
-            )
-        }
-    ) {
-    // A phone in landscape is only ~400 dp tall: the bottom bar plus each tab's top bar and chips would leave about a sixth of the screen for the list. Short windows get a side rail instead.
+    // A phone in landscape is only ~400 dp tall: the bottom bar plus each tab's top bar would leave about a sixth of the screen for the list. Short windows get a side rail instead.
     val shortWindow = isShortWindow()
     val showRail = shortWindow && !uiState.isSelecting
     val railInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
     val strings = LocalStrings.current
     Row(Modifier.fillMaxSize().background(SlateDark900)) {
     if (showRail) {
-        NavigationRail(containerColor = SlateDark900, contentColor = TextPrimary, windowInsets = railInsets) {
+        NavigationRail(containerColor = SlateDark800, contentColor = TextPrimary, windowInsets = railInsets) {
             Spacer(Modifier.weight(1f))
             AppTab.entries.forEach { tab ->
-                val (label, icon, accent) = tab.presentation(strings)
+                val (label, icon) = tab.presentation(strings)
                 NavigationRailItem(
                     selected = uiState.currentTab == tab,
                     onClick = { viewModel.setAppTab(tab) },
                     icon = { Icon(icon, contentDescription = null) },
                     label = { Text(label) },
                     colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = accent,
-                        selectedTextColor = accent,
+                        selectedIconColor = CyberBlue,
+                        selectedTextColor = TextPrimary,
                         unselectedIconColor = TextMuted,
                         unselectedTextColor = TextMuted,
-                        indicatorColor = SlateDark800
+                        indicatorColor = CyberBlue.copy(alpha = 0.18f)
                     )
                 )
             }
@@ -287,10 +258,13 @@ private fun HomeShell(viewModel: IntelFeedViewModel, uiState: IntelFeedUiState) 
         ),
         bottomBar = {
             if (!uiState.isSelecting && !shortWindow) {
-                NavigationBar(containerColor = SlateDark900, contentColor = TextPrimary) {
-                    AppTab.entries.forEach { tab ->
-                        val (label, icon, accent) = tab.presentation(strings)
-                        TabItem(uiState.currentTab == tab, label, icon, accent) { viewModel.setAppTab(tab) }
+                Column {
+                    HorizontalDivider(color = SlateDark700)
+                    NavigationBar(containerColor = SlateDark800, contentColor = TextPrimary) {
+                        AppTab.entries.forEach { tab ->
+                            val (label, icon) = tab.presentation(strings)
+                            TabItem(uiState.currentTab == tab, label, icon) { viewModel.setAppTab(tab) }
+                        }
                     }
                 }
             }
@@ -305,10 +279,10 @@ private fun HomeShell(viewModel: IntelFeedViewModel, uiState: IntelFeedUiState) 
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
         ) {
-            // Each tab keeps its own saved state (scroll positions, open dialogs) while another tab is shown; switching Feed → Search → Feed returns to the same place in the feed.
+            // Each tab keeps its own saved state (scroll positions, open dialogs) while another tab is shown; switching Reading → Search → Reading returns to the same place in the feed.
             tabStates.SaveableStateProvider(uiState.currentTab.name) {
                 when (uiState.currentTab) {
-                    AppTab.FEED -> FeedScreen(uiState = uiState, viewModel = viewModel, onOpenDrawer = { scope.launch { drawerState.open() } })
+                    AppTab.FEED -> FeedScreen(uiState = uiState, viewModel = viewModel)
                     AppTab.WORKBENCH -> WorkbenchScreen(uiState = uiState, viewModel = viewModel)
                     AppTab.SEARCH -> SearchScreen(uiState = uiState, viewModel = viewModel)
                 }
@@ -316,16 +290,14 @@ private fun HomeShell(viewModel: IntelFeedViewModel, uiState: IntelFeedUiState) 
         }
     }
     }
-    }
 }
 
-/** Label, icon and accent color for a home tab, shared by the bottom bar and the side rail. */
-private fun AppTab.presentation(strings: AppStrings): Triple<String, ImageVector, androidx.compose.ui.graphics.Color> = when (this) {
-    AppTab.FEED -> Triple(strings.navFeed, Icons.Default.RssFeed, CyberBlue)
-    AppTab.WORKBENCH -> Triple(strings.navWorkbench, Icons.Default.Hub, com.example.intelfeed.theme.ThemeEngine.domainAccentColor("dash"))
-    AppTab.SEARCH -> Triple(strings.navSearch, Icons.Default.Search, com.example.intelfeed.theme.ThemeEngine.domainAccentColor("search"))
+/** Label and icon for a home tab, shared by the bottom bar and the side rail. */
+private fun AppTab.presentation(strings: AppStrings): Pair<String, ImageVector> = when (this) {
+    AppTab.FEED -> strings.navReading to Icons.Default.Inbox
+    AppTab.WORKBENCH -> strings.navWorkbench to Icons.Default.Shield
+    AppTab.SEARCH -> strings.navSearch to Icons.Default.Search
 }
-
 
 /** True when the window is under 480 dp tall (Material's compact height), e.g. a phone in landscape. */
 @Composable
@@ -339,20 +311,19 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(
     selected: Boolean,
     label: String,
     icon: ImageVector,
-    accent: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit
 ) {
     NavigationBarItem(
         selected = selected,
         onClick = onClick,
         icon = { Icon(icon, contentDescription = null) },
-        label = { Text(label) },
+        label = { Text(label, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium) },
         colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = accent,
-            selectedTextColor = accent,
+            selectedIconColor = CyberBlue,
+            selectedTextColor = TextPrimary,
             unselectedIconColor = TextMuted,
             unselectedTextColor = TextMuted,
-            indicatorColor = SlateDark800
+            indicatorColor = CyberBlue.copy(alpha = 0.18f)
         )
     )
 }

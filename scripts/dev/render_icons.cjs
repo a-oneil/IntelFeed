@@ -4,7 +4,7 @@
 //   SMALL — heavier lines and nodes, for anything drawn at 32px or smaller (favicons, the extension's toolbar icon), where FULL's thin lines blur.
 //   FULL  — on the app's dark tile, for launcher, home-screen and store icons.
 //
-// The in-app logos draw the same mark as vectors, from their own copies of the coordinates and weights: frontend/src/utils/brandMark.ts, extension/src/lib/mark.js, and android/app/src/main/res/drawable/ic_logo.xml, ic_notification.xml and ic_launcher_foreground.xml. When the mark changes, update all of them.
+// The in-app logos draw the same mark as vectors, from their own copies of the coordinates and weights: frontend/src/utils/brandMark.ts, extension/src/lib/mark.js, and android/app/src/main/res/drawable/ic_notification.xml and ic_launcher_foreground.xml. When the mark changes, update all of them.
 //
 // Dev-only: uses Playwright's Chromium from the frontend's node_modules, so run `pnpm install` and `pnpm exec playwright install chromium` in frontend/ first.
 //   node scripts/dev/render_icons.cjs

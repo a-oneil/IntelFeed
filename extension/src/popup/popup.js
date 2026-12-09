@@ -547,6 +547,22 @@ function renderRepo(repo) {
 function renderSite(status) {
   $("site-heading").textContent = status.site || "This site";
   $("all-sites-hint").classList.toggle("hidden", status.allSites);
+  $("global-highlight-block").classList.toggle("hidden", !status.allSites);
+  const global = $("global-highlight");
+  global.checked = status.highlight.feature;
+  global.onchange = async () => {
+    global.disabled = true;
+    try {
+      await call("setHighlight", { on: global.checked });
+      status.highlight.feature = global.checked;
+      renderSite(status);
+    } catch (err) {
+      global.checked = !global.checked;
+      setStatus(err.message, "error");
+    } finally {
+      global.disabled = false;
+    }
+  };
   const show = status.allSites && status.highlight.feature;
   $("site-block").classList.toggle("hidden", !show);
   updateSiteSection();
@@ -557,7 +573,7 @@ function renderSite(status) {
 }
 
 function updateSiteSection() {
-  const parts = ["feeds", "repo-block", "site-block", "all-sites-hint"];
+  const parts = ["feeds", "repo-block", "site-block", "global-highlight-block", "all-sites-hint"];
   $("site-section").classList.toggle("hidden", parts.every((id) => $(id).classList.contains("hidden")));
 }
 
