@@ -65,7 +65,7 @@ services:
 
   libretranslate:
     restart: unless-stopped
-    image: libretranslate/libretranslate:v1.9.6
+    image: libretranslate/libretranslate:v1.10.0
     ports:
       - "${LIBRETRANSLATE_PORT:-5050}:5000"
     environment:
