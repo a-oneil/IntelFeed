@@ -9,11 +9,20 @@ server. It talks to the same REST API as the web app and uses the same
 accounts, feeds, entities, notes, tags and campaigns. The source is in
 [`android/`](../android/).
 
-The **mobile workbench** opens on **Threat actors**. Swipe the tab strip to
-browse the directories, or tap **All tabs** and type a name to jump straight
-to a tab. Threat board, Reports and Telemetry notes follow Watchlist. Admins
-also see four review tabs. Each tab remembers its search and filters when
-you switch. Tap an applied filter to remove it.
+The app has three tabs at the bottom, matching the web app's sidebar:
+**Reading**, **Workbench** and **Search**.
+
+- **Reading** is the article list. Tap its title (for example "Priority
+  Queue") to open the Reading sheet: the quick views, your folders and feeds,
+  saved searches, Add feed and settings. Swipe an article right to mark it
+  read or unread and left to bookmark it; press and hold it for star, add to
+  campaign, share and select.
+- **Workbench** opens on a hub grouped like the web Workbench sidebar:
+  Threats and Reports, then Detection, Entities, Intelligence and, for admins,
+  Review. Type in its field to find a section, or search everything. Each
+  section remembers its search and filters. Its filters are chips under the
+  search field: tap one to choose a value, or its ✕ to remove it. Tap
+  Workbench again to return to the hub.
 
 Use **Open web editor** on a report or in a detection rule’s menu to continue
 editing on your server. The web app also includes dashboards, automation,
@@ -54,15 +63,15 @@ try a build from a PR that is not merged yet.
 | Area | What is there |
 | --- | --- |
 | **Sign-in** | Server address plus username and password (`POST /api/auth/login`). The app refreshes its token when the server answers 401. There is no built-in server: you type your own instance's address. |
-| **Feed** | Priority Queue, quick views (last 24h, starred, bookmarked, watched), the folder and feed tree with unread counts, articles grouped by day with day summaries and intel chips, list and grid layouts, a time-range picker. Mark read or unread, star, bookmark, mark all read, bulk actions. |
-| **Reader** | Cleaned-up article HTML, badges for the intelligence found in the article (actors, malware, CVEs, CWEs, TTPs, vendors, products, tools, countries, observables, mitigations), entity previews, similar articles, notes, tags, add to campaign, share, open in browser. |
+| **Reading** | Priority Queue, quick views (last 24h, this week, starred, bookmarked, watched), the folder and feed tree with unread counts, articles grouped by day with day summaries and intel chips, list and grid layouts, a time-range picker. Mark read or unread, star, bookmark, mark all read, bulk actions. Settings › Feed rows adds a two-line snippet under each title. |
+| **Reader** | Cleaned-up article HTML with the matched requirements and first entities in a strip under the title; "In this article" lists every entity (actors, malware, CVEs, CWEs, TTPs, vendors, products, tools, countries, observables, mitigations), similar coverage, the matched requirements and why the article is ranked. Entity previews, notes, tags, add to campaign, share, open in browser. Previous, next, star, bookmark, read aloud and add note sit in a bar at the bottom. |
 | **Read aloud** | Text-to-speech on the phone, with a choice of voice (`ui/reader/ArticleSpeaker.kt`). URLs, hashes and code are rewritten so they read sensibly. |
 | **Translation** | Translation on the phone with Google ML Kit (`util/ArticleTranslator.kt`). Language models download the first time you use them. |
 | **Search** | Unified search (`POST /api/search/unified`) with autocomplete, search operators and saved searches. |
 | **Entity profiles** | Descriptions, mentions over time, timelines, relationship graphs, story threads, watch modes and entity notes. Open a relationship to read its evidence and per-article reviews. Open History on a detection rule to inspect saved versions and upstream commits. |
 | **Story threads** | Open a thread from a Priority Queue story row or a similar-article link. |
-| **Threat board** | Review related threats, stories and CVEs, open the reporting, track or dismiss a threat, or draft and download its hunt pack. |
-| **Workbench directories** | Browse and filter actors, malware, vulnerabilities, techniques, weaknesses, observables, tools, vendors, products, countries, detection rules, campaigns and mitigations. The ATT&CK matrix, ransomware tracker, watchlist and telemetry notes each have their own tab. |
+| **Threats** | Review related threats, stories and CVEs by state (Open, Tracked, and Handled, which also lists dismissed threats) and time window, open the reporting, track, close or dismiss a threat, or draft and download its hunt pack. |
+| **Workbench directories** | Browse and filter actors, malware, vulnerabilities, techniques, weaknesses, observables, tools, vendors, products, countries, detection rules, campaigns and mitigations. The ATT&CK matrix, ransomware tracker, watchlist and telemetry notes each have their own section. |
 | **Reports** | Read reports and share or revoke a public link when the marking allows it. |
 | **Review** | Admins can inspect the proposal queue, entities, unreviewed relationships and decision history, including the evidence and the person or process behind a decision. |
 | **Requirements** | The server's intelligence requirements and the articles that match them. |

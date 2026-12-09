@@ -452,7 +452,7 @@ class IntelFeedRepository(
 
     suspend fun getCategories(): Result<List<Category>> = apiCall { getApi().getCategories() }
 
-    /** Every feed (the web client also asks for 1000; a limit of 100 cut the drawer off at 100 of ~300 feeds). */
+    /** Every feed (the web client also asks for 1000; a limit of 100 cut the feed list off at 100 of ~300 feeds). */
     suspend fun getFeeds(): Result<List<FeedSource>> = apiCall { getApi().getFeeds(limit = 1000).items }
 
     suspend fun createFeed(

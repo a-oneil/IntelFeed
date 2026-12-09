@@ -1046,6 +1046,17 @@ async function setSiteHighlight({ site, on, tabId }) {
   if (tabId != null) chrome.tabs.sendMessage(tabId, { type: on ? "rescan" : "unhighlight" }).catch(() => {});
 }
 
+/** The settings page's "Highlight threat intelligence on pages" switch, flipped from the popup: every open tab drops or redraws its highlights. */
+async function setHighlight({ on }) {
+  const { features } = await store.load();
+  await store.save({ features: { ...features, highlight: Boolean(on) } });
+  await syncPageScript();
+  const tabs = await chrome.tabs.query({});
+  for (const t of tabs) {
+    chrome.tabs.sendMessage(t.id, { type: on ? "rescan" : "unhighlight" }).catch(() => {});
+  }
+}
+
 // ── messages ──────────────────────────────────────────────────────────
 
 // From the extension's own pages (popup, settings).
@@ -1090,6 +1101,7 @@ const PAGE_HANDLERS = {
   discoverFeed: (message) => discoverFeed(message),
   trackRepo: ({ repo }) => subscribe(repoFeedBody(repo)),
   setSiteHighlight: (message) => setSiteHighlight(message),
+  setHighlight: (message) => setHighlight(message),
   update: () => updateStatus(),
   checkForUpdate: async () => {
     await checkForUpdate();

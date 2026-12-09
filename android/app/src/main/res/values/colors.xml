@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window behind the app before it draws: bg-primary of the default dark theme and of a light theme.
+         The app picks the light one for the next launch's splash when the user's theme is light (MainActivity). -->
+    <color name="launch_background_dark">#0D1117</color>
+    <color name="launch_background_light">#FFFFFF</color>
+</resources>

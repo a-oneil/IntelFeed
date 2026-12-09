@@ -117,9 +117,9 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit { it[KEY_TRANSLATE_TARGET_LANG] = code }
     }
 
-    /** Feed card density: "expanded" (default, includes preview) or "compact" (title/metadata only). */
+    /** Feed row density: "compact" (default: source, title and intel line) or "expanded" (adds a two-line snippet). */
     val feedDensity: Flow<String> = context.dataStore.data
-        .map { it[KEY_FEED_DENSITY] ?: "expanded" }
+        .map { it[KEY_FEED_DENSITY] ?: "compact" }
         .distinctUntilChanged()
 
     suspend fun setFeedDensity(density: String) {
