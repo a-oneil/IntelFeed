@@ -60,7 +60,29 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await setUp();
   const { server } = await store.load();
   if (reason === "install" && !server) chrome.runtime.openOptionsPage();
+  if (reason === "update") clearStaleHighlights().catch(() => {});
 });
+
+/** After an update, tabs opened before it still run the old page script, cut off from this worker: it can't hear the popup's "unhighlight", so its highlights stay until the page reloads. The highlight registry belongs to the document, not the script, so a one-off script can delete the old one's highlights (named intelfeed-*, see page.js) and its card, panel and styles. The old script also retires itself the next time it would act (retireIfCutOff in page.js). */
+async function clearStaleHighlights() {
+  if (!(await chrome.permissions.contains(ALL_SITES))) return;
+  const tabs = await chrome.tabs.query({});
+  await Promise.all(
+    tabs.map((t) =>
+      chrome.scripting
+        .executeScript({
+          target: { tabId: t.id },
+          func: () => {
+            if (typeof CSS !== "undefined" && CSS.highlights) {
+              for (const name of [...CSS.highlights.keys()]) if (name.startsWith("intelfeed-")) CSS.highlights.delete(name);
+            }
+            document.querySelectorAll("style[data-intelfeed], intelfeed-card, intelfeed-panel").forEach((el) => el.remove());
+          },
+        })
+        .catch(() => {}), // chrome:// pages, the web store, tabs without access
+    ),
+  );
+}
 
 chrome.runtime.onStartup.addListener(async () => {
   await setUp();
