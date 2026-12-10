@@ -74,7 +74,9 @@ _AUTHORIZE_RE = re.compile(r"https://claude\.com/cai/oauth/authorize\?\S+")
 
 
 def _redis() -> redis.Redis:
-    return redis.from_url(settings.redis_url, decode_responses=True)
+    # run_claude_auth BLPOPs for up to _CODE_WAIT; redis-py >= 8 would cut any
+    # read off after its default 5 s socket timeout.
+    return redis.from_url(settings.redis_url, decode_responses=True, socket_timeout=_CODE_WAIT + 30)
 
 
 def _now_iso() -> str:
