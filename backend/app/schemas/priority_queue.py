@@ -32,6 +32,14 @@ class PriorityQueueRow(BaseModel):
         default_factory=list,
         description="Thread rows only: members this row stands for, kept out of the queue as standalone entries",
     )
+    awaiting_story: bool = Field(
+        False,
+        description=(
+            "Entry rows only: the article hasn't been checked against story threads yet (it is checked within "
+            "minutes of being embedded). It may still join a story and fold into that story's row, so an alert "
+            "on it can wait for the check."
+        ),
+    )
 
 
 class PriorityQueueResponse(BaseModel):

@@ -45,7 +45,6 @@ import com.example.intelfeed.data.model.SimilarEntriesResponse
 import com.example.intelfeed.data.model.TagEntity
 import com.example.intelfeed.data.model.TagIdsRequest
 import com.example.intelfeed.data.model.ThreadDetail
-import com.example.intelfeed.data.model.ThreadListResponse
 import com.example.intelfeed.data.model.ColorSchemaDto
 import com.example.intelfeed.data.model.ThreatActor
 import com.example.intelfeed.data.model.ThemeDto
@@ -317,12 +316,6 @@ interface IntelFeedApi {
     suspend fun detectGlossary(@Body request: com.example.intelfeed.data.model.GlossaryDetectRequest): kotlinx.serialization.json.JsonElement
 
     // Story threads
-
-    @GET("api/threads")
-    suspend fun getThreads(
-        @Query("status") status: String = "open",
-        @Query("limit") limit: Int = 40
-    ): ThreadListResponse
 
     @GET("api/threads/{slug}")
     suspend fun getThread(@Path("slug") slug: String): ThreadDetail

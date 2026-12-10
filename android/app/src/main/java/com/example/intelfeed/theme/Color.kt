@@ -303,6 +303,11 @@ object ThemeEngine {
         )
     }
 
+    /** True once the saved theme has been restored at startup; MainActivity keeps the system splash up until then, so the first frame is already in the user's colors. */
+    @Volatile
+    var cacheRestored: Boolean = false
+        private set
+
     /** Restores cached theme and color schema from DataStore immediately at startup. */
     fun restoreFromCache(cached: CachedThemeState) {
         cached.colorSchema?.let { applyColorSchema(it) }
@@ -314,6 +319,7 @@ object ThemeEngine {
                 source = cached.source ?: "default"
             )
         }
+        cacheRestored = true
     }
 
     fun resetToDefault() {

@@ -1,5 +1,19 @@
 package com.example.intelfeed.ui.workbench
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.example.intelfeed.theme.CyberGreen
+import com.example.intelfeed.theme.SlateDark600
+import com.example.intelfeed.theme.SlateDark700
+import com.example.intelfeed.theme.SlateDark900
+import com.example.intelfeed.theme.ThemeEngine
+import com.example.intelfeed.ui.components.color
+import java.util.Locale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,7 +66,6 @@ import com.example.intelfeed.ui.components.ArticleContent
 import com.example.intelfeed.ui.components.CardSurface
 import com.example.intelfeed.ui.components.ErrorState
 import com.example.intelfeed.ui.components.InlineLoading
-import com.example.intelfeed.ui.components.Pill
 import com.example.intelfeed.ui.entity.EntityRef
 import com.example.intelfeed.ui.i18n.LocalStrings
 import com.example.intelfeed.ui.i18n.tr
@@ -64,6 +77,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
+/** A threat on the board: what it is, why it is on the board, and buttons for the next state, the hunt pack and the reporting. The ⋮ menu has every other state. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThreatCard(
@@ -73,47 +87,93 @@ fun ThreatCard(
     var menu by remember { mutableStateOf(false) }
     val type = EntityType.fromKey(threat.entityType)
     val story = threat.isStory || threat.entityType == "story"
-    CardSurface {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(threat.label, modifier = Modifier.weight(1f), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Column {
-                    IconButton(onClick = { menu = true }, enabled = !busy) {
-                        Icon(Icons.Default.MoreVert, contentDescription = tr("Change state for {0}", threat.label), tint = TextSecondary)
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        listOf("tracked" to "Track", "handled" to "Mark handled", "muted" to "Dismiss", "open" to "Reopen")
-                            .filter { it.first != threat.state }.forEach { (state, label) ->
-                                DropdownMenuItem(text = { Text(tr(label)) }, onClick = { menu = false; onState(state) })
-                            }
-                    }
+    val typeColor = type?.color() ?: ThemeEngine.domainAccentColor("ai")
+    // The button for the usual next step: track an open threat, close a tracked one, reopen a handled one.
+    val next = when (threat.state) {
+        "open" -> "tracked" to "Track"
+        "tracked" -> "handled" to "Mark handled"
+        else -> "open" to "Reopen"
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SlateDark800)
+            .border(1.dp, SlateDark700, RoundedCornerShape(16.dp))
+            .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                ThreatBadge(tr(type?.label ?: "Story").uppercase(Locale.getDefault()), typeColor)
+                if (threat.isKev) ThreatBadge("CISA KEV", CyberAmber)
+                if (threat.inStack) ThreatBadge(tr("In your stack"), CyberAmber)
+                if (threat.state == "tracked") ThreatBadge(tr("Tracked"), CyberGreen)
+                if (threat.state == "handled") ThreatBadge(tr("Handled"), TextMuted)
+                if (threat.state == "muted") ThreatBadge(tr("Dismissed"), TextMuted)
+            }
+            Box {
+                IconButton(onClick = { menu = true }, enabled = !busy) {
+                    Icon(Icons.Default.MoreVert, contentDescription = tr("Change state for {0}", threat.label), tint = TextMuted)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    listOf("tracked" to "Track", "handled" to "Mark handled", "muted" to "Dismiss", "open" to "Reopen")
+                        .filter { it.first != threat.state && it.first != next.first }.forEach { (state, label) ->
+                            DropdownMenuItem(text = { Text(tr(label)) }, onClick = { menu = false; onState(state) })
+                        }
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Pill(tr(type?.label ?: "Story"), CyberBlue)
-                Pill(tr(threat.state.replaceFirstChar { it.uppercase() }), TextSecondary)
-                if (threat.isKev) Pill("CISA KEV", CyberAmber)
-                if (threat.inStack) Pill(tr("In your stack"), CyberAmber)
+        }
+        Column(Modifier.padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(threat.label, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            (threat.brief?.takeIf { it.isNotBlank() } ?: threat.headline?.title)?.let {
+                Text(it, color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            (threat.brief?.takeIf { it.isNotBlank() } ?: threat.headline?.title)?.let { Text(it, color = TextSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis) }
             Text(tr(if (threat.stories == 1) "{0} story" else "{0} stories", threat.stories) + " · " +
                 tr(if (threat.attention == 1) "{0} source" else "{0} sources", threat.attention),
                 fontSize = 12.sp, color = TextMuted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (!story && type != null) TextButton(onClick = { onOpenEntity(EntityRef(type, threat.entityKey, threat.label)) }) { Text(tr("Profile")) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThreatButton(tr(next.second), primary = true, enabled = !busy) { onState(next.first) }
+                if (!story && threat.entityType in setOf("threat_actor", "malware", "cve")) ThreatButton(tr("Hunt pack"), onClick = onHuntPack)
+                if (!story && type != null) ThreatButton(tr("Profile")) { onOpenEntity(EntityRef(type, threat.entityKey, threat.label)) }
                 val slug = threat.threadSlug ?: threat.entityKey.takeIf { story }
-                if (slug != null) TextButton(onClick = { onOpenThread(slug, threat.threadTitle ?: threat.label) }) { Text(tr("Story")) }
-                threat.headline?.entryId?.let { id -> TextButton(onClick = { onOpenEntry(id) }) { Text(tr("Lead article")) } }
-                if (!story && threat.entityType in setOf("threat_actor", "malware", "cve")) {
-                    TextButton(onClick = onHuntPack) { Text(tr("Hunt pack")) }
-                }
+                if (slug != null) ThreatButton(tr("Story")) { onOpenThread(slug, threat.threadTitle ?: threat.label) }
+                threat.headline?.entryId?.let { id -> ThreatButton(tr("Lead article")) { onOpenEntry(id) } }
                 threat.mergedFrom.forEach { entity ->
                     EntityType.fromKey(entity.entityType)?.let { foldedType ->
-                        TextButton(onClick = { onOpenEntity(EntityRef(foldedType, entity.entityKey, entity.label)) }) { Text(entity.label) }
+                        ThreatButton(entity.label) { onOpenEntity(EntityRef(foldedType, entity.entityKey, entity.label)) }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ThreatBadge(label: String, color: Color) {
+    Text(
+        label,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = color,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.15f)).padding(horizontal = 7.dp, vertical = 3.dp)
+    )
+}
+
+@Composable
+private fun ThreatButton(label: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .clip(shape)
+            .background(if (primary) CyberBlue else Color.Transparent)
+            .border(1.dp, if (primary) CyberBlue else SlateDark600, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp)
+    ) {
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (primary) SlateDark900 else TextSecondary, maxLines = 1)
     }
 }
 

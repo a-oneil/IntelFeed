@@ -108,7 +108,9 @@ data class EntryItem(
     // A re-report of an earlier article; the web list de-emphasizes these.
     @SerialName("is_echo") val isEcho: Boolean = false,
     // Client-side only: set on Priority Queue story rows (the id is then "thread:<slug>").
-    @Transient val thread: StoryThread? = null
+    @Transient val thread: StoryThread? = null,
+    // Client-side only: a Priority Queue article the server hasn't checked against story threads yet. It may still fold into a story, so its alert waits (PriorityAlerts).
+    @Transient val awaitingStory: Boolean = false
 ) {
     val isThread: Boolean get() = thread != null
     val displayTitle: String get() = translatedTitle?.takeIf { it.isNotBlank() } ?: title
@@ -183,7 +185,9 @@ data class PriorityQueueItem(
     val score: Double = 0.0,
     val entry: EntryItem? = null,
     val thread: StoryThread? = null,
-    @SerialName("absorbed_entry_ids") val absorbedEntryIds: List<String> = emptyList()
+    @SerialName("absorbed_entry_ids") val absorbedEntryIds: List<String> = emptyList(),
+    // Entry rows: not yet checked against story threads (it is within minutes of being embedded).
+    @SerialName("awaiting_story") val awaitingStory: Boolean = false
 )
 
 @Serializable

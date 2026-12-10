@@ -1,5 +1,10 @@
 package com.example.intelfeed
 
+import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
+import com.example.intelfeed.theme.ThemeEngine
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -47,6 +52,7 @@ class MainActivity : ComponentActivity() {
 
         val app = application as IntelFeedApplication
         enableEdgeToEdge()
+        holdSplashUntilThemeRestored()
         setContent {
             val viewModel: IntelFeedViewModel = viewModel {
                 IntelFeedViewModel(app.repository, app.userPreferences, app.messenger, createSavedStateHandle())
@@ -67,6 +73,14 @@ class MainActivity : ComponentActivity() {
                         is IntelNotificationHelper.Route.Thread -> viewModel.openThread(route.slug, route.title)
                         is IntelNotificationHelper.Route.Campaign -> viewModel.openEntity(EntityRef(EntityType.CAMPAIGN, route.id, route.name ?: "Campaign"))
                     }
+                }
+            }
+
+            // Android 13+ remembers a splash theme for the next launch: light when the user's theme is light.
+            val lightTheme = ThemeEngine.isLightTheme
+            LaunchedEffect(lightTheme) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    splashScreen.setSplashScreenTheme(if (lightTheme) R.style.Theme_IntelFeed_Light else R.style.Theme_IntelFeed)
                 }
             }
 
@@ -104,6 +118,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Keeps the system splash on screen until the saved theme is restored (a quick local read), at most [SPLASH_HOLD_MS], so the app's first frame, the launch screen, is drawn in the user's theme colors. */
+    private fun holdSplashUntilThemeRestored() {
+        val content = findViewById<View>(android.R.id.content)
+        val started = SystemClock.uptimeMillis()
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val ready = ThemeEngine.cacheRestored || SystemClock.uptimeMillis() - started > SPLASH_HOLD_MS
+                if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
+                return ready
+            }
+        })
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         pendingSharedUrl?.let { outState.putString(STATE_SHARED_URL, it) }
@@ -136,5 +163,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         // The shared link (already validated by ShareIntentSanitizer) waiting for confirmation.
         const val STATE_SHARED_URL = "pending_shared_url"
+        // Longest the splash waits for the saved theme before drawing anyway.
+        const val SPLASH_HOLD_MS = 1500L
     }
 }
