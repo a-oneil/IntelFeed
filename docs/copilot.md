@@ -58,7 +58,7 @@ Both the assignment and the prompt are editable at **Settings → AI Configurati
 
 ## Request flow: `POST /api/ai/copilot/stream`
 
-`copilot_stream` (`backend/app/api/copilot.py:460`) takes `{question, conversation_id?, context?}` and returns an SSE stream. For each turn:
+`copilot_stream` (`backend/app/api/copilot.py:468`) takes `{question, conversation_id?, context?}` and returns an SSE stream. For each turn:
 
 1. **Pick the provider**: `resolve_assignment(db, Caller.user(user.id), "copilot")`. This is where a turn can be refused before anything streams: 403 `user_ai_key_required` (personal keys are required, or the person turned off fallback and their key cannot answer; `details.reason` says why) or 429 `ai_allowance_exceeded` (the person used up today's `site_ai_user_daily_requests`).
 2. **Load or create the conversation.** A given `conversation_id` must belong to the caller (404 otherwise). A new conversation is titled from the first 60 characters of the question. Its scope comes from the context (`_scope_from_context`, `backend/app/api/copilot.py:343`): `entry`, `multi_entry`, `entity` (`scope_id = "{entity_type}:{entity_id}"`) or `global`.
@@ -154,7 +154,7 @@ Either way the endpoint handles events the same way, because the worker relays `
 
 `run_copilot_stream` (`backend/app/workers/copilot_tasks.py:119`; soft limit 300 s, hard limit 360 s) has no business logic. It runs `ClaudeCodeProvider.stream_agent` and pushes each event onto the list `copilot:stream:{run_id}`, then an `__end__` or `__error__` marker. A list (not pub/sub) means no events are lost if the api subscribes late or falls behind. The list expires after 300 s (`_STREAM_TTL_SECONDS`, `backend/app/workers/copilot_tasks.py:40`) so abandoned runs clean themselves up. Even if the task crashes, it pushes an error marker (`_emergency_terminate`, `backend/app/workers/copilot_tasks.py:160`), so the api never waits forever.
 
-The api reads the list with BLPOP (`_iter_worker_events`, `backend/app/api/copilot.py:365`). If nothing arrives for the CLI timeout plus 60 seconds (180 + 60 when no timeout is set), the turn fails with "Copilot worker produced no output".
+The api reads the list with BLPOP (`_iter_worker_events`, `backend/app/api/copilot.py:367`). If nothing arrives for the CLI timeout plus 60 seconds (180 + 60 when no timeout is set), the turn fails with "Copilot worker produced no output". Each turn reads on its own Redis connection, with a socket timeout 30 seconds longer than that wait, rather than the shared pool's: redis-py's default 5-second socket timeout would end the turn at the first quiet spell.
 
 ### The `ai` queue
 
