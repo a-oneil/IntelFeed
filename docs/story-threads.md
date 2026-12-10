@@ -35,7 +35,7 @@ It does nothing while `embeddings_enabled` is off. It runs on the **default** qu
 
 ## How a thread is built
 
-`assign_entries()` (`backend/app/intelligence/story_threads.py:833`) runs every two hours (job `story-threads`). For each article it checks whether the article continues an existing story.
+`assign_entries()` (`backend/app/intelligence/story_threads.py:841`) runs every two hours (job `story-threads`). For each article it checks whether the article continues an existing story. A quick pass (`thread_new_entries` in `backend/app/workers/thread_tasks.py`) runs the same logic after every `embed-entries` run that embedded something, over never-checked articles only, so a new article joins its running story within minutes; the full sweep also re-checks the last `thread_gap_days` of unthreaded articles and takes several minutes. A Redis lock keeps the two passes from running at once.
 
 | Step | Rule |
 |---|---|

@@ -321,7 +321,7 @@ class IntelFeedRepository(
             val pq = getApi().getPriorityQueue(limit = limit, cursor = cursor)
             val mappedItems = pq.items.mapNotNull { item ->
                 when {
-                    item.entry != null -> item.entry.copy(priorityScore = item.score)
+                    item.entry != null -> item.entry.copy(priorityScore = item.score, awaitingStory = item.awaitingStory)
                     item.thread != null -> {
                         // A story row: it opens the thread reader, not one of its articles.
                         val key = item.thread.slug ?: item.thread.id ?: return@mapNotNull null

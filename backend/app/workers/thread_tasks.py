@@ -8,6 +8,7 @@ queue. ``narrate_story_threads`` calls a model and is routed to the serialized
 import logging
 import time
 
+import redis
 from sqlalchemy import text
 
 from app.config import settings
@@ -19,30 +20,84 @@ from app.workers.db import run_async, worker_session
 logger = logging.getLogger(__name__)
 
 
+# One story pass at a time. The full sweep and the quick pass would otherwise
+# race to add the same article (story_thread_entries.entry_id is unique) and the
+# loser's whole transaction would roll back. Longer than the full sweep's hard
+# time limit, so a killed worker's lock expires on its own.
+LOCK_KEY = "story_threads:pass_lock"
+LOCK_TTL_SECONDS = 1300
+# The full sweep waits this long for a quick pass to finish; a quick pass takes
+# seconds.
+FULL_SWEEP_LOCK_WAIT_SECONDS = 120
+# Never-checked entries one quick pass takes. A normal 15-minute embedding
+# sweep produces 10–30; a backlog past this is left to the next pass.
+QUICK_PASS_LIMIT = 200
+
+
+def _acquire(r, wait_seconds: float) -> bool:
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        if r.set(LOCK_KEY, "1", nx=True, ex=LOCK_TTL_SECONDS):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(2)
+
+
+def _locked_pass(task_name: str, wait_seconds: float, run) -> dict:
+    r = redis.from_url(settings.redis_url)
+    if not _acquire(r, wait_seconds):
+        r.close()
+        return {"status": "locked"}
+    start = time.monotonic()
+    try:
+        stats = run_async(run())
+        logger.info("%s: %s", task_name, stats)
+        CELERY_TASKS_TOTAL.labels(task_name=task_name, status="success").inc()
+        return stats
+    except Exception:
+        CELERY_TASKS_TOTAL.labels(task_name=task_name, status="error").inc()
+        logger.exception("%s failed", task_name)
+        raise
+    finally:
+        CELERY_TASK_DURATION_SECONDS.labels(task_name=task_name).observe(time.monotonic() - start)
+        try:
+            r.delete(LOCK_KEY)
+            r.close()
+        except Exception:
+            pass
+
+
 @celery_app.task(name="app.workers.thread_tasks.rebuild_story_threads", soft_time_limit=1200, time_limit=1260)
 def rebuild_story_threads(limit: int | None = None):
     """Attach new articles to the stories they continue; start threads for new stories."""
-    start = time.monotonic()
-    try:
-        stats = run_async(_rebuild_story_threads(limit))
-        logger.info("Story threads: %s", stats)
-        CELERY_TASKS_TOTAL.labels(task_name="rebuild_story_threads", status="success").inc()
-        return stats
-    except Exception:
-        CELERY_TASKS_TOTAL.labels(task_name="rebuild_story_threads", status="error").inc()
-        logger.exception("Story thread sweep failed")
-        raise
-    finally:
-        CELERY_TASK_DURATION_SECONDS.labels(task_name="rebuild_story_threads").observe(time.monotonic() - start)
+    return _locked_pass("rebuild_story_threads", FULL_SWEEP_LOCK_WAIT_SECONDS, lambda: _rebuild_story_threads(limit))
 
 
-async def _rebuild_story_threads(limit: int | None = None) -> dict:
+@celery_app.task(name="app.workers.thread_tasks.thread_new_entries", soft_time_limit=300, time_limit=330)
+def thread_new_entries():
+    """The quick pass: only entries no pass has checked yet. Queued by the embedding sweep.
+
+    The full sweep re-offers every unthreaded article from the last week and
+    takes minutes, so it runs every two hours; on its own it leaves a new article
+    about a running story standing alone in the Priority Queue for up to that
+    long. This pass looks at the new arrivals alone, in seconds. Skipped while a
+    full sweep holds the lock: that sweep takes never-checked entries first.
+    """
+    return _locked_pass("thread_new_entries", 0, lambda: _rebuild_story_threads(QUICK_PASS_LIMIT, new_only=True))
+
+
+async def _rebuild_story_threads(limit: int | None = None, new_only: bool = False) -> dict:
     from app.intelligence.story_threads import assign_entries
     from app.services.thread_narrative import ensure_spine
 
     async with worker_session() as db:
         await warm_settings_cache(db)
-        stats = await assign_entries(db, limit=int(limit or settings.get("thread_sweep_limit") or 1500))
+        if new_only and not settings.get("embeddings_enabled"):
+            return {"status": "disabled"}
+        stats = await assign_entries(
+            db, limit=int(limit or settings.get("thread_sweep_limit") or 1500), new_only=new_only
+        )
         # Hand the changed threads to the scorer. Popped rather than returned:
         # the id list is internal, and job_runs records this dict verbatim.
         changed = stats.pop("touched_thread_ids", [])

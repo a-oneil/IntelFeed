@@ -22,6 +22,7 @@ from app.intelligence.story_threads import (
     _candidate_entries,
     ambient_entities,
     assign_entries,
+    awaiting_thread_check,
     merge_overlapping,
     prune_threads,
     refresh_thread,
@@ -1144,3 +1145,88 @@ class TestSimilarEntriesGuards:
         neighbors = await similar_entries(db_session, anchor.id, limit=5, exclude_ids=[copy.id])
 
         assert neighbors == []
+
+
+class TestQuickPass:
+    """The pass after each embedding sweep: new arrivals only, so they join their story within minutes."""
+
+    async def _seed_story(self, db_session, feeds) -> None:
+        for i in range(3):
+            await make_entry(
+                db_session,
+                feeds[i],
+                title=f"Exchange zero-day exploited {i}",
+                similarity_to_base=1.0 if i == 0 else 0.9,
+                axis=i + 1,
+                host=f"outlet{i}.example",
+            )
+        assert (await assign_entries(db_session, limit=50))["seeded"] == 1
+
+    async def test_new_only_skips_entries_a_pass_already_checked(self, db_session, feeds):
+        checked = await make_entry(db_session, feeds[0], title="Looked at last pass", host="a.example")
+        await db_session.execute(
+            text("UPDATE entry_embeddings SET threaded_checked_at = now() WHERE entry_id = :e"), {"e": checked.id}
+        )
+        fresh = await make_entry(db_session, feeds[1], title="Just embedded", host="b.example")
+
+        candidates = await _candidate_entries(db_session, NOW - timedelta(days=21), 50, 400, 5, new_only=True)
+
+        assert [c["id"] for c in candidates] == [fresh.id]
+
+    async def test_a_new_article_joins_the_running_story(self, db_session, feeds):
+        await self._seed_story(db_session, feeds)
+        late = await make_entry(
+            db_session,
+            feeds[3],
+            title="Exchange zero-day: patch now",
+            similarity_to_base=0.9,
+            axis=9,
+            host="late.example",
+        )
+
+        stats = await assign_entries(db_session, limit=50, new_only=True)
+
+        assert stats["considered"] == 1
+        assert stats["joined"] + stats["echoed"] == 1
+        member = await db_session.execute(
+            text("SELECT 1 FROM story_thread_entries WHERE entry_id = :e"), {"e": late.id}
+        )
+        assert member.scalar_one_or_none() == 1
+
+
+class TestAwaitingThreadCheck:
+    """Which Priority Queue entries an alert should wait on."""
+
+    async def test_unchecked_eligible_entry_is_awaiting(self, db_session, feeds):
+        entry = await make_entry(db_session, feeds[0], title="Fresh article", host="a.example")
+
+        assert await awaiting_thread_check(db_session, [entry.id]) == {entry.id}
+
+    async def test_not_yet_embedded_entry_is_awaiting(self, db_session, feeds):
+        entry = await make_entry(db_session, feeds[0], title="Fresh article", host="a.example")
+        await db_session.execute(text("DELETE FROM entry_embeddings WHERE entry_id = :e"), {"e": entry.id})
+
+        assert await awaiting_thread_check(db_session, [entry.id]) == {entry.id}
+
+    async def test_checked_threaded_and_ineligible_entries_are_not(self, db_session, feeds):
+        checked = await make_entry(db_session, feeds[0], title="Checked, no story", host="a.example")
+        await db_session.execute(
+            text("UPDATE entry_embeddings SET threaded_checked_at = now() WHERE entry_id = :e"), {"e": checked.id}
+        )
+        short = await make_entry(db_session, feeds[1], title="Too short to thread", body="tiny", host="b.example")
+        bulletin = await make_entry(db_session, feeds[2], title="openssl: CVSS (Max): 7.5", host="c.example")
+        old = await make_entry(
+            db_session, feeds[3], title="Outside the window", published=NOW - timedelta(days=60), host="d.example"
+        )
+
+        assert await awaiting_thread_check(db_session, [checked.id, short.id, bulletin.id, old.id]) == set()
+
+    async def test_nothing_awaits_while_embeddings_are_off(self, db_session, feeds, monkeypatch):
+        entry = await make_entry(db_session, feeds[0], title="Fresh article", host="a.example")
+
+        async def off(key, db):
+            return False if key == "embeddings_enabled" else None
+
+        monkeypatch.setattr("app.services.system_settings.get_setting", off)
+
+        assert await awaiting_thread_check(db_session, [entry.id]) == set()
