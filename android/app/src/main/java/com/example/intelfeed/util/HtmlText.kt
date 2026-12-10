@@ -105,9 +105,4 @@ object HtmlText {
         unclosedScriptOrStyle.find(cut)?.let { cut = cut.substring(0, it.range.first) }
         return cut
     }
-
-    internal fun clearCache() = synchronized(cacheLock) {
-        plainTextCache.clear()
-        snippetCache.clear()
-    }
 }

@@ -42,4 +42,24 @@ class DateUtilsExtraTest {
         assertEquals("Mar 10", DateUtils.formatRelativeTime("2024-03-10T03:00:00Z", march29, TimeZone.getTimeZone("UTC")))
         assertEquals("Mar 10", DateUtils.formatRelativeTime("2024-03-10", march29, newYork))
     }
+
+    @Test
+    fun dayDividerLabelAddsTheDateToTodayAndYesterday() {
+        assertEquals("Today · Wed 9 Dec", DateUtils.dayDividerLabel("Today", "2026-12-09", java.util.Locale.UK))
+        assertEquals("Yesterday · Tue 8 Dec", DateUtils.dayDividerLabel("Yesterday", "2026-12-08", java.util.Locale.UK))
+        assertEquals("Thursday, Dec 3", DateUtils.dayDividerLabel("Thursday, Dec 3", "2026-12-03", java.util.Locale.UK))
+        assertEquals("Today", DateUtils.dayDividerLabel("Today", "not a day", java.util.Locale.UK))
+    }
+
+    @Test
+    fun monthYearAndCalendarDayLabels() {
+        assertEquals("Mar 2026", DateUtils.monthYear("2026-03-05", java.util.Locale.US))
+        assertEquals("Mar 2026", DateUtils.monthYear("2026-03-05T10:00:00Z", java.util.Locale.US))
+        assertEquals("unknown", DateUtils.monthYear("unknown", java.util.Locale.US))
+        val noon = java.util.Calendar.getInstance().apply { clear(); set(2026, 11, 9, 12, 0) }.timeInMillis
+        assertEquals("Today", DateUtils.calendarDayLabel("2026-12-09", noon, java.util.Locale.US))
+        assertEquals("Yesterday", DateUtils.calendarDayLabel("2026-12-08", noon, java.util.Locale.US))
+        assertEquals("Mar 5", DateUtils.calendarDayLabel("2026-03-05", noon, java.util.Locale.US))
+        assertEquals("Mar 5, 2025", DateUtils.calendarDayLabel("2025-03-05", noon, java.util.Locale.US))
+    }
 }

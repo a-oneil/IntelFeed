@@ -339,13 +339,13 @@ An entry is one article (or post, video, file) pulled from a feed.
 
 `GET /api/entries` filters: `feed_id`, `category_id`, `is_read`, `is_starred`, `is_bookmarked`, `content_type`, `change_type`, `since`, `before`, `country_id` + `country_role` (`origin`, `target`, `infrastructure`, `mentioned`), `campaign_id`, `exploited_cves`, `entity_type` + `entity_id`, `sector`, `watched`, `sort` (`newest`, `oldest`, `title_asc`, `title_desc`, `shortest`, `longest`, `radar`), `dedup` (default true: show one copy of the same article from several feeds), `limit` (default 50, max 500), `cursor`. Muted feeds are left out of the all-feeds view, but included when you pass `feed_id` or `category_id`.
 
-**Priority Queue.** Unread articles above the radar threshold, ranked by their 0-10 priority score. Each open story thread is one row: a thread ranks by its best article, read or not, and its members do not also appear on their own. Parameters: `unread_only` (default true), `with_threads` (default true), `exclude_thread_ids` (repeatable; those threads' members come back as normal rows), `limit` (default 50, max 200; thread rows come on top), `cursor`.
+**Priority Queue.** Unread articles above the radar threshold, ranked by their 0-10 priority score. Each open story thread is one row: a thread ranks by its best article, read or not, and its members do not also appear on their own. Parameters: `unread_only` (default true), `with_threads` (default true), `exclude_thread_ids` (repeatable; those threads' members come back as normal rows), `limit` (default 50, max 200; thread rows come on top), `cursor`. An entry row has `awaiting_story: true` while no story pass has checked it yet (it is checked within minutes of being embedded); it may still fold into a story, so an alert on it can wait.
 
 ```json
 {
   "items": [
     { "kind": "thread", "score": 9.6, "entry": null, "thread": { "slug": "gitlab-path-traversal-exploited" }, "absorbed_entry_ids": ["..."] },
-    { "kind": "entry", "score": 8.7, "entry": { "id": "...", "title": "..." }, "thread": null, "absorbed_entry_ids": [] }
+    { "kind": "entry", "score": 8.7, "entry": { "id": "...", "title": "..." }, "thread": null, "absorbed_entry_ids": [], "awaiting_story": false }
   ],
   "next_cursor": "eyJlbnRyeSI6...",
   "has_more": true,

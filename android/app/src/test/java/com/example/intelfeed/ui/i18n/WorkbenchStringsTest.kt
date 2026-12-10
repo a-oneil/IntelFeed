@@ -36,7 +36,7 @@ class WorkbenchStringsTest {
     @Test
     fun translatesFillsInValuesAndFallsBackToEnglish() {
         val spanish = AppStrings.forLanguage("es")
-        assertEquals("Todas las pestañas", spanish.tr("All tabs"))
+        assertEquals("Más filtros", spanish.tr("More filters"))
         assertEquals("Fuentes: 3", spanish.tr("{0} sources", 3))
         assertEquals("3 sources", EnglishStrings.tr("{0} sources", 3))
         assertEquals("Splunk SPL", spanish.tr("Splunk SPL"))

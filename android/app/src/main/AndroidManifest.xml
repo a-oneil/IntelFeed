@@ -5,6 +5,15 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Read aloud (ui/reader/ArticleSpeaker.kt): from Android 11 an app sees no TTS engine it
+         doesn't declare here, so the user's installed engine (e.g. Google's) can't be bound or
+         its voices listed. https://developer.android.com/training/package-visibility/use-cases -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <!-- Backups are off: the DataStore file holds the access + 7-day refresh tokens. On Android 12+
          allowBackup="false" doesn't stop device-to-device transfer, so the rules files exclude the
          DataStore directory there too. -->

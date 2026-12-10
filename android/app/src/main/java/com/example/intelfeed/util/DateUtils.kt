@@ -96,6 +96,39 @@ object DateUtils {
         return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(date)
     }
 
+    /** "Mar 2026" for a yyyy-MM-dd date (or an ISO timestamp); the input unchanged if it isn't one. */
+    fun monthYear(date: String, locale: Locale = Locale.getDefault()): String {
+        val match = Regex("^(\\d{4})-(\\d{2})-(\\d{2})").find(date) ?: return date
+        val (y, m, d) = match.destructured
+        val time = Calendar.getInstance().apply { clear(); set(y.toInt(), m.toInt() - 1, d.toInt()) }.time
+        return SimpleDateFormat("MMM yyyy", locale).format(time)
+    }
+
+    /** "Today", "Yesterday" or "Dec 9" (with the year when it isn't this year) for a yyyy-MM-dd calendar date, read as a local date; the input unchanged if it isn't one. */
+    fun calendarDayLabel(date: String, now: Long = System.currentTimeMillis(), locale: Locale = Locale.getDefault()): String {
+        val match = Regex("^(\\d{4})-(\\d{2})-(\\d{2})").find(date) ?: return date
+        val (y, m, d) = match.destructured
+        val day = Calendar.getInstance().apply { clear(); set(y.toInt(), m.toInt() - 1, d.toInt()) }
+        val today = Calendar.getInstance().apply { timeInMillis = now }
+        val yesterday = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, -1) }
+        fun same(a: Calendar, b: Calendar) = a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+        return when {
+            same(day, today) -> "Today"
+            same(day, yesterday) -> "Yesterday"
+            day.get(Calendar.YEAR) == today.get(Calendar.YEAR) -> SimpleDateFormat("MMM d", locale).format(day.time)
+            else -> SimpleDateFormat("MMM d, yyyy", locale).format(day.time)
+        }
+    }
+
+    /** A day divider's heading: [label] from [dayLabel], with the short date added to "Today" and "Yesterday" ("Today · Tue 9 Dec"). */
+    fun dayDividerLabel(label: String, dayKey: String, locale: Locale = Locale.getDefault()): String {
+        if (label != "Today" && label != "Yesterday") return label
+        val match = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$").matchEntire(dayKey) ?: return label
+        val (y, m, d) = match.destructured
+        val date = Calendar.getInstance().apply { clear(); set(y.toInt(), m.toInt() - 1, d.toInt()) }.time
+        return "$label · " + SimpleDateFormat("EEE d MMM", locale).format(date)
+    }
+
     /** The calendar day ("yyyy-MM-dd") the timestamp falls on in [zone], the device's time zone by default. This is the key the website uses for a day divider's chips and AI briefing, and it matches dayLabel ("Today" is today's local date; isoDayKey uses the UTC date, which is a different day for part of every day outside UTC). */
     fun localDayKey(dateString: String?, zone: TimeZone = TimeZone.getDefault()): String? {
         val date = dateString?.let { parseDate(it) } ?: return null

@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Dark by default, like the default IntelFeed theme, so starting the app never flashes white. -->
+    <style name="Theme.IntelFeed" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/launch_background_dark</item>
+    </style>
 
-    <style name="Theme.IntelFeed" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The splash for a light user theme (Android 13+, chosen at runtime by MainActivity). -->
+    <style name="Theme.IntelFeed.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch_background_light</item>
+    </style>
 </resources>

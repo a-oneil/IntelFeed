@@ -71,7 +71,7 @@ enum class WorkbenchTab(
     CAMPAIGNS("Campaigns", EntityType.CAMPAIGN),
     MITIGATIONS("Mitigations", EntityType.MITIGATION),
     WATCHLIST("Watchlist"),
-    THREATS("Threat board"),
+    THREATS("Threats"),
     REPORTS("Reports"),
     TELEMETRY_NOTES("Telemetry notes"),
     REVIEW_QUEUE("Review queue", adminOnly = true),
@@ -108,7 +108,7 @@ data class IntelFeedUiState(
     val feedError: String? = null,
     // Bumped whenever the list is replaced by a different scope, so the screen scrolls to the top.
     val feedScrollToTop: Int = 0,
-    val feedDensity: String = "expanded",
+    val feedDensity: String = "compact",
     val feedLayout: String = "list",
     // The web toolbar's "Hide Read" and sort, for date-ordered views (saved on the device).
     val feedHideRead: Boolean = false,
@@ -124,24 +124,24 @@ data class IntelFeedUiState(
     val dayFocus: com.example.intelfeed.data.model.DayFocus? = null,
     // Multi-select (long-press an article). Empty = not selecting.
     val selectedIds: Set<String> = emptySet(),
-    // Unread counts for the quick views (drawer badges, toolbar subtitle).
+    // Unread counts for the quick views (Reading sheet badges, feed subtitle).
     val viewCounts: ViewCounts = ViewCounts(),
     // Per-article intel cues for list cards (PIR, actors, CVEs, techniques, detection gap), by entry id.
     val intelCounts: Map<String, EntryIntelCounts> = emptyMap(),
     // The article the reader last showed when it was walking the feed list: the list scrolls to it on the way back if it's off screen (you may have swiped far from where you started).
     val feedFocusEntryId: String? = null,
 
-    // Drawer
+    // Folder and feed tree (the Reading sheet)
     val categories: List<Category> = emptyList(),
     val feeds: List<FeedSource> = emptyList(),
-    val drawerLoading: Boolean = false,
-    val drawerError: String? = null,
+    val feedTreeError: String? = null,
     val selectedCategoryId: String? = null,
     val selectedCategoryName: String? = null,
     val selectedFeedId: String? = null,
     val selectedFeedTitle: String? = null,
 
-    // Workbench
+    // Workbench: the hub, or one section of it ([selectedWorkbenchTab]) when [workbenchSectionOpen].
+    val workbenchSectionOpen: Boolean = false,
     val selectedWorkbenchTab: WorkbenchTab = WorkbenchTab.ACTORS,
     val workbenchQueries: Map<WorkbenchTab, WorkbenchQuery> = emptyMap(),
     val workbenchItems: List<WorkbenchRow> = emptyList(),
@@ -197,7 +197,7 @@ class IntelFeedViewModel(
 
     // One in-flight job per area. Starting a new load cancels the stale one, so a slow response can't overwrite a newer one (e.g. the previous filter's page arriving last).
     private var feedJob: Job? = null
-    private var drawerJob: Job? = null
+    private var feedTreeJob: Job? = null
     private var workbenchJob: Job? = null
     // Separate from workbenchJob: sharing that reference would leave a debounced search running uncanceled, so an older query's results could replace the newer one's.
     private var workbenchMoreJob: Job? = null
@@ -291,7 +291,7 @@ class IntelFeedViewModel(
                     loadCategoriesAndFeeds()
                     // Also loads the saved searches (a separate call here would send the request twice).
                     loadViewCounts(force = true)
-                    if (_uiState.value.currentTab == AppTab.WORKBENCH) loadWorkbench()
+                    if (_uiState.value.currentTab == AppTab.WORKBENCH && _uiState.value.workbenchSectionOpen) loadWorkbench()
                     syncThemesForSignedInUser()
                 } else {
                     resetSession()
@@ -462,7 +462,7 @@ class IntelFeedViewModel(
 
     /** Runs when the session ends: user logout, or the server rejecting the refresh token. Clears everything loaded for the previous account, so a different user signing in next doesn't see it. */
     private fun resetSession() {
-        listOf(feedJob, drawerJob, workbenchJob, workbenchMoreJob, searchJob, suggestJob, countsJob, themeJob).forEach { it?.cancel() }
+        listOf(feedJob, feedTreeJob, workbenchJob, workbenchMoreJob, searchJob, suggestJob, countsJob, themeJob).forEach { it?.cancel() }
         countsLoadedAt = 0L
         dayDataGeneration++
         dayIntelRequested.clear()
@@ -500,11 +500,6 @@ class IntelFeedViewModel(
         backStack.add(route)
     }
 
-    /** Replaces the top destination (reader next/previous), so Back returns to the list. */
-    fun replaceTop(route: Route) {
-        if (backStack.size <= 1) backStack.add(route) else backStack[backStack.lastIndex] = route
-    }
-
     /** Returns false when there's nothing to pop (the system then closes the app). */
     fun goBack(): Boolean {
         if (backStack.size > 1) {
@@ -517,6 +512,7 @@ class IntelFeedViewModel(
         val state = _uiState.value
         return when {
             state.isSelecting -> { clearSelection(); true }
+            state.currentTab == AppTab.WORKBENCH && state.workbenchSectionOpen -> { closeWorkbenchSection(); true }
             state.currentTab != AppTab.FEED -> { setAppTab(AppTab.FEED); true }
             else -> false
         }
@@ -555,12 +551,11 @@ class IntelFeedViewModel(
     fun clearFeedFocus() = _uiState.update { it.copy(feedFocusEntryId = null) }
 
     fun setAppTab(tab: AppTab) {
+        // Tapping Workbench again from inside a section goes back to the hub.
+        if (tab == AppTab.WORKBENCH && _uiState.value.currentTab == AppTab.WORKBENCH) closeWorkbenchSection()
         _uiState.update { it.copy(currentTab = tab, selectedIds = emptySet()) }
         if (tab == AppTab.FEED) {
             purgeReadEntriesIfHiding()
-        }
-        if (tab == AppTab.WORKBENCH && _uiState.value.workbenchItems.isEmpty() && !_uiState.value.workbenchLoading) {
-            loadWorkbench()
         }
         if (tab == AppTab.SEARCH && _uiState.value.savedSearches.isEmpty()) loadSavedSearches()
     }
@@ -624,7 +619,7 @@ class IntelFeedViewModel(
         loadFeed(isRefresh = true, scopeChanged = true)
     }
 
-    /** Changes which articles of the open feed or folder are listed (all of them, or only unread), keeping the scope. A feed opened from the drawer inherits the current view (after launch, the unread-only Priority Queue), and the chips leave the feed, so without this a feed whose articles are all read would look empty with no way to see them. */
+    /** Changes which articles of the open feed or folder are listed (all of them, or only unread), keeping the scope. A feed opened from the Reading sheet inherits the current view (after launch, the unread-only Priority Queue), and the chips leave the feed, so without this a feed whose articles are all read would look empty with no way to see them. */
     fun setScopedFilter(filter: FeedFilter) {
         if (_uiState.value.selectedFilter == filter) return
         _uiState.update { it.copy(selectedFilter = filter) }
@@ -678,7 +673,7 @@ class IntelFeedViewModel(
         loadViewCounts(force = true)
     }
 
-    /** Reloads the quick views' unread counts. Without [force] it's skipped when the counts are under a minute old (the drawer asks every time it opens; they're eight requests). */
+    /** Reloads the quick views' unread counts. Without [force] it's skipped when the counts are under a minute old (the Reading sheet asks every time it opens; they're eight requests). */
     fun loadViewCounts(force: Boolean = false) {
         if (!force && (countsJob?.isActive == true || System.currentTimeMillis() - countsLoadedAt < 60_000)) return
         countsJob?.cancel()
@@ -817,9 +812,9 @@ class IntelFeedViewModel(
     }
 
     fun loadCategoriesAndFeeds() {
-        drawerJob?.cancel()
-        drawerJob = viewModelScope.launch {
-            _uiState.update { it.copy(drawerLoading = true, drawerError = null) }
+        feedTreeJob?.cancel()
+        feedTreeJob = viewModelScope.launch {
+            _uiState.update { it.copy(feedTreeError = null) }
             // In parallel: the feed list (up to 1000 feeds) is slow, so it doesn't wait for the categories.
             val categoriesDeferred = async { repository.getCategories() }
             val feedsResult = repository.getFeeds()
@@ -827,8 +822,7 @@ class IntelFeedViewModel(
             val error = categoriesResult.exceptionOrNull() ?: feedsResult.exceptionOrNull()
             _uiState.update { state ->
                 state.copy(
-                    drawerLoading = false,
-                    drawerError = error?.let { "Couldn't load your feeds. ${ErrorText.describe(it)}" },
+                    feedTreeError = error?.let { "Couldn't load your feeds. ${ErrorText.describe(it)}" },
                     categories = categoriesResult.getOrDefault(state.categories),
                     feeds = feedsResult.getOrDefault(state.feeds)
                 )
@@ -902,7 +896,7 @@ class IntelFeedViewModel(
         if (update.isRead == false || (update.isRead == true && update.confirmed)) pendingReadIds.remove(update.id)
         _uiState.update { state ->
             val before = state.entries.find { it.id == update.id } ?: state.searchEntries.find { it.id == update.id }
-            // Keep the drawer's unread badges current as articles are read.
+            // Keep the Reading sheet's unread badges current as articles are read.
             val feeds = if (update.isRead != null && before != null && before.feedId != null && before.isRead != update.isRead) {
                 val delta = if (update.isRead) -1 else 1
                 state.feeds.map { f -> if (f.id == before.feedId) f.copy(unreadCount = (f.unreadCount + delta).coerceAtLeast(0)) else f }
@@ -1051,12 +1045,16 @@ class IntelFeedViewModel(
 
     // WORKBENCH
 
-    fun setWorkbenchTab(tab: WorkbenchTab) {
+    /** Opens one Workbench section from the hub. It reloads only when it is a different section or never loaded. */
+    fun openWorkbenchSection(tab: WorkbenchTab) {
         val state = _uiState.value
-        if (state.selectedWorkbenchTab == tab || (tab.adminOnly && !state.isAdmin)) return
-        _uiState.update { it.copy(selectedWorkbenchTab = tab) }
-        loadWorkbench(reset = true)
+        if (tab.adminOnly && !state.isAdmin) return
+        val changed = state.selectedWorkbenchTab != tab
+        _uiState.update { it.copy(selectedWorkbenchTab = tab, workbenchSectionOpen = true) }
+        if (changed || (state.workbenchItems.isEmpty() && !state.workbenchLoading)) loadWorkbench(reset = true)
     }
+
+    fun closeWorkbenchSection() = _uiState.update { it.copy(workbenchSectionOpen = false) }
 
     fun setWorkbenchSearch(search: String) = changeWorkbenchQuery(_uiState.value.workbenchQuery.copy(search = search), debounce = true)
 
@@ -1269,11 +1267,11 @@ class IntelFeedViewModel(
     }
 
     /** Runs [query] as typed on the Search tab (articles), from the home screen. */
-    fun searchQuery(query: String) {
+    fun searchQuery(query: String, scope: SearchScope = SearchScope.ARTICLES) {
         if (query.isBlank()) return
         while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
         setAppTab(AppTab.SEARCH)
-        _uiState.update { it.copy(searchScope = SearchScope.ARTICLES) }
+        _uiState.update { it.copy(searchScope = scope) }
         searchUnified(query)
     }
 
@@ -1317,7 +1315,7 @@ class IntelFeedViewModel(
         loadFeed(isRefresh = true)
     }
 
-    /** Opens a saved search from the drawer like the web does: runs it on the Search tab, in its saved scope. */
+    /** Opens a saved search from the Reading sheet like the web does: runs it on the Search tab, in its saved scope. */
     fun openSavedSearch(search: SavedSearch) {
         val scope = when (search.filters?.scope?.lowercase()) {
             "workbench" -> SearchScope.ENTITIES
@@ -1373,7 +1371,7 @@ class IntelFeedViewModel(
         }
     }
 
-    // ADD FEED (drawer). Subscribing and adding a single page are separate, explicit choices, so a failed subscription never falls back to ingesting the URL as an article on the shared server.
+    // ADD FEED (Reading sheet). Subscribing and adding a single page are separate, explicit choices, so a failed subscription never falls back to ingesting the URL as an article on the shared server.
 
     /** Looks for feeds at [url] without subscribing (POST /api/feeds/discover). */
     fun discoverFeeds(url: String, onResult: (Result<List<DiscoveredFeed>>) -> Unit) {

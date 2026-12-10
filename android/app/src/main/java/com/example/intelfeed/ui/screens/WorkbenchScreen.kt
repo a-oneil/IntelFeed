@@ -1,10 +1,20 @@
 package com.example.intelfeed.ui.screens
 
+import androidx.compose.material.icons.filled.Warning
+import com.example.intelfeed.ui.workbench.WATCHING_BADGE
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.HorizontalDivider
+import com.example.intelfeed.theme.CyberGreen
+import com.example.intelfeed.ui.workbench.WorkbenchHub
+import com.example.intelfeed.ui.SearchScope
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import com.example.intelfeed.ui.workbench.displayName
+import com.example.intelfeed.theme.CyberBlue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -34,7 +43,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -57,7 +65,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.intelfeed.theme.CyberPurple
 import com.example.intelfeed.theme.SlateDark700
 import com.example.intelfeed.theme.SlateDark800
 import com.example.intelfeed.theme.SlateDark900
@@ -67,7 +74,6 @@ import com.example.intelfeed.theme.TextSecondary
 import com.example.intelfeed.ui.IntelFeedUiState
 import com.example.intelfeed.ui.IntelFeedViewModel
 import com.example.intelfeed.ui.WorkbenchTab
-import com.example.intelfeed.ui.i18n.LocalStrings
 import com.example.intelfeed.ui.i18n.tr
 import com.example.intelfeed.ui.workbench.AttackMatrixView
 import com.example.intelfeed.ui.workbench.HuntPackSheet
@@ -78,8 +84,6 @@ import com.example.intelfeed.ui.workbench.ReportSheet
 import com.example.intelfeed.ui.workbench.TelemetryNoteCard
 import com.example.intelfeed.ui.workbench.ThreatCard
 import com.example.intelfeed.ui.workbench.WorkbenchQueryBar
-import com.example.intelfeed.ui.workbench.WorkbenchTabPicker
-import com.example.intelfeed.ui.workbench.WorkbenchTabs
 import com.example.intelfeed.ui.workbench.loadWorkbenchFilters
 import com.example.intelfeed.ui.workbench.WorkbenchRow
 import com.example.intelfeed.data.model.EntityType
@@ -92,27 +96,26 @@ import com.example.intelfeed.ui.components.EmptyState
 import com.example.intelfeed.ui.components.ErrorState
 import com.example.intelfeed.ui.components.InlineLoading
 import com.example.intelfeed.ui.components.LoadingBox
-import com.example.intelfeed.ui.components.Pill
 import com.example.intelfeed.ui.components.color
 import com.example.intelfeed.ui.entity.WorkbenchItem
-import com.example.intelfeed.ui.entity.articleCountLabel
 import java.text.NumberFormat
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, modifier: Modifier = Modifier) {
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val tab = uiState.selectedWorkbenchTab
-    val tabs = remember(uiState.isAdmin) { WorkbenchTab.entries.filter { !it.adminOnly || uiState.isAdmin } }
-    val selectTab: (WorkbenchTab) -> Unit = {
-        focusManager.clearFocus()
-        viewModel.setWorkbenchTab(it)
+    if (!uiState.workbenchSectionOpen) {
+        WorkbenchHub(
+            isAdmin = uiState.isAdmin,
+            onOpen = { focusManager.clearFocus(); viewModel.openWorkbenchSection(it) },
+            onRequirements = viewModel::openRequirements,
+            onSearchEverything = { viewModel.searchQuery(it, SearchScope.EVERYTHING) }
+        )
+        return
     }
-    val accent = tab.type?.color()
-        ?: if (tab == WorkbenchTab.RANSOMWARE) com.example.intelfeed.theme.ThemeEngine.domainAccentColor("ops")
-        else com.example.intelfeed.theme.ThemeEngine.domainAccentColor("dash")
+    val tab = uiState.selectedWorkbenchTab
+    val accent = tab.type?.color() ?: CyberBlue
     val query = uiState.workbenchQuery
     val listState = key(tab, query) { rememberLazyListState() }
     var evidenceId by rememberSaveable(tab) { mutableStateOf<String?>(null) }
@@ -133,7 +136,6 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
         if (nearEnd && uiState.workbenchHasMore && uiState.workbenchMoreError == null) viewModel.loadMoreWorkbench()
     }
 
-    val strings = LocalStrings.current
     // Kept for the Workbench's lifetime so switching tabs doesn't reload the matrix.
     val matrixVm = androidx.lifecycle.viewmodel.compose.viewModel { com.example.intelfeed.ui.workbench.AttackMatrixViewModel(viewModel.repository) }
     val ransomwareVm = androidx.lifecycle.viewmodel.compose.viewModel { com.example.intelfeed.ui.workbench.RansomwareViewModel(viewModel.repository, viewModel.messenger) }
@@ -141,12 +143,24 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(strings.navWorkbench, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary) },
+                navigationIcon = {
+                    IconButton(onClick = viewModel::closeWorkbenchSection) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back to Workbench"), tint = TextPrimary)
+                    }
+                },
+                title = {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(tab.displayName(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        uiState.workbenchTotal?.takeIf { !tab.isView && tab != WorkbenchTab.THREATS }?.let {
+                            Spacer(Modifier.width(8.dp))
+                            Text(NumberFormat.getIntegerInstance().format(it), fontSize = 14.sp, color = TextMuted, modifier = Modifier.padding(bottom = 2.dp))
+                        }
+                    }
+                },
                 actions = {
-                    WorkbenchTabPicker(tabs, tab, selectTab, onRequirements = viewModel::openRequirements)
                     if (tab == WorkbenchTab.CAMPAIGNS) {
                         IconButton(onClick = { showCreateCampaignDialog = true }) {
-                            Icon(Icons.Default.Add, contentDescription = "New Campaign", tint = CyberPurple)
+                            Icon(Icons.Default.Add, contentDescription = "New Campaign", tint = CyberBlue)
                         }
                     }
                     IconButton(onClick = {
@@ -155,7 +169,7 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
                             WorkbenchTab.RANSOMWARE -> ransomwareVm.refresh()
                             else -> viewModel.loadWorkbench()
                         }
-                    }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = TextSecondary) }
+                    }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = TextMuted) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = SlateDark900)
             )
@@ -163,8 +177,7 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
         containerColor = SlateDark900
     ) { padding ->
         Column(modifier.fillMaxSize().padding(padding)) {
-            WorkbenchTabs(tabs, tab, accent, selectTab)
-            WorkbenchQueryBar(tab, accent, query, onSearch = viewModel::setWorkbenchSearch,
+            WorkbenchQueryBar(tab, query, onSearch = viewModel::setWorkbenchSearch,
                 onFilters = viewModel::setWorkbenchFilters, loadFields = viewModel.repository::loadWorkbenchFilters)
 
             if (tab == WorkbenchTab.ATTACK_MATRIX) {
@@ -185,7 +198,15 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
                     )
                     uiState.workbenchItems.isEmpty() -> LazyColumn(Modifier.fillMaxSize()) {
                         item {
-                            if (tab == WorkbenchTab.WATCHLIST && query.search.isBlank() && query.filters.isEmpty()) {
+                            if (tab == WorkbenchTab.THREATS) {
+                                // Says what the Open / Tracked / Handled view holds instead of blaming the filters.
+                                val (title, message) = when (query.filters["state"]) {
+                                    "tracked" -> "Nothing tracked" to "Track a threat to keep it here until you mark it handled."
+                                    "handled" -> "Nothing handled or dismissed" to "Threats you mark handled or dismiss in this time window are listed here."
+                                    else -> "No open threats" to "Nothing in this time window reaches the board. Try a longer window or fewer sources in the filters."
+                                }
+                                EmptyState(Icons.Default.Warning, tr(title), tr(message))
+                            } else if (tab == WorkbenchTab.WATCHLIST && query.search.isBlank() && query.filters.isEmpty()) {
                                 EmptyState(
                                     Icons.Default.Visibility,
                                     "You're not watching anything yet",
@@ -203,26 +224,18 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
                         }
                     }
                     else -> {
-                        val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+                        // Entity directories are edge-to-edge rows; threats, reports, notes and review items are cards.
+                        val flat = uiState.workbenchItems.firstOrNull() is WorkbenchRow.Entity
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            contentPadding = if (flat) PaddingValues(bottom = 24.dp) else PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (flat) 0.dp else 10.dp)
                         ) {
-                            item(key = "count", contentType = "count_header") {
-                                val shown = uiState.workbenchItems.size
-                                val total = uiState.workbenchTotal
-                                Text(
-                                    if (total != null && total > shown) "Showing ${fmt.format(shown)} of ${fmt.format(total)}" else "${fmt.format(shown)} ${if (shown == 1) "item" else "items"}",
-                                    fontSize = 12.sp,
-                                    color = TextMuted
-                                )
-                            }
                             items(uiState.workbenchItems, key = WorkbenchRow::key, contentType = { it.javaClass }) { row ->
                                 when (row) {
                                     is WorkbenchRow.Review -> ReviewCard(row, viewModel::openEntity, { viewModel.openEntry(it) }, { evidenceId = it })
-                                    is WorkbenchRow.Entity -> WorkbenchCard(row.item, onClick = { viewModel.openEntity(row.item.ref) })
+                                    is WorkbenchRow.Entity -> DirectoryRow(row.item, onClick = { viewModel.openEntity(row.item.ref) })
                                     is WorkbenchRow.Report -> ReportCard(row.item) { selectedReport = row.key }
                                     is WorkbenchRow.Note -> TelemetryNoteCard(row.item)
                                     is WorkbenchRow.Threat -> ThreatCard(row.item, row.key in busyThreats,
@@ -284,7 +297,7 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyberPurple,
+                            focusedBorderColor = CyberBlue,
                             unfocusedBorderColor = SlateDark700,
                             focusedTextColor = TextPrimary,
                             unfocusedTextColor = TextPrimary
@@ -298,7 +311,7 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyberPurple,
+                            focusedBorderColor = CyberBlue,
                             unfocusedBorderColor = SlateDark700,
                             focusedTextColor = TextPrimary,
                             unfocusedTextColor = TextPrimary
@@ -332,7 +345,7 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
                         }
                     },
                     enabled = name.isNotBlank() && !creating,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyberPurple)
+                    colors = ButtonDefaults.buttonColors(containerColor = CyberBlue)
                 ) {
                     if (creating) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), color = TextPrimary, strokeWidth = 2.dp)
@@ -354,47 +367,55 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** One entity in a directory: its initial in the type's color, the name, its tags and aliases on one line, and the article count. */
 @Composable
-private fun WorkbenchCard(item: WorkbenchItem, onClick: () -> Unit) {
+private fun DirectoryRow(item: WorkbenchItem, onClick: () -> Unit) {
     val typeColor = item.ref.type.color()
-    Surface(
-        color = SlateDark800,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = item.title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (item.monospaceTitle) typeColor else TextPrimary,
-                    fontFamily = if (item.monospaceTitle) FontFamily.Monospace else FontFamily.Default,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                articleCountLabel(item.articleCount)?.let {
-                    Spacer(Modifier.width(8.dp))
-                    Text(it, fontSize = 12.sp, color = TextMuted)
+    val watching = item.badges.any { it.label == WATCHING_BADGE }
+    val tags = item.badges.filter { it.label != WATCHING_BADGE }.map { it.label }
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(typeColor.copy(alpha = 0.18f))
+            ) {
+                Text(item.title.trim().take(1).uppercase(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = typeColor)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.title,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (item.monospaceTitle) typeColor else TextPrimary,
+                        fontFamily = if (item.monospaceTitle) FontFamily.Monospace else FontFamily.Default,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (watching) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Default.Visibility, contentDescription = tr("Watching"), tint = CyberGreen, modifier = Modifier.size(14.dp))
+                    }
+                }
+                val secondary = (tags + listOfNotNull(item.subtitle)).joinToString(" · ")
+                if (secondary.isNotBlank()) {
+                    Text(secondary, fontSize = 13.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                 }
             }
-            item.subtitle?.let {
-                Spacer(Modifier.height(2.dp))
-                Text(it, fontSize = 13.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (item.badges.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item.badges.forEach { Pill(it.label, it.color()) }
+            item.articleCount?.takeIf { it > 0 }?.let { count ->
+                Spacer(Modifier.width(12.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(NumberFormat.getIntegerInstance().format(count), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                    Text(tr(if (count == 1) "article" else "articles"), fontSize = 11.sp, color = TextMuted)
                 }
-            }
-            item.description?.takeIf { it.isNotBlank() }?.let {
-                Spacer(Modifier.height(8.dp))
-                Text(it, fontSize = 13.sp, color = TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
             }
         }
+        HorizontalDivider(color = SlateDark700)
     }
 }
 

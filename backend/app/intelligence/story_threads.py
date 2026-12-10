@@ -253,7 +253,7 @@ async def entry_entities(db: AsyncSession, entry_ids: list[uuid.UUID]) -> dict[u
 
 
 async def _candidate_entries(
-    db: AsyncSession, cutoff: datetime, limit: int, min_body: int, gap_days: int
+    db: AsyncSession, cutoff: datetime, limit: int, min_body: int, gap_days: int, new_only: bool = False
 ) -> list[dict]:
     """Embedded, unthreaded entries in the window — never-looked-at ones first.
 
@@ -276,10 +276,15 @@ async def _candidate_entries(
     stories together. They are database rows, not articles; 41% of the window is
     made of them. ``BULLETIN_TITLE_RE`` catches the ones long enough to clear
     the floor anyway.
+
+    ``new_only`` drops the re-offers and returns never-checked entries only: the
+    quick pass that runs after each embedding sweep, so a new article joins its
+    story within minutes instead of waiting for the full sweep.
     """
+    new_only_clause = "AND ee.threaded_checked_at IS NULL" if new_only else ""
     rows = await db.execute(
         text(
-            """
+            f"""
             SELECT e.id, e.title, e.url, e.feed_id, e.published_at
             FROM entries e
             JOIN entry_embeddings ee ON ee.entry_id = e.id
@@ -295,6 +300,7 @@ async def _candidate_entries(
                     -- may not have broken yet, so keep re-offering it.
                     OR e.published_at >= now() - make_interval(days => :gap_days)
               )
+              {new_only_clause}
             -- Never-checked entries first, then oldest-first within each half:
             -- re-checks must never crowd out an article nothing has looked at.
             ORDER BY (ee.threaded_checked_at IS NOT NULL), e.published_at ASC
@@ -832,8 +838,12 @@ async def prune_threads(db: AsyncSession, since: datetime, limit: int = 200) -> 
     return {"pruned": len(dropped), "reconciled": len(stale)}
 
 
-async def assign_entries(db: AsyncSession, limit: int = 500) -> dict:
-    """One incremental pass: join, seed, or leave alone. Returns run stats."""
+async def assign_entries(db: AsyncSession, limit: int = 500, new_only: bool = False) -> dict:
+    """One incremental pass: join, seed, or leave alone. Returns run stats.
+
+    ``new_only`` limits the pass to entries no pass has looked at yet (see
+    ``_candidate_entries``).
+    """
     window_days = int(_knob("thread_window_days", 21))
     dormancy_days = int(_knob("thread_dormancy_days", 14))
     join_sim = _knob("thread_join_similarity", 0.84)
@@ -849,7 +859,7 @@ async def assign_entries(db: AsyncSession, limit: int = 500) -> dict:
     cutoff = now - timedelta(days=window_days)
     dormant_cutoff = now - timedelta(days=dormancy_days)
 
-    candidates = await _candidate_entries(db, cutoff, limit, min_body, gap_days)
+    candidates = await _candidate_entries(db, cutoff, limit, min_body, gap_days, new_only=new_only)
     stats = {"considered": len(candidates), "joined": 0, "echoed": 0, "seeded": 0, "unthreaded": 0}
     if not candidates:
         return stats
@@ -1001,6 +1011,53 @@ async def assign_entries(db: AsyncSession, limit: int = 500) -> dict:
     )
     await db.commit()
     return stats
+
+
+async def awaiting_thread_check(db: AsyncSession, entry_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Which of ``entry_ids`` no story pass has looked at yet, but one will.
+
+    An article is scored at ingest, before it is embedded and offered to the
+    story pass, so for a few minutes a new article about a running story looks
+    like a standalone one. Alerting on it then (the Android app checks every 15
+    minutes) is one alert per article instead of one per story. These are the
+    entries a consumer should wait on: unthreaded, not yet checked (or not yet
+    embedded), and eligible for a pass at all — the same filters as
+    ``_candidate_entries``, so a template row the pass never offers is never
+    reported as waiting.
+    """
+    if not entry_ids:
+        return set()
+    from app.services.system_settings import get_setting
+
+    # Through get_setting, not settings.get: this runs in the api, whose cache
+    # may be cold, and a cold settings.get() silently reads the env default. It
+    # also warms the cache the _knob reads below go through.
+    if not await get_setting("embeddings_enabled", db):
+        return set()
+    rows = await db.execute(
+        text(
+            """
+            SELECT e.id
+            FROM entries e
+            LEFT JOIN entry_embeddings ee ON ee.entry_id = e.id
+            LEFT JOIN story_thread_entries ste ON ste.entry_id = e.id
+            WHERE e.id = ANY(:ids)
+              AND ste.entry_id IS NULL
+              AND ee.threaded_checked_at IS NULL
+              AND e.published_at IS NOT NULL
+              AND e.published_at >= :cutoff
+              AND length(COALESCE(e.content_text, e.summary, '')) >= :min_body
+              AND e.title !~* :bulletin_re
+            """
+        ),
+        {
+            "ids": list(entry_ids),
+            "cutoff": datetime.now(UTC) - timedelta(days=int(_knob("thread_window_days", 21))),
+            "min_body": int(_knob("thread_min_body_chars", 400)),
+            "bulletin_re": BULLETIN_TITLE_RE,
+        },
+    )
+    return set(rows.scalars().all())
 
 
 async def fold_by_thread(db: AsyncSession, entries: list) -> tuple[list, dict]:
