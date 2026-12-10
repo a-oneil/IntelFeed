@@ -1074,12 +1074,12 @@ SETTING_METADATA: dict[str, dict] = {
     },
     "sentry_traces_sample_rate": {
         "label": "Sentry Traces Sample Rate",
-        "description": "Fraction of transactions to sample (0.0-1.0, requires restart)",
+        "description": "Fraction of traces to sample (0.0-1.0, requires restart)",
         "group": "monitoring",
     },
     "sentry_profiles_sample_rate": {
         "label": "Sentry Profiles Sample Rate",
-        "description": "Fraction of transactions to profile (0.0-1.0, requires restart)",
+        "description": "Chance that an API process profiles while a trace is open (0.0-1.0, requires restart)",
         "group": "monitoring",
     },
     "smtp_host": {
