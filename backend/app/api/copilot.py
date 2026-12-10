@@ -373,25 +373,31 @@ async def _iter_worker_events(run_id: str, blpop_timeout: float):
     ``__error__`` (so the endpoint's existing ``except`` sets ``errored``) or if
     the worker goes silent past ``blpop_timeout`` (dead worker / broker backlog).
     """
-    from app.services.redis_client import get_redis
+    import redis.asyncio as aioredis
 
-    r = await get_redis()
     key = f"{_WORKER_STREAM_PREFIX}{run_id}"
-    while True:
-        item = await r.blpop([key], timeout=int(blpop_timeout))
-        if item is None:
-            raise TimeoutError("Copilot worker produced no output. It may be down or overloaded.")
-        _, raw = item
-        try:
-            ev = json.loads(raw)
-        except json.JSONDecodeError:
-            continue
-        kind = ev.get("kind")
-        if kind == "__end__":
-            return
-        if kind == "__error__":
-            raise RuntimeError(ev.get("message") or "Copilot worker error")
-        yield ev
+    # Its own client, not the shared pool: BLPOP holds the connection for up to
+    # blpop_timeout, and redis-py >= 8 gives every client a 5 s socket timeout,
+    # which would cut the wait off at the first quiet spell.
+    r = aioredis.from_url(settings.redis_url, decode_responses=True, socket_timeout=blpop_timeout + 30)
+    try:
+        while True:
+            item = await r.blpop([key], timeout=int(blpop_timeout))
+            if item is None:
+                raise TimeoutError("Copilot worker produced no output. It may be down or overloaded.")
+            _, raw = item
+            try:
+                ev = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            kind = ev.get("kind")
+            if kind == "__end__":
+                return
+            if kind == "__error__":
+                raise RuntimeError(ev.get("message") or "Copilot worker error")
+            yield ev
+    finally:
+        await r.aclose()
 
 
 @router.get("/config")
