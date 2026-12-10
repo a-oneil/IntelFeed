@@ -100,7 +100,7 @@ services:
           memory: 1536M
 
   libretranslate:
-    image: libretranslate/libretranslate:v1.9.6
+    image: libretranslate/libretranslate:v1.10.0
     restart: unless-stopped
     logging: *default-logging
     # On-demand only: preloading ~20 language models pins ~740MB resident 24/7,

@@ -21,8 +21,27 @@
         chrome.runtime.sendMessage(message, (reply) => resolve(chrome.runtime.lastError ? null : reply));
       } catch {
         resolve(null); // the extension was reloaded under this page
+        retireIfCutOff();
       }
     });
+
+  // An extension update, reload or disable cuts this script off from the background worker: chrome.runtime.id goes undefined, no message (an "unhighlight" from the popup's switch) can reach it again, but the highlights it registered stay painted until the page reloads. So it checks for itself whenever it would act (a hover, a page change, the tab coming back into view) and removes everything it drew. The background worker also clears open tabs on an update (clearStaleHighlights in background.js).
+  let retired = false;
+  function retireIfCutOff() {
+    if (retired) return true;
+    try {
+      if (chrome.runtime?.id) return false;
+    } catch {
+      // Firefox can throw on a dead extension context: cut off all the same.
+    }
+    retired = true;
+    unhighlightAll();
+    matches = [];
+    styleEl?.remove();
+    host?.remove();
+    panelHost?.remove();
+    return true;
+  }
 
   function feedLinks() {
     return [...document.querySelectorAll('link[rel~="alternate"][href]')].map((el) => ({
@@ -154,7 +173,7 @@
   function watchPage() {
     if (observer || !document.body) return;
     observer = new MutationObserver(() => {
-      if (rebuildTimer) return;
+      if (rebuildTimer || retireIfCutOff()) return;
       rebuildTimer = setTimeout(() => {
         rebuildTimer = null;
         if (matches.length) highlightAll();
@@ -588,7 +607,7 @@
   document.addEventListener(
     "mousemove",
     (event) => {
-      if (!hits.length) return;
+      if (!hits.length || retireIfCutOff()) return;
       const first = !pointer;
       pointer = event;
       if (first) requestAnimationFrame(() => {
@@ -736,7 +755,7 @@
   let running = false;
 
   async function run() {
-    if (running) return;
+    if (running || retireIfCutOff()) return;
     running = true;
     try {
       const seen = await send({ type: "pageSeen", url: location.href, feeds: feedLinks() });
@@ -771,6 +790,10 @@
     } else if (message?.type === "rescan") {
       run();
     }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") retireIfCutOff();
   });
 
   run();

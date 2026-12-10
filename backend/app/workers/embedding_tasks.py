@@ -48,4 +48,11 @@ async def _embed_pending_entries(limit: int | None = None) -> dict:
         await warm_settings_cache(db)
         if not settings.get("embeddings_enabled"):
             return {"status": "disabled", "embedded": 0}
-        return await sweep(db, limit=limit)
+        stats = await sweep(db, limit=limit)
+    if stats.get("embedded"):
+        # New vectors: offer them to their stories now rather than at the next
+        # two-hourly full sweep (see thread_new_entries).
+        from app.workers.thread_tasks import thread_new_entries
+
+        thread_new_entries.delay()
+    return stats

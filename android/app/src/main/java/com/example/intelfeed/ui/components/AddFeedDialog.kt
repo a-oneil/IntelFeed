@@ -69,7 +69,7 @@ private val POLL_INTERVALS = listOf(
 )
 
 /**
- * "Add" from the feeds drawer. Two explicit choices, like the website:
+ * "Add feed" from the Reading sheet. Two explicit choices, like the website:
  * - Subscribe to a feed: find the feed at an address first (discover, which changes nothing), show what was found, then subscribe with a folder and polling interval.
  * - Add one article: fetch one page and add it as an article.
  *

@@ -139,7 +139,8 @@ class IntelNotificationWorker(
                         title = "Priority story (score $scoreText)",
                         message = entry.title,
                         threadSlug = slug,
-                        threadTitle = entry.title
+                        threadTitle = entry.title,
+                        tag = IntelNotificationHelper.PRIORITY_TAG
                     )
                 } else {
                     IntelNotificationHelper.postNotification(
@@ -147,7 +148,30 @@ class IntelNotificationWorker(
                         id = entry.id.hashCode(),
                         title = "Priority intelligence (score $scoreText)",
                         message = entry.title,
-                        entryId = entry.id
+                        entryId = entry.id,
+                        tag = IntelNotificationHelper.PRIORITY_TAG
+                    )
+                }
+            }
+            // A story formed out of articles that already alerted on their own: replace those still in the shade with one story notification, without a sound. Nothing is posted when they were all dismissed.
+            if (outcome.folds.isNotEmpty()) {
+                val active = IntelNotificationHelper.activePriorityAlertIds(applicationContext)
+                for (fold in outcome.folds) {
+                    val slug = fold.story.thread?.slug ?: continue
+                    val showing = fold.alertedEntryIds.map { it.hashCode() }.filter { it in active }
+                    if (showing.isEmpty()) continue
+                    showing.forEach { IntelNotificationHelper.cancelPriorityAlert(applicationContext, it) }
+                    val count = fold.story.thread?.entryIds?.size ?: 0
+                    val scoreText = String.format(Locale.US, "%.1f", fold.story.priorityScore ?: 0.0)
+                    IntelNotificationHelper.postNotification(
+                        context = applicationContext,
+                        id = slug.hashCode(),
+                        title = "Priority story (score $scoreText) · $count articles",
+                        message = fold.story.title,
+                        threadSlug = slug,
+                        threadTitle = fold.story.title,
+                        tag = IntelNotificationHelper.PRIORITY_TAG,
+                        silent = true
                     )
                 }
             }

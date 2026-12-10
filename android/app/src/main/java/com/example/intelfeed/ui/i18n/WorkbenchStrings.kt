@@ -22,6 +22,29 @@ internal val WORKBENCH_LANGUAGES = listOf("en", "es", "fr", "de", "uk", "ru", "z
 
 // Columns follow WORKBENCH_LANGUAGES. Counts outside English read "Stories: 3", which needs no plural forms.
 private const val TABS = """
+Nothing tracked|Nada en seguimiento|Rien de suivi|Nichts verfolgt|Нічого не відстежується|Ничего не отслеживается|没有跟踪中的威胁|追跡中の脅威はありません|Nada acompanhado|Niente in monitoraggio
+Track a threat to keep it here until you mark it handled.|Sigue una amenaza para mantenerla aquí hasta que la marques como gestionada.|Suivez une menace pour la garder ici jusqu’à ce que vous la marquiez comme traitée.|Verfolgen Sie eine Bedrohung, damit sie hier bleibt, bis Sie sie als bearbeitet markieren.|Відстежуйте загрозу, щоб вона була тут, доки ви не позначите її опрацьованою.|Отслеживайте угрозу, чтобы она оставалась здесь, пока вы не отметите её обработанной.|跟踪某个威胁，它会一直留在这里，直到你将其标记为已处理。|脅威を追跡すると、対応済みにするまでここに表示されます。|Acompanhe uma ameaça para mantê-la aqui até marcá-la como tratada.|Monitora una minaccia per tenerla qui finché non la segni come gestita.
+Nothing handled or dismissed|Nada gestionado ni descartado|Rien de traité ni d’ignoré|Nichts bearbeitet oder verworfen|Немає опрацьованих або відхилених|Нет обработанных или отклонённых|没有已处理或已忽略的威胁|対応済み・却下済みの脅威はありません|Nada tratado ou dispensado|Niente gestito o ignorato
+Threats you mark handled or dismiss in this time window are listed here.|Aquí aparecen las amenazas que marques como gestionadas o descartes en este periodo.|Les menaces que vous marquez comme traitées ou ignorez dans cette période apparaissent ici.|Bedrohungen, die Sie in diesem Zeitraum als bearbeitet markieren oder verwerfen, erscheinen hier.|Тут показано загрози, які ви позначили опрацьованими або відхилили за цей період.|Здесь показаны угрозы, которые вы отметили обработанными или отклонили за этот период.|你在此时间范围内标记为已处理或已忽略的威胁会列在这里。|この期間に対応済みにした、または却下した脅威がここに表示されます。|As ameaças que você marcar como tratadas ou dispensar neste período aparecem aqui.|Le minacce che segni come gestite o ignori in questo periodo sono elencate qui.
+No open threats|No hay amenazas abiertas|Aucune menace ouverte|Keine offenen Bedrohungen|Немає відкритих загроз|Нет открытых угроз|没有未处理的威胁|未対応の脅威はありません|Nenhuma ameaça aberta|Nessuna minaccia aperta
+Nothing in this time window reaches the board. Try a longer window or fewer sources in the filters.|Nada en este periodo llega al panel. Prueba un periodo más largo o menos fuentes en los filtros.|Rien dans cette période n’atteint le tableau. Essayez une période plus longue ou moins de sources dans les filtres.|In diesem Zeitraum erreicht nichts die Übersicht. Versuchen Sie einen längeren Zeitraum oder weniger Quellen in den Filtern.|За цей період нічого не потрапило на дошку. Спробуйте довший період або менше джерел у фільтрах.|За этот период ничего не попало на доску. Попробуйте более длинный период или меньше источников в фильтрах.|此时间范围内没有内容达到看板标准。请尝试更长的时间范围，或在筛选中减少来源数。|この期間にボードに載るものはありません。期間を長くするか、フィルターで情報源の数を減らしてください。|Nada neste período chega ao painel. Tente um período maior ou menos fontes nos filtros.|Niente in questo periodo arriva al quadro. Prova un periodo più lungo o meno fonti nei filtri.
+Dismissed|Descartada|Ignorée|Verworfen|Відхилена|Отклонена|已忽略|却下済み|Dispensada|Ignorata
+article|artículo|article|Artikel|стаття|статья|篇文章|件の記事|artigo|articolo
+articles|artículos|articles|Artikel|статті|статьи|篇文章|件の記事|artigos|articoli
+Back to Workbench|Volver a Workbench|Retour à l’atelier|Zurück zur Workbench|Назад до аналітики|Назад к аналитике|返回工作台|ワークベンチに戻る|Voltar ao Workbench|Torna al Workbench
+CVEs|CVE|CVE|CVEs|CVE|CVE|CVE|CVE|CVEs|CVE
+TTPs|TTP|TTP|TTPs|TTP|TTP|TTP|TTP|TTPs|TTP
+DETECTION|DETECCIÓN|DÉTECTION|ERKENNUNG|ВИЯВЛЕННЯ|ОБНАРУЖЕНИЕ|检测|検知|DETECÇÃO|RILEVAMENTO
+ENTITIES|ENTIDADES|ENTITÉS|ENTITÄTEN|СУТНОСТІ|СУЩНОСТИ|实体|エンティティ|ENTIDADES|ENTITÀ
+INTELLIGENCE|INTELIGENCIA|RENSEIGNEMENT|INTELLIGENCE|РОЗВІДКА|РАЗВЕДКА|情报|インテリジェンス|INTELIGÊNCIA|INTELLIGENCE
+REVIEW · ADMIN|REVISIÓN · ADMIN|RÉVISION · ADMIN|PRÜFUNG · ADMIN|ПЕРЕВІРКА · АДМІН|ПРОВЕРКА · АДМИН|审核 · 管理员|レビュー · 管理者|REVISÃO · ADMIN|REVISIONE · ADMIN
+Find a section or entity|Buscar una sección o entidad|Trouver une section ou une entité|Bereich oder Entität finden|Знайти розділ або сутність|Найти раздел или сущность|查找版块或实体|セクションやエンティティを探す|Encontrar uma seção ou entidade|Trova una sezione o un’entità
+More filters|Más filtros|Plus de filtres|Weitere Filter|Більше фільтрів|Больше фильтров|更多筛选|その他のフィルター|Mais filtros|Altri filtri
+Name or alias|Nombre o alias|Nom ou alias|Name oder Alias|Назва або псевдонім|Название или псевдоним|名称或别名|名前または別名|Nome ou alias|Nome o alias
+Queue|Cola|File|Warteschlange|Черга|Очередь|队列|キュー|Fila|Coda
+Rules library|Biblioteca de reglas|Bibliothèque de règles|Regelbibliothek|Бібліотека правил|Библиотека правил|规则库|ルールライブラリ|Biblioteca de regras|Libreria di regole
+Search everything for “{0}”|Buscar «{0}» en todo|Tout rechercher pour « {0} »|Überall nach „{0}“ suchen|Шукати «{0}» усюди|Искать «{0}» везде|全站搜索“{0}”|「{0}」をすべて検索|Pesquisar “{0}” em tudo|Cerca “{0}” ovunque
+Telemetry|Telemetría|Télémétrie|Telemetrie|Телеметрія|Телеметрия|遥测|テレメトリ|Telemetria|Telemetria
 ATT&CK matrix|Matriz ATT&CK|Matrice ATT&CK|ATT&CK-Matrix|Матриця ATT&CK|Матрица ATT&CK|ATT&CK 矩阵|ATT&CK マトリクス|Matriz ATT&CK|Matrice ATT&CK
 Ransomware|Ransomware|Rançongiciels|Ransomware|Програми-вимагачі|Программы-вымогатели|勒索软件|ランサムウェア|Ransomware|Ransomware
 Weaknesses|Debilidades|Faiblesses|Schwachstellentypen|Типи слабкостей|Типы слабостей|弱点|脆弱性タイプ|Fraquezas|Debolezze
@@ -34,15 +57,13 @@ Detection rules|Reglas de detección|Règles de détection|Erkennungsregeln|Пр
 Campaigns|Campañas|Campagnes|Kampagnen|Кампанії|Кампании|攻击活动|キャンペーン|Campanhas|Campagne
 Mitigations|Mitigaciones|Mesures d’atténuation|Gegenmaßnahmen|Заходи протидії|Меры защиты|缓解措施|緩和策|Mitigações|Mitigazioni
 Watchlist|Lista de seguimiento|Liste de suivi|Beobachtungsliste|Список стеження|Список наблюдения|关注列表|ウォッチリスト|Lista de observação|Lista di osservazione
-Threat board|Panel de amenazas|Tableau des menaces|Bedrohungsübersicht|Дошка загроз|Доска угроз|威胁看板|脅威ボード|Painel de ameaças|Quadro delle minacce
+Threats|Amenazas|Menaces|Bedrohungen|Загрози|Угрозы|威胁|脅威|Ameaças|Minacce
 Reports|Informes|Rapports|Berichte|Звіти|Отчёты|报告|レポート|Relatórios|Report
 Telemetry notes|Notas de telemetría|Notes de télémétrie|Telemetrie-Notizen|Нотатки телеметрії|Заметки телеметрии|遥测笔记|テレメトリメモ|Notas de telemetria|Note di telemetria
 Review queue|Cola de revisión|File de révision|Prüfwarteschlange|Черга перевірки|Очередь проверки|审核队列|レビュー待ち|Fila de revisão|Coda di revisione
 Entities to review|Entidades por revisar|Entités à vérifier|Zu prüfende Entitäten|Сутності на перевірку|Сущности на проверку|待审核实体|レビュー対象エンティティ|Entidades a revisar|Entità da rivedere
 Unreviewed relationships|Relaciones sin revisar|Relations non vérifiées|Ungeprüfte Beziehungen|Неперевірені зв’язки|Непроверенные связи|未审核的关系|未レビューの関係|Relações não revisadas|Relazioni non riviste
 Review history|Historial de revisión|Historique des révisions|Prüfverlauf|Історія перевірок|История проверок|审核历史|レビュー履歴|Histórico de revisões|Cronologia revisioni
-All tabs|Todas las pestañas|Tous les onglets|Alle Tabs|Усі вкладки|Все вкладки|所有标签页|すべてのタブ|Todas as abas|Tutte le schede
-Find a tab|Buscar una pestaña|Trouver un onglet|Tab suchen|Знайти вкладку|Найти вкладку|查找标签页|タブを検索|Encontrar uma aba|Trova una scheda
 Requirements|Requisitos|Exigences|Anforderungen|Вимоги|Требования|情报需求|要件|Requisitos|Requisiti
 No matching tabs|No hay pestañas coincidentes|Aucun onglet correspondant|Keine passenden Tabs|Немає відповідних вкладок|Нет подходящих вкладок|没有匹配的标签页|一致するタブはありません|Nenhuma aba correspondente|Nessuna scheda corrispondente
 Search {0}|Buscar: {0}|Rechercher : {0}|Suchen: {0}|Пошук: {0}|Поиск: {0}|搜索{0}|{0}を検索|Pesquisar: {0}|Cerca: {0}
@@ -52,7 +73,6 @@ No items match your search and filters.|Ningún elemento coincide con la búsque
 There’s nothing in this section yet.|Aún no hay nada en esta sección.|Il n’y a encore rien dans cette section.|In diesem Bereich gibt es noch nichts.|У цьому розділі поки нічого немає.|В этом разделе пока ничего нет.|此部分还没有内容。|このセクションにはまだ何もありません。|Ainda não há nada nesta seção.|Non c’è ancora nulla in questa sezione.
 Clear search and filters|Borrar búsqueda y filtros|Effacer la recherche et les filtres|Suche und Filter löschen|Очистити пошук і фільтри|Очистить поиск и фильтры|清除搜索和筛选|検索とフィルターをクリア|Limpar pesquisa e filtros|Cancella ricerca e filtri
 Filters|Filtros|Filtres|Filter|Фільтри|Фильтры|筛选|フィルター|Filtros|Filtri
-Filters ({0})|Filtros ({0})|Filtres ({0})|Filter ({0})|Фільтри ({0})|Фильтры ({0})|筛选 ({0})|フィルター ({0})|Filtros ({0})|Filtri ({0})
 {0} filters|Filtros: {0}|Filtres : {0}|Filter: {0}|Фільтри: {0}|Фильтры: {0}|{0}筛选|{0}のフィルター|Filtros: {0}|Filtri: {0}
 Remove {0} filter|Quitar filtro: {0}|Retirer le filtre : {0}|Filter entfernen: {0}|Вилучити фільтр: {0}|Убрать фильтр: {0}|移除筛选：{0}|フィルターを削除：{0}|Remover filtro: {0}|Rimuovi filtro: {0}
 Retry loading filter options|Volver a cargar opciones de filtro|Recharger les options de filtre|Filteroptionen erneut laden|Завантажити параметри фільтрів ще раз|Загрузить параметры фильтров ещё раз|重新加载筛选选项|フィルターの選択肢を再読み込み|Recarregar opções de filtro|Ricarica opzioni dei filtri
@@ -160,9 +180,6 @@ Time window|Periodo|Période|Zeitraum|Період|Период|时间范围|期
 14 days|14 días|14 jours|14 Tage|14 днів|14 дней|14 天|14 日間|14 dias|14 giorni
 30 days|30 días|30 jours|30 Tage|30 днів|30 дней|30 天|30 日間|30 dias|30 giorni
 Minimum sources|Mínimo de fuentes|Nombre minimal de sources|Mindestanzahl Quellen|Мінімум джерел|Минимум источников|最少来源数|最小情報源数|Mínimo de fontes|Minimo di fonti
-Handled threats|Amenazas gestionadas|Menaces traitées|Bearbeitete Bedrohungen|Опрацьовані загрози|Обработанные угрозы|已处理的威胁|対応済みの脅威|Ameaças tratadas|Minacce gestite
-Include handled|Incluir gestionadas|Inclure les menaces traitées|Bearbeitete einschließen|Включити опрацьовані|Включить обработанные|包括已处理|対応済みを含む|Incluir tratadas|Includi gestite
-Hide handled|Ocultar gestionadas|Masquer les menaces traitées|Bearbeitete ausblenden|Сховати опрацьовані|Скрыть обработанные|隐藏已处理|対応済みを隠す|Ocultar tratadas|Nascondi gestite
 Malware type|Tipo de malware|Type de logiciel malveillant|Malware-Typ|Тип шкідливого ПЗ|Тип вредоносного ПО|恶意软件类型|マルウェアの種類|Tipo de malware|Tipo di malware
 Severity|Gravedad|Gravité|Schweregrad|Критичність|Критичность|严重程度|深刻度|Gravidade|Gravità
 Critical|Crítica|Critique|Kritisch|Критична|Критическая|严重|緊急|Crítica|Critica

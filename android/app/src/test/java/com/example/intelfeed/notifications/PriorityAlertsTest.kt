@@ -52,6 +52,49 @@ class PriorityAlertsTest {
         assertEquals(listOf("e:a", "t:s", "e:m1"), outcome.record)
     }
 
+    private val now = java.time.Instant.parse("2026-12-09T12:00:00Z").toEpochMilli()
+
+    private fun pending(id: String, minutesAgo: Long) = article(id, 9.8).copy(
+        awaitingStory = true,
+        createdAt = java.time.Instant.ofEpochMilli(now - minutesAgo * 60_000).toString()
+    )
+
+    @Test fun anArticleWaitingForItsStoryCheckHoldsWithoutBeingRecorded() {
+        val outcome = PriorityAlerts.plan(listOf(pending("a", 10)), 9.5, emptySet(), nowMs = now)
+        assertEquals(emptyList<EntryItem>(), outcome.alerts)
+        assertEquals(emptyList<String>(), outcome.record)
+    }
+
+    @Test fun onceCheckedAndFoldedTheHeldArticleOnlyAlertsAsItsStory() {
+        val held = PriorityAlerts.plan(listOf(pending("a", 10)), 9.5, emptySet(), nowMs = now)
+        val next = PriorityAlerts.plan(listOf(story("s", 9.8, listOf("a", "b"))), 9.5, held.record.toSet(), nowMs = now)
+        assertEquals(listOf("thread:s"), next.alerts.map { it.id })
+        assertEquals(emptyList<PriorityAlerts.Fold>(), next.folds)
+    }
+
+    @Test fun aHeldArticleAlertsAnywayAfterTheMaximumWait() {
+        val outcome = PriorityAlerts.plan(listOf(pending("a", 181)), 9.5, emptySet(), nowMs = now)
+        assertEquals(listOf("a"), outcome.alerts.map { it.id })
+    }
+
+    @Test fun aBaselineRecordsHeldArticlesToo() {
+        val outcome = PriorityAlerts.plan(listOf(pending("a", 10)), 9.5, emptySet(), baseline = true, nowMs = now)
+        assertEquals(listOf("e:a"), outcome.record)
+    }
+
+    @Test fun aStoryFormedFromArticlesThatAlertedFoldsThem() {
+        val outcome = PriorityAlerts.plan(listOf(story("s", 9.8, listOf("m1", "m2", "m3"))), 9.5, setOf("e:m1", "e:m2"))
+        assertEquals(emptyList<EntryItem>(), outcome.alerts)
+        assertEquals(listOf("thread:s"), outcome.folds.map { it.story.id })
+        assertEquals(listOf("m1", "m2"), outcome.folds.single().alertedEntryIds)
+        assertEquals(listOf("t:s", "e:m3"), outcome.record)
+    }
+
+    @Test fun aStoryThatAlreadyAlertedDoesNotFoldAgain() {
+        val outcome = PriorityAlerts.plan(listOf(story("s", 9.8, listOf("m1", "m2"))), 9.5, setOf("t:s", "e:m1"))
+        assertEquals(emptyList<PriorityAlerts.Fold>(), outcome.folds)
+    }
+
     @Test fun cutOffIsClampedToTheSettingsRangeAndStep() {
         assertEquals(7.0, PriorityAlerts.clampCutoff(3.0), 0.0)
         assertEquals(10.0, PriorityAlerts.clampCutoff(12.0), 0.0)

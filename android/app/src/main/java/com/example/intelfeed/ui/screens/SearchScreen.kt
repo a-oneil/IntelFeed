@@ -1,5 +1,15 @@
 package com.example.intelfeed.ui.screens
 
+import com.example.intelfeed.data.model.EntryItem
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Share
+import com.example.intelfeed.util.ExternalLinks
+import com.example.intelfeed.util.ShareSheet
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -91,7 +101,10 @@ import com.example.intelfeed.ui.i18n.LocalStrings
 import com.example.intelfeed.ui.SearchScope
 import com.example.intelfeed.ui.components.CardSurface
 import com.example.intelfeed.ui.components.EmptyState
-import com.example.intelfeed.ui.components.EntryCard
+import com.example.intelfeed.ui.components.EntryRow
+import com.example.intelfeed.ui.components.EntryActionsSheet
+import com.example.intelfeed.ui.components.CardAction
+import com.example.intelfeed.ui.components.bleed
 import com.example.intelfeed.ui.components.ErrorState
 import com.example.intelfeed.ui.components.InlineLoading
 import com.example.intelfeed.ui.components.Pill
@@ -155,7 +168,7 @@ fun SearchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, modif
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(strings.navSearch, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary) },
+                title = { Text(strings.navSearch, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp, color = TextPrimary) },
                 actions = {
                     if (uiState.submittedQuery != null && uiState.searchResponse != null) {
                         IconButton(onClick = { showSaveDialog = true }) { Icon(Icons.Default.BookmarkAdd, contentDescription = "Save this search", tint = TextSecondary) }
@@ -315,6 +328,25 @@ private fun SearchHome(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel,
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchResults(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, onRun: (String) -> Unit) {
+    // The article whose long-press sheet is open.
+    var actionsFor by remember { mutableStateOf<EntryItem?>(null) }
+    actionsFor?.let { entry ->
+        val context = LocalContext.current
+        EntryActionsSheet(
+            title = entry.displayTitle,
+            actions = listOfNotNull(
+                CardAction(if (entry.isStarred) "Unstar" else "Star", if (entry.isStarred) Icons.Default.StarBorder else Icons.Default.Star) { viewModel.toggleStar(entry) },
+                CardAction(if (entry.isBookmarked) "Remove bookmark" else "Bookmark", if (entry.isBookmarked) Icons.Default.BookmarkBorder else Icons.Default.Bookmark) { viewModel.toggleBookmark(entry) },
+                entry.url?.takeIf { it.isNotBlank() }?.let { url ->
+                    CardAction("Open original", Icons.AutoMirrored.Filled.OpenInNew) { ExternalLinks.openInBrowser(context, url) }
+                },
+                entry.url?.takeIf { it.isNotBlank() }?.let { url ->
+                    CardAction("Share link", Icons.Default.Share) { ShareSheet.shareText(context, "${entry.displayTitle}\n$url", entry.displayTitle) }
+                }
+            ),
+            onDismiss = { actionsFor = null }
+        )
+    }
     val response = uiState.searchResponse ?: return
     val listState = rememberLazyListState()
     val entityTotal = response.entities.counts.values.sum().takeIf { it > 0 } ?: response.entities.items.size
@@ -395,15 +427,14 @@ private fun SearchResults(uiState: IntelFeedUiState, viewModel: IntelFeedViewMod
             item(key = "articles-header", contentType = "header") { SectionHeader("Articles · ${fmt(articleTotal)}") }
             val ids = uiState.searchEntries.map { it.id }
             items(uiState.searchEntries, key = { "e:" + it.id }, contentType = { "search_entry" }) { entry ->
-                EntryCard(
+                EntryRow(
                     entry = entry,
                     intel = uiState.intelCounts[entry.id],
-                    onTagClick = { tag -> viewModel.searchTag(tag) },
                     onClick = { viewModel.openEntry(entry.id, ids) },
-                    onToggleStar = { viewModel.toggleStar(entry) },
-                    onToggleBookmark = { viewModel.toggleBookmark(entry) },
-                    modifier = Modifier.padding(vertical = 5.dp)
+                    onLongClick = { actionsFor = entry },
+                    modifier = Modifier.bleed(16.dp)
                 )
+                HorizontalDivider(color = SlateDark700, modifier = Modifier.bleed(16.dp))
             }
             if (uiState.searchLoadingMore) item(key = "more", contentType = "loading") { InlineLoading() }
         }

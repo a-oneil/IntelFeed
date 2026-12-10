@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon: the IntelFeed mark at small weights (see ic_logo.xml). Android draws it as a white
+<!-- Status-bar icon: the IntelFeed mark at the SMALL weights of scripts/dev/render_icons.cjs. Android draws it as a white
      silhouette. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"

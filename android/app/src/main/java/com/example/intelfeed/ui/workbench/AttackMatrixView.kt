@@ -75,7 +75,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** The web matrix's layer modes: heat by article frequency, color by rule coverage, or both. */
@@ -350,6 +349,3 @@ private fun Legend(color: Color, text: String) {
         Text(text, fontSize = 12.sp, color = TextSecondary)
     }
 }
-
-// Rounds a heat fraction to a percentage, for tests and accessibility text.
-internal fun heatPercent(count: Int, max: Int) = (matrixHeat(count, max) * 100).roundToInt()

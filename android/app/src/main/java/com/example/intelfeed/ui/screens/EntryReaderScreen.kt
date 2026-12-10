@@ -1,6 +1,11 @@
 package com.example.intelfeed.ui.screens
 
-import androidx.compose.animation.animateContentSize
+import com.example.intelfeed.ui.reader.ArticleSheetTab
+import com.example.intelfeed.ui.reader.InThisArticleSheet
+import com.example.intelfeed.ui.reader.ArticleIntelStrip
+import com.example.intelfeed.ui.reader.WhyPill
+import com.example.intelfeed.ui.reader.ReaderActionBar
+import com.example.intelfeed.ui.components.bleed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,11 +38,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -53,14 +54,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -97,7 +92,6 @@ import com.example.intelfeed.util.HtmlText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -112,18 +106,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.intelfeed.ui.i18n.LocalStrings
 import coil.compose.AsyncImage
 import com.example.intelfeed.LocalSnackbarHostState
-import com.example.intelfeed.data.model.Cve
 import com.example.intelfeed.data.model.EntityType
 import com.example.intelfeed.data.model.EntryDetail
-import com.example.intelfeed.data.model.EntryIntel
 import com.example.intelfeed.data.model.EntryNote
-import com.example.intelfeed.data.model.Signal
 import com.example.intelfeed.data.model.TagEntity
 import com.example.intelfeed.theme.CyberAmber
 import com.example.intelfeed.theme.CyberBlue
 import com.example.intelfeed.theme.CyberCyan
-import com.example.intelfeed.theme.CyberGreen
-import com.example.intelfeed.theme.CyberPurple
 import com.example.intelfeed.theme.CyberRed
 import com.example.intelfeed.theme.SlateDark600
 import com.example.intelfeed.theme.SlateDark700
@@ -138,21 +127,15 @@ import com.example.intelfeed.ui.components.CardSurface
 import com.example.intelfeed.ui.components.ErrorState
 import com.example.intelfeed.ui.components.LoadingBox
 import com.example.intelfeed.ui.components.Pill
-import com.example.intelfeed.ui.components.ScoreBadge
 import com.example.intelfeed.ui.components.SectionHeader
 import com.example.intelfeed.ui.components.color
-import com.example.intelfeed.ui.components.familyOf
-import com.example.intelfeed.ui.components.signalFamilyColor
-import com.example.intelfeed.ui.components.signalLabel
 import com.example.intelfeed.ui.components.tagColor
 import com.example.intelfeed.ui.entity.EntityRef
-import com.example.intelfeed.ui.entity.cvssTone
 import com.example.intelfeed.ui.reader.ReaderFontSize
 import com.example.intelfeed.ui.reader.ReaderUiState
 import com.example.intelfeed.ui.reader.ArticleSpeaker
 import com.example.intelfeed.ui.reader.entityTerms
 import com.example.intelfeed.ui.reader.keywordTerms
-import com.example.intelfeed.data.model.PirMatch
 import com.example.intelfeed.util.ArticleLinker
 import com.example.intelfeed.ui.reader.ReaderPages
 import com.example.intelfeed.ui.reader.ReaderViewModel
@@ -176,7 +159,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -293,6 +275,8 @@ fun EntryReaderScreen(
     LaunchedEffect(pagerState.currentPage) {
         if (speaker.isSpeaking) speaker.stop()
     }
+    // Reading progress of the article on screen, for the bar under the top bar.
+    var readProgress by remember(pagerState.currentPage) { mutableStateOf(0f) }
 
     val toggleSpeak = {
         if (speaker.isSpeaking) {
@@ -367,66 +351,22 @@ fun EntryReaderScreen(
                 TopAppBar(
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary) } },
                     title = {
-                        Text(
-                            text = detail?.feedTitle ?: "Article",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val source = detail?.feedTitle?.takeIf { it.isNotBlank() } ?: "Article"
+                            Box(
+                                Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(SlateDark600),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(source.first().uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(source, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     },
                     actions = {
                         if (detail != null) {
-                            IconButton(onClick = toggleSpeak) {
-                                Icon(
-                                    if (isSpeaking) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = if (isSpeaking) "Stop reading aloud" else "Read aloud",
-                                    tint = if (isSpeaking) CyberGreen else TextSecondary
-                                )
-                            }
                             IconButton(onClick = { showFindInArticle = true }) {
                                 Icon(Icons.Default.Search, contentDescription = "Find in article", tint = TextSecondary)
-                            }
-                            IconButton(onClick = activeVm::toggleBookmark) {
-                                Icon(
-                                    if (detail.isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                    contentDescription = if (detail.isBookmarked) "Remove bookmark" else "Bookmark",
-                                    tint = if (detail.isBookmarked) CyberBlue else TextSecondary
-                                )
-                            }
-                            IconButton(onClick = activeVm::toggleStar) {
-                                Icon(
-                                    if (detail.isStarred) Icons.Default.Star else Icons.Default.StarBorder,
-                                    contentDescription = if (detail.isStarred) "Unstar" else "Star",
-                                    tint = if (detail.isStarred) CyberAmber else TextSecondary
-                                )
-                            }
-                            IconButton(onClick = {
-                                if (activeState.translation != null) {
-                                    activeVm.toggleShowOriginal()
-                                } else {
-                                    activeVm.translate()
-                                }
-                            }) {
-                                if (activeState.isTranslating) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = CyberBlue
-                                    )
-                                } else {
-                                    val targetName = activeState.translation?.targetLanguageName ?: activeState.targetLanguageName
-                                    Icon(
-                                        Icons.Default.Translate,
-                                        contentDescription = if (activeState.translation != null) {
-                                            if (activeState.showOriginal) "Show $targetName translation" else "Show original"
-                                        } else {
-                                            "Translate to $targetName"
-                                        },
-                                        tint = if (activeState.translation != null && !activeState.showOriginal) CyberBlue else TextSecondary
-                                    )
-                                }
                             }
                             Box {
                                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextSecondary) }
@@ -489,7 +429,7 @@ fun EntryReaderScreen(
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Add to campaign") },
-                                        leadingIcon = { Icon(Icons.Default.Campaign, null, tint = CyberPurple) },
+                                        leadingIcon = { Icon(Icons.Default.Campaign, null) },
                                         onClick = { menuOpen = false; showCampaignPicker = true }
                                     )
                                     DropdownMenuItem(text = { Text("Text size") }, leadingIcon = { Icon(Icons.Default.FormatSize, null) },
@@ -507,59 +447,20 @@ fun EntryReaderScreen(
                 )
             }
         },
-        bottomBar = {
-            if (effectiveSiblingIds.size > 1) {
-                // A plain 56 dp bar: BottomAppBar is always 80 dp, which in landscape leaves about half the screen for the article.
-                Surface(color = SlateDark800) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp).padding(horizontal = 8.dp)
-                    ) {
-                        TextButton(
-                            onClick = {
-                                if (pagerState.currentPage > 0) {
-                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                                }
-                            },
-                            enabled = pagerState.currentPage > 0
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Previous")
-                        }
-                        Text(
-                            text = "${pagerState.currentPage + 1} of ${effectiveSiblingIds.size}",
-                            color = TextMuted,
-                            fontSize = 13.sp,
-                            modifier = Modifier.weight(1f),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                        TextButton(
-                            onClick = {
-                                if (pagerState.currentPage < effectiveSiblingIds.lastIndex) {
-                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                                }
-                            },
-                            enabled = pagerState.currentPage < effectiveSiblingIds.lastIndex
-                        ) {
-                            Text("Next")
-                            Spacer(Modifier.width(6.dp))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-            }
-        },
-        snackbarHost = { SnackbarHost(LocalSnackbarHostState.current) },
+        // Above the floating action bar, which would otherwise cover it.
+        snackbarHost = { SnackbarHost(LocalSnackbarHostState.current, modifier = Modifier.padding(bottom = 92.dp)) },
         containerColor = SlateDark900
     ) { padding ->
-        HorizontalPager(
-            state = pagerState,
-            beyondViewportPageCount = 1,
-            modifier = Modifier
+        Box(
+            Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding)
                 .fillMaxSize()
+        ) {
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            modifier = Modifier.fillMaxSize()
         ) { page ->
             val pageEntryId = effectiveSiblingIds.getOrNull(page) ?: return@HorizontalPager
             val pageVm = readerViewModel(pages, pageEntryId, app)
@@ -579,6 +480,8 @@ fun EntryReaderScreen(
                     modifier = Modifier.fillMaxSize(),
                     initialScrollPosition = pageVm.scrollPosition,
                     onScrollPositionChanged = { pageVm.scrollPosition = it },
+                    isCurrent = page == pagerState.currentPage,
+                    onProgress = { readProgress = it },
                     highlightQuery = if (showFindInArticle && appliedFind.isNotEmpty() && page == pagerState.currentPage) appliedFind else null,
                     onLink = { ExternalLinks.openInBrowser(context, it) },
                     onOpenEntry = onOpenEntry,
@@ -597,6 +500,26 @@ fun EntryReaderScreen(
                     onToggleTranslation = pageVm::toggleShowOriginal
                 )
             }
+        }
+        // How far through the article on screen you are.
+        Box(Modifier.fillMaxWidth().height(2.dp).background(SlateDark700)) {
+            Box(Modifier.fillMaxWidth(readProgress.coerceIn(0f, 1f)).height(2.dp).background(CyberBlue))
+        }
+        ReaderActionBar(
+            position = pagerState.currentPage,
+            count = effectiveSiblingIds.size,
+            starred = detail?.isStarred == true,
+            bookmarked = detail?.isBookmarked == true,
+            speaking = isSpeaking,
+            enabled = detail != null,
+            onPrevious = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
+            onNext = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
+            onStar = activeVm::toggleStar,
+            onBookmark = activeVm::toggleBookmark,
+            onSpeak = toggleSpeak,
+            onNote = { editingNote = NoteDraft(null, "", "", false) },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
         }
     }
 
@@ -654,6 +577,9 @@ private fun ReaderBody(
     modifier: Modifier,
     initialScrollPosition: Int = 0,
     onScrollPositionChanged: (Int) -> Unit = {},
+    // How far through the article the reader is, 0–1, reported while this page is the one on screen.
+    isCurrent: Boolean = false,
+    onProgress: (Float) -> Unit = {},
     highlightQuery: String? = null,
     onLink: (String) -> Unit,
     onOpenEntry: (String) -> Unit,
@@ -756,7 +682,35 @@ private fun ReaderBody(
         }
     }
 
+    val reportProgress by rememberUpdatedState(onProgress)
+    // Restarts when the page becomes the current one, so its position shows at once (after a swipe, or a restored scroll).
+    LaunchedEffect(scrollState, isCurrent) {
+        if (!isCurrent) return@LaunchedEffect
+        // An article short enough not to scroll is all on screen once it has loaded.
+        snapshotFlow { if (scrollState.maxValue > 0) scrollState.value.toFloat() / scrollState.maxValue else if (articleShown) 1f else 0f }
+            .collect { reportProgress(it) }
+    }
+
     var noteToDelete by remember { mutableStateOf<EntryNote?>(null) }
+    // The "In this article" sheet, open on this tab.
+    var sheetTab by rememberSaveable { mutableStateOf<ArticleSheetTab?>(null) }
+    sheetTab?.let { tab ->
+        InThisArticleSheet(
+            tab = tab,
+            onTab = { sheetTab = it },
+            intel = state.intel,
+            similar = state.similar,
+            pirMatches = state.pirMatches,
+            score = detail.priorityScore,
+            signals = detail.prioritySignals.ifEmpty { detail.topSignals },
+            vote = state.radarVote,
+            onVote = onVote,
+            onOpenEntity = { ref -> onScrollPositionChanged(scrollState.value); onOpenEntity(ref) },
+            onOpenEntry = { id -> onScrollPositionChanged(scrollState.value); onOpenEntry(id) },
+            onOpenThread = { slug, title -> onScrollPositionChanged(scrollState.value); onOpenThread(slug, title) },
+            onDismiss = { sheetTab = null }
+        )
+    }
 
     entityPreview?.let { preview ->
         EntityPreviewSheet(
@@ -813,19 +767,22 @@ private fun ReaderBody(
         } else {
             detail.translatedTitle ?: detail.title
         }
-        Text(titleText, fontSize = 23.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 30.sp)
-        Spacer(Modifier.height(8.dp))
+        Text(titleText, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 32.sp, letterSpacing = (-0.3).sp)
+        Spacer(Modifier.height(10.dp))
         val meta = listOfNotNull(
-            detail.author?.takeIf { it.isNotBlank() }?.let { "By $it" },
+            detail.author?.takeIf { it.isNotBlank() },
             detail.publishedAt?.let { DateUtils.formatRelativeTime(it) }?.takeIf { it.isNotBlank() },
-            DateUtils.readingMinutes(detail.wordCount)?.let { "$it min read" }
+            DateUtils.readingMinutes(detail.wordCount)?.let { "$it min" }
         )
-        if (meta.isNotEmpty()) Text(meta.joinToString("  ·  "), fontSize = 13.sp, color = TextMuted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(meta.joinToString(" · "), fontSize = 13.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            detail.priorityScore?.takeIf { it > 0 }?.let { WhyPill(it) { sheetTab = ArticleSheetTab.WHY } }
+        }
 
         // Translation status banner / pill
         val tr = state.translation
         if (tr != null) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Pill(
                 label = if (state.showOriginal) "Show ${tr.targetLanguageName} translation" else "Translated from ${tr.sourceLanguageName} · Show original",
                 color = CyberBlue,
@@ -833,7 +790,7 @@ private fun ReaderBody(
                 onClick = onToggleTranslation
             )
         } else if (state.isTranslating) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Pill(
                 label = "Translating to ${state.targetLanguageName} on-device…",
                 color = CyberBlue,
@@ -841,45 +798,21 @@ private fun ReaderBody(
             )
         }
 
-        // Tags
-        Spacer(Modifier.height(10.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            // Read state, visible and one tap to reverse. Says so when opening the article marked it read (Settings › Auto-mark as read on open).
-            when {
-                !detail.isRead -> Pill("Unread · mark read", CyberBlue, leadingIcon = Icons.Default.MarkEmailUnread, onClick = onToggleRead)
-                state.autoMarkedRead -> Pill("Marked read on open · undo", TextSecondary, leadingIcon = Icons.Default.MarkEmailRead, onClick = onToggleRead)
-                else -> Pill("Read · mark unread", TextSecondary, leadingIcon = Icons.Default.MarkEmailRead, onClick = onToggleRead)
-            }
-            state.tags.forEach { tag -> Pill("#${tag.name}", tagColor(tag.color), onClick = { onTagClick(tag.name) }) }
-            Pill(if (state.tags.isEmpty()) "Add tag" else "Edit tags", TextSecondary, leadingIcon = Icons.Default.Tag, onClick = onAddTag)
-        }
-
-        // Why it's ranked
-        val signals = detail.prioritySignals.ifEmpty { detail.topSignals }
-        if (detail.priorityScore != null || signals.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            WhyCard(score = detail.priorityScore, signals = signals, vote = state.radarVote, onVote = onVote)
-        }
-
-        if (state.pirMatches.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            PirMatchesCard(state.pirMatches)
-        }
-
-        // Linked intelligence
-        val intel = state.intel
-        if (intel == null) {
-            Spacer(Modifier.height(14.dp))
-            Text("Loading linked intelligence…", fontSize = 12.sp, color = TextMuted)
-        } else if (!intel.isEmpty) {
-            Spacer(Modifier.height(14.dp))
-            IntelPanel(intel) { ref ->
+        // The requirements it matches and its first entities; the rest are in the "In this article" sheet.
+        Spacer(Modifier.height(14.dp))
+        ArticleIntelStrip(
+            intel = state.intel,
+            requirementCount = state.pirMatches.size,
+            hasMore = state.similar.isNotEmpty() || detail.prioritySignals.isNotEmpty() || detail.topSignals.isNotEmpty(),
+            onOpenSheet = { sheetTab = it },
+            onOpenEntity = { ref ->
                 onScrollPositionChanged(scrollState.value)
                 onOpenEntity(ref)
-            }
-        }
+            },
+            modifier = Modifier.bleed(18.dp).padding(horizontal = 18.dp)
+        )
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
         HorizontalDivider(color = SlateDark700)
         Spacer(Modifier.height(16.dp))
 
@@ -928,6 +861,19 @@ private fun ReaderBody(
             }
         }
 
+        // Tags and read state
+        Spacer(Modifier.height(16.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Read state, visible and one tap to reverse. Says so when opening the article marked it read (Settings › Auto-mark as read on open).
+            when {
+                !detail.isRead -> Pill("Unread · mark read", CyberBlue, leadingIcon = Icons.Default.MarkEmailUnread, onClick = onToggleRead)
+                state.autoMarkedRead -> Pill("Marked read on open · undo", TextSecondary, leadingIcon = Icons.Default.MarkEmailRead, onClick = onToggleRead)
+                else -> Pill("Read · mark unread", TextSecondary, leadingIcon = Icons.Default.MarkEmailRead, onClick = onToggleRead)
+            }
+            state.tags.forEach { tag -> Pill("#${tag.name}", tagColor(tag.color), onClick = { onTagClick(tag.name) }) }
+            Pill(if (state.tags.isEmpty()) "Add tag" else "Edit tags", TextSecondary, leadingIcon = Icons.Default.Tag, onClick = onAddTag)
+        }
+
         // Notes
         SectionHeader(
             text = "Notes" + if (state.notes.isNotEmpty()) " (${state.notes.size})" else "",
@@ -967,40 +913,8 @@ private fun ReaderBody(
             }
         }
 
-        // Similar coverage
-        if (state.similar.isNotEmpty()) {
-            SectionHeader("Similar coverage")
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                state.similar.forEach { item ->
-                    CardSurface(modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                        onScrollPositionChanged(scrollState.value)
-                        onOpenEntry(item.id)
-                    }) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    listOfNotNull(item.feedTitle, DateUtils.formatRelativeTime(item.publishedAt).takeIf { it.isNotBlank() }).joinToString(" · "),
-                                    fontSize = 12.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                                )
-                                item.similarity?.let { Text("${(it * 100).toInt()}% similar", fontSize = 12.sp, color = CyberPurple) }
-                            }
-                            val slug = item.threadSlug
-                            if (slug != null) {
-                                Spacer(Modifier.height(6.dp))
-                                Pill("Part of a story", CyberPurple, leadingIcon = Icons.Default.AutoStories, onClick = {
-                                    onScrollPositionChanged(scrollState.value)
-                                    onOpenThread(slug, item.threadTitle)
-                                })
-                            }
-                        }
-                    }
-
-                }
-            }
-        }
-        Spacer(Modifier.height(32.dp))
+        // Room to scroll the last lines above the floating action bar.
+        Spacer(Modifier.height(110.dp))
     }
 
     noteToDelete?.let { note ->
@@ -1022,166 +936,6 @@ private fun readerViewModel(pages: ReaderPages, entryId: String, app: IntelFeedA
     }
 
 private fun hostOf(url: String): String = runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull() ?: "the source"
-
-private fun articleBlocks(detail: EntryDetail, serverUrl: String?): List<ArticleHtml.Block> =
-    ArticleHtml.parseBlocks(detail, serverUrl)
-
-@Composable
-private fun WhyCard(score: Double?, signals: List<Signal>, vote: Int, onVote: (Int) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    CardSurface(modifier = Modifier.animateContentSize()) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }) {
-                Text("Why this is ranked", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.weight(1f))
-                score?.let { ScoreBadge(it) }
-            }
-            val shown = if (expanded) signals else signals.take(2)
-            if (shown.isEmpty()) {
-                Text("No individual signals were recorded for this article.", fontSize = 13.sp, color = TextMuted, modifier = Modifier.padding(top = 6.dp))
-            }
-            val maxWeight = signals.mapNotNull { it.weighted }.maxOrNull()?.takeIf { it > 0 }
-            shown.forEach { signal ->
-                val family = signal.family ?: familyOf(signal.type)
-                Column(Modifier.padding(top = 10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Pill(signalLabel(signal.type), signalFamilyColor(family))
-                        family?.let {
-                            Spacer(Modifier.width(6.dp))
-                            Text(it.replaceFirstChar { c -> c.titlecase(Locale.US) }, fontSize = 11.sp, color = TextMuted)
-                        }
-                        Spacer(Modifier.weight(1f))
-                        signal.weighted?.let { Text("+" + String.format(Locale.US, "%.2f", it), fontSize = 11.sp, color = TextMuted) }
-                    }
-                    if (signal.explanation.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(signal.explanation, fontSize = 13.sp, color = TextSecondary, lineHeight = 18.sp)
-                    }
-                    if (maxWeight != null && signal.weighted != null) {
-                        Spacer(Modifier.height(4.dp))
-                        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(SlateDark600)) {
-                            Box(Modifier.fillMaxWidth((signal.weighted / maxWeight).toFloat().coerceIn(0.05f, 1f)).height(3.dp).background(signalFamilyColor(family)))
-                        }
-                    }
-                }
-            }
-            if (signals.size > 2) {
-                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(top = 4.dp)) {
-                    Text(if (expanded) "Show less" else "Show all ${signals.size} signals")
-                }
-            }
-            HorizontalDivider(color = SlateDark600, modifier = Modifier.padding(vertical = 8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Worth your attention?", fontSize = 13.sp, color = TextSecondary, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onVote(1) }) {
-                    Icon(Icons.Default.ThumbUp, contentDescription = "Useful", tint = if (vote == 1) CyberGreen else TextMuted, modifier = Modifier.size(20.dp))
-                }
-                IconButton(onClick = { onVote(-1) }) {
-                    Icon(Icons.Default.ThumbDown, contentDescription = "Noise", tint = if (vote == -1) CyberRed else TextMuted, modifier = Modifier.size(20.dp))
-                }
-            }
-        }
-    }
-}
-
-/** The web reader's "PIR Matches": which intelligence requirements this article answers, and why. */
-@Composable
-private fun PirMatchesCard(matches: List<PirMatch>) {
-    CardSurface {
-        Column(Modifier.padding(14.dp)) {
-            Text("Matches your intelligence requirements", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            matches.forEach { m ->
-                Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 8.dp)) {
-                    val color = when (m.priority?.lowercase()) {
-                        "critical" -> CyberRed
-                        "high" -> CyberAmber
-                        else -> CyberBlue
-                    }
-                    Pill(m.priority?.replaceFirstChar { it.titlecase(Locale.US) } ?: "PIR", color)
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(m.title, fontSize = 13.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                        val why = listOfNotNull(
-                            m.matchType?.let { type -> m.matchedOn?.let { "$type: $it" } },
-                            m.relevance?.let { "$it relevance" }
-                        ).joinToString(" · ")
-                        if (why.isNotEmpty()) Text(why, fontSize = 12.sp, color = TextMuted)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private data class IntelChip(val label: String, val ref: EntityRef, val color: Color)
-
-private data class IntelGroup(val title: String, val type: EntityType, val chips: List<IntelChip>)
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun IntelPanel(intel: EntryIntel, onOpenEntity: (EntityRef) -> Unit) {
-    val context = LocalContext.current
-    val groups = remember(intel) {
-        fun group(title: String, type: EntityType, chips: List<IntelChip>) = IntelGroup(title, type, chips)
-        fun chip(type: EntityType, label: String, id: String, name: String, color: Color = type.color()) =
-            IntelChip(label, EntityRef(type, id, name), color)
-        // Known-exploited first, then by CVSS, so the CVEs that matter lead the list.
-        val cves = intel.cves.sortedWith(compareByDescending<Cve> { it.isKev }.thenByDescending { it.cvssScore?.toDoubleOrNull() ?: 0.0 })
-        listOf(
-            group("Threat actors", EntityType.THREAT_ACTOR, intel.threatActors.map { chip(EntityType.THREAT_ACTOR, it.name, it.id, it.name) }),
-            group("Malware", EntityType.MALWARE, intel.malware.map { chip(EntityType.MALWARE, it.name, it.id, it.name) }),
-            group("Vulnerabilities", EntityType.CVE, cves.map { c ->
-                val color = if (c.isKev) CyberRed else cvssTone(c.cvssScore?.toDoubleOrNull()).color()
-                chip(EntityType.CVE, if (c.isKev) "${c.cveId} · KEV" else c.cveId, c.cveId, c.cveId, color)
-            }),
-            group("Techniques", EntityType.TTP, intel.ttps.map { t ->
-                chip(EntityType.TTP, "${t.techniqueId} ${t.techniqueName.orEmpty()}".trim(), t.techniqueId, t.techniqueId)
-            }),
-            group("Tools", EntityType.TOOL, intel.tools.map { chip(EntityType.TOOL, it.name, it.id, it.name) }),
-            group("Vendors", EntityType.VENDOR, intel.vendors.map { chip(EntityType.VENDOR, it.name, it.id, it.name) }),
-            group("Products", EntityType.PRODUCT, intel.products.map { chip(EntityType.PRODUCT, it.name, it.id, it.name) }),
-            group("Countries", EntityType.COUNTRY, intel.countries.map { c ->
-                chip(EntityType.COUNTRY, if (c.role != null && c.role != "mentioned") "${c.name} · ${c.role}" else c.name, c.id, c.name)
-            }),
-            // Also fetched for the web reader's highlighting (GET /api/entries/{id}/cwes, /mitigations, /observables).
-            group("Weaknesses", EntityType.WEAKNESS, intel.cwes.map { chip(EntityType.WEAKNESS, it.cweId, it.cweId, it.displayTitle) }),
-            group("Mitigations", EntityType.MITIGATION, intel.mitigations.map { m ->
-                chip(EntityType.MITIGATION, listOfNotNull(m.mitreId, m.name).joinToString(" "), m.id, m.name)
-            }),
-            group("Observables", EntityType.OBSERVABLE, intel.observables.map { chip(EntityType.OBSERVABLE, it.value, it.id, it.value) })
-        ).filter { it.chips.isNotEmpty() }
-    }
-    CardSurface {
-        Column(Modifier.padding(14.dp)) {
-            Text("Linked intelligence", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-            Text("${intel.count} entities found in this article. Tap to view profile, long-press to copy.", fontSize = 12.sp, color = TextMuted)
-            groups.forEach { group ->
-                var showAll by rememberSaveable(group.title) { mutableStateOf(false) }
-                val limit = 10
-                Spacer(Modifier.height(10.dp))
-                Text(group.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
-                Spacer(Modifier.height(6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val visible = if (showAll) group.chips else group.chips.take(limit)
-                    visible.forEach { chip ->
-                        Pill(
-                            label = chip.label,
-                            color = chip.color,
-                            monospace = group.type in setOf(EntityType.CVE, EntityType.TTP, EntityType.WEAKNESS, EntityType.OBSERVABLE),
-                            onClick = { onOpenEntity(chip.ref) },
-                            onLongClick = {
-                                val copyText = chip.ref.name.ifBlank { chip.ref.id }
-                                Clipboard.copy(context, group.type.label, copyText)
-                            }
-                        )
-                    }
-                    if (group.chips.size > limit) {
-                        Pill(if (showAll) "Show fewer" else "+${group.chips.size - limit} more", TextSecondary, onClick = { showAll = !showAll })
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun NoteCard(

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -26,8 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Campaign
@@ -38,13 +35,11 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.StarBorder
@@ -58,7 +53,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -99,7 +93,6 @@ import com.example.intelfeed.theme.CyberAmber
 import com.example.intelfeed.theme.CyberBlue
 import com.example.intelfeed.theme.CyberGreen
 import com.example.intelfeed.theme.CyberPurple
-import com.example.intelfeed.theme.SlateDark600
 import com.example.intelfeed.theme.SlateDark800
 import com.example.intelfeed.theme.SlateDark900
 import com.example.intelfeed.theme.TextMuted
@@ -113,7 +106,16 @@ import com.example.intelfeed.ui.components.CampaignPickerSheet
 import com.example.intelfeed.ui.components.CardAction
 import com.example.intelfeed.ui.components.DayHeader
 import com.example.intelfeed.ui.components.EmptyState
-import com.example.intelfeed.ui.components.EntryCard
+import com.example.intelfeed.ui.components.EntryRow
+import com.example.intelfeed.ui.components.StoryGridCard
+import com.example.intelfeed.ui.components.EntryActionsSheet
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material3.HorizontalDivider
+import com.example.intelfeed.theme.SlateDark700
 import com.example.intelfeed.ui.components.EntryGridCard
 import com.example.intelfeed.ui.components.ErrorState
 import com.example.intelfeed.ui.components.InlineLoading
@@ -135,13 +137,16 @@ import java.text.NumberFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, onOpenDrawer: () -> Unit) {
+fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel) {
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var showMarkAllDialog by remember { mutableStateOf(false) }
     var showCampaignPicker by remember { mutableStateOf(false) }
     var singleEntryForCampaign by remember { mutableStateOf<String?>(null) }
+    var showReadingSheet by rememberSaveable { mutableStateOf(false) }
+    // The article whose long-press sheet is open.
+    var actionsFor by remember { mutableStateOf<EntryItem?>(null) }
 
     // Page in more as the end of the list or grid comes into view.
     val nearEnd by remember(uiState.feedLayout) {
@@ -213,13 +218,12 @@ fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, onOpenD
                     hideRead = uiState.feedHideRead,
                     oldestFirst = uiState.feedSort == "oldest",
                     autoRead = uiState.feedAutoRead,
+                    onOpenSheet = { showReadingSheet = true },
                     onToggleHideRead = { viewModel.setFeedHideRead(!uiState.feedHideRead) },
                     onToggleAutoRead = { viewModel.setFeedAutoRead(!uiState.feedAutoRead) },
                     onToggleSort = { viewModel.setFeedSort(if (uiState.feedSort == "oldest") "newest" else "oldest") },
-                    onOpenDrawer = onOpenDrawer,
                     onToggleLayout = { viewModel.toggleFeedLayout() },
                     onMarkAllRead = { showMarkAllDialog = true },
-                    onOpenSettings = { viewModel.navigate(Route.Settings) },
                     onScrollTop = {
                         scope.launch {
                             if (uiState.feedLayout == "grid") gridState.animateScrollToItem(0)
@@ -232,7 +236,6 @@ fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, onOpenD
         containerColor = SlateDark900
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            FilterChips(uiState, onSelect = { viewModel.setFilter(it) })
             if (scopeName != null) {
                 ScopeBanner(
                     name = scopeName,
@@ -314,13 +317,13 @@ fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, onOpenD
                         uiState = uiState,
                         viewModel = viewModel,
                         gridState = gridState,
-                        onAddToCampaign = { singleEntryForCampaign = it }
+                        onEntryActions = { actionsFor = it }
                     )
                     else -> FeedList(
                         uiState = uiState,
                         viewModel = viewModel,
                         listState = listState,
-                        onAddToCampaign = { singleEntryForCampaign = it }
+                        onEntryActions = { actionsFor = it }
                     )
                 }
             }
@@ -339,6 +342,47 @@ fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, onOpenD
                     snackbarHostState.showSnackbar("Added $count article${if (count == 1) "" else "s"} to $campaignName")
                 }
             }
+        )
+    }
+
+    // Fresh unread counts for the sheet's views (skipped if they're under a minute old).
+    LaunchedEffect(showReadingSheet) { if (showReadingSheet) viewModel.loadViewCounts() }
+    if (showReadingSheet) {
+        ReadingSheet(
+            uiState = uiState,
+            onDismiss = { showReadingSheet = false },
+            onFilterSelect = { viewModel.setFilter(it); showReadingSheet = false },
+            onCategorySelect = { id, name -> viewModel.selectCategory(id, name); showReadingSheet = false },
+            onFeedSelect = { id, title -> viewModel.selectFeed(id, title); showReadingSheet = false },
+            onOpenSettings = { showReadingSheet = false; viewModel.navigate(Route.Settings) },
+            onRetry = { viewModel.loadCategoriesAndFeeds() },
+            onOpenSavedSearch = { saved -> showReadingSheet = false; viewModel.openSavedSearch(saved) },
+            onDeleteSavedSearch = { saved -> viewModel.deleteSavedSearch(saved) },
+            onDiscoverFeeds = { url, onResult -> viewModel.discoverFeeds(url, onResult) },
+            onSubscribe = { feed, catId, interval -> viewModel.subscribeToFeed(feed, catId, interval); showReadingSheet = false },
+            onAddArticle = { url -> viewModel.ingestSharedUrl(url); showReadingSheet = false }
+        )
+    }
+    actionsFor?.let { entry ->
+        val context = LocalContext.current
+        EntryActionsSheet(
+            title = entry.displayTitle,
+            actions = listOfNotNull(
+                CardAction(if (entry.isStarred) "Unstar" else "Star", if (entry.isStarred) Icons.Default.StarBorder else Icons.Default.Star) { viewModel.toggleStar(entry) },
+                CardAction(if (entry.isBookmarked) "Remove bookmark" else "Bookmark", if (entry.isBookmarked) Icons.Default.BookmarkBorder else Icons.Default.Bookmark) { viewModel.toggleBookmark(entry) },
+                CardAction(if (entry.isRead) "Mark as unread" else "Mark as read",
+                    if (entry.isRead) Icons.Default.MarkEmailUnread else Icons.Default.MarkEmailRead) { viewModel.toggleRead(entry) },
+                CardAction("Mark everything above as read", Icons.Default.DoneAll) { viewModel.markAboveAsRead(entry.id) },
+                CardAction("Add to campaign", Icons.Default.Campaign) { singleEntryForCampaign = entry.id },
+                entry.url?.takeIf { it.isNotBlank() }?.let { url ->
+                    CardAction("Open original", Icons.AutoMirrored.Filled.OpenInNew) { ExternalLinks.openInBrowser(context, url) }
+                },
+                entry.url?.takeIf { it.isNotBlank() }?.let { url ->
+                    CardAction("Share link", Icons.Default.Share) { ShareSheet.shareText(context, "${entry.displayTitle}\n$url", entry.displayTitle) }
+                },
+                CardAction("Select", Icons.Default.CheckCircle) { viewModel.toggleSelection(entry.id) }
+            ),
+            onDismiss = { actionsFor = null }
         )
     }
 
@@ -381,22 +425,24 @@ private fun feedSubtitle(state: IntelFeedUiState): String? {
     val scoped = state.selectedFeedId != null || state.selectedCategoryId != null
     val serverUnread = if (scoped) null else state.viewCounts.forFilter(state.selectedFilter)
     if (state.selectedFilter == FeedFilter.UNREAD && serverUnread != null) {
-        return "${NumberFormat.getIntegerInstance().format(serverUnread)} unread"
+        return "${NumberFormat.getIntegerInstance().format(serverUnread)} unread · all feeds"
     }
     val unread = serverUnread ?: articles.count { !it.isRead }
     val options = listOptionsFor(state)
     val hidingRead = options.hideRead && state.feedHideRead
+    // "42 unread · 6 stories · all feeds": the view's unread count first, then what's in the list.
     return buildList {
+        if (unread > 0 && !hidingRead) add("${NumberFormat.getIntegerInstance().format(unread)} unread")
         if (stories > 0) add("$stories ${if (stories == 1) "story" else "stories"}")
-        if (articles.isNotEmpty()) add("${articles.size}$more ${if (articles.size == 1) "article" else if (hidingRead) "unread" else "articles"}")
-        if (!hidingRead && unread > 0 && state.selectedFilter != FeedFilter.UNREAD && state.selectedFilter != FeedFilter.PRIORITY_QUEUE) {
-            add("${NumberFormat.getIntegerInstance().format(unread)} unread")
+        if (articles.isNotEmpty() && state.selectedFilter != FeedFilter.PRIORITY_QUEUE) {
+            add("${articles.size}$more ${if (articles.size == 1) "article" else if (hidingRead) "unread" else "articles"}")
         }
         if (options.sort && state.feedSort == "oldest") add("oldest first")
+        if (!scoped) add("all feeds")
     }.joinToString(" · ")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The feed's top bar. The title is the view switcher: tapping it opens the Reading sheet (views, folders, feeds, saved searches); the options menu holds the list settings. */
 @Composable
 private fun FeedTopBar(
     title: String,
@@ -406,79 +452,89 @@ private fun FeedTopBar(
     hideRead: Boolean,
     oldestFirst: Boolean,
     autoRead: Boolean,
+    onOpenSheet: () -> Unit,
     onToggleHideRead: () -> Unit,
     onToggleAutoRead: () -> Unit,
     onToggleSort: () -> Unit,
-    onOpenDrawer: () -> Unit,
     onToggleLayout: () -> Unit,
     onMarkAllRead: () -> Unit,
-    onOpenSettings: () -> Unit,
     onScrollTop: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    TopAppBar(
-        navigationIcon = {
-            IconButton(onClick = onOpenDrawer) { Icon(Icons.Default.Menu, contentDescription = "Feeds and folders", tint = CyberBlue) }
-        },
-        title = {
-            Column {
-                Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = TextMuted, maxLines = 1)
-            }
-        },
-        actions = {
-            IconButton(onClick = onToggleLayout) {
-                Icon(
-                    imageVector = if (isGrid) Icons.Default.ViewAgenda else Icons.Default.GridView,
-                    contentDescription = if (isGrid) "Switch to list view" else "Switch to grid view",
-                    tint = if (isGrid) CyberBlue else TextSecondary
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(SlateDark900)
+            .statusBarsPadding()
+            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClickLabel = "Choose a view, folder or feed", onClick = onOpenSheet),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = TextMuted, modifier = Modifier.size(22.dp))
             }
-            IconButton(onClick = onMarkAllRead) { Icon(Icons.Default.DoneAll, contentDescription = "Mark all as read", tint = TextSecondary) }
-            Box {
-                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextSecondary) }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (listOptions.hideRead) {
-                        DropdownMenuItem(
-                            text = { Text("Hide read articles") },
-                            leadingIcon = { Icon(Icons.Default.VisibilityOff, null) },
-                            trailingIcon = { Checkbox(checked = hideRead, onCheckedChange = null) },
-                            onClick = { menuOpen = false; onToggleHideRead() }
-                        )
-                    }
+            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        Box {
+            IconButton(onClick = { menuOpen = true }) { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "List options", tint = TextMuted) }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (listOptions.hideRead) {
                     DropdownMenuItem(
-                        text = { Text("Auto-read on scroll") },
-                        leadingIcon = { Icon(Icons.Default.MarkEmailRead, null) },
-                        trailingIcon = { Checkbox(checked = autoRead, onCheckedChange = null) },
-                        onClick = { menuOpen = false; onToggleAutoRead() }
-                    )
-                    if (listOptions.sort) {
-                        DropdownMenuItem(
-                            text = { Text(if (oldestFirst) "Show newest first" else "Show oldest first") },
-                            leadingIcon = { Icon(Icons.Default.SwapVert, null) },
-                            onClick = { menuOpen = false; onToggleSort() }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(if (isGrid) "Switch to list view" else "Switch to grid view") },
-                        leadingIcon = { Icon(if (isGrid) Icons.Default.ViewAgenda else Icons.Default.GridView, null) },
-                        onClick = { menuOpen = false; onToggleLayout() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Back to top") },
-                        leadingIcon = { Icon(Icons.Default.VerticalAlignTop, null) },
-                        onClick = { menuOpen = false; onScrollTop() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Account & settings") },
-                        leadingIcon = { Icon(Icons.Default.AccountCircle, null) },
-                        onClick = { menuOpen = false; onOpenSettings() }
+                        text = { Text("Hide read articles") },
+                        leadingIcon = { Icon(Icons.Default.VisibilityOff, null) },
+                        trailingIcon = { Checkbox(checked = hideRead, onCheckedChange = null) },
+                        onClick = { menuOpen = false; onToggleHideRead() }
                     )
                 }
+                DropdownMenuItem(
+                    text = { Text("Auto-read on scroll") },
+                    leadingIcon = { Icon(Icons.Default.MarkEmailRead, null) },
+                    trailingIcon = { Checkbox(checked = autoRead, onCheckedChange = null) },
+                    onClick = { menuOpen = false; onToggleAutoRead() }
+                )
+                if (listOptions.sort) {
+                    DropdownMenuItem(
+                        text = { Text(if (oldestFirst) "Show newest first" else "Show oldest first") },
+                        leadingIcon = { Icon(Icons.Default.SwapVert, null) },
+                        onClick = { menuOpen = false; onToggleSort() }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(if (isGrid) "Switch to list view" else "Switch to grid view") },
+                    leadingIcon = { Icon(if (isGrid) Icons.Default.ViewAgenda else Icons.Default.GridView, null) },
+                    onClick = { menuOpen = false; onToggleLayout() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Mark all as read") },
+                    leadingIcon = { Icon(Icons.Default.DoneAll, null) },
+                    onClick = { menuOpen = false; onMarkAllRead() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Back to top") },
+                    leadingIcon = { Icon(Icons.Default.VerticalAlignTop, null) },
+                    onClick = { menuOpen = false; onScrollTop() }
+                )
             }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = SlateDark900, titleContentColor = TextPrimary)
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -498,12 +554,12 @@ private fun SelectionTopBar(
             IconButton(onClick = { onAction(BulkAction.READ) }) { Icon(Icons.Default.MarkEmailRead, contentDescription = "Mark read", tint = TextPrimary) }
             IconButton(onClick = { onAction(BulkAction.STAR) }) { Icon(Icons.Default.Star, contentDescription = "Star", tint = CyberAmber) }
             IconButton(onClick = { onAction(BulkAction.BOOKMARK) }) { Icon(Icons.Default.Bookmark, contentDescription = "Bookmark", tint = CyberBlue) }
-            IconButton(onClick = onAddToCampaign) { Icon(Icons.Default.Campaign, contentDescription = "Add to campaign", tint = CyberPurple) }
+            IconButton(onClick = onAddToCampaign) { Icon(Icons.Default.Campaign, contentDescription = "Add to campaign", tint = TextPrimary) }
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextPrimary) }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Select all") }, leadingIcon = { Icon(Icons.Default.SelectAll, null) }, onClick = { menuOpen = false; onSelectAll() })
-                    DropdownMenuItem(text = { Text("Add to campaign") }, leadingIcon = { Icon(Icons.Default.Campaign, null, tint = CyberPurple) }, onClick = { menuOpen = false; onAddToCampaign() })
+                    DropdownMenuItem(text = { Text("Add to campaign") }, leadingIcon = { Icon(Icons.Default.Campaign, null) }, onClick = { menuOpen = false; onAddToCampaign() })
                     DropdownMenuItem(text = { Text("Mark unread") }, leadingIcon = { Icon(Icons.Default.MarkEmailUnread, null) }, onClick = { menuOpen = false; onAction(BulkAction.UNREAD) })
                     DropdownMenuItem(text = { Text("Remove star") }, leadingIcon = { Icon(Icons.Default.StarBorder, null) }, onClick = { menuOpen = false; onAction(BulkAction.UNSTAR) })
                     DropdownMenuItem(text = { Text("Remove bookmark") }, leadingIcon = { Icon(Icons.Default.BookmarkBorder, null) }, onClick = { menuOpen = false; onAction(BulkAction.UNBOOKMARK) })
@@ -512,46 +568,6 @@ private fun SelectionTopBar(
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = SlateDark800, titleContentColor = TextPrimary)
     )
-}
-
-@Composable
-private fun FilterChips(uiState: IntelFeedUiState, onSelect: (FeedFilter) -> Unit) {
-    val scoped = uiState.selectedFeedId != null || uiState.selectedCategoryId != null
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(FeedFilter.entries) { filter ->
-            // With a feed/category open, the chip shows which view of that scope you're in, but tapping one returns to all feeds (the drawer picks the scope).
-            val isSelected = uiState.selectedFilter == filter && !scoped
-            val strings = LocalStrings.current
-            FilterChip(
-                selected = isSelected,
-                onClick = { onSelect(filter) },
-                label = { Text(filter.localizedLabel(strings), fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
-                leadingIcon = when (filter) {
-                    FeedFilter.PRIORITY_QUEUE -> { { Icon(Icons.Default.Bolt, null, Modifier.size(16.dp), tint = if (isSelected) SlateDark900 else CyberAmber) } }
-                    FeedFilter.STARRED -> { { Icon(Icons.Default.Star, null, Modifier.size(16.dp), tint = if (isSelected) SlateDark900 else CyberAmber) } }
-                    FeedFilter.BOOKMARKED -> { { Icon(Icons.Default.Bookmark, null, Modifier.size(16.dp), tint = if (isSelected) SlateDark900 else CyberBlue) } }
-                    FeedFilter.WATCHED -> { { Icon(Icons.Default.Visibility, null, Modifier.size(16.dp), tint = if (isSelected) SlateDark900 else CyberGreen) } }
-                    else -> null
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = CyberBlue,
-                    selectedLabelColor = SlateDark900,
-                    containerColor = SlateDark800,
-                    labelColor = TextSecondary
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = isSelected,
-                    borderColor = SlateDark600,
-                    selectedBorderColor = CyberBlue
-                )
-            )
-        }
-    }
 }
 
 /** "every 30 min", "hourly", "every 6 h", "daily". */
@@ -673,9 +689,8 @@ private fun FeedList(
     uiState: IntelFeedUiState,
     viewModel: IntelFeedViewModel,
     listState: androidx.compose.foundation.lazy.LazyListState,
-    onAddToCampaign: (String) -> Unit
+    onEntryActions: (EntryItem) -> Unit
 ) {
-    val context = LocalContext.current
     // Day dividers only make sense for date-ordered views; the Priority Queue is ranked.
     val showDays = uiState.selectedFilter != FeedFilter.PRIORITY_QUEUE ||
         uiState.selectedFeedId != null || uiState.selectedCategoryId != null
@@ -708,8 +723,7 @@ private fun FeedList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         items(
             items = rows,
@@ -731,45 +745,31 @@ private fun FeedList(
                             title = entry.title,
                             thread = thread,
                             score = entry.priorityScore,
-                            onClick = { viewModel.openEntry(entry) },
-                            onEntityClick = { type, id, name -> viewModel.openEntity(type.key, id, name) }
+                            onClick = { viewModel.openEntry(entry) }
                         )
                     } else {
-                        val selected = entry.id in uiState.selectedIds
                         SwipeableEntry(
                             entry = entry,
                             enabled = !uiState.isSelecting,
                             onSwipeRead = { viewModel.toggleRead(entry) },
-                            onSwipeStar = { viewModel.toggleStar(entry) }
+                            onSwipeBookmark = { viewModel.toggleBookmark(entry) }
                         ) {
-                            EntryCard(
+                            EntryRow(
                                 entry = entry,
-                                compact = uiState.feedDensity == "compact",
+                                showSnippet = uiState.feedDensity == "expanded",
                                 intel = uiState.intelCounts[entry.id],
-                                onTagClick = if (uiState.isSelecting) null else { tag -> viewModel.searchTag(tag) },
                                 selectionMode = uiState.isSelecting,
-                                selected = selected,
+                                selected = entry.id in uiState.selectedIds,
                                 onClick = {
                                     if (uiState.isSelecting) viewModel.toggleSelection(entry.id) else viewModel.openEntry(entry)
                                 },
-                                onLongClick = { viewModel.toggleSelection(entry.id) },
-                                onToggleStar = { viewModel.toggleStar(entry) },
-                                onToggleBookmark = { viewModel.toggleBookmark(entry) },
-                                menuActions = listOfNotNull(
-                                    CardAction(if (entry.isRead) "Mark as unread" else "Mark as read",
-                                        if (entry.isRead) Icons.Default.MarkEmailUnread else Icons.Default.MarkEmailRead) { viewModel.toggleRead(entry) },
-                                    CardAction("Mark everything above as read", Icons.Default.DoneAll) { viewModel.markAboveAsRead(entry.id) },
-                                    CardAction("Add to campaign", Icons.Default.Campaign) { onAddToCampaign(entry.id) },
-                                    entry.url?.takeIf { it.isNotBlank() }?.let { url ->
-                                        CardAction("Open original", Icons.AutoMirrored.Filled.OpenInNew) { ExternalLinks.openInBrowser(context, url) }
-                                    },
-                                    entry.url?.takeIf { it.isNotBlank() }?.let { url ->
-                                        CardAction("Share link", Icons.Default.Share) { ShareSheet.shareText(context, "${entry.displayTitle}\n$url", entry.displayTitle) }
-                                    }
-                                )
+                                onLongClick = {
+                                    if (uiState.isSelecting) viewModel.toggleSelection(entry.id) else onEntryActions(entry)
+                                }
                             )
                         }
                     }
+                    HorizontalDivider(color = SlateDark700)
                 }
             }
         }
@@ -803,9 +803,8 @@ private fun FeedGrid(
     uiState: IntelFeedUiState,
     viewModel: IntelFeedViewModel,
     gridState: LazyGridState,
-    onAddToCampaign: (String) -> Unit
+    onEntryActions: (EntryItem) -> Unit
 ) {
-    val context = LocalContext.current
     val showDays = uiState.selectedFilter != FeedFilter.PRIORITY_QUEUE ||
         uiState.selectedFeedId != null || uiState.selectedCategoryId != null
     val rows = remember(uiState.entries, showDays) {
@@ -850,10 +849,7 @@ private fun FeedGrid(
             span = { row ->
                 when (row) {
                     is FeedRow.Day -> GridItemSpan(maxLineSpan)
-                    is FeedRow.Item -> {
-                        if (row.entry.isThread) GridItemSpan(maxLineSpan)
-                        else GridItemSpan(1)
-                    }
+                    is FeedRow.Item -> GridItemSpan(1)
                 }
             }
         ) { row ->
@@ -863,42 +859,25 @@ private fun FeedGrid(
                     val entry = row.entry
                     val thread = entry.thread
                     if (thread != null) {
-                        StoryCard(
+                        StoryGridCard(
                             title = entry.title,
                             thread = thread,
                             score = entry.priorityScore,
-                            onClick = { viewModel.openEntry(entry) },
-                            onEntityClick = { type, id, name -> viewModel.openEntity(type.key, id, name) }
+                            onClick = { viewModel.openEntry(entry) }
                         )
                     } else {
-                        val selected = entry.id in uiState.selectedIds
                         EntryGridCard(
                             entry = entry,
                             intel = uiState.intelCounts[entry.id],
                             selectionMode = uiState.isSelecting,
-                            onTagClick = if (uiState.isSelecting) null else { tag -> viewModel.searchTag(tag) },
-                            selected = selected,
+                            selected = entry.id in uiState.selectedIds,
                             onClick = {
                                 if (uiState.isSelecting) viewModel.toggleSelection(entry.id)
                                 else viewModel.openEntry(entry)
                             },
-                            onLongClick = { viewModel.toggleSelection(entry.id) },
-                            onToggleStar = { viewModel.toggleStar(entry) },
-                            onToggleBookmark = { viewModel.toggleBookmark(entry) },
-                            menuActions = listOfNotNull(
-                                CardAction(
-                                    if (entry.isRead) "Mark as unread" else "Mark as read",
-                                    if (entry.isRead) Icons.Default.MarkEmailUnread else Icons.Default.MarkEmailRead
-                                ) { viewModel.toggleRead(entry) },
-                                CardAction("Mark everything above as read", Icons.Default.DoneAll) { viewModel.markAboveAsRead(entry.id) },
-                                CardAction("Add to campaign", Icons.Default.Campaign) { onAddToCampaign(entry.id) },
-                                entry.url?.takeIf { it.isNotBlank() }?.let { url ->
-                                    CardAction("Open original", Icons.AutoMirrored.Filled.OpenInNew) { ExternalLinks.openInBrowser(context, url) }
-                                },
-                                entry.url?.takeIf { it.isNotBlank() }?.let { url ->
-                                    CardAction("Share link", Icons.Default.Share) { ShareSheet.shareText(context, "${entry.displayTitle}\n$url", entry.displayTitle) }
-                                }
-                            )
+                            onLongClick = {
+                                if (uiState.isSelecting) viewModel.toggleSelection(entry.id) else onEntryActions(entry)
+                            }
                         )
                     }
                 }
@@ -1061,26 +1040,26 @@ private sealed interface FeedRow {
     }
 }
 
-/** Swipe right to toggle read, swipe left to toggle the star. The row springs back after the action instead of disappearing, so nothing leaves the list unexpectedly. */
+/** Swipe right to toggle read, swipe left to toggle the bookmark. The row springs back after the action instead of disappearing, so nothing leaves the list unexpectedly. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableEntry(
     entry: EntryItem,
     enabled: Boolean,
     onSwipeRead: () -> Unit,
-    onSwipeStar: () -> Unit,
+    onSwipeBookmark: () -> Unit,
     content: @Composable () -> Unit
 ) {
     val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * 0.35f })
     val scope = rememberCoroutineScope()
-    // SwipeToDismissBox runs LaunchedEffect(settledValue, onDismiss) and calls onDismiss whenever the row is settled in a swiped position. A new onDismiss on every recomposition restarts that effect: the toggle re-renders the card, onDismiss runs again while the row is still swiped, and one swipe becomes a loop (star, unstar, star…: 328 requests in 10 seconds on the emulator). So the callback is created once and reads the latest actions, and each swipe acts only once: `acting` stays set until the row is back in place.
+    // SwipeToDismissBox runs LaunchedEffect(settledValue, onDismiss) and calls onDismiss whenever the row is settled in a swiped position. A new onDismiss on every recomposition restarts that effect: the toggle re-renders the card, onDismiss runs again while the row is still swiped, and one swipe becomes a loop (bookmark, unbookmark…: 328 requests in 10 seconds on the emulator). So the callback is created once and reads the latest actions, and each swipe acts only once: `acting` stays set until the row is back in place.
     val latestRead by rememberUpdatedState(onSwipeRead)
-    val latestStar by rememberUpdatedState(onSwipeStar)
+    val latestBookmark by rememberUpdatedState(onSwipeBookmark)
     val onDismiss = remember(state, scope) {
         val acting = AtomicBoolean(false)
         val callback: (SwipeToDismissBoxValue) -> Unit = { value ->
             if (value != SwipeToDismissBoxValue.Settled && acting.compareAndSet(false, true)) {
-                if (value == SwipeToDismissBoxValue.StartToEnd) latestRead() else latestStar()
+                if (value == SwipeToDismissBoxValue.StartToEnd) latestRead() else latestBookmark()
                 scope.launch {
                     try {
                         state.reset()
@@ -1100,28 +1079,27 @@ private fun SwipeableEntry(
             val direction = state.dismissDirection
             val (color, icon, label, alignment) = when (direction) {
                 SwipeToDismissBoxValue.StartToEnd -> SwipeVisual(
-                    CyberBlue, if (entry.isRead) Icons.Default.MarkEmailUnread else Icons.Default.MarkEmailRead,
+                    CyberGreen, if (entry.isRead) Icons.Default.MarkEmailUnread else Icons.Default.MarkEmailRead,
                     if (entry.isRead) "Mark unread" else "Mark read", Alignment.CenterStart
                 )
                 SwipeToDismissBoxValue.EndToStart -> SwipeVisual(
-                    CyberAmber, if (entry.isStarred) Icons.Default.StarBorder else Icons.Default.Star,
-                    if (entry.isStarred) "Unstar" else "Star", Alignment.CenterEnd
+                    CyberBlue, if (entry.isBookmarked) Icons.Default.BookmarkBorder else Icons.Default.Bookmark,
+                    if (entry.isBookmarked) "Remove bookmark" else "Bookmark", Alignment.CenterEnd
                 )
                 SwipeToDismissBoxValue.Settled -> SwipeVisual(Color.Transparent, null, "", Alignment.Center)
             }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(color.copy(alpha = 0.25f))
-                    .padding(horizontal = 20.dp),
+                    .background(color)
+                    .padding(horizontal = 24.dp),
                 contentAlignment = alignment
             ) {
                 if (icon != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon, contentDescription = null, tint = color)
+                        Icon(icon, contentDescription = null, tint = SlateDark900)
                         Spacer(Modifier.width(8.dp))
-                        Text(label, color = color, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(label, color = SlateDark900, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                 }
             }

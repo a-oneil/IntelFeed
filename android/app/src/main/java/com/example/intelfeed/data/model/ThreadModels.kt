@@ -34,11 +34,6 @@ data class ThreadKeyEntity(
     val count: Int = 0
 )
 
-@Serializable
-data class ThreadListResponse(
-    val threads: List<StoryThread> = emptyList()
-)
-
 /** One wave of the story: what changed, with the article that carried it. */
 @Serializable
 data class ThreadBeat(
