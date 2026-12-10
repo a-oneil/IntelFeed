@@ -23,21 +23,60 @@ logger = logging.getLogger(__name__)
 setup_logging()
 
 
+# Request headers, cookies and query params whose names contain one of these
+# are replaced before an event leaves; the SDK adds its own list of auth and
+# session names on top. Together they keep client addresses and users out.
+_SENTRY_DENY_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"]
+
+
+def _sentry_options(dsn: str) -> dict:
+    """sentry_sdk.init keyword arguments (SDK 3.x)."""
+    from sentry_sdk.integrations.logging import LoggingIntegration
+
+    deny = {"mode": "denylist", "terms": _SENTRY_DENY_TERMS}
+    return {
+        "dsn": dsn,
+        "traces_sample_rate": float(settings.get("sentry_traces_sample_rate") or 0.0),
+        # Continuous profiling, decided once per process, running while a span is open.
+        "profile_session_sample_rate": float(settings.get("sentry_profiles_sample_rate") or 0.0),
+        "profile_lifecycle": "trace",
+        # SDK 3 no longer turns this on by itself: logger.error and
+        # logger.exception become events, INFO and up become breadcrumbs, and
+        # (level=None) nothing goes to the separate Sentry Logs stream.
+        "integrations": [LoggingIntegration(level=None, breadcrumb_level=logging.INFO, event_level=logging.ERROR)],
+        # SDK 3's defaults collect users, request bodies, AI prompts and outputs
+        # and unscrubbed local variables. Keep what send_default_pii=False kept.
+        "data_collection": {
+            "user_info": False,
+            "http_bodies": [],
+            "graphql": {"document": False, "variables": False},
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+            "database_query_data": False,
+            "queues": False,
+            "stack_frame_variables": {"mode": "denylist"},
+            "http_headers": {"request": deny},
+            "cookies": deny,
+            "url_query_params": deny,
+        },
+    }
+
+
 def _init_sentry() -> None:
     """Sentry from the effective settings (Settings → System overrides the
     env). Runs at startup once the settings cache is warm; the SDK cannot be
-    re-pointed afterwards, which is why the UI says these need a restart."""
+    re-pointed afterwards, which is why the UI says these need a restart.
+    A failure here is logged, not raised: error reporting is not worth an API
+    that won't start."""
     dsn = settings.get("sentry_dsn")
     if not dsn:
         return
     import sentry_sdk
 
-    sentry_sdk.init(
-        dsn=str(dsn),
-        traces_sample_rate=float(settings.get("sentry_traces_sample_rate") or 0.0),
-        profiles_sample_rate=float(settings.get("sentry_profiles_sample_rate") or 0.0),
-        send_default_pii=False,
-    )
+    try:
+        sentry_sdk.init(**_sentry_options(str(dsn)))
+    except Exception:
+        logger.exception("Sentry could not start; running without error reporting")
 
 
 async def _warm_settings() -> None:

@@ -480,9 +480,9 @@ These are editable in the UI too, but live on other Settings pages.
 | `smtp_password` | secret, empty | Password or app password for that login. |
 | `smtp_from_address` | str, empty | Sender on every email, for example `IntelFeed <alerts@example.com>`. Email is off until this is set too. The **Send Test Email** row at the end of the section uses the saved settings. |
 | `smtp_max_per_hour` | int, `30` | Most emails sent per clock hour across every rule, test emails included, so a busy rule does not exceed the mail provider's limits. Extra emails are not sent and show as errors in the rule's run log. Counted in Redis; if Redis is down, mail goes out uncounted. `0` = no limit. |
-| `sentry_dsn` | secret, empty | Sentry error-reporting address. Empty turns Sentry off. Read when the API starts, so a change needs a restart. |
-| `sentry_traces_sample_rate` | float, `0.1` | Share of requests traced. Read at startup. |
-| `sentry_profiles_sample_rate` | float, `0.1` | Share of requests profiled. Read at startup. |
+| `sentry_dsn` | secret, empty | Sentry error-reporting address. Empty turns Sentry off. Read when the API starts, so a change needs a restart. Unhandled exceptions and `logger.error` calls become events; users, client IPs, request bodies, AI prompts and outputs and database query values are not sent (`_sentry_options`, `backend/app/main.py:32`). If the SDK refuses the options, the API logs it and starts without Sentry. Tracing needs sentry.io or self-hosted Sentry 26.4.2 or later. |
+| `sentry_traces_sample_rate` | float, `0.1` | Share of traces sampled. Read at startup. |
+| `sentry_profiles_sample_rate` | float, `0.1` | Chance that an API process runs the profiler while a trace is open, decided once when the process starts. Read at startup. |
 
 ### Settings → AI Configuration → User keys
 
