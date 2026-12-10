@@ -98,8 +98,6 @@ private fun formatPercent(value: Double): String = String.format(Locale.US, "%.1
 
 private fun day(iso: String?): String? = iso?.takeIf { it.length >= 10 }?.take(10)
 
-private fun count(n: Int, noun: String): String = if (n == 1) "1 $noun" else "$n ${noun}s"
-
 private fun encode(s: String): String = Uri.encode(s)
 
 private fun seenFacts(first: String?, last: String?): List<Pair<String, String>> = buildList {
@@ -522,6 +520,3 @@ fun ObservableItem.toProfile() = EntityProfile(
     },
     articleCount = articleCount
 )
-
-/** "12 articles" style label, or null when the count is unknown/zero. */
-fun articleCountLabel(n: Int?): String? = n?.takeIf { it > 0 }?.let { count(it, "article") }

@@ -53,7 +53,7 @@ import com.example.intelfeed.data.model.Campaign
 import com.example.intelfeed.data.repository.IntelFeedRepository
 import com.example.intelfeed.ui.ErrorText
 import com.example.intelfeed.theme.CyberGreen
-import com.example.intelfeed.theme.CyberPurple
+import com.example.intelfeed.theme.CyberBlue
 import com.example.intelfeed.theme.SlateDark600
 import com.example.intelfeed.theme.SlateDark700
 import com.example.intelfeed.theme.SlateDark800
@@ -157,7 +157,7 @@ fun CampaignPickerSheet(
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Campaign, contentDescription = null, tint = CyberPurple, modifier = Modifier.size(24.dp))
+                Icon(Icons.Default.Campaign, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -207,15 +207,15 @@ fun CampaignPickerSheet(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(CyberPurple.copy(alpha = 0.2f)),
+                                .background(CyberBlue.copy(alpha = 0.2f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, tint = CyberPurple, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Add, contentDescription = null, tint = CyberBlue, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(
                             text = "Create New Campaign",
-                            color = CyberPurple,
+                            color = CyberBlue,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp
                         )
@@ -237,7 +237,7 @@ fun CampaignPickerSheet(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyberPurple,
+                                focusedBorderColor = CyberBlue,
                                 unfocusedBorderColor = SlateDark600,
                                 focusedTextColor = TextPrimary,
                                 unfocusedTextColor = TextPrimary
@@ -251,7 +251,7 @@ fun CampaignPickerSheet(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyberPurple,
+                                focusedBorderColor = CyberBlue,
                                 unfocusedBorderColor = SlateDark600,
                                 focusedTextColor = TextPrimary,
                                 unfocusedTextColor = TextPrimary
@@ -269,7 +269,7 @@ fun CampaignPickerSheet(
                             Button(
                                 onClick = { createAndAttach() },
                                 enabled = newCampaignName.isNotBlank() && !actionInProgress,
-                                colors = ButtonDefaults.buttonColors(containerColor = CyberPurple)
+                                colors = ButtonDefaults.buttonColors(containerColor = CyberBlue)
                             ) {
                                 if (actionInProgress) {
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), color = TextPrimary, strokeWidth = 2.dp)
@@ -286,7 +286,7 @@ fun CampaignPickerSheet(
             when {
                 loading -> {
                     Box(modifier = Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = CyberPurple, modifier = Modifier.size(32.dp))
+                        CircularProgressIndicator(color = CyberBlue, modifier = Modifier.size(32.dp))
                     }
                 }
                 campaigns.isEmpty() -> {

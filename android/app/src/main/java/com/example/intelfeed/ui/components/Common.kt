@@ -1,5 +1,6 @@
 package com.example.intelfeed.ui.components
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -17,8 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -48,14 +47,8 @@ import com.example.intelfeed.data.model.EntityType
 import com.example.intelfeed.util.Clipboard
 import com.example.intelfeed.theme.CyberAmber
 import com.example.intelfeed.theme.CyberBlue
-import com.example.intelfeed.theme.CyberCyan
-import com.example.intelfeed.theme.CyberGreen
-import com.example.intelfeed.theme.CyberOrange
-import com.example.intelfeed.theme.CyberPurple
-import com.example.intelfeed.theme.CyberRed
 import com.example.intelfeed.theme.SlateDark600
 import com.example.intelfeed.theme.SlateDark700
-import com.example.intelfeed.theme.SlateDark900
 import com.example.intelfeed.theme.TextMuted
 import com.example.intelfeed.theme.TextPrimary
 import com.example.intelfeed.theme.TextSecondary
@@ -230,26 +223,6 @@ fun LoadMoreButton(label: String, loading: Boolean, onClick: () -> Unit, modifie
     }
 }
 
-@Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = CyberBlue,
-            contentColor = ThemeEngine.color("accent-fg", ThemeEngine.contrastTextColor(CyberBlue))
-        )
-    ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(text, fontWeight = FontWeight.Bold)
-    }
-}
-
-
 /** Two-column label/value row for profile facts. Long-press to copy value. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -278,3 +251,12 @@ fun CardSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
         content()
     }
 }
+
+/** Lets a full-width row ignore its list's [horizontal] content padding, so rows with their own padding and dividers run edge to edge. */
+fun Modifier.bleed(horizontal: androidx.compose.ui.unit.Dp): Modifier = this.then(
+    Modifier.layout { measurable, constraints ->
+        val extra = horizontal.roundToPx() * 2
+        val placeable = measurable.measure(constraints.copy(minWidth = constraints.minWidth + extra, maxWidth = constraints.maxWidth + extra))
+        layout(placeable.width - extra, placeable.height) { placeable.place(-horizontal.roundToPx(), 0) }
+    }
+)

@@ -174,7 +174,7 @@ An embedding is a list of numbers that captures what an article is about, so sim
 
 ### Story threads
 
-A story thread groups articles about the same unfolding story. Code: `backend/app/intelligence/story_threads.py`. Jobs: `story-threads` every 2 hours; `narrate-story-threads` daily at 06:10 UTC.
+A story thread groups articles about the same unfolding story. Code: `backend/app/intelligence/story_threads.py`. Jobs: `story-threads` every 2 hours, plus a quick pass over new articles after each `embed-entries` run; `narrate-story-threads` daily at 06:10 UTC.
 
 | Setting | Type / default | What it does |
 |---|---|---|

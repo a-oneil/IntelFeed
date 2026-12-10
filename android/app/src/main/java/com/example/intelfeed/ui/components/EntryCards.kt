@@ -21,25 +21,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CallSplit
-import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.example.intelfeed.data.model.DailySummary
-import com.example.intelfeed.ui.entity.EntityRef
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +45,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -64,13 +55,11 @@ import androidx.compose.ui.unit.sp
 import com.example.intelfeed.data.model.EntityType
 import com.example.intelfeed.data.model.EntryIntelCounts
 import com.example.intelfeed.data.model.EntryItem
-import com.example.intelfeed.data.model.Signal
 import com.example.intelfeed.data.model.StoryThread
 import com.example.intelfeed.theme.CyberAmber
 import com.example.intelfeed.theme.CyberBlue
 import com.example.intelfeed.theme.CyberGreen
 import com.example.intelfeed.theme.CyberOrange
-import com.example.intelfeed.theme.CyberPurple
 import com.example.intelfeed.theme.CyberRed
 import com.example.intelfeed.theme.SlateDark700
 import com.example.intelfeed.theme.SlateDark800
@@ -95,9 +84,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-
-/** One item in a card's overflow menu. */
-data class CardAction(val label: String, val icon: ImageVector? = null, val onClick: () -> Unit)
 
 /** Priority score color bands. Scores run 0–10, ranked against the last 30 days (9 ≈ top 5%, 10 = top 1%), and the Radar threshold sits around 8. Red and orange match the web app's high/medium bands (frontend/src/utils/signalBand.ts). */
 fun scoreColor(score: Double): Color = when {
@@ -134,31 +120,11 @@ fun ScoreBadge(score: Double, modifier: Modifier = Modifier) {
     val color = scoreColor(score)
     Surface(color = color.copy(alpha = 0.16f), shape = RoundedCornerShape(6.dp), modifier = modifier) {
         Text(
-            text = "◆ " + String.format(Locale.US, "%.1f", score),
-            fontSize = 11.sp,
+            text = String.format(Locale.US, "%.1f", score),
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = color,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-    }
-}
-
-@Composable
-private fun SignalLine(signal: Signal) {
-    Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 3.dp)) {
-        Box(
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .size(6.dp)
-                .background(signalFamilyColor(signal.family ?: familyOf(signal.type)), CircleShape)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = signal.explanation.ifBlank { signalLabel(signal.type) },
-            fontSize = 12.sp,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
         )
     }
 }
@@ -173,37 +139,29 @@ fun familyOf(type: String): String? = when (type) {
     else -> null
 }
 
-/** An article row. Tap opens it; long-press starts multi-select when [onLongClick] is set. In [selectionMode] a tap toggles selection instead. */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+/** An article row: unread dot, source and age, the score, a two-line title and the intel line. Tap opens it; long-press runs [onLongClick] (the feed's action sheet). In [selectionMode] a tap toggles selection instead. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun EntryCard(
+fun EntryRow(
     entry: EntryItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     selectionMode: Boolean = false,
     selected: Boolean = false,
-    compact: Boolean = false,
+    // Settings › Feed rows: the summary's first two lines under the title.
+    showSnippet: Boolean = false,
     // The web list's intel badges for this article (POST /api/entries/intel-counts), if loaded.
-    intel: EntryIntelCounts? = null,
-    // Tapping a tag runs a search for it; null leaves tags as plain labels.
-    onTagClick: ((String) -> Unit)? = null,
-    onToggleStar: (() -> Unit)? = null,
-    onToggleBookmark: (() -> Unit)? = null,
-    menuActions: List<CardAction> = emptyList()
+    intel: EntryIntelCounts? = null
 ) {
-    val borderColor = if (selected) CyberBlue else Color.Transparent
-    Surface(
-        color = if (selected) CyberBlue.copy(alpha = 0.12f) else SlateDark800,
-        shape = RoundedCornerShape(12.dp),
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.5.dp, borderColor, RoundedCornerShape(12.dp))
-            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) CyberBlue.copy(alpha = 0.12f) else SlateDark900)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
-                onLongClickLabel = if (onLongClick != null) "Select" else null
+                onLongClickLabel = if (onLongClick != null) "More actions" else null
             )
             .semantics {
                 stateDescription = buildString {
@@ -213,149 +171,80 @@ fun EntryCard(
                     if (selectionMode) append(if (selected) ", selected" else ", not selected")
                 }
             }
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .alpha(if (entry.isEcho && entry.isRead) 0.7f else 1f)
     ) {
-        Column(
-            modifier = Modifier
-                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = if (compact) 12.dp else 4.dp)
-                .alpha(if (entry.isEcho && entry.isRead) 0.7f else 1f)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
-                if (selectionMode) {
-                    Icon(
-                        imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                        contentDescription = null,
-                        tint = if (selected) CyberBlue else TextMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                } else if (!entry.isRead) {
-                    Box(Modifier.size(8.dp).background(CyberBlue, CircleShape))
-                    Spacer(Modifier.width(7.dp))
-                }
-                val source = entry.feedTitle?.takeIf { it.isNotBlank() }
-                if (source != null) {
-                    Text(
-                        text = source,
-                        fontSize = 12.sp,
-                        color = TextSecondary,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                }
+        RowMarker(unread = !entry.isRead, selectionMode = selectionMode, selected = selected)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val source = listOfNotNull(
+                    entry.feedTitle?.takeIf { it.isNotBlank() },
+                    DateUtils.formatRelativeTime(entry.publishedAt).takeIf { it.isNotBlank() }
+                ).joinToString(" · ")
+                Text(
+                    text = source,
+                    fontSize = 12.sp,
+                    color = TextMuted,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 if (entry.isEcho) {
                     Spacer(Modifier.width(6.dp))
                     Pill("Re-report", TextMuted)
                 }
-                Spacer(Modifier.weight(1f))
-                entry.priorityScore?.takeIf { it > 0 }?.let {
-                    ScoreBadge(it)
-                    Spacer(Modifier.width(8.dp))
+                if (entry.isStarred) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = CyberAmber, modifier = Modifier.size(13.dp))
                 }
-                Text(DateUtils.formatRelativeTime(entry.publishedAt), fontSize = 12.sp, color = TextMuted, maxLines = 1)
+                if (entry.isBookmarked) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Filled.Bookmark, contentDescription = null, tint = CyberBlue, modifier = Modifier.size(13.dp))
+                }
+                entry.priorityScore?.takeIf { it > 0 }?.let {
+                    Spacer(Modifier.width(8.dp))
+                    ScoreBadge(it)
+                }
             }
-
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = entry.displayTitle,
                 fontSize = 15.sp,
-                fontWeight = if (!entry.isRead) FontWeight.Bold else FontWeight.Medium,
-                color = if (!entry.isRead) TextPrimary else TextSecondary,
-                maxLines = if (compact) 2 else 3,
+                fontWeight = if (!entry.isRead) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (!entry.isRead) TextPrimary else TextMuted,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                lineHeight = 20.sp,
-                modifier = Modifier.padding(end = 8.dp)
+                lineHeight = 21.sp
             )
-
-            if (!compact && !entry.summary.isNullOrBlank()) {
+            if (showSnippet && !entry.summary.isNullOrBlank()) {
                 val snippet = remember(entry.summary) { HtmlText.toSnippet(entry.summary) }
                 if (snippet.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = snippet,
-                        fontSize = 13.sp,
-                        color = TextMuted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 18.sp,
-                        modifier = Modifier.padding(end = 8.dp)
-                    )
+                    Text(snippet, fontSize = 13.sp, color = TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
                 }
             }
-
-            // The web shows the intel line in compact rows too.
-            if (intel != null) IntelCueRow(intel)
-
-            if (!compact && entry.topSignals.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                entry.topSignals.take(2).forEach { SignalLine(it) }
-            }
-
-            if (!compact && entry.tags.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    entry.tags.take(4).forEach { tag ->
-                        Pill("#${tag.name}", tagColor(tag.color), onClick = onTagClick?.let { { it(tag.name) } })
-                    }
-                }
-            }
-
-            if (!compact && !selectionMode && (onToggleStar != null || onToggleBookmark != null || menuActions.isNotEmpty())) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val minutes = DateUtils.readingMinutes(entry.wordCount)
-                    val author = entry.author?.takeIf { it.isNotBlank() && it.length < 40 }
-                    Text(
-                        text = listOfNotNull(author, minutes?.let { "$it min read" }).joinToString(" · "),
-                        fontSize = 12.sp,
-                        color = TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (onToggleBookmark != null) {
-                        IconButton(onClick = onToggleBookmark) {
-                            Icon(
-                                imageVector = if (entry.isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                                contentDescription = if (entry.isBookmarked) "Remove bookmark" else "Bookmark",
-                                tint = if (entry.isBookmarked) CyberBlue else TextMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    if (onToggleStar != null) {
-                        IconButton(onClick = onToggleStar) {
-                            Icon(
-                                imageVector = if (entry.isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                contentDescription = if (entry.isStarred) "Unstar" else "Star",
-                                tint = if (entry.isStarred) CyberAmber else TextMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    if (menuActions.isNotEmpty()) {
-                        var open by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick = { open = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "More actions", tint = TextMuted, modifier = Modifier.size(20.dp))
-                            }
-                            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                                menuActions.forEach { action ->
-                                    DropdownMenuItem(
-                                        text = { Text(action.label) },
-                                        leadingIcon = action.icon?.let { { Icon(it, contentDescription = null) } },
-                                        onClick = { open = false; action.onClick() }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            if (intel != null) IntelCueRow(intel, dimmed = entry.isRead)
         }
     }
 }
 
+/** The left edge of a list row: the unread dot, or the selection circle while selecting. Keeps its width when empty so titles line up. */
+@Composable
+private fun RowMarker(unread: Boolean, selectionMode: Boolean, selected: Boolean) {
+    Box(Modifier.padding(top = 4.dp).width(if (selectionMode) 18.dp else 8.dp), contentAlignment = Alignment.TopCenter) {
+        when {
+            selectionMode -> Icon(
+                imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (selected) CyberBlue else TextMuted,
+                modifier = Modifier.size(18.dp)
+            )
+            unread -> Box(Modifier.padding(top = 2.dp).size(8.dp).background(CyberBlue, CircleShape))
+        }
+    }
+}
 /** How a cue is drawn, following the web's intel-line chip classes. */
 enum class CueStyle { NORMAL, HIGH, STRONG, DASHED, DASHED_ITALIC }
 
@@ -365,7 +254,9 @@ data class IntelCue(
     val color: Color,
     val description: String,
     val style: CueStyle = CueStyle.NORMAL,
-    val pirs: List<com.example.intelfeed.data.model.PirMatch> = emptyList()
+    val pirs: List<com.example.intelfeed.data.model.PirMatch> = emptyList(),
+    // Entity cues (actors, malware, techniques, CVEs, rules) lead with a dot in their type's color.
+    val dot: Boolean = false
 )
 
 // The web's --entity-pir, --severity-critical and --warning.
@@ -394,14 +285,14 @@ fun intelCues(c: EntryIntelCounts): List<IntelCue> = buildList {
         val all = (c.actorCount.takeIf { it > 0 } ?: c.actors.size) + (c.malwareCount.takeIf { it > 0 } ?: c.malware.size)
         val color = if (c.actors.isNotEmpty()) EntityType.THREAT_ACTOR.color() else EntityType.MALWARE.color()
         val kind = if (c.actors.isNotEmpty()) "Threat actor" else "Malware"
-        add(IntelCue(if (all > 1) "$lead +${all - 1}" else lead, color, "$kind: " + (c.actors + c.malware).joinToString(", ")))
+        add(IntelCue(if (all > 1) "$lead +${all - 1}" else lead, color, "$kind: " + (c.actors + c.malware).joinToString(", "), dot = true))
     }
     if (c.pirMatches.isNotEmpty()) {
         add(IntelCue("${c.pirMatches.size} PIR", PirColor,
             "Matches ${c.pirMatches.size} of your standing intelligence requirements: " + c.pirMatches.joinToString(", ") { it.title },
             pirs = c.pirMatches))
     }
-    if (c.ttps > 0) add(IntelCue("${c.ttps} ${if (c.ttps == 1) "TTP" else "TTPs"}", EntityType.TTP.color(), "${c.ttps} MITRE ATT&CK technique${if (c.ttps == 1) "" else "s"}"))
+    if (c.ttps > 0) add(IntelCue("${c.ttps} ${if (c.ttps == 1) "TTP" else "TTPs"}", EntityType.TTP.color(), "${c.ttps} MITRE ATT&CK technique${if (c.ttps == 1) "" else "s"}", dot = true))
     if (c.cves > 0) {
         val severity = c.cveMaxSeverity?.lowercase()
         val (color, style) = when (severity) {
@@ -410,9 +301,9 @@ fun intelCues(c: EntryIntelCounts): List<IntelCue> = buildList {
             else -> EntityType.CVE.color() to CueStyle.NORMAL
         }
         add(IntelCue("${c.cves} ${if (c.cves == 1) "CVE" else "CVEs"}", color,
-            "${c.cves} CVE${if (c.cves == 1) "" else "s"} referenced" + (severity?.let { ", worst severity $it" } ?: ""), style))
+            "${c.cves} CVE${if (c.cves == 1) "" else "s"} referenced" + (severity?.let { ", worst severity $it" } ?: ""), style, dot = true))
     }
-    if (c.rules > 0) add(IntelCue("${c.rules} ${if (c.rules == 1) "Rule" else "Rules"}", EntityType.RULE.color(), "${c.rules} detection rule${if (c.rules == 1) "" else "s"}"))
+    if (c.rules > 0) add(IntelCue("${c.rules} ${if (c.rules == 1) "Rule" else "Rules"}", EntityType.RULE.color(), "${c.rules} detection rule${if (c.rules == 1) "" else "s"}", dot = true))
     val opportunity = c.detectionOpportunity ?: if (c.hasDetectionGap) "actionable_gap" else null
     when {
         c.hasDetectionGap && c.hasHighRiskCve && c.hasKevCve ->
@@ -426,79 +317,55 @@ fun intelCues(c: EntryIntelCounts): List<IntelCue> = buildList {
     }
 }
 
+/** The intel line under a row's title: entity cues with a dot in their type's color, then the requirement and detection cues as colored text. [dimmed] mutes it on read rows. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun IntelCueRow(counts: EntryIntelCounts) {
+private fun IntelCueRow(counts: EntryIntelCounts, dimmed: Boolean) {
     val cues = remember(counts, ThemeEngine.variables) { intelCues(counts) }
     if (cues.isEmpty()) return
     var pirSheet by remember { mutableStateOf<List<com.example.intelfeed.data.model.PirMatch>?>(null) }
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.padding(top = 6.dp, end = 8.dp)
+        modifier = Modifier.padding(top = 8.dp).alpha(if (dimmed) 0.75f else 1f)
     ) {
         cues.forEach { cue ->
             val onClick: (() -> Unit)? = if (cue.pirs.isNotEmpty()) ({ pirSheet = cue.pirs }) else null
-            IntelCueChip(cue, onClick)
+            IntelCueText(cue, onClick)
         }
     }
     pirSheet?.let { PirMatchesSheet(it, onDismiss = { pirSheet = null }) }
 }
 
-
 @Composable
-private fun IntelCueChip(cue: IntelCue, onClick: (() -> Unit)?) {
+private fun IntelCueText(cue: IntelCue, onClick: (() -> Unit)?) {
     val c = cue.color
-    val (bg, border) = when (cue.style) {
-        CueStyle.NORMAL -> 0.12f to 0.30f
-        CueStyle.HIGH -> 0.18f to 0.45f
-        CueStyle.STRONG -> if (c == CriticalRed) 0.22f to 0.58f else 0.20f to 0.55f
-        CueStyle.DASHED, CueStyle.DASHED_ITALIC -> 0f to 0.5f
-    }
-    // The web mixes the chip color into the secondary text color; strong and dashed chips use it pure.
-    val textColor = when (cue.style) {
-        CueStyle.NORMAL, CueStyle.HIGH -> androidx.compose.ui.graphics.lerp(c, TextSecondary, 0.45f)
-        CueStyle.STRONG -> androidx.compose.ui.graphics.lerp(c, TextSecondary, 0.3f)
-        else -> c
-    }
-    val shape = RoundedCornerShape(6.dp)
-    val dashed = cue.style == CueStyle.DASHED || cue.style == CueStyle.DASHED_ITALIC
+    val badge = cue.style == CueStyle.STRONG && !cue.dot
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .heightIn(min = 22.dp)
-            .clip(shape)
-            .background(c.copy(alpha = bg), shape)
-            .then(
-                if (dashed) Modifier.drawBehind {
-                    drawRoundRect(
-                        color = c.copy(alpha = border),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = 1.dp.toPx(),
-                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
-                        )
-                    )
-                } else Modifier.border(1.dp, c.copy(alpha = border), shape)
-            )
-            .then(if (onClick != null) Modifier.clickable(onClickLabel = "Show matched requirements", onClick = onClick) else Modifier)
+            .heightIn(min = 20.dp)
+            .then(if (onClick != null) Modifier.clip(RoundedCornerShape(4.dp)).clickable(onClickLabel = "Show matched requirements", onClick = onClick) else Modifier)
+            .then(if (badge) Modifier.border(1.dp, c.copy(alpha = 0.55f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp) else Modifier)
             .semantics { contentDescription = cue.description }
-            .padding(horizontal = 7.dp, vertical = 2.dp)
     ) {
+        if (cue.dot) {
+            Box(Modifier.size(7.dp).background(c, CircleShape))
+            Spacer(Modifier.width(5.dp))
+        }
         Text(
             cue.text,
-            fontSize = 11.sp,
-            color = textColor,
-            fontWeight = if (cue.style == CueStyle.STRONG) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = if (badge) 11.sp else 12.sp,
+            color = if (cue.dot) androidx.compose.ui.graphics.lerp(TextPrimary, c, if (cue.style == CueStyle.STRONG) 0.6f else 0.15f) else c,
+            fontWeight = if (badge || cue.style == CueStyle.STRONG) FontWeight.Bold else FontWeight.Medium,
             fontStyle = if (cue.style == CueStyle.DASHED_ITALIC) androidx.compose.ui.text.font.FontStyle.Italic else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 180.dp)
+            modifier = Modifier.widthIn(max = 200.dp)
         )
         if (cue.pirs.isNotEmpty()) {
             Spacer(Modifier.width(5.dp))
             PirCategoryBar(cue.pirs)
-            Text(" ▾", fontSize = 10.sp, color = textColor)
         }
     }
 }
@@ -567,7 +434,10 @@ class IntelNavigation(val searchQuery: (String) -> Unit = {}, val openRequiremen
 
 val LocalIntelNavigation = androidx.compose.runtime.staticCompositionLocalOf { IntelNavigation() }
 
-/** A magazine/grid card for the 2-column feed view. Displays article thumbnail if available, score badge, source, title, snippet, tags, and quick-action bar. */
+/** Every grid card has this height, so the grid's boxes line up whatever is in them. */
+private val GRID_CARD_HEIGHT = 300.dp
+
+/** A magazine card for the grid layout: thumbnail when there is one, score, source, title, snippet and the intel line. Long-press opens the article's actions. */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun EntryGridCard(
@@ -577,11 +447,7 @@ fun EntryGridCard(
     intel: EntryIntelCounts? = null,
     onLongClick: (() -> Unit)? = null,
     selectionMode: Boolean = false,
-    selected: Boolean = false,
-    onTagClick: ((String) -> Unit)? = null,
-    onToggleStar: (() -> Unit)? = null,
-    onToggleBookmark: (() -> Unit)? = null,
-    menuActions: List<CardAction> = emptyList()
+    selected: Boolean = false
 ) {
     val borderColor = if (selected) CyberBlue else SlateDark700.copy(alpha = 0.6f)
     val hasImage = !entry.imageUrl.isNullOrBlank()
@@ -591,12 +457,13 @@ fun EntryGridCard(
         shape = RoundedCornerShape(12.dp),
         modifier = modifier
             .fillMaxWidth()
+            .height(GRID_CARD_HEIGHT)
             .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
-                onLongClickLabel = if (onLongClick != null) "Select" else null
+                onLongClickLabel = if (onLongClick != null) "More actions" else null
             )
             .semantics {
                 stateDescription = buildString {
@@ -773,148 +640,148 @@ fun EntryGridCard(
                 }
 
                 // The web's magazine cards carry the same intel line as its list rows.
-                if (intel != null) IntelCueRow(intel)
+                if (intel != null) IntelCueRow(intel, dimmed = entry.isRead)
 
-                // Tags
-                if (entry.tags.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        entry.tags.take(2).forEach { tag ->
-                            Pill("#${tag.name}", tagColor(tag.color), onClick = onTagClick?.let { { it(tag.name) } })
-                        }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+}
+
+/** A story in the grid layout: one cell, shaped like [EntryGridCard], with a tinted header in place of the thumbnail. Opens the story. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun StoryGridCard(
+    title: String,
+    thread: StoryThread,
+    score: Double?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = ThemeEngine.domainAccentColor("ai")
+    Surface(
+        color = SlateDark800,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(GRID_CARD_HEIGHT)
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(onClick = onClick)
+            .semantics { contentDescription = "Story: $title, ${thread.sourceCount} outlets, ${thread.unreadCount} unread" }
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), accent.copy(alpha = 0.08f))))
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+            ) {
+                if (thread.unreadCount > 0) {
+                    Box(Modifier.size(8.dp).background(CyberBlue, CircleShape))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    "STORY · ${thread.sourceCount} OUTLETS",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp,
+                    color = accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                score?.takeIf { it > 0 }?.let { ScoreBadge(it) }
+            }
+            Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)) {
+                Text(
+                    text = title,
+                    fontSize = 13.5.sp,
+                    fontWeight = if (thread.unreadCount > 0) FontWeight.Bold else FontWeight.Medium,
+                    color = if (thread.unreadCount > 0) TextPrimary else TextSecondary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 18.sp
+                )
+                thread.keyEntities.take(3).forEach { ke ->
+                    val color = EntityType.fromKey(ke.entityType)?.color() ?: TextSecondary
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                        Box(Modifier.size(7.dp).background(color, CircleShape))
+                        Spacer(Modifier.width(5.dp))
+                        Text(ke.label, fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-
-                // Card Footer Action Row
-                if (!selectionMode) {
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (onToggleStar != null) {
-                            IconButton(onClick = onToggleStar, modifier = Modifier.size(32.dp)) {
-                                Icon(
-                                    imageVector = if (entry.isStarred) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                    contentDescription = if (entry.isStarred) "Unstar" else "Star",
-                                    tint = if (entry.isStarred) CyberAmber else TextMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        if (onToggleBookmark != null) {
-                            IconButton(onClick = onToggleBookmark, modifier = Modifier.size(32.dp)) {
-                                Icon(
-                                    imageVector = if (entry.isBookmarked) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                                    contentDescription = if (entry.isBookmarked) "Remove bookmark" else "Bookmark",
-                                    tint = if (entry.isBookmarked) CyberBlue else TextMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.weight(1f))
-
-                        if (menuActions.isNotEmpty()) {
-                            var open by remember { mutableStateOf(false) }
-                            Box {
-                                IconButton(onClick = { open = true }, modifier = Modifier.size(32.dp)) {
-                                    Icon(
-                                        Icons.Filled.MoreVert,
-                                        contentDescription = "More actions",
-                                        tint = TextMuted,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                                    menuActions.forEach { action ->
-                                        DropdownMenuItem(
-                                            text = { Text(action.label, fontSize = 13.sp) },
-                                            leadingIcon = action.icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) } },
-                                            onClick = { open = false; action.onClick() }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                DateUtils.formatRelativeTime(thread.lastSeen).takeIf { it.isNotBlank() }?.let {
+                    Text("updated $it", fontSize = 11.sp, color = TextMuted, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }
     }
 }
 
-/** A Priority Queue story row: many outlets' coverage of one story, opened as a thread. */
-@OptIn(ExperimentalLayoutApi::class)
+/** A story (one event many outlets covered) in the list: a tinted row with the outlet count, the score, the title and the story's key entities. Opens the story. */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun StoryCard(
     title: String,
     thread: StoryThread,
     score: Double?,
     onClick: () -> Unit,
-    onEntityClick: (EntityType, String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = SlateDark800,
-        shape = RoundedCornerShape(12.dp),
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, CyberPurple.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-            .clip(RoundedCornerShape(12.dp))
+            .background(SlateDark800.copy(alpha = 0.6f))
             .combinedClickable(onClick = onClick)
             .semantics { contentDescription = "Story: $title, ${thread.sourceCount} outlets, ${thread.unreadCount} unread" }
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        Column(Modifier.padding(14.dp)) {
+        RowMarker(unread = thread.unreadCount > 0, selectionMode = false, selected = false)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill("Story", CyberPurple, leadingIcon = Icons.Filled.AutoStories)
-                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "${thread.sourceCount} outlets · ${thread.unreadCount} unread",
-                    fontSize = 12.sp,
-                    color = TextSecondary,
+                    "STORY · ${thread.sourceCount} OUTLETS",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                    color = ThemeEngine.domainAccentColor("ai"),
                     modifier = Modifier.weight(1f)
                 )
-                score?.takeIf { it > 0 }?.let { ScoreBadge(it); Spacer(Modifier.width(8.dp)) }
-                Text(DateUtils.formatRelativeTime(thread.lastSeen), fontSize = 12.sp, color = TextMuted)
+                score?.takeIf { it > 0 }?.let { ScoreBadge(it) }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = title,
                 fontSize = 15.sp,
-                fontWeight = if (thread.unreadCount > 0) FontWeight.Bold else FontWeight.Medium,
-                color = TextPrimary,
-                maxLines = 3,
+                fontWeight = if (thread.unreadCount > 0) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (thread.unreadCount > 0) TextPrimary else TextMuted,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                lineHeight = 20.sp
+                lineHeight = 21.sp
             )
-            if (!thread.summary.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(thread.summary, fontSize = 13.sp, color = TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            val entities = thread.keyEntities.take(5)
-            if (entities.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    entities.forEach { ke ->
-                        val type = EntityType.fromKey(ke.entityType)
-                        val id = ke.entityId
-                        if (type != null && id != null) {
-                            Pill(ke.label, type.color(), onClick = { onEntityClick(type, id, ke.label) })
-                        } else {
-                            Pill(ke.label, TextSecondary)
-                        }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                thread.keyEntities.take(3).forEach { ke ->
+                    val color = EntityType.fromKey(ke.entityType)?.color() ?: TextSecondary
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).background(color, CircleShape))
+                        Spacer(Modifier.width(5.dp))
+                        Text(ke.label, fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
                     }
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Filled.CallSplit, contentDescription = null, tint = CyberPurple, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Open the story to see every outlet's coverage", fontSize = 12.sp, color = CyberPurple)
+                val updated = DateUtils.formatRelativeTime(thread.lastSeen).takeIf { it.isNotBlank() }
+                Text(
+                    listOfNotNull("${thread.unreadCount} unread".takeIf { thread.unreadCount > 0 }, updated?.let { "updated $it" }).joinToString(" · "),
+                    fontSize = 12.sp,
+                    color = TextMuted
+                )
             }
         }
     }
@@ -934,7 +801,7 @@ private const val MAX_DAY_CHIPS = 5
 
 /** The website's day chips, in its order: exploited count, newly tracked, technique, sector, CVE, actor, malware, product, country (at most five). Each one filters the list to that day's articles that mention it, like the web; tapping it again shows the whole list. */
 private fun dayChips(intel: DayIntel, dayKey: String): List<DayChip> = buildList {
-    fun times(count: Int) = if (count > 1) "×$count" else null
+    fun times(count: Int) = if (count > 1) "$count" else null
     fun focus(chip: String, label: String, vararg params: Pair<String, String?>): com.example.intelfeed.data.model.DayFocus? {
         if (params.any { it.second.isNullOrBlank() }) return null
         return com.example.intelfeed.data.model.DayFocus(dayKey, chip, label, params.associate { it.first to it.second!! })
@@ -1001,48 +868,49 @@ fun DayHeader(
     val noSummary = summaryChecked && !hasSummary
     val aiAccent = ThemeEngine.domainAccentColor("ai")
 
-    Column(modifier = modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(SlateDark900)
+            .drawBehind { drawLine(SlateDark700, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(size.width, size.height), 1.dp.toPx()) }
+            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+    ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f).height(1.dp).background(SlateDark700))
+            Text(
+                DateUtils.dayDividerLabel(label, dayKey).uppercase(Locale.getDefault()),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                color = TextMuted,
+                modifier = Modifier.weight(1f)
+            )
             if (onMarkDayRead != null) {
-                IconButton(onClick = onMarkDayRead, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onMarkDayRead, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Default.DoneAll, contentDescription = "Mark $label as read", tint = TextMuted, modifier = Modifier.size(18.dp))
                 }
-            } else {
-                Spacer(Modifier.width(8.dp))
             }
-            val (chipText, chipColor) = when {
+            val (summaryText, summaryColor) = when {
                 summaryLoading -> "Loading…" to TextMuted
-                summaryFailed -> "Retry briefing" to CyberAmber
-                hasSummary -> (if (expanded) "Hide briefing" else "AI briefing") to aiAccent
-                noSummary -> "No briefing" to TextMuted
-                else -> "AI briefing" to TextMuted
+                summaryFailed -> "Retry summary" to CyberAmber
+                hasSummary && expanded -> "Hide summary" to CyberBlue
+                noSummary -> "No summary" to TextMuted
+                else -> "Day summary" to CyberBlue
             }
-            Surface(
-                color = if (hasSummary) aiAccent.copy(alpha = 0.16f) else SlateDark700.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = !summaryLoading, onClickLabel = "AI briefing for $label") {
-                        if (!summaryChecked) { onRequestSummary(); expanded = true } else expanded = !expanded
-                    }
+            androidx.compose.material3.TextButton(
+                onClick = { if (!summaryChecked) { onRequestSummary(); expanded = true } else expanded = !expanded },
+                enabled = !summaryLoading,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) {
-                    Icon(Icons.Default.Bolt, contentDescription = null, tint = chipColor, modifier = Modifier.size(12.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(chipText, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = chipColor)
-                }
+                Text(summaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = summaryColor)
             }
         }
 
         val chips = remember(dayIntel, dayKey, ThemeEngine.variables) { dayIntel?.let { dayChips(it, dayKey) }.orEmpty() }
         if (chips.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(end = 8.dp)
             ) {
                 chips.forEach { chip ->
                     val active = activeFocus != null && chip.focus != null && activeFocus.dayKey == chip.focus.dayKey && activeFocus.chip == chip.focus.chip
@@ -1093,33 +961,38 @@ fun DayHeader(
 @Composable
 private fun DayChipView(chip: DayChip, active: Boolean, onDayFocus: (com.example.intelfeed.data.model.DayFocus) -> Unit) {
     val focus = chip.focus
-    Surface(
-        color = chip.color.copy(alpha = if (active) 0.3f else 0.12f),
-        shape = RoundedCornerShape(6.dp),
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .then(if (active) Modifier.border(1.dp, chip.color, RoundedCornerShape(6.dp)) else Modifier)
+            .clip(shape)
+            .background(chip.color.copy(alpha = if (active) 0.28f else 0.10f), shape)
+            .border(1.dp, chip.color.copy(alpha = if (active) 0.9f else 0.28f), shape)
             .then(
                 if (focus != null) Modifier.clickable(
                     onClickLabel = if (active) "Show all articles again" else "Show only ${focus.label}",
                     onClick = { onDayFocus(focus) }
                 ) else Modifier
             )
+            .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)) {
-            if (chip.kind.isNotEmpty()) {
-                Text(chip.kind, fontSize = 10.sp, color = chip.color.copy(alpha = 0.75f), maxLines = 1)
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(chip.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = chip.color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
-            chip.extra?.let {
-                Spacer(Modifier.width(4.dp))
-                Text(it, fontSize = 10.sp, color = TextMuted, maxLines = 1)
-            }
-            if (active) {
-                Spacer(Modifier.width(4.dp))
-                Text("✕", fontSize = 10.sp, color = chip.color)
-            }
+        // Only "new" chips keep their kind; the rest read by name and count.
+        if (chip.kind.startsWith("★")) {
+            Text(chip.kind, fontSize = 11.sp, color = chip.color.copy(alpha = 0.8f), maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            chip.name + (chip.extra?.let { " · $it" } ?: ""),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = chip.color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 240.dp)
+        )
+        if (active) {
+            Spacer(Modifier.width(4.dp))
+            Text("✕", fontSize = 10.sp, color = chip.color)
         }
     }
 }

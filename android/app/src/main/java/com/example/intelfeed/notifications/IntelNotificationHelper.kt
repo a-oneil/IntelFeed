@@ -182,7 +182,11 @@ object IntelNotificationHelper {
         campaignId: String? = null,
         campaignName: String? = null,
         threadSlug: String? = null,
-        threadTitle: String? = null
+        threadTitle: String? = null,
+        // Priority Queue alerts carry PRIORITY_TAG, so a story can later replace the article alerts it absorbed (and only those).
+        tag: String? = null,
+        // Posted without sound or vibration: a story replacing alerts that already made a sound.
+        silent: Boolean = false
     ) {
         if (!canPostNotifications(context)) return
 
@@ -211,13 +215,31 @@ object IntelNotificationHelper {
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(silent)
             .build()
 
         // Checked above, but the permission can be revoked at any moment on Android 13+.
         try {
-            NotificationManagerCompat.from(context).notify(id, notification)
+            NotificationManagerCompat.from(context).notify(tag, id, notification)
         } catch (_: SecurityException) {
         }
+    }
+
+    /** Tag on Priority Queue alerts. */
+    const val PRIORITY_TAG = "priority"
+
+    /** Notification ids of the Priority Queue alerts still in the shade. */
+    fun activePriorityAlertIds(context: Context): Set<Int> {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return try {
+            manager.activeNotifications.filter { it.tag == PRIORITY_TAG }.map { it.id }.toSet()
+        } catch (_: RuntimeException) {
+            emptySet()
+        }
+    }
+
+    fun cancelPriorityAlert(context: Context, id: Int) {
+        NotificationManagerCompat.from(context).cancel(PRIORITY_TAG, id)
     }
 
     fun sendTestNotification(context: Context) {
