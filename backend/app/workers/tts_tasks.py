@@ -1,11 +1,16 @@
 """Celery task: synthesize read-aloud audio with Google Gemini TTS.
 
 Runs on the default ``celery`` queue, off the API request path: a long article
-is several speech requests and must not tie up a gunicorn worker. Writes the
-MP3 to the shared tts_media volume atomically and flips the ``tts_audio`` row
-to ready/error for the frontend's status poll.
+is several speech requests and must not tie up a gunicorn worker.
+
+The MP3 grows as Gemini returns each chunk, in reading order. While it grows it
+is the ``.tmp`` sibling of its final path, and the row stays ``pending`` with
+``byte_size``/``duration_seconds`` saying how much of it is playable, so the
+player can start on the first chunk. When the last chunk is in, the file moves
+to its final path and the row turns ``ready``.
 """
 
+import asyncio
 import dataclasses
 import logging
 import time
@@ -14,8 +19,8 @@ import httpx
 
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
 from app.models.tts_audio import TTSAudio
-from app.services.gemini_tts import synthesize_mp3
-from app.services.tts import NOT_CONFIGURED, audio_path, load_config
+from app.services.gemini_tts import SAMPLE_RATE, mp3_encoder, synthesize_progressive
+from app.services.tts import NOT_CONFIGURED, audio_path, load_config, partial_audio_path
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 
@@ -67,6 +72,7 @@ def synthesize_tts(self, cache_key: str, text: str, voice: str, model: str | Non
 
 async def _synthesize(cache_key: str, text: str, voice: str, model: str | None, style: str | None) -> None:
     path = audio_path(cache_key)
+    partial = partial_audio_path(cache_key)
     path.parent.mkdir(parents=True, exist_ok=True)
 
     async with worker_session() as db:
@@ -77,22 +83,52 @@ async def _synthesize(cache_key: str, text: str, voice: str, model: str | None, 
     # settings say by the time the task runs.
     cfg = dataclasses.replace(cfg, voice=voice, model=model or cfg.model, style=cfg.style if style is None else style)
 
-    audio, duration = await synthesize_mp3(cfg, text)
-    if not audio:
-        raise ValueError("Gemini returned empty audio")
+    # A retry starts the file again, so nothing from an earlier try counts as playable.
+    await _mark_progress(cache_key, None, None)
+    encoder = mp3_encoder()
+    written = 0
+    samples = 0
+    try:
+        with partial.open("wb") as out:
 
-    # Atomic publish: write to a temp sibling then rename.
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(audio)
-    tmp.replace(path)
+            async def on_audio(pcm: bytes) -> None:
+                nonlocal written, samples
+                data = bytes(await asyncio.to_thread(encoder.encode, pcm))
+                out.write(data)
+                out.flush()
+                written += len(data)
+                samples += len(pcm) // 2
+                await _mark_progress(cache_key, written, round(samples / SAMPLE_RATE, 1))
+
+            await synthesize_progressive(cfg, text, on_audio)
+            tail = bytes(encoder.flush())
+            out.write(tail)
+            written += len(tail)
+        if not written:
+            raise ValueError("Gemini returned empty audio")
+        partial.replace(path)
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
 
     async with worker_session() as db:
         row = await db.get(TTSAudio, cache_key)
         if row is not None:
             row.status = "ready"
-            row.byte_size = len(audio)
-            row.duration_seconds = duration
+            row.byte_size = written
+            row.duration_seconds = round(samples / SAMPLE_RATE, 1)
             row.error = None
+            await db.commit()
+
+
+async def _mark_progress(cache_key: str, byte_size: int | None, duration: float | None) -> None:
+    """How much of a still-growing file can be played: the API serves this many
+    bytes of it, and the player starts once it is above zero."""
+    async with worker_session() as db:
+        row = await db.get(TTSAudio, cache_key)
+        if row is not None and row.status == "pending":
+            row.byte_size = byte_size
+            row.duration_seconds = duration
             await db.commit()
 
 
@@ -102,4 +138,6 @@ async def _mark_error(cache_key: str, message: str) -> None:
         if row is not None:
             row.status = "error"
             row.error = message
+            row.byte_size = None
+            row.duration_seconds = None
             await db.commit()

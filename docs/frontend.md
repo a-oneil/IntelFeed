@@ -175,7 +175,7 @@ The largest store (`frontend/src/stores/uiStore.ts`, about 1,000 lines). Main pa
 #### `playerStore`
 
 Two modes:
-- **Audio:** a queue of tracks with a `kind` of `"podcast"` or `"tts"`. Read-aloud uses server-made speech (Gemini text-to-speech; `useTts.ts` asks for the audio, waits until the MP3 is ready, then plays it here). `play(track)`, `playNext()`.
+- **Audio:** a queue of tracks with a `kind` of `"podcast"` or `"tts"`. Read-aloud uses server-made speech (Gemini text-to-speech; `useTts.ts` asks for the audio and starts playing as soon as the first part is made, then keeps asking and hands the player each longer version with `extendTrack`; a track with `growing: true` waits at the end of what it has instead of moving to the next track). `play(track)`, `playNext()`.
 - **Speech:** the browser's own speech, paragraph by paragraph, used when server read-aloud is not set up or fails. `playSpeech(track)`, and `setSpeechWord(start, length)` to highlight the current word (`SpeechHighlighter`).
 
 #### `triageViewStore`

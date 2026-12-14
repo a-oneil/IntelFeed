@@ -11,6 +11,8 @@ export interface QueueItem {
   durationSeconds: number | null;
   /** "podcast" = external episode with backend playback tracking; "tts" = server-generated read-aloud whose mediaId is synthetic (no playback row). */
   kind?: "podcast" | "tts";
+  /** Read-aloud audio still being made: `audioUrl` is the part made so far, and `extendTrack` swaps in a longer one. When it ends the player waits for more instead of moving on. */
+  growing?: boolean;
 }
 
 export interface SpeechTrack {
@@ -58,6 +60,8 @@ interface PlayerState {
   removeFromQueue: (mediaId: string) => void;
   playNext: () => void;
   clearQueue: () => void;
+  /** Replace the current track's audio with a longer version of the same audio (read-aloud still being made). Ignored when another track is playing. */
+  extendTrack: (mediaId: string, patch: Pick<QueueItem, "audioUrl" | "durationSeconds" | "growing">) => void;
   // Actions — speech
   playSpeech: (track: SpeechTrack) => void;
   setSpeechIndex: (index: number) => void;
@@ -146,6 +150,9 @@ export const usePlayerStore = create<PlayerState>()(
   },
 
   clearQueue: () => set({ queue: [] }),
+
+  extendTrack: (mediaId, patch) =>
+    set((s) => (s.currentTrack?.mediaId === mediaId ? { currentTrack: { ...s.currentTrack, ...patch } } : {})),
 
   // Speech actions
   playSpeech: (track) =>

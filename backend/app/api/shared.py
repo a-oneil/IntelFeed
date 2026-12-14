@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Body, Depends, Path, Request
+from fastapi import APIRouter, Body, Depends, Path, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import false, func, select, text
@@ -735,6 +735,9 @@ async def _resolve_active_share_entry(token: str, db: AsyncSession) -> Entry:
 @router.post("/shared/{token}/tts/prepare")
 async def prepare_shared_tts(
     token: str = Path(..., description="Share link token"),
+    poll: bool = Query(
+        False, description="True when checking on audio already asked for: a failed try is reported, not retried"
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     """Public read-aloud prepare — authorized by the share token, not a JWT."""
@@ -744,7 +747,9 @@ async def prepare_shared_tts(
 
     entry = await _resolve_active_share_entry(token, db)
     # Same cache key as the authed reader (source="entry"), so audio is shared.
-    result = await _tts.get_or_enqueue(db, source="entry", ref_id=str(entry.id), text=_entry_tts_text(entry))
+    result = await _tts.get_or_enqueue(
+        db, source="entry", ref_id=str(entry.id), text=_entry_tts_text(entry), retry_failed=not poll
+    )
     return result
 
 
@@ -768,7 +773,7 @@ async def get_shared_tts_file(
     )
     if owned is None:
         raise AppError(code="tts_not_found", message="Audio not found.", status_code=404)
-    response = _serve_audio_file(cache_key)
+    response = await _serve_audio_file(cache_key, db)
     await _tts.touch(db, cache_key)
     return response
 

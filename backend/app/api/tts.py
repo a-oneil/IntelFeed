@@ -8,10 +8,12 @@ The public, share-token-gated variants live in app/api/shared.py so they can be
 served without a login (a bare <audio> element on the public share page).
 """
 
+import asyncio
+import pathlib
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +29,7 @@ from app.core.security import (
 )
 from app.database import get_db
 from app.models.entry import Entry
+from app.models.tts_audio import TTSAudio
 from app.models.user import User
 from app.services import tts
 from app.services.tts_text import normalize_plain_text, text_from_html
@@ -57,6 +60,8 @@ class PrepareRequest(BaseModel):
 class TTSStatusResponse(BaseModel):
     cache_key: str | None
     status: str  # pending | ready | error
+    # Ready: the audio's length. Pending: how many seconds can be played already
+    # (the audio is made in reading order), or None before the first part is in.
     duration: float | None = None
     error: str | None = None
 
@@ -113,25 +118,33 @@ async def _entry_speech_text(db: AsyncSession, entry_id: str) -> tuple[Entry, st
 @router.post("/prepare", response_model=TTSStatusResponse)
 async def prepare_tts(
     body: PrepareRequest,
+    poll: bool = Query(
+        False, description="True when checking on audio already asked for: a failed try is reported, not retried"
+    ),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Enqueue (or look up cached) read-aloud audio; poll GET /file when ready."""
+    """Enqueue (or look up cached) read-aloud audio, and report how much of it is made.
+
+    Clients re-POST with ``poll=true`` while waiting. A pending status with a
+    duration means that many seconds can already be played from GET /file."""
     await tts.require_config(db)
 
     if body.source == "entry":
         _, text = await _entry_speech_text(db, body.id)
-        result = await tts.get_or_enqueue(db, source="entry", ref_id=body.id, text=text)
+        result = await tts.get_or_enqueue(db, source="entry", ref_id=body.id, text=text, retry_failed=not poll)
     elif body.source == "summary":
         # Resolve the summary text server-side (same derivation as the morning
         # pre-generation) so the cache key matches and pre-generated audio is reused.
         text = await tts.resolve_summary_speech_text(db, body.id, body.filters, user.id)
         if not text:
             raise AppError(code="summary_not_ready", message="Daily summary not available.", status_code=404)
-        result = await tts.get_or_enqueue(db, source="summary", ref_id=body.id, text=text)
+        result = await tts.get_or_enqueue(db, source="summary", ref_id=body.id, text=text, retry_failed=not poll)
     elif body.source == "entity":
         text = await _entity_speech_text(db, body.entity_type, body.id)
-        result = await tts.get_or_enqueue(db, source="entity", ref_id=f"{body.entity_type}:{body.id}", text=text)
+        result = await tts.get_or_enqueue(
+            db, source="entity", ref_id=f"{body.entity_type}:{body.id}", text=text, retry_failed=not poll
+        )
     else:
         raise AppError(code="invalid_source", message="Unknown TTS source.", status_code=400)
 
@@ -155,18 +168,41 @@ async def _resolve_user_from_token(request: Request, token: str | None, db: Asyn
     return await user_from_access_token(raw, db)
 
 
-def _serve_audio_file(cache_key: str) -> FileResponse:
-    """Shared file-serving helper (also used by the public share route)."""
+def _read_prefix(path: pathlib.Path, size: int) -> bytes:
+    with path.open("rb") as f:
+        return f.read(size)
+
+
+async def _serve_audio_file(cache_key: str, db: AsyncSession) -> Response:
+    """Shared file-serving helper (also used by the public share routes).
+
+    Finished audio is the file itself. Audio still being made is served up to
+    the bytes the worker has recorded as written, which are whole MP3 frames;
+    it is not cached, since the next fetch is longer."""
     if not _valid_cache_key(cache_key):
         raise AppError(code="invalid_tts_key", message="Invalid audio key.", status_code=400)
     path = tts.audio_path(cache_key)
-    if not path.is_file():
-        raise AppError(code="tts_not_found", message="Audio not found.", status_code=404)
-    return FileResponse(
-        str(path),
-        media_type="audio/mpeg",
-        headers={"Cache-Control": "private, max-age=86400"},
-    )
+
+    def finished() -> FileResponse:
+        return FileResponse(
+            str(path),
+            media_type="audio/mpeg",
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
+
+    if path.is_file():
+        return finished()
+    row = await db.get(TTSAudio, cache_key)
+    if row is not None and row.status == "pending" and row.byte_size:
+        try:
+            data = await asyncio.to_thread(_read_prefix, tts.partial_audio_path(cache_key), row.byte_size)
+        except FileNotFoundError:
+            # The last chunk landed between the two checks and the file moved.
+            if path.is_file():
+                return finished()
+        else:
+            return Response(content=data, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    raise AppError(code="tts_not_found", message="Audio not found.", status_code=404)
 
 
 def _valid_cache_key(cache_key: str) -> bool:
@@ -181,10 +217,11 @@ async def get_tts_file(
         default=None, description="JWT access token, for bare <audio> tags that cannot send an Authorization header"
     ),
     db: AsyncSession = Depends(get_db),
-) -> FileResponse:
-    """Stream a generated MP3. Auth via Authorization header or ?token= query."""
+) -> Response:
+    """Stream a generated MP3, or the part made so far while it is still being
+    made. Auth via Authorization header or ?token= query."""
     user = await _resolve_user_from_token(request, token, db)
-    response = _serve_audio_file(cache_key)
+    response = await _serve_audio_file(cache_key, db)
     if not user.is_anonymous:
         # Only signed-in playback updates last_accessed_at, which cache eviction
         # reads; a visitor's plays do not count as use.

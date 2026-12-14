@@ -16,7 +16,7 @@ import html
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -288,6 +288,9 @@ async def get_shared_story_entry(
 async def prepare_shared_story_entry_tts(
     token: str = Path(..., description="Share link token"),
     entry_id: uuid.UUID = Path(..., description="ID of an article in the shared story"),
+    poll: bool = Query(
+        False, description="True when checking on audio already asked for: a failed try is reported, not retried"
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     """Public read-aloud prepare for one article of a shared story — authorized by
@@ -297,7 +300,9 @@ async def prepare_shared_story_entry_tts(
     await _tts.require_config(db)
     _, entry = await _resolve_member(token, entry_id, db)
     # Same cache key as the signed-in reader and the article's own share link.
-    return await _tts.get_or_enqueue(db, source="entry", ref_id=str(entry.id), text=_entry_tts_text(entry))
+    return await _tts.get_or_enqueue(
+        db, source="entry", ref_id=str(entry.id), text=_entry_tts_text(entry), retry_failed=not poll
+    )
 
 
 @router.get("/shared/story/{token}/entries/{entry_id}/tts/file/{cache_key}.mp3")
@@ -320,7 +325,7 @@ async def get_shared_story_entry_tts_file(
     )
     if owned is None:
         raise AppError(code="tts_not_found", message="Audio not found.", status_code=404)
-    response = _serve_audio_file(cache_key)
+    response = await _serve_audio_file(cache_key, db)
     await _tts.touch(db, cache_key)
     return response
 
