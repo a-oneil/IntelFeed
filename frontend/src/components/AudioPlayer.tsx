@@ -82,20 +82,6 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-/** Score a voice for quality — higher is better */
-function scoreVoice(v: SpeechSynthesisVoice): number {
-  let score = 0;
-  const name = v.name.toLowerCase();
-  if (!v.localService) score -= 5;
-  if (v.lang.startsWith("en")) score += 10;
-  if (name.includes("enhanced") || name.includes("premium") || name.includes("natural")) score += 20;
-  if (name.includes("google")) score += 5;
-  if (name.includes("microsoft") && name.includes("online")) score += 3;
-  if (name.includes("samantha")) score += 8;
-  if (name.includes("whisper") || name.includes("zarvox") || name.includes("trinoids")) score -= 50;
-  return score;
-}
-
 function AudioMode() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -457,17 +443,11 @@ function SpeechMode() {
     };
   }, [isSupported]);
 
-  /** Read voices fresh from the API to avoid stale closures */
+  /** The voice the listener picked in the Voice menu, read fresh from the API to avoid stale closures. Null for "System voice": the utterance then has no voice set, and the browser speaks with the voice chosen in the operating system's settings (macOS Spoken Content, Windows Speech, Android text-to-speech). */
   const getVoice = useCallback((): SpeechSynthesisVoice | null => {
-    const available = window.speechSynthesis.getVoices();
-    if (available.length === 0) return null;
     const uri = selectedVoiceURIRef.current;
-    if (uri) {
-      const match = available.find((v) => v.voiceURI === uri);
-      if (match) return match;
-    }
-    const sorted = [...available].sort((a, b) => scoreVoice(b) - scoreVoice(a));
-    return sorted[0] || null;
+    if (!uri) return null;
+    return window.speechSynthesis.getVoices().find((v) => v.voiceURI === uri) ?? null;
   }, []);
 
   const speakParagraph = useCallback(
@@ -921,7 +901,7 @@ function SpeechMode() {
           aria-label="Voice"
           title="Voice"
         >
-          <option value="">Auto</option>
+          <option value="">System voice</option>
           {voices
             .filter((v) => v.lang.startsWith("en"))
             .map((v) => (

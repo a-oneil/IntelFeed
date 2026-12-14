@@ -79,8 +79,12 @@ the chosen font.
 **Reader Typography**: **Font size**, **Line spacing** and **Content width**,
 plus **Read-aloud voice**: **Natural voice (server)** sounds the same everywhere
 but takes a few seconds the first time, and needs an admin to set up read-aloud
-(below); **Browser voice** is instant and works offline but sounds different on
-each device.
+(below); **Browser voice** is instant and works offline and speaks with the voice
+chosen in your device's settings (macOS: System Settings → Accessibility → Spoken
+Content; Windows: Settings → Time & language → Speech; Android: Settings →
+Accessibility → Text-to-speech output). Install a natural or premium voice there
+and select it to make it sound natural. The **Voice** menu in the player can pick
+another one for this browser; **System voice** goes back to the device's choice.
 
 **Read aloud (admins).** **Settings → System → Read Aloud** sets up the server
 voice for everyone on the instance: paste a Google AI Studio API key into

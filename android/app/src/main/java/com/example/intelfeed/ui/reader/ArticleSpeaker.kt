@@ -8,7 +8,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,9 +18,8 @@ import java.util.Locale
 /**
  * Reads an article aloud with the system text-to-speech engine.
  *
- * - Picks the best installed voice for the language: highest quality first, then voices named network/neural/WaveNet/studio, then ones that work offline.
+ * - Speaks with the voice chosen in Android's text-to-speech settings (the engine's default voice). Only an article in another language gets another voice: the engine's own voice for that language.
  * - Cleans technical text (URLs, hashes, markdown, CVEs) with SpeechText so it reads naturally.
- * - Uses a voice for the language passed in, so a translated or non-English article is read in that language.
  * - The speech rate is configurable (0.5x to 2x).
  * - The engine is only started the first time the user taps Read aloud.
  * - Long text is queued in chunks: TextToSpeech rejects input over ~4000 characters.
@@ -131,44 +129,23 @@ class ArticleSpeaker(context: Context) {
         engine.setSpeechRate(speechRate.coerceIn(0.5f, 2.0f))
         engine.setPitch(1.0f)
 
-        try {
-            val allVoices = engine.voices
-            if (!allVoices.isNullOrEmpty()) {
-                val matching = allVoices.filter { voice ->
-                    !voice.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) &&
-                        voice.locale.language.equals(targetLocale.language, ignoreCase = true)
-                }
-
-                if (matching.isNotEmpty()) {
-                    val countryMatches = matching.filter {
-                        targetLocale.country.isEmpty() || it.locale.country.equals(targetLocale.country, ignoreCase = true)
-                    }.ifEmpty { matching }
-
-                    // Prefer higher quality (VERY_HIGH > HIGH > NORMAL), then network/neural/studio voices, then voices that work offline.
-                    val best = countryMatches.maxWithOrNull(
-                        compareBy<Voice> { it.quality }
-                            .thenBy { voice ->
-                                val n = voice.name.lowercase()
-                                when {
-                                    n.contains("network") -> 3
-                                    n.contains("neural") || n.contains("wavenet") || n.contains("studio") -> 2
-                                    voice.quality >= Voice.QUALITY_HIGH -> 1
-                                    else -> 0
-                                }
-                            }
-                            .thenBy { if (!it.isNetworkConnectionRequired) 1 else 0 }
-                    )
-
-                    if (best != null) {
-                        engine.voice = best
-                        return
-                    }
-                }
-            }
+        // The voice the user chose in Android settings. Set it explicitly every time: an earlier
+        // article in another language may have switched the engine to a different voice.
+        val chosen = try {
+            engine.defaultVoice
         } catch (_: Throwable) {
-            // Some TTS engines don't support getVoices(); fall back to setting the language.
+            null // Some engines don't report voices.
+        }
+        if (chosen != null && SpeechText.speaksLanguage(chosen.locale, targetLocale)) {
+            try {
+                if (engine.setVoice(chosen) == TextToSpeech.SUCCESS) return
+            } catch (_: Throwable) {
+                // Fall through to choosing by language.
+            }
         }
 
+        // Another language (a translated article), or an engine that reports no voice: let the
+        // engine choose its own voice for the language, which is the user's choice for it.
         try {
             engine.language = targetLocale
         } catch (_: Throwable) {
