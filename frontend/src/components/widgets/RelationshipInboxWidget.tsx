@@ -1,3 +1,4 @@
+import { IconCheck, IconX } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -7,6 +8,7 @@ import { WidgetListSkeleton } from "@/components/Skeleton";
 import { entityColorVar } from "./boardShared";
 import styles from "./widgets.module.css";
 
+import { Hint } from "@/components/primitives";
 interface Props {
   config: Record<string, unknown>;
 }
@@ -72,34 +74,38 @@ export default function RelationshipInboxWidget({ config }: Props) {
               <div className={styles.boardGrow}>
                 <div style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
                   <span className={styles.entityDot} style={{ background: entityColorVar(rel.source_type) }} />
-                  <span style={{ fontSize: 13 }}>{rel.source_name}</span>
+                  <span style={{ fontSize: "var(--fs-md)" }}>{rel.source_name}</span>
                   <span className={styles.boardMeta} style={{ display: "inline" }}>
                     —{rel.relationship_type}→
                   </span>
                   <span className={styles.entityDot} style={{ background: entityColorVar(rel.target_type) }} />
-                  <span style={{ fontSize: 13 }}>{rel.target_name}</span>
+                  <span style={{ fontSize: "var(--fs-md)" }}>{rel.target_name}</span>
                 </div>
                 <span className={styles.boardMeta}>
                   evidence: {rel.evidence_count} {rel.evidence_count === 1 ? "entry" : "entries"}
                 </span>
               </div>
               <div className={styles.relActions}>
-                <button
-                  className={`${styles.relActionBtn} ${styles.relConfirm}`}
-                  disabled={pending[rel.id]}
-                  onClick={() => adjudicate(rel.id, "confirm")}
-                  title="Confirm relationship"
-                >
-                  ✓
-                </button>
-                <button
-                  className={`${styles.relActionBtn} ${styles.relReject}`}
-                  disabled={pending[rel.id]}
-                  onClick={() => adjudicate(rel.id, "reject")}
-                  title="Reject relationship"
-                >
-                  ✕
-                </button>
+                <Hint title="Confirm relationship">
+                  <button
+                    className={`${styles.relActionBtn} ${styles.relConfirm}`}
+                    disabled={pending[rel.id]}
+                    onClick={() => adjudicate(rel.id, "confirm")}
+                    aria-label="Confirm relationship"
+                  >
+                    <IconCheck size={14} stroke={1.75} aria-hidden />
+                  </button>
+                </Hint>
+                <Hint title="Reject relationship">
+                  <button
+                    className={`${styles.relActionBtn} ${styles.relReject}`}
+                    disabled={pending[rel.id]}
+                    onClick={() => adjudicate(rel.id, "reject")}
+                    aria-label="Reject relationship"
+                  >
+                    <IconX size={14} stroke={1.75} aria-hidden />
+                  </button>
+                </Hint>
               </div>
             </div>
           ))}

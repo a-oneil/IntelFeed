@@ -1,0 +1,293 @@
+/* The entry list's signal line: score, then either the resting reason or the full intel line, stacked in one grid cell so swapping them never changes the row's size. */
+
+.signal > .flag {
+  flex: none;
+}
+
+.signal {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  height: 20px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-base);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* --- Score --- */
+.score {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The thin divider between the score and the rest of the line. The flag, when there is one, follows it directly in both states. */
+.score:not(:last-child) {
+  padding-right: 13px;
+  border-right: 1px solid var(--border);
+}
+
+.score.high { color: var(--danger); }
+.score.medium { color: var(--warning); }
+.score.low { color: var(--text-secondary); }
+
+/* --- The two stacked lines --- */
+.swap {
+  display: grid;
+  /* A zero minimum, so the cell is as wide as its row allows and never as wide as its content. */
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.swap > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  height: 20px;
+  /* Clips sideways only: a tag chip's remove button sits a few pixels above its chip and must stay visible. */
+  overflow-x: clip;
+}
+
+.line > * {
+  flex: none;
+}
+
+.static {
+  flex: 1 1 0;
+}
+
+.full {
+  visibility: hidden;
+}
+
+[data-reveal][data-selected="true"] .full,
+[data-reveal]:focus-visible .full {
+  visibility: visible;
+}
+
+[data-reveal][data-selected="true"] .rest,
+[data-reveal]:focus-visible .rest {
+  visibility: hidden;
+}
+
+/* Keyboard focus anywhere inside the row, and an open popover that belongs to it (the PIR list, the feed menu), keep the full line showing. Separate rules, so a browser without :has() still applies the ones above. */
+[data-reveal]:has(:focus-visible) .full,
+[data-reveal]:has([aria-expanded="true"]) .full {
+  visibility: visible;
+}
+
+[data-reveal]:has(:focus-visible) .rest,
+[data-reveal]:has([aria-expanded="true"]) .rest {
+  visibility: hidden;
+}
+
+/* Touch has no hover; there the selected row is the one that shows the full line. */
+@media (hover: hover) {
+  [data-reveal]:hover .full {
+    visibility: visible;
+  }
+
+  [data-reveal]:hover .rest {
+    visibility: hidden;
+  }
+}
+
+/* --- Resting reason. An article's is all or nothing: the fit hides the whole phrase when it doesn't fit, so it never needs an ellipsis. --- */
+.why {
+  line-height: 1.4;
+}
+
+/* A story's resting text has no short form to fall back on, so it may shorten. */
+.line > .flexible {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- "+N" --- */
+.overflow {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+/* The count is an attribute, drawn here, so the fit can change it without touching text React rendered. */
+.overflow::after {
+  content: "+" attr(data-count);
+}
+
+/* The fitting token stays in the DOM so its width can be read, but out of the flow until something is hidden. */
+.overflow[data-more]:not([data-on]) {
+  position: absolute;
+  visibility: hidden;
+}
+
+.fit {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.line > [data-fit-hidden] {
+  display: none;
+}
+
+/* --- Inline: the line right after a one-line row's title. The cell is as wide as the wider of its two lines with nothing folded away, up to the cap its row sets, so swapping the lines moves nothing. A folded item therefore keeps its width: it is hidden, not removed, and ordered after the "+N" so the line's clip cuts it off. --- */
+.inline .swap,
+.inline .static {
+  flex: 0 1 auto;
+}
+
+.inline .line > [data-fit-hidden] {
+  display: inline-flex;
+  visibility: hidden;
+  order: 1;
+}
+
+/* --- The action flag: the only filled chip --- */
+.flag {
+  --c: var(--warning);
+  padding: 3px 7px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  cursor: default;
+}
+
+.kev { --c: var(--danger); }
+.hot { --c: var(--warning); }
+.gap { --c: var(--warning); }
+.tel { --c: var(--accent-intel); }
+
+/* --- Facts: plain text with a coloured number or name --- */
+.fact {
+  --c: currentColor;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.fact b {
+  color: var(--c);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fact i {
+  font-style: normal;
+  color: var(--text-muted);
+}
+
+.fact svg {
+  color: var(--c);
+  flex: none;
+}
+
+.name {
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+.watchName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.actor { --c: var(--entity-actor); }
+.malware { --c: var(--entity-malware); }
+.ttp { --c: var(--entity-ttp); }
+.cve { --c: var(--entity-cve); }
+.rule { --c: var(--entity-rule); }
+.watch { --c: var(--accent-intel); }
+.story { --c: var(--text-primary); }
+.fresh { --c: var(--accent-intel); }
+
+/* "2 new" at the head of a story row's resting line. */
+.newCount {
+  color: var(--accent-intel);
+  font-weight: 600;
+}
+
+/* --- State marks: plain coloured icons --- */
+.marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--c);
+}
+
+.markNum {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.echo { --c: var(--entity-pir); }
+.starred { --c: var(--warning); }
+.bookmarked { --c: var(--accent-intel); }
+.noted { --c: var(--text-secondary); }
+
+/* --- Source-line date: full when the row or card is wide, short age when it is narrow --- */
+.when {
+  flex: none;
+  font-size: var(--fs-base);
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.whenShort {
+  display: none;
+}
+
+/* Rows answer to the list's width at 520px, cards to their own at 330px (see the containers in EntryList.module.css). */
+@container entry-list (max-width: 520px) {
+  .whenFull { display: none; }
+  .whenShort { display: inline; }
+}
+
+/* A card goes by its own width alone: about 370px in a three-column grid (full date), about 290px beside an open reader (short age). The second rule undoes the list rule above for a card that is wide enough inside a narrow list; it must stay after it. */
+@container entry-card (max-width: 330px) {
+  .whenFull { display: none; }
+  .whenShort { display: inline; }
+}
+
+@container entry-card (min-width: 330.01px) {
+  .whenFull { display: inline; }
+  .whenShort { display: none; }
+}

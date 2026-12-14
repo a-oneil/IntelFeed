@@ -18,7 +18,7 @@ vi.mock("@/hooks/useEntries", () => ({
   useToggleBookmark: vi.fn(() => ({ mutate: vi.fn() })),
   useMarkRead: vi.fn(() => ({ mutate: vi.fn() })),
   useMarkUnread: vi.fn(() => ({ mutate: vi.fn() })),
-  useSimilarEntries: vi.fn(() => ({ data: [] })),
+  useSimilarEntries: vi.fn(() => ({ data: { items: [] }, isLoading: false })),
   useTranslateEntry: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useSetInfoRating: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
@@ -127,7 +127,19 @@ vi.mock("@/components/SpeechHighlighter", () => ({
   SpeechHighlighter: () => null,
 }));
 
+vi.mock("@/components/EntryPipelineStatus", () => ({
+  EntryPipelineStatus: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  PipelineStageList: () => null,
+  useEntryRuns: vi.fn(() => ({ data: undefined })),
+}));
+
+vi.mock("@/components/ArticleSummaryCard", () => ({
+  ArticleSummaryCard: () => null,
+  useArticleSummary: vi.fn(() => null),
+}));
+
 vi.mock("@/hooks/useIntelligence", () => ({
+  useDetectionRules: vi.fn(() => ({ data: { items: [] } })),
   useEntryCVEs: vi.fn(() => ({ data: [] })),
   useEntryTTPs: vi.fn(() => ({ data: [] })),
   useEntryThreatActors: vi.fn(() => ({ data: [] })),
@@ -168,6 +180,7 @@ vi.mock("@/stores/uiStore", () => ({
       loadSavedSearch: vi.fn(),
       setEntryListCollapsed: vi.fn(),
       entryNavigationIds: ["entry-1"],
+      readerNavKeys: ["entry-1"],
       entryNavTrail: [],
       entryNavTrailIndex: -1,
       navigateEntry: vi.fn(),
@@ -190,10 +203,11 @@ vi.mock("@/stores/playerStore", () => ({
   ),
 }));
 
-import { useEntry } from "@/hooks/useEntries";
+import { useEntry, useSimilarEntries } from "@/hooks/useEntries";
 import { EntryReader } from "@/components/EntryReader";
 
 const mockUseEntry = vi.mocked(useEntry);
+const mockUseSimilarEntries = vi.mocked(useSimilarEntries);
 
 function createQueryClient() {
   return new QueryClient({
@@ -280,30 +294,32 @@ describe("EntryReader", () => {
     ).toBeInTheDocument();
 
     // Action buttons
-    expect(screen.getByText("Star")).toBeInTheDocument();
-    expect(screen.getByText("Bookmark")).toBeInTheDocument();
+    // Toolbar toggles are icon buttons named by their action
+    expect(screen.getByRole("button", { name: "Star" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Bookmark" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Mark read" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("shows duplicates banner when duplicates exist", () => {
-    const entryWithDuplicates: EntryDetail = {
-      ...mockEntry,
-      duplicates: [
-        { entry_id: "dup-1", feed_title: "BleepingComputer", feed_id: "feed-10" },
-        { entry_id: "dup-2", feed_title: "Dark Reading", feed_id: "feed-11" },
-      ],
-    };
-
+  it("lists similar articles and the story most of them share", () => {
     mockUseEntry.mockReturnValue({
-      data: entryWithDuplicates,
+      data: mockEntry,
       isLoading: false,
     } as ReturnType<typeof useEntry>);
+    mockUseSimilarEntries.mockReturnValue({
+      data: {
+        items: [
+          { id: "s1", title: "Exchange zero-day exploited", feed_title: "BleepingComputer", published_at: 1767225600, similarity: 0.82, thread_slug: "exchange-0day", thread_title: "Exchange zero-day" },
+          { id: "s2", title: "APT29 hits Exchange", feed_title: "Dark Reading", published_at: 1767225600, similarity: 0.79, thread_slug: "exchange-0day", thread_title: "Exchange zero-day" },
+        ],
+      },
+      isLoading: false,
+    } as unknown as ReturnType<typeof useSimilarEntries>);
 
     renderEntryReader();
 
-    expect(
-      screen.getByText(/Also reported by:/)
-    ).toBeInTheDocument();
-    expect(screen.getByText(/BleepingComputer/)).toBeInTheDocument();
-    expect(screen.getByText(/Dark Reading/)).toBeInTheDocument();
+    expect(screen.getByText("More like this")).toBeInTheDocument();
+    expect(screen.getByText("Exchange zero-day exploited")).toBeInTheDocument();
+    expect(screen.getByText("82%")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /2 of these are in the story “Exchange zero-day”/ })).toBeInTheDocument();
   });
 });

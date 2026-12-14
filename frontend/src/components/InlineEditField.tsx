@@ -1,3 +1,4 @@
+import { IconEdit } from "@tabler/icons-react";
 import { useState, useRef, useEffect } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -132,10 +133,7 @@ export function InlineEditField({ value, displayValue, onSave, multiline, placeh
         ) : (
           <Markdown remarkPlugins={[remarkGfm, remarkSoftBreaks]}>{value}</Markdown>
         )}
-        <svg className={styles.pencil} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-        </svg>
+        <IconEdit stroke={1.75} className={styles.pencil} aria-hidden />
       </div>
     );
   }
@@ -143,10 +141,7 @@ export function InlineEditField({ value, displayValue, onSave, multiline, placeh
   return (
     <span className={styles.display} onClick={() => setEditing(true)} title="Click to edit">
       {displayValue || value || <span style={{ color: "var(--text-muted)" }}>{placeholder || "Click to edit"}</span>}
-      <svg className={styles.pencil} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-      </svg>
+      <IconEdit stroke={1.75} className={styles.pencil} aria-hidden />
     </span>
   );
 }

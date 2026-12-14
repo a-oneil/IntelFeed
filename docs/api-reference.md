@@ -7,7 +7,7 @@ For developers who want to script IntelFeed or build on its REST API. After read
 - **Base URL:** `/api` on your IntelFeed host (in the dev stack, `http://localhost:8000`).
 - **Format:** JSON in, JSON out, unless an endpoint says otherwise (file downloads, SSE streams, RSS, CSV).
 - **Full schemas:** the interactive docs at `/docs` (Swagger) and `/redoc` list every parameter and response field. They are built from the code, so they are always current. The pages themselves load for anyone, but the spec behind them (`/openapi.json`) needs a signed-in user: the docs page reads your token from the web app's local storage, so sign in to IntelFeed in the same browser first.
-- **This page** describes how the API behaves and lists every endpoint with its access level and a one-line purpose. The routers are mounted in `backend/app/main.py:875-960`.
+- **This page** describes how the API behaves and lists every endpoint with its access level and a one-line purpose. The routers are mounted in `backend/app/main.py:876-962`.
 
 ---
 
@@ -154,7 +154,7 @@ Defaults and maximums differ per endpoint (`GET /api/feeds` allows up to 1000). 
 
 ### Cursor Pagination (for Large Datasets)
 
-The entry lists (`GET /api/entries`, `GET /api/feeds/{feed_id}/entries`, `GET /api/entries/priority-queue`) page with a cursor so deep pages stay fast:
+The entry lists (`GET /api/entries`, `GET /api/feeds/{feed_id}/entries`, `GET /api/entries/priority-queue`, `GET /api/entries/reading-list`) page with a cursor so deep pages stay fast:
 
 ```json
 { "items": [], "next_cursor": "eyJpZCI6...", "has_more": true }
@@ -175,7 +175,7 @@ Limits are counted in Redis by `_get_limit()` (`backend/app/core/rate_limit.py:9
 | `POST /api/shared/{token}/run-ai-task` and `/ask-agent` | 20 per minute (plus a per-link daily cap, `share_ai_daily_requests`) |
 | Anonymous visitors (public read-only mode), most routes | 180 per minute and 1500 per hour |
 | Anonymous: one full article (`GET /api/entries/{id}`) | 20 per minute and 150 per hour |
-| Anonymous: heavy reads (graphs, pivots, timelines, analytics, map, calendar, priority queue, relationships, entity links, CWEs, autolink scan, glossary counts) | 20 per minute and 200 per hour |
+| Anonymous: heavy reads (graphs, pivots, timelines, analytics, map, calendar, ranked queue, relationships, entity links, CWEs, autolink scan, glossary counts) | 20 per minute and 200 per hour |
 | `/api/taxii2/` and `/api/publish/` pulls | 240 per minute |
 | `/api/health`, `/metrics` | never limited |
 
@@ -331,15 +331,41 @@ An entry is one article (or post, video, file) pulled from a feed.
 | --- | --- | --- | --- |
 | GET | `/api/entries` | Visitor | The reader's article list, cursor-paged. Filters below |
 | GET | `/api/entries/count` | Visitor | How many entries match the same filters |
-| GET | `/api/entries/{entry_id}` | Visitor | One article: content, translation, your read/star state, duplicates from other feeds |
+| GET | `/api/entries/{entry_id}` | Visitor | One article: content, translation, your read/star state, duplicates from other feeds. `priority_floor` (0 to 10) stands in for the radar threshold for this response only: whether the article carries `priority_score`, `top_signals` and `priority_signals`. It is the cut-off `GET /api/entries/reading-list` takes, so an article agrees with its row there |
 | GET | `/api/entries/priority-queue` | Visitor | The ranked reading queue. See below |
-| GET | `/api/entries/priority-unread-count` | Visitor | The Priority Queue badge count |
+| GET | `/api/entries/reading-list` | Visitor | The reader's main list: articles and stories, by date or by priority. See below |
+| GET | `/api/entries/priority-unread-count` | Visitor | How many unread rows the ranked queue holds. `ranked_only=true` counts a story only when its score clears the radar threshold, as the reading list's priority sort does; `priority_floor` (0 to 10) counts against that score in place of the threshold |
 | GET | `/api/entries/triage` | User | Triage queue scored by recency, engagement and requirement matches |
 | POST | `/api/entries/resolve-names` | Visitor | Entry ids in, `{id, title, feed_title}` out |
 
 `GET /api/entries` filters: `feed_id`, `category_id`, `is_read`, `is_starred`, `is_bookmarked`, `content_type`, `change_type`, `since`, `before`, `country_id` + `country_role` (`origin`, `target`, `infrastructure`, `mentioned`), `campaign_id`, `exploited_cves`, `entity_type` + `entity_id`, `sector`, `watched`, `sort` (`newest`, `oldest`, `title_asc`, `title_desc`, `shortest`, `longest`, `radar`), `dedup` (default true: show one copy of the same article from several feeds), `limit` (default 50, max 500), `cursor`. Muted feeds are left out of the all-feeds view, but included when you pass `feed_id` or `category_id`.
 
-**Priority Queue.** Unread articles above the radar threshold, ranked by their 0-10 priority score. Each open story thread is one row: a thread ranks by its best article, read or not, and its members do not also appear on their own. Parameters: `unread_only` (default true), `with_threads` (default true), `exclude_thread_ids` (repeatable; those threads' members come back as normal rows), `limit` (default 50, max 200; thread rows come on top), `cursor`. An entry row has `awaiting_story: true` while no story pass has checked it yet (it is checked within minutes of being embedded); it may still fold into a story, so an alert on it can wait.
+**Reading list.** The reader's main list (`build_reading_list`, `backend/app/api/entries.py:2035`): articles from every feed the caller can see, with open story threads among them. A story is one row, and its articles are withheld as rows of their own on every page, loaded or not. Parameters: `sort` (`newest` default, `oldest`, `title_asc`, `title_desc`, `shortest`, `longest`, `priority`), `unread_only` (default false), `exclude_thread_ids` (repeatable), `limit` (default 50, max 200; story rows come on top), `cursor`, `tz` (IANA zone; the priority sort groups its rows by local day in it, UTC when absent), `priority_floor` (0 to 10; the caller's own cut-off for what counts as priority, used in place of the radar threshold for this response only).
+
+- `newest` / `oldest` place a story by its newest article, `title_asc` / `title_desc` by its own title, and `shortest` / `longest` by the read time of all its articles together (`word_count` on the story, at 200 words a minute).
+- `priority` splits the list by one rule: a row is ranked when its score clears the radar threshold, an article and a story alike (a story by its best article that is not a re-report). The list goes a day at a time, newest day first, rows with no date last. Inside a day the ranked rows come first, highest score first (`section: "ranked"`), then the day's lower-priority rows, newest first (`section: "rest"`): the articles the queue does not hold and the stories under the threshold, placed by their newest article. A story belongs to the day of its newest article and its articles stay withheld whatever day they are from. `unread_only` decides whether read rows are listed, never which section a row is in. With the signal engine not surfacing there is no threshold, so every row is ranked and no day has a lower-priority part. A page reads whole parts of days until it holds `limit` rows, so pages vary in size (up to about twice `limit`, and at most eight days) and are never empty.
+- With `unread_only` a story is listed while it has an unread article that is not a re-report of another. A story whose only unread articles are re-reports has no row, and those articles stay withheld.
+- `score` is the row's 0-10 score, or null when it has none to show: an article outside the ranked rows has one only at or above the radar threshold, and a story takes its best article's under the same rule.
+- The first page of every sort but priority carries `total`: rows in the whole list, a story counted once and its articles not at all. Later pages leave it null.
+- Under priority, `days` has one entry for each day whose rows start on the page: `{day, ranked, lower, total}`, counting the whole day whether or not it fits on the page (`day` is null for the undated rows). A day that continues from the previous page is not repeated.
+- A story's `unread_count` counts every unread article in it; `unread_beats` leaves out the re-reports.
+- `priority_floor` replaces the radar threshold wherever this endpoint reads it: which rows carry a `score` and signal chips, which are `ranked` under priority, and the `days` counts. At 0 every row with a stored score is priority; a row with none is not. `radar_threshold` in the response stays the system's value. Stored scores, the engine's threshold, `GET /api/entries` and `GET /api/entries/priority-queue` are unaffected, and the parameter does nothing when the signal engine is not surfacing.
+
+```json
+{
+  "items": [
+    { "kind": "thread", "section": "ranked", "score": 9.1, "thread": { "slug": "…", "unread_count": 4, "unread_beats": 3 }, "entry": null, "absorbed_entry_ids": ["…"] },
+    { "kind": "entry", "section": "rest", "score": null, "entry": { "id": "…" }, "thread": null, "absorbed_entry_ids": [] }
+  ],
+  "next_cursor": "…",
+  "has_more": true,
+  "radar_threshold": 8.6,
+  "total": null,
+  "days": [{ "day": "2026-12-12", "ranked": 3, "lower": 20, "total": 23 }]
+}
+```
+
+**Ranked queue.** Unread articles above the radar threshold, ranked by their 0-10 priority score. Each open story thread is one row: a thread ranks by its best article, read or not, and its members do not also appear on their own. Parameters: `unread_only` (default true), `with_threads` (default true), `exclude_thread_ids` (repeatable; those threads' members come back as normal rows), `limit` (default 50, max 200; thread rows come on top), `cursor`. An entry row has `awaiting_story: true` while no story pass has checked it yet (it is checked within minutes of being embedded); it may still fold into a story, so an alert on it can wait.
 
 ```json
 {
@@ -364,7 +390,8 @@ An entry is one article (or post, video, file) pulled from a feed.
 | PUT | `/api/entries/{entry_id}/star` | User | Toggle star; returns the new value |
 | PUT | `/api/entries/{entry_id}/bookmark` | User | Toggle bookmark; returns the new value |
 | POST | `/api/entries/bulk-action` | User | `{"entry_ids": [...], "action": "read"}`. Actions: `read`, `unread`, `star`, `unstar`, `bookmark`, `unbookmark`, `hide` |
-| POST | `/api/entries/mark-all-read` | User | Mark read by feed or category and an optional `since`/`before` window. `radar_only` limits it to Priority Queue entries |
+| POST | `/api/entries/mark-all-read` | User | Mark read by feed or category and an optional `since`/`before` window; `is_starred`, `is_bookmarked`, `watched` and `change_type` narrow it to what a reader view lists. `radar_only` limits it to Priority sort entries. Returns `marked` and an `undo_token` (null if Redis is down) |
+| POST | `/api/entries/mark-all-read/undo` | User | Mark unread again exactly the entries one mark-all-read changed. The `undo_token` is single-use and expires after 15 minutes; 404 once used or expired |
 
 #### Views & Aggregates
 
@@ -394,13 +421,15 @@ An entry is one article (or post, video, file) pulled from a feed.
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
-| GET | `/api/notes` | User | Every user's notes, pinned first |
+| GET | `/api/notes` | User | Every user's notes, pinned first. `entry_id` or `thread_id` keeps the notes on one article or one story |
 | POST | `/api/notes` | User | Create a note not tied to an article |
 | GET | `/api/notes/{note_id}` | User | One note |
 | PUT | `/api/notes/{note_id}` | Owner | Change a note |
 | DELETE | `/api/notes/{note_id}` | Owner | Delete a note |
 | GET | `/api/notes/entry/{entry_id}` | User | Notes on an article |
 | POST | `/api/notes/entry/{entry_id}` | User | Add a note to an article |
+| GET | `/api/notes/thread/{thread_id}` | User | Notes on a story (`story`), then notes on its articles (`articles`), each newest first |
+| POST | `/api/notes/thread/{thread_id}` | User | Add a note to a story itself, not to one of its articles |
 | GET | `/api/tags` | Visitor | All tags with entry counts |
 | POST | `/api/tags` | User | Create a tag (409 if the name exists) |
 | PUT | `/api/tags/{tag_id}` | User | Rename, recolor, describe, show as a chip, or switch `is_global` |
@@ -411,6 +440,9 @@ An entry is one article (or post, video, file) pulled from a feed.
 | DELETE | `/api/tags/entries/{entry_id}/{tag_id}` | User | Untag an article |
 | POST | `/api/tags/entries/bulk-tag` | User | Tag many articles |
 | POST | `/api/tags/entries/bulk-untag` | User | Untag many articles |
+| GET | `/api/tags/threads/{thread_id}` | User | A story's own tags as you see them (not its articles' tags) |
+| POST | `/api/tags/threads/{thread_id}` | User | Tag a story (`tag_ids`); its articles are not tagged |
+| DELETE | `/api/tags/threads/{thread_id}/{tag_id}` | User | Untag a story |
 | GET | `/api/comments` | User | Comments on one object, oldest first |
 | POST | `/api/comments` | User | Comment, or reply with `parent_id`. `@username` mentions are picked up |
 | PATCH | `/api/comments/{comment_id}` | Owner | Edit a comment |
@@ -464,9 +496,12 @@ A story thread groups every article that reports one story. See [story-threads.m
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
-| GET | `/api/threads` | Visitor | Threads, most recently active first. `status` (`open` default, `dormant`, `closed`, `any`), `q` (title search), `limit` (default 40, max 200) |
+| GET | `/api/threads` | Visitor | Threads, most recently active first. `status` (`open` default, `dormant`, `closed`, `any`), `q` (title search), `limit` (default 40, max 200), `starred`, `bookmarked` and `tag_id` (only the stories you starred, bookmarked or tagged; with any of them set, `status` defaults to `any`; a visitor gets an empty list) |
 | GET | `/api/threads/{slug}` | Visitor | One thread: its `beats` (the timeline), `members` (each an `origin`, `beat` or `echo`), what it produced, and the `nearest` similar threads |
 | POST | `/api/threads/{thread_id}/open` | User | Mark the thread as seen. `new_since_opened` counts from here |
+| PUT | `/api/threads/{thread_id}/star` | User | Star or unstar the story itself (its articles are not starred) |
+| PUT | `/api/threads/{thread_id}/bookmark` | User | Bookmark or unbookmark the story itself |
+| GET | `/api/threads/{thread_id}/entities` | Visitor | Every entity linked to the story's articles, with `count` (how many articles name it), most named first |
 
 Each list row has `entry_count`, `source_count` (outlets, not feeds), `echo_count`, `unread_count`, `new_since_opened`, `top_score` (its best article's priority score, read or not), `key_entities` and the member `entry_ids`.
 
@@ -785,7 +820,7 @@ The links between articles and entities that the autolinker and extraction creat
 | DELETE | `/api/intelligence/watchlist/{entity_type}/{entity_id}` | User | Remove a watch |
 | GET | `/api/intelligence/feed` | User or `X-API-Key` | Paginated feed of CVEs, TTPs, actors and malware for outside tools |
 
-A watch on a sector or entity boosts its articles in the Priority Queue.
+A watch on a sector or entity boosts its articles under the Priority sort.
 
 #### Entity Notes
 
@@ -1334,6 +1369,14 @@ Enrichment fills in entity details from outside sources (NVD, EPSS, CISA KEV, Ma
 | GET | `/api/shared/report/{token}` | Share token | The shared report: its sections in template order with text bodies and data rows (timeline rows oldest first), plus `entities`, the auto-linker's matches over the text so the page highlights entities without a session. 403 while the report is marked AMBER or RED |
 | GET | `/api/shared/report/{token}/export` | Share token | Download it as Markdown, HTML or PDF (`format=`) |
 | GET | `/api/shared/report/{token}/og` | Share token | An HTML page with link-preview (Open Graph) tags for the shared report |
+| POST | `/api/threads/{thread_id}/share` | User | Make a public link to a story, or return yours if it exists. The link opens the story and every article in it |
+| GET | `/api/threads/{thread_id}/share` | User | Your link for this story, or null |
+| DELETE | `/api/threads/{thread_id}/share` | User | Turn your link off (admins turn off every link for the story) |
+| GET | `/api/shared/story/{token}` | Share token | The shared story: title, summary, status, dates, counts, key entities, timeline beats, member articles (title, feed, outlet, date, role) and its yield. No nearest threads and no reader state |
+| GET | `/api/shared/story/{token}/entries/{entry_id}` | Share token | One member article of the shared story, in the same shape as `GET /api/shared/{token}`, with `ai_tasks` empty. Any article outside the story is a 404 |
+| POST | `/api/shared/story/{token}/entries/{entry_id}/tts/prepare` | Share token | Prepare read-aloud audio for a member article |
+| GET | `/api/shared/story/{token}/entries/{entry_id}/tts/file/{cache_key}.mp3` | Share token | The audio file |
+| GET | `/api/shared/story/{token}/og` | Share token | An HTML page with link-preview (Open Graph) tags for the shared story |
 
 #### Public RSS
 
@@ -1372,6 +1415,7 @@ Instance settings, stored in the database and falling back to `.env`. All Admin.
 | PATCH | `/api/system-settings` | `{"settings": {"registration_enabled": false}}`. A `null` value resets that key |
 | DELETE | `/api/system-settings/{key}` | Reset one key to its default |
 | POST | `/api/system-settings/email/test` | Send a test email through the saved SMTP settings (`{"to"}`, one address) |
+| POST | `/api/system-settings/read-aloud/test` | Speak one sentence through the saved read-aloud settings; returns the MP3, or 400 with the Gemini API's reason |
 
 #### Signal Engine & Pipeline
 
@@ -1391,7 +1435,7 @@ Instance settings, stored in the database and falling back to `.env`. All Admin.
 | GET | `/api/engine/job-runs` | User | Recent scheduled job runs |
 | GET | `/api/engine/state` | User | Whether the engine is stopped, and tasks waiting on each queue |
 | PUT | `/api/engine/state` | Admin | Stop or start all background work |
-| POST | `/api/engine/state/clear-health` | Admin | Clear the engine warning in the header until a new error or retry comes in |
+| POST | `/api/engine/state/clear-health` | Admin | Clear the engine warning in the sidebar's status strip until a new error or retry comes in |
 | GET | `/api/engine/signals/stats` | User | Signal firing rates, weights and the radar threshold |
 | PUT | `/api/engine/signals/settings` | Admin | Change signal weights or the radar threshold, then rescore |
 | GET | `/api/engine/entities/{entity_type}/{entity_id}/whats-new` | Visitor | Recent signals on an entity's articles |
@@ -1508,7 +1552,7 @@ Files: `app.log`, `error.log`, `http.log`, `jobs.log`, `audit.log`, `update.log`
 | GET | `/api/playback/in-progress` | User | Media you started but didn't finish |
 | GET, PUT | `/api/playback/{media_id}/progress` | User | Read or save your position |
 | PUT | `/api/playback/{media_id}/complete` | User | Mark finished |
-| POST | `/api/tts/prepare` | User | Make (or find) read-aloud audio; then fetch the file |
+| POST | `/api/tts/prepare` | User | Make (or find) read-aloud audio; then fetch the file. 503 `tts_disabled` until an admin sets up read-aloud, and 503 `tts_engine_stopped` while the engine is stopped and the audio is not made yet |
 | GET | `/api/tts/file/{cache_key}.mp3` | Token in header or `?token=` | The audio file |
 | GET | `/api/tts/existing` | Visitor | Whether audio already exists for an article or entity |
 | GET | `/api/proxy/image` | Visitor | Fetch and optionally resize an outside image |

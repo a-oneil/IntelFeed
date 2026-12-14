@@ -12,7 +12,7 @@ export default function PIRCoverageWidget({ config }: { config: Record<string, u
   const { data, isLoading } = useRequirementCoverage(params);
 
   if (isLoading) return <WidgetStatSkeleton />;
-  if (!data) return <div style={{ color: "var(--text-muted)", fontSize: 13, padding: 16 }}>No PIR data</div>;
+  if (!data) return <div style={{ color: "var(--text-muted)", fontSize: "var(--fs-md)", padding: 16 }}>No PIR data</div>;
 
   const items = [
     { label: "Active", value: data.active, color: "#3182ce" },
@@ -24,16 +24,16 @@ export default function PIRCoverageWidget({ config }: { config: Record<string, u
 
   return (
     <div style={{ padding: "12px 16px", height: "100%", display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ fontSize: 24, fontWeight: 700, color: "var(--text-primary)" }}>
+      <div style={{ fontSize: "var(--fs-2xl)", fontWeight: 700, color: "var(--text-primary)" }}>
         {data.total_requirements}
-        <span style={{ fontSize: 13, fontWeight: 400, color: "var(--text-muted)", marginLeft: 6 }}>total PIRs</span>
+        <span style={{ fontSize: "var(--fs-md)", fontWeight: 400, color: "var(--text-muted)", marginLeft: 6 }}>total PIRs</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {items.map((item) => (
           <button
             key={item.label}
             onClick={() => { setActiveSection("requirements"); navigate("/workbench/explore"); }}
-            style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 12, background: "none", border: "none", cursor: "pointer", padding: 0, width: "100%" }}
+            style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "var(--fs-base)", background: "none", border: "none", cursor: "pointer", padding: 0, width: "100%" }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <span style={{ width: 8, height: 8, borderRadius: "50%", background: item.color, flexShrink: 0 }} />

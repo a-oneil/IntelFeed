@@ -74,6 +74,7 @@ VISITOR_ROUTES = frozenset(
     GET /api/entries/day-intel
     GET /api/entries/map
     GET /api/entries/priority-queue
+    GET /api/entries/reading-list
     GET /api/entries/priority-unread-count
     GET /api/entries/{entry_id}
     GET /api/entries/{entry_id}/article-metadata
@@ -124,6 +125,7 @@ VISITOR_ROUTES = frozenset(
     GET /api/themes/{theme_id}
     GET /api/threads
     GET /api/threads/{slug}
+    GET /api/threads/{thread_id}/entities
     GET /api/threat-actors
     GET /api/threat-actors/{actor_id}
     GET /api/tools
@@ -200,6 +202,11 @@ OWN_AUTH_ROUTES = frozenset(
         "GET /api/shared/report/{token}",
         "GET /api/shared/report/{token}/export",
         "GET /api/shared/report/{token}/og",
+        "GET /api/shared/story/{token}",
+        "GET /api/shared/story/{token}/entries/{entry_id}",
+        "GET /api/shared/story/{token}/entries/{entry_id}/tts/file/{cache_key}.mp3",
+        "GET /api/shared/story/{token}/og",
+        "POST /api/shared/story/{token}/entries/{entry_id}/tts/prepare",
         "GET /api/shared/{token}",
         "GET /api/shared/{token}/og",
         "GET /api/shared/{token}/tts/file/{cache_key}.mp3",
@@ -1006,6 +1013,7 @@ async def canary(db_session: AsyncSession):
         "ghost_product": ghost_product.id,
         "shown_product": shown_product.id,
         "slug": mixed.slug,
+        "thread_id": mixed.id,
         "hidden_edge": hidden_edge.id,
     }
 
@@ -1083,6 +1091,7 @@ async def test_nothing_from_a_hidden_feed_reaches_a_visitor(
         "feed_id": str(canary["hidden_feed"]),
         "entry_id": str(canary["hidden"]),
         "slug": canary["slug"],
+        "thread_id": str(canary["thread_id"]),
         "_canary": canary,
     }
     await _canary_walk(client, overrides, headers=auth_headers)  # fills caches the way an analyst would

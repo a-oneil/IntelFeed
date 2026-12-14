@@ -6,11 +6,13 @@
  * History: everything that was applied, by a person or by the stage in Applied mode, with Restore. Filters: Change, Applied by, a time window, search. Restore puts one thing back; nothing bulk.
  */
 
+import { IconChevronDown, IconChevronLeft, IconChevronRight, IconSearch } from "@tabler/icons-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import { DropdownItem, ToolbarDropdown } from "@/components/ToolbarDropdown";
+import { Select } from "@/components/primitives";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   PROPOSAL_DOMAINS,
@@ -45,6 +47,7 @@ import { RowMenu, type RowMenuItem } from "./RowMenu";
 import styles from "./ProposalsQueue.module.css";
 import cg from "./ProposalGroups.module.css";
 import { confirmDialog } from "@/utils/dialog";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 export type ProposalsLens = "queue" | "history";
 
@@ -233,14 +236,14 @@ function EntityCell({
   name: string;
   meta: string;
 }) {
-  const navigate = useNavigate();
+  const openEntityPanel = useOpenEntity();
   const linkable = !!entityType && !!entityId && !NO_ENTITY_MENU.has(entityType);
   return (
     <>
       {linkable ? (
         <button
           className={styles.ent}
-          onClick={() => navigate(`/workbench/${entityType}/${entityId}`)}
+          onClick={(e) => openEntityPanel(entityType, entityId, name, e)}
           title={getEntityLabel(entityType)}
         >
           <span className={styles.entDot} style={{ background: getEntityCssVar(entityType) }} />
@@ -290,7 +293,7 @@ function ProposalRow({
   const span = hist ? 6 : 7;
   const evidence = (
     <button className={cg.expand} onClick={() => setShowEvidence((v) => !v)}>
-      {showEvidence ? "▾ hide evidence" : "▸ evidence"}
+      {showEvidence ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}{showEvidence ? " hide evidence" : " evidence"}
     </button>
   );
   const why = (
@@ -743,17 +746,17 @@ export function ProposalsQueue({
           </span>
         )}
 
-        <select className={styles.sel} aria-label="Change" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)}>
+        <Select size="sm" aria-label="Change" value={actionFilter} onChange={(v) => setActionFilter(v)}>
           {FILTERS.map((f) => (
             <option key={f.value || "all"} value={f.value}>
               {f.label}
             </option>
           ))}
-        </select>
+        </Select>
 
         {hist ? (
           <>
-            <select className={styles.sel} aria-label="Applied by" value={appliedBy} onChange={(e) => setAppliedBy(e.target.value)}>
+            <Select size="sm" aria-label="Applied by" value={appliedBy} onChange={(v) => setAppliedBy(v)}>
               <option value="">Anyone</option>
               <option value="adjudicator">Adjudicator</option>
               <option value="merge_review">Duplicate review</option>
@@ -762,30 +765,27 @@ export function ProposalsQueue({
                   {p.name}
                 </option>
               ))}
-            </select>
-            <select className={styles.sel} aria-label="Time window" value={window_} onChange={(e) => setWindow(e.target.value)}>
+            </Select>
+            <Select size="sm" aria-label="Time window" value={window_} onChange={(v) => setWindow(v)}>
               {WINDOWS.map((w) => (
                 <option key={w.value} value={w.value}>
                   {w.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </>
         ) : (
-          <select className={styles.sel} aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as ReviewSort)}>
+          <Select size="sm" aria-label="Sort" value={sort} onChange={(v) => setSort(v as ReviewSort)}>
             {SORTS.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
               </option>
             ))}
-          </select>
+          </Select>
         )}
 
         <label className={styles.search}>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20l-3.5-3.5" />
-          </svg>
+          <IconSearch size={13} stroke={1.75} aria-hidden />
           <input aria-label="Find an entity" placeholder="Find an entity…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
 
@@ -904,7 +904,7 @@ export function ProposalsQueue({
                               <>
                                 {" · "}
                                 <button className={cg.expand} onClick={toggle}>
-                                  {isOpen ? "▾ hide evidence" : manyRows ? "▸ evidence and the articles" : "▸ evidence"}
+                                  {isOpen ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}{isOpen ? " hide evidence" : manyRows ? " evidence and the articles" : " evidence"}
                                 </button>
                               </>
                             )}
@@ -1008,26 +1008,26 @@ export function ProposalsQueue({
       {!hist && (total > PAGE || offset > 0) && (
         <div className={cg.pager}>
           <button className={styles.rowBtn} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
-            ← Prev
+            <IconChevronLeft size={14} stroke={2} aria-hidden /> Prev
           </button>
           <span className={styles.muted}>
             {Math.min(offset + 1, total)}–{Math.min(offset + PAGE, total)} of {total.toLocaleString()} entities
           </span>
           <button className={styles.rowBtn} disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>
-            Next →
+            Next <IconChevronRight size={14} stroke={2} aria-hidden />
           </button>
         </div>
       )}
       {hist && (feed.data?.has_more || offset > 0) && (
         <div className={cg.pager}>
           <button className={styles.rowBtn} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
-            ← Newer
+            <IconChevronLeft size={14} stroke={2} aria-hidden /> Newer
           </button>
           <span className={styles.muted}>
             {(offset + 1).toLocaleString()}–{(offset + rows.length).toLocaleString()}
           </span>
           <button className={styles.rowBtn} disabled={!feed.data?.has_more} onClick={() => setOffset(offset + PAGE)}>
-            Older →
+            Older <IconChevronRight size={14} stroke={2} aria-hidden />
           </button>
         </div>
       )}

@@ -1,17 +1,22 @@
-# Priority Queue and watching
+# Priority sort and watching
 
-The Priority Queue shows your unread articles ranked by how likely they are to
-matter. This page explains what the ranking looks at and how to steer it, so
+The Priority sort puts the articles most likely to matter at the top of your
+Unread list. This page explains what the ranking looks at and how to steer it, so
 you can get through a big backlog in a short time.
 
-Open it with **Priority Queue** in the sidebar. To use the same ranking inside
+Open **Unread** and choose **Priority** in the list's sort menu. The list goes
+a day at a time, newest day first. Under each day, the articles and stories
+that clear the priority threshold come first, highest score first. That day's
+other rows follow under **Lower priority**, newest first, so they are never
+more than one day's ranked rows away. A story is ranked when its best article
+clears the threshold, and belongs to the day of its newest article. To use the same ranking inside
 any search, add `sort:radar` to the query.
 
 ## What it looks like
 
-![Priority Queue article and story cards, each showing a 0–10 score, outlet and article counts, and entity chips](../assets/screenshots/priority-queue.png)
+![Ranked story and article cards under the Priority sort, each showing a 0–10 score; story cards show how many new articles they have](../assets/screenshots/priority-queue.png)
 
-*Each card is one story, not one article. Repeat coverage is grouped and counted.*
+*A story card groups every article about one story; an article that belongs to no story gets its own card.*
 
 It works like the normal article list and reader, with the same keys and
 actions, but it is sorted by priority score instead of date. Two things are
@@ -92,8 +97,8 @@ If an admin has turned on **Personalized Radar**, a **Your Radar** card
 appears under **Settings → Reading**. Switch it on and your own votes set a
 personal weight for each signal family, refitted nightly. These weights change
 the order of article lists sorted by `sort:radar`. They don't reorder the
-Priority Queue, which always runs in the order of the score each row shows.
-They can bring extra articles into it, though. The card shows each family's
+ranked rows of the Priority sort, which always run in the order of the score each row shows.
+They can bring extra articles into them, though. The card shows each family's
 weight and the votes behind it. You can pause it to see the shared ranking, or
 clear the learned weights and start over.
 
@@ -107,9 +112,21 @@ Keep requirements narrow. Because rare signals count for more, a requirement
 so broad that most articles match it stops helping. A few narrow requirements
 work better than many broad ones.
 
+## Your own cut-off
+
+The **Priority** button in the list's toolbar (it reads **Priority: Auto** or,
+for example, **Priority ≥ 6.5**) sets where priority starts in your own list.
+On Automatic it follows the system's threshold. Move the slider from 0 to 10,
+in steps of 0.5, to pick your own number; the panel shows how many unread rows
+score that or higher. Rows at or above it show their score and come first
+under the Priority sort. **Reset to automatic** goes back to the system's
+value. Only your list changes: scores and other people's lists stay as they
+are. See [Reading and triage](reading-and-triage.md#the-entry-list) for the
+rest of the toolbar.
+
 ## Working it
 
-1. Open the Priority Queue and work from the top. You do not need to read the
+1. Sort Unread by Priority and work from the top. You do not need to read the
    whole list.
 2. Read the "Why this ranked" card before the article. It often tells you
    enough on its own, for example "EPSS jumped from 0.04 to 0.71".

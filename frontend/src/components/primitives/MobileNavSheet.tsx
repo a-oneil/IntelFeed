@@ -1,3 +1,4 @@
+import { IconMenu2 } from "@tabler/icons-react";
 import { useEffect, useState, type ReactNode } from "react";
 import styles from "./MobileNavSheet.module.css";
 
@@ -55,11 +56,7 @@ export function MobileNavSheet({ title, current, children }: Props) {
         aria-expanded={open}
         aria-label={`${title} sections. Currently ${current}.`}
       >
-        <svg className={styles.triggerIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <line x1="3" y1="6" x2="21" y2="6" />
-          <line x1="3" y1="12" x2="21" y2="12" />
-          <line x1="3" y1="18" x2="21" y2="18" />
-        </svg>
+        <IconMenu2 stroke={1.75} className={styles.triggerIcon} aria-hidden />
         <span className={styles.triggerLabel}>{current}</span>
       </button>
 

@@ -61,7 +61,7 @@
 
 .logType {
   font-size: var(--fs-xs);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--text-secondary);
   background: var(--bg-tertiary);
   border-radius: var(--r-sm, 4px);
@@ -92,9 +92,11 @@
 }
 
 .section {
+  font-family: var(--font-ui);
   margin: 0.25rem 0 0.4rem;
   font-size: var(--fs-xs);
   text-transform: uppercase;
+  font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--text-muted);
 }

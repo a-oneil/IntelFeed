@@ -1,17 +1,15 @@
-import { useNavigate } from "react-router-dom";
 import { useAttackCoverageGap } from "@/hooks/useWidgetDetectionData";
-import { useIntelStore } from "@/stores/intelStore";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import { Chip } from "@/components/primitives";
 import styles from "./widgets.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   config: Record<string, unknown>;
 }
 
 export default function AttackCoverageGapWidget({ config }: Props) {
-  const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
   const date_from = config.date_from as string | undefined;
   const date_to = config.date_to as string | undefined;
   const limit = (config.limit as number) || 15;
@@ -33,8 +31,7 @@ export default function AttackCoverageGapWidget({ config }: Props) {
           key={t.ttp_id}
           className={styles.listItemClickable}
           onClick={() => {
-            selectEntity("ttp", t.ttp_id, t.technique_id);
-            navigate("/workbench/explore");
+            openEntityPanel("ttp", t.ttp_id, t.technique_id);
           }}
         >
           <div className={styles.listItemMain}>

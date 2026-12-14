@@ -77,7 +77,7 @@ HEAD_SHA=$(git rev-parse HEAD)
 #
 # So classify instead, and act on the narrowest thing that works:
 #
-#   rebuild   backend/, frontend/, db/, piper/, compose  -> build + up -d
+#   rebuild   backend/, frontend/, db/, compose          -> build + up -d
 #   reload    Caddyfile                                  -> reload caddy in place
 #   none      everything else                            -> pull only
 #
@@ -112,7 +112,7 @@ else
     changed=$(git diff --name-only "$base" "$HEAD_SHA")
     match() { printf '%s\n' "$changed" | grep -qE "$1"; }
 
-    if match '^(backend/|frontend/|db/|piper/|docker-compose.*\.yml$)'; then
+    if match '^(backend/|frontend/|db/|docker-compose.*\.yml$)'; then
         needs_build=true
     fi
     if match '^Caddyfile$'; then
@@ -156,7 +156,7 @@ if [ "$needs_build" = true ]; then
     fi
 
     log "Restarting stack..."
-    docker compose -f "$COMPOSE_FILE" up -d 2>&1 | while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done
+    docker compose -f "$COMPOSE_FILE" up -d --remove-orphans 2>&1 | while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done
 fi
 
 if [ "$needs_reload" = true ]; then

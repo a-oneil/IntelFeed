@@ -7,7 +7,7 @@ from app.database import Base
 
 
 class TTSAudio(Base):
-    """Bookkeeping for server-side (Piper) read-aloud audio.
+    """Bookkeeping for server-side read-aloud audio.
 
     One row per cached MP3 on the ``tts_media`` volume. The row exists so status
     polling is a fast DB read (pending vs ready vs error — a missing file alone

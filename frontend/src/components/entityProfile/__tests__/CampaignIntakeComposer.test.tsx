@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { CampaignSourceOptions, CampaignSourcePreview } from "@/api/types";
+import { optionValues } from "@/test/select";
 import { CampaignIntakeComposer } from "../CampaignIntakeComposer";
 
 const addSource = vi.fn();
@@ -129,8 +130,7 @@ describe("CampaignIntakeComposer", () => {
     renderComposer();
     fireEvent.click(screen.getByRole("tab", { name: "Entity" }));
 
-    const select = screen.getByLabelText("Entity type") as HTMLSelectElement;
-    const slugs = Array.from(select.options).map((o) => o.value);
+    const slugs = optionValues(screen.getByLabelText("Entity type"));
     expect(slugs).toEqual(["threat_actor", "malware"]);
     // Followable but not findable by name — it must not be offered here.
     expect(slugs).not.toContain("observable");

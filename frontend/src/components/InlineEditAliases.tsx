@@ -1,6 +1,8 @@
+import { IconPlus, IconX } from "@tabler/icons-react";
 import { useState, useRef, useEffect } from "react";
 import styles from "./InlineEditAliases.module.css";
 
+import { Hint } from "@/components/primitives";
 interface InlineEditAliasesProps {
   aliases: string[];
   onSave: (aliases: string[]) => Promise<void> | void;
@@ -59,13 +61,15 @@ export function InlineEditAliases({ aliases, onSave }: InlineEditAliasesProps) {
       {aliases.map((alias) => (
         <span key={alias} className={styles.alias}>
           {alias}
-          <button
-            className={styles.removeBtn}
-            onClick={() => handleRemove(alias)}
-            title={`Remove "${alias}"`}
-          >
-            ×
-          </button>
+          <Hint title={`Remove "${alias}"`}>
+            <button
+              className={styles.removeBtn}
+              onClick={() => handleRemove(alias)}
+              aria-label={`Remove "${alias}"`}
+            >
+              <IconX size={12} stroke={2} aria-hidden />
+            </button>
+          </Hint>
         </span>
       ))}
       {adding ? (
@@ -80,7 +84,7 @@ export function InlineEditAliases({ aliases, onSave }: InlineEditAliasesProps) {
         />
       ) : (
         <button className={styles.addBtn} onClick={() => setAdding(true)}>
-          + Add alias
+          <IconPlus size={14} stroke={2} aria-hidden /> Add alias
         </button>
       )}
     </div>

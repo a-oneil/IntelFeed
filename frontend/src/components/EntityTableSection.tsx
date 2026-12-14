@@ -1,3 +1,4 @@
+import { IconArrowLeft, IconArrowRight, IconCheck, IconDots, IconPlus } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -27,6 +28,19 @@ export type { DataTableColumn as ColumnDef, SortDir };
 const relLabel = (t: RelationshipSignalTop) =>
   `${t.direction === "outbound" ? "→" : "←"} ${t.verb.replace(/_/g, " ")} ${t.other_label ?? t.other_type}` +
   (t.confidence === "confirmed" ? " ✓" : "");
+
+/** The top relationship as shown in its cell: direction and confirmed status as icons, ahead of the text. The tooltip and the CSV export use relLabel's text. */
+function RelCell({ top }: { top: RelationshipSignalTop }) {
+  const Direction = top.direction === "outbound" ? IconArrowRight : IconArrowLeft;
+  return (
+    <>
+      <Direction size={12} stroke={2} role="img" aria-label={top.direction === "outbound" ? "outgoing" : "incoming"} />
+      {/* Before the text, so the column's ellipsis never cuts it off. */}
+      {top.confidence === "confirmed" && <IconCheck size={12} stroke={2} role="img" aria-label="confirmed" />}{" "}
+      {top.verb.replace(/_/g, " ")} {top.other_label ?? top.other_type}
+    </>
+  );
+}
 
 function linkedCellTitle(sig: RelationshipSignals): string {
   return sig.top.map(relLabel).join("\n");
@@ -110,6 +124,8 @@ export function EntityTableSection<T>({
   const isMobile = useIsMobile();
   // Mobile: header actions (export, filters) go behind a ⋯ menu so the section header stays a single pinned row.
   const [actionsOpen, setActionsOpen] = useState(false);
+  // DataTable portals its Clear filters / Columns buttons here, so the table has no bar of its own above the column headers.
+  const [tableControlsSlot, setTableControlsSlot] = useState<HTMLSpanElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollRestoredRef = useRef(false);
 
@@ -402,7 +418,7 @@ export function EntityTableSection<T>({
           if (!top) return <span className={table.zero}>·</span>;
           return (
             <span className={`${styles.entityMeta} ${table.ellipsis}`} title={linkedCellTitle(sig!)}>
-              {relLabel(top)}
+              <RelCell top={top} />
             </span>
           );
         },
@@ -474,12 +490,19 @@ export function EntityTableSection<T>({
 
   return (
     <>
-      {/* No total in the header: DataTable's own bar already reports "N loaded · M total" just below. */}
       <PageHeader
         title={title}
-        count={selectedIds.size > 0 ? `${selectedIds.size} selected` : undefined}
+        count={
+          selectedIds.size > 0
+            ? `${selectedIds.size.toLocaleString()} selected`
+            : isLoading || isError
+              ? undefined
+              : `${total.toLocaleString()} ${total === 1 ? noun : (nounPlural ?? `${noun}s`)}`
+        }
         actions={
-          isVisitor ? undefined : isMobile ? (
+          <>
+          <span ref={setTableControlsSlot} className={styles.tableControlsSlot} />
+          {isVisitor ? null : isMobile ? (
             <>
               <button
                 className={styles.headerActionsBtn}
@@ -487,7 +510,7 @@ export function EntityTableSection<T>({
                 aria-label={`${title} actions`}
                 aria-expanded={actionsOpen}
               >
-                ⋯
+                <IconDots size={14} stroke={1.75} aria-hidden />
               </button>
               {actionsOpen && (
                 <>
@@ -544,7 +567,7 @@ export function EntityTableSection<T>({
                       className={`${styles.btn} ${styles.btnPrimary}`}
                       onClick={() => { setActionsOpen(false); openCreateEntity(entityType); }}
                     >
-                      + Create Entity
+                      <IconPlus size={14} stroke={2} aria-hidden /> Create Entity
                     </button>
                   </div>
                 </>
@@ -599,11 +622,12 @@ export function EntityTableSection<T>({
                   onClick={() => openCreateEntity(entityType)}
                   title={`Create a new ${noun ?? "entity"}`}
                 >
-                  + Create Entity
+                  <IconPlus size={14} stroke={2} aria-hidden /> Create Entity
                 </button>
               )}
             </>
-          )
+          )}
+          </>
         }
       />
       {mergeSelectionOpen && selectedForMerge.length >= 2 && (
@@ -634,6 +658,9 @@ export function EntityTableSection<T>({
         noun={noun}
         nounPlural={nounPlural}
         scrollRef={scrollRef}
+        barSlot={tableControlsSlot}
+        barButtonClassName={styles.btn}
+        topBorder
         emptyState={
           isError ? (
             // A failed request is not an empty table: showing "No X yet" on a 4xx made an unsupported sort key look like missing data.

@@ -4,7 +4,6 @@ import { PageHeader, RailToggle, Segmented } from "@/components/primitives";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
 import { useRansomwareStats } from "@/hooks/useRansomware";
-import { useIntelStore } from "@/stores/intelStore";
 import { useUIStore } from "@/stores/uiStore";
 
 import { ALL_TIME_DAYS, DEFAULT_LEAK_FILTERS, type LeakFilters } from "./leakFilters";
@@ -12,13 +11,14 @@ import { LeakWatchFeed } from "./LeakWatchFeed";
 import { LeakWatchRail } from "./LeakWatchRail";
 import { LANDSCAPE_RANGES, RansomwareLandscape } from "./RansomwareLandscape";
 import styles from "./RansomwareSection.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 type Tab = "feed" | "landscape";
 
 export function RansomwareSection() {
   const [tab, setTab] = useState<Tab>("feed");
-  const selectEntity = useIntelStore((s) => s.selectEntity);
-  const pivotToGroup = (groupId: string, groupName?: string) => selectEntity("threat_actor", groupId, groupName);
+  const openEntityPanel = useOpenEntity();
+  const pivotToGroup = (groupId: string, groupName?: string) => openEntityPanel("threat_actor", groupId, groupName);
 
   // The rail and the feed are two columns of one page, so the filter set they share is owned here rather than inside either of them.
   const [filters, setFilters] = useState<LeakFilters>(DEFAULT_LEAK_FILTERS);

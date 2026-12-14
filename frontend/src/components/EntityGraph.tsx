@@ -1,3 +1,4 @@
+import { IconArrowRight, IconCheck, IconChevronDown, IconChevronRight, IconDownload, IconMinus, IconPlus, IconSettings, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
@@ -45,6 +46,7 @@ import {
 } from './entityGraph/graphView';
 import styles from './EntityGraph.module.css';
 
+import { Hint } from "@/components/primitives";
 // Re-export for consumers that import from here
 export type EntityNode = LayoutNode;
 export type EntityEdge = LayoutEdge;
@@ -652,7 +654,7 @@ function EntityGraphInner({
             >
               <span className={styles.ghostBarDot} style={{ background: getNodeColor(g.type) }} />
               {typeCount(g.type, g.count)}
-              {g.mitre ? ' · MITRE' : ''} <span className="caret-glyph">{g.expanded ? '▾' : '▸'}</span>
+              {g.mitre ? ' · MITRE' : ''} <span className="caret-glyph">{g.expanded ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span>
             </button>
           ))}
           {!storyActive && networkLayout && networkLayout.overflow.size > 0 && <span className={styles.stripLabel}>Not shown</span>}
@@ -696,8 +698,12 @@ function EntityGraphInner({
               </button>
             </div>
           )}
-          <button className={styles.toolbarButton} onClick={() => flow.zoomIn({ duration: 150 })} title="Zoom in">+</button>
-          <button className={styles.toolbarButton} onClick={() => flow.zoomOut({ duration: 150 })} title="Zoom out">-</button>
+          <Hint title="Zoom in">
+            <button className={styles.toolbarButton} onClick={() => flow.zoomIn({ duration: 150 })} aria-label="Zoom in"><IconPlus size={14} stroke={2} aria-hidden /></button>
+          </Hint>
+          <Hint title="Zoom out">
+            <button className={styles.toolbarButton} onClick={() => flow.zoomOut({ duration: 150 })} aria-label="Zoom out"><IconMinus size={14} stroke={2} aria-hidden /></button>
+          </Hint>
           <button className={styles.toolbarButton} onClick={() => flow.fitView({ padding: 0.12, maxZoom: 1.25, duration: 250 })} title="Fit to view">Fit</button>
           <button
             className={styles.toolbarButton}
@@ -711,32 +717,34 @@ function EntityGraphInner({
           >
             Re-layout
           </button>
-          <button className={styles.toolbarButton} onClick={handleExport} title="Export as PNG">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M7.5 1.5a.5.5 0 0 1 1 0v7.79l2.15-2.14a.5.5 0 1 1 .7.7l-3 3a.5.5 0 0 1-.7 0l-3-3a.5.5 0 1 1 .7-.7L7.5 9.29V1.5zM2 11.5a.5.5 0 0 1 1 0v2a.5.5 0 0 0 .5.5h9a.5.5 0 0 0 .5-.5v-2a.5.5 0 0 1 1 0v2A1.5 1.5 0 0 1 12.5 15h-9A1.5 1.5 0 0 1 2 13.5v-2z"/>
-            </svg>
-          </button>
-          <button
-            className={`${styles.toolbarButton} ${isFullscreen ? styles.toolbarButtonActive : ''}`}
-            onClick={() => setIsFullscreen(!isFullscreen)}
-            title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-              {isFullscreen
-                ? <path d="M5.5 1a.5.5 0 0 1 .5.5v3a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1 0-1H5V1.5a.5.5 0 0 1 .5-.5zm5 0a.5.5 0 0 1 .5.5V4h2.5a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5v-3a.5.5 0 0 1 .5-.5zM1 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 .5.5v3a.5.5 0 0 1-1 0V11H1.5a.5.5 0 0 1-.5-.5zm9 0a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1H11v2.5a.5.5 0 0 1-1 0v-3z"/>
-                : <path d="M1.5 1a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 1 0V2h2.5a.5.5 0 0 0 0-1h-3zm11 0a.5.5 0 0 0 0 1H15v2.5a.5.5 0 0 0 1 0v-3a.5.5 0 0 0-.5-.5h-3zM.5 11a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 0-1H1v-2.5a.5.5 0 0 0-1 0zm14 0a.5.5 0 0 0-1 0V14h-2.5a.5.5 0 0 0 0 1h3a.5.5 0 0 0 .5-.5v-3z"/>
-              }
-            </svg>
-          </button>
-          <button
-            className={`${styles.toolbarButton} ${showSettings ? styles.toolbarButtonActive : ''}`}
-            onClick={() => setShowSettings(!showSettings)}
-            title="Settings"
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-              <path d="M6.5 1a.5.5 0 0 0-.5.5v1.02a4.5 4.5 0 0 0-1.95 1.13l-.88-.51a.5.5 0 0 0-.68.18l-1 1.73a.5.5 0 0 0 .18.68l.88.51A4.5 4.5 0 0 0 2.5 8c0 .59.12 1.15.32 1.66l-.83.48a.5.5 0 0 0-.18.68l1 1.73a.5.5 0 0 0 .68.18l.83-.48c.5.49 1.12.87 1.82 1.09v1.16a.5.5 0 0 0 .5.5h2a.5.5 0 0 0 .5-.5v-1.16a4.5 4.5 0 0 0 1.82-1.09l.83.48a.5.5 0 0 0 .68-.18l1-1.73a.5.5 0 0 0-.18-.68l-.83-.48c.2-.51.32-1.07.32-1.66s-.12-1.15-.32-1.66l.83-.48a.5.5 0 0 0 .18-.68l-1-1.73a.5.5 0 0 0-.68-.18l-.83.48A4.5 4.5 0 0 0 9.14 2.52V1.5a.5.5 0 0 0-.5-.5h-2zM8 5.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/>
-            </svg>
-          </button>
+          <Hint title="Export as PNG">
+            <button className={styles.toolbarButton} onClick={handleExport} aria-label="Export as PNG">
+              <IconDownload size={14} stroke={1.75} aria-hidden />
+            </button>
+          </Hint>
+          <Hint title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}>
+            <button
+              className={`${styles.toolbarButton} ${isFullscreen ? styles.toolbarButtonActive : ''}`}
+              onClick={() => setIsFullscreen(!isFullscreen)}
+              aria-label={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                {isFullscreen
+                  ? <path d="M5.5 1a.5.5 0 0 1 .5.5v3a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1 0-1H5V1.5a.5.5 0 0 1 .5-.5zm5 0a.5.5 0 0 1 .5.5V4h2.5a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5v-3a.5.5 0 0 1 .5-.5zM1 10.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 .5.5v3a.5.5 0 0 1-1 0V11H1.5a.5.5 0 0 1-.5-.5zm9 0a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1H11v2.5a.5.5 0 0 1-1 0v-3z"/>
+                  : <path d="M1.5 1a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 1 0V2h2.5a.5.5 0 0 0 0-1h-3zm11 0a.5.5 0 0 0 0 1H15v2.5a.5.5 0 0 0 1 0v-3a.5.5 0 0 0-.5-.5h-3zM.5 11a.5.5 0 0 0-.5.5v3a.5.5 0 0 0 .5.5h3a.5.5 0 0 0 0-1H1v-2.5a.5.5 0 0 0-1 0zm14 0a.5.5 0 0 0-1 0V14h-2.5a.5.5 0 0 0 0 1h3a.5.5 0 0 0 .5-.5v-3z"/>
+                }
+              </svg>
+            </button>
+          </Hint>
+          <Hint title="Settings">
+            <button
+              className={`${styles.toolbarButton} ${showSettings ? styles.toolbarButtonActive : ''}`}
+              onClick={() => setShowSettings(!showSettings)}
+              aria-label="Settings"
+            >
+              <IconSettings size={14} stroke={1.75} aria-hidden />
+            </button>
+          </Hint>
         </div>
       </div>
 
@@ -753,7 +761,7 @@ function EntityGraphInner({
               <div className={styles.inspectorHead}>
                 <span className={styles.legendDot} style={{ background: getNodeColor(node.type) }} />
                 <span className={styles.inspectorTitle}>{node.label}</span>
-                <button className={styles.inspectorClose} onClick={() => setSelected(null)}>&times;</button>
+                <Hint title="Close"><button aria-label="Close" className={styles.inspectorClose} onClick={() => setSelected(null)}><IconX size={16} stroke={1.75} aria-hidden /></button></Hint>
               </div>
               <div className={styles.inspectorMeta}>
                 {isArticle ? 'Article' : getEntityLabel(node.type) || node.type.replace(/_/g, ' ')}
@@ -809,12 +817,12 @@ function EntityGraphInner({
               <div className={styles.inspectorActions}>
                 {isArticle ? (
                   <button className={styles.inspectorBtn} onClick={() => onEntryClick?.(node.id.replace(/^entry-/, ''))}>
-                    Open article →
+                    Open article <IconArrowRight size={14} stroke={2} aria-hidden />
                   </button>
                 ) : (
                   !isSeed && (
                     <button className={styles.inspectorBtn} onClick={() => onNodeClick?.(node.id, node.type)}>
-                      Open profile →
+                      Open profile <IconArrowRight size={14} stroke={2} aria-hidden />
                     </button>
                   )
                 )}
@@ -849,7 +857,7 @@ function EntityGraphInner({
             <div className={styles.inspector}>
               <div className={styles.inspectorHead}>
                 <span className={styles.inspectorTitle}>{cluster.heading}</span>
-                <button className={styles.inspectorClose} onClick={() => setSelected(null)}>&times;</button>
+                <Hint title="Close"><button aria-label="Close" className={styles.inspectorClose} onClick={() => setSelected(null)}><IconX size={16} stroke={1.75} aria-hidden /></button></Hint>
               </div>
               <div className={styles.inspectorMeta}>
                 Story · {cluster.articles} articles{cluster.corroborated ? ' · corroborated' : ''}
@@ -862,7 +870,7 @@ function EntityGraphInner({
                 )}
                 {cluster.slug && onOpenThread && (
                   <button className={styles.inspectorBtn} onClick={() => onOpenThread(cluster.slug!)}>
-                    Open story thread →
+                    Open story thread <IconArrowRight size={14} stroke={2} aria-hidden />
                   </button>
                 )}
               </div>
@@ -900,12 +908,12 @@ function EntityGraphInner({
                 {sourceNode ? truncateLabel(sourceNode.label, 14) : '?'} · {edge.label} ·{' '}
                 {targetNode ? truncateLabel(targetNode.label, 14) : '?'}
               </span>
-              <button className={styles.inspectorClose} onClick={() => setSelected(null)}>&times;</button>
+              <Hint title="Close"><button aria-label="Close" className={styles.inspectorClose} onClick={() => setSelected(null)}><IconX size={16} stroke={1.75} aria-hidden /></button></Hint>
             </div>
             <div className={styles.inspectorMeta}>
               {edge.entries?.length ?? 0} linking article{(edge.entries?.length ?? 0) === 1 ? '' : 's'}
               {edge.confidence ? ` · ${edge.confidence}` : ''}
-              {edge.provenance === 'analyst_confirmed' ? ' ✓' : edge.provenance === 'co_occurrence' ? ' · inferred' : ''}
+              {edge.provenance === 'analyst_confirmed' ? <IconCheck size={14} stroke={1.75} aria-hidden /> : edge.provenance === 'co_occurrence' ? ' · inferred' : ''}
             </div>
             <div className={styles.inspectorList}>
               {(edge.entries ?? []).map((entry) => (
@@ -975,7 +983,7 @@ function EntityGraphInner({
         <div className={styles.settingsPanel}>
           <div className={styles.settingsPanelHeader}>
             <span>Graph Settings</span>
-            <button className={styles.settingsPanelClose} onClick={() => setShowSettings(false)}>&times;</button>
+            <Hint title="Close"><button aria-label="Close" className={styles.settingsPanelClose} onClick={() => setShowSettings(false)}><IconX size={16} stroke={1.75} aria-hidden /></button></Hint>
           </div>
 
           {!storyActive && (

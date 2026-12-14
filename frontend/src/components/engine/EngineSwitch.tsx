@@ -1,3 +1,4 @@
+import { IconPlayerPlayFilled, IconPlayerStopFilled } from "@tabler/icons-react";
 import { toast } from "sonner";
 
 import {
@@ -62,7 +63,7 @@ export function EngineSwitch() {
       title={stopped ? "Start all background work again" : "Stop all background work"}
     >
       <span className={styles.icon} aria-hidden>
-        {stopped ? "▶" : "■"}
+        {stopped ? <IconPlayerPlayFilled size={14} aria-hidden /> : <IconPlayerStopFilled size={14} aria-hidden />}
       </span>
       {stopped ? "Start engine" : "Stop engine"}
     </button>

@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { trackRouteFallback } from "@/hooks/useLoadingBar";
 import { Spinner } from "@/components/primitives";
 import { getRouteLabel } from "@/utils/routeLabels";
 import styles from "./RouteFallback.module.css";
@@ -22,6 +24,9 @@ export function RouteFallback({ label, inline }: RouteFallbackProps) {
   const { pathname, search } = useLocation();
   const resolved = label ?? getRouteLabel(pathname + search);
   const message = resolved ? `Loading ${resolved}…` : "Loading…";
+
+  // Feeds the header's loading bar for as long as this fallback is on screen.
+  useEffect(() => trackRouteFallback(), []);
 
   return (
     <div

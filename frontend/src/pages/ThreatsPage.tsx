@@ -1,3 +1,4 @@
+import { IconChevronRight, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
@@ -73,7 +74,7 @@ export function ThreatsPage() {
           <div className={styles.headerActions}>
             {tab === "vulns" && (
               <button className={styles.manageBtn} onClick={() => setManageStack(true)}>
-                Manage stack <span className="caret-glyph">▸</span>
+                Manage stack <span className="caret-glyph"><IconChevronRight size={14} stroke={1.75} aria-hidden /></span>
               </button>
             )}
             <Segmented<Tab>
@@ -101,7 +102,7 @@ export function ThreatsPage() {
             <div className={styles.slideHead}>
               <span>Manage stack</span>
               <button className={styles.closeBtn} onClick={() => setManageStack(false)} aria-label="Close">
-                ×
+                <IconX size={14} stroke={1.75} aria-hidden />
               </button>
             </div>
             <div className={styles.slideBody}>

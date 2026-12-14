@@ -26,6 +26,27 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.example.intelfeed.theme.CyberAmber
+import com.example.intelfeed.theme.CyberGreen
+import com.example.intelfeed.ui.thread.CoverageRow
+import com.example.intelfeed.ui.thread.CoverageSort
+import com.example.intelfeed.ui.thread.coverageRows
+import com.example.intelfeed.ui.thread.newForYou
+import com.example.intelfeed.util.ShareSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +73,7 @@ import com.example.intelfeed.data.model.ThreadBeat
 import com.example.intelfeed.data.model.ThreadDetail
 import com.example.intelfeed.data.model.ThreadMember
 import com.example.intelfeed.theme.CyberBlue
-import com.example.intelfeed.theme.CyberPurple
+import com.example.intelfeed.theme.ThemeEngine
 import com.example.intelfeed.theme.SlateDark700
 import com.example.intelfeed.theme.SlateDark900
 import com.example.intelfeed.theme.TextMuted
@@ -88,13 +109,42 @@ fun ThreadScreen(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary) } },
                 title = {
                     Column {
-                        Text("STORY", fontSize = 11.sp, color = CyberPurple, fontWeight = FontWeight.Bold)
+                        Text("STORY", fontSize = 11.sp, color = ThemeEngine.domainAccentColor("intel"), fontWeight = FontWeight.Bold)
                         Text(detail?.title ?: fallbackTitle ?: "Story", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 actions = {
+                    // The web story page's top bar: Bookmark, Star, Read, then More (Share). Star and bookmark need a server that has them.
+                    detail?.isBookmarked?.let { on ->
+                        IconButton(onClick = viewModel::toggleBookmark) {
+                            Icon(if (on) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = if (on) "Remove the story's bookmark" else "Bookmark the story", tint = if (on) CyberBlue else TextSecondary)
+                        }
+                    }
+                    detail?.isStarred?.let { on ->
+                        IconButton(onClick = viewModel::toggleStar) {
+                            Icon(if (on) Icons.Default.Star else Icons.Default.StarBorder, contentDescription = if (on) "Unstar the story" else "Star the story", tint = if (on) CyberAmber else TextSecondary)
+                        }
+                    }
                     if (detail != null && detail.members.any { !it.isRead }) {
                         IconButton(onClick = viewModel::markAllRead) { Icon(Icons.Default.DoneAll, contentDescription = "Mark the whole story read", tint = TextSecondary) }
+                    }
+                    if (detail?.id != null) {
+                        val context = LocalContext.current
+                        var menuOpen by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More", tint = TextSecondary) }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Share story") },
+                                    leadingIcon = { Icon(Icons.Default.Share, null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        val title = detail.title ?: "Story"
+                                        viewModel.createShareLink { link -> ShareSheet.shareText(context, "$title\n$link", title) }
+                                    }
+                                )
+                            }
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = SlateDark900)
@@ -104,9 +154,14 @@ fun ThreadScreen(
         containerColor = SlateDark900
     ) { padding ->
         when {
-            detail == null && state.loading -> LoadingBox(Modifier.padding(padding), color = CyberPurple)
+            detail == null && state.loading -> LoadingBox(Modifier.padding(padding), color = ThemeEngine.domainAccentColor("intel"))
             detail == null -> ErrorState(state.error ?: "This story couldn't be loaded.", onRetry = viewModel::load, modifier = Modifier.padding(padding).fillMaxSize())
-            else -> ThreadBody(detail, Modifier.padding(padding), onOpenEntry, onOpenEntity, onOpenThread, onMarkAllRead = viewModel::markAllRead)
+            else -> ThreadBody(
+                detail, Modifier.padding(padding), onOpenEntry, onOpenEntity, onOpenThread,
+                onMarkAllRead = viewModel::markAllRead,
+                coverageSort = state.coverageSort,
+                onCoverageSort = viewModel::setCoverageSort
+            )
         }
     }
 }
@@ -119,13 +174,14 @@ private fun ThreadBody(
     onOpenEntry: (String, List<String>) -> Unit,
     onOpenEntity: (EntityType, String, String) -> Unit,
     onOpenThread: (String, String?) -> Unit,
-    onMarkAllRead: () -> Unit
+    onMarkAllRead: () -> Unit,
+    coverageSort: CoverageSort,
+    onCoverageSort: (CoverageSort) -> Unit
 ) {
-    // Newest coverage first; echoes (syndicated copies) last.
-    val members = remember(detail.members) {
-        detail.members.sortedWith(compareBy<ThreadMember> { it.role == "echo" }.thenByDescending { it.publishedAt ?: "" })
-    }
-    val memberIds = members.map { it.entryId }
+    val coverage = remember(detail.members, coverageSort) { coverageRows(detail.members, coverageSort) }
+    val fresh = remember(detail.members) { newForYou(detail.members) }
+    // Paging in the reader follows the coverage list's order.
+    val memberIds = coverage.filterIsInstance<CoverageRow.Article>().map { it.member.entryId }
     val titles = detail.members.associate { it.entryId to it.title }
     val unread = detail.members.count { !it.isRead }
 
@@ -134,63 +190,113 @@ private fun ThreadBody(
     LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item(key = "header") {
             Column {
-                Text(detail.title ?: "Story", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 28.sp)
+                // The web story header: status and date range, who reported it first, title, summary, then the stats.
+                val origin = detail.members.firstOrNull { it.role == "origin" } ?: detail.members.minByOrNull { it.publishedAt ?: "\uFFFF" }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    detail.status?.let { status ->
+                        Text(
+                            status.uppercase(Locale.US),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = if (status == "active" || status == "open") CyberBlue else TextMuted
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    val range = listOfNotNull(detail.firstSeen, detail.lastSeen).map { DateUtils.dayLabel(it) }.distinct()
+                    if (range.isNotEmpty()) Text(range.joinToString(" to "), fontSize = 12.sp, color = TextMuted)
+                }
+                origin?.let { o ->
+                    (o.source ?: o.feedTitle)?.let { Text("first reported by $it", fontSize = 12.sp, color = TextMuted, modifier = Modifier.padding(top = 2.dp)) }
+                }
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    listOfNotNull(
-                        "${detail.sourceCount} outlets",
-                        "${detail.members.size.coerceAtLeast(detail.entryCount)} articles",
-                        if (unread > 0) "$unread unread" else "all read",
-                        detail.lastSeen?.let { "updated ${DateUtils.formatRelativeTime(it)}" }
-                    ).joinToString(" · "),
-                    fontSize = 13.sp,
-                    color = TextMuted
-                )
+                Text(detail.title ?: "Story", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 30.sp)
                 detail.summary?.takeIf { it.isNotBlank() }?.let {
                     Spacer(Modifier.height(10.dp))
                     Text(it, fontSize = 15.sp, color = TextSecondary, lineHeight = 22.sp)
                 }
+                Spacer(Modifier.height(10.dp))
+                val y = detail.threadYield
+                Text(
+                    listOfNotNull(
+                        "${detail.members.size.coerceAtLeast(detail.entryCount)} articles",
+                        "${detail.sourceCount} outlets",
+                        if (unread > 0) "$unread unread" else "all read",
+                        y?.techniques?.takeIf { it > 0 }?.let { "$it techniques" },
+                        y?.cves?.takeIf { it > 0 }?.let { "$it CVEs" },
+                        y?.rules?.takeIf { it > 0 }?.let { "$it rules" },
+                        y?.echoesFolded?.takeIf { it > 0 }?.let { "$it re-reports grouped" }
+                    ).joinToString(" · "),
+                    fontSize = 13.sp,
+                    color = TextMuted
+                )
                 if (detail.keyEntities.isNotEmpty()) {
-                    SectionHeader("Key entities")
+                    Spacer(Modifier.height(12.dp))
+                    // Entity chips with how many of the story's articles mention each, as on the web.
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         detail.keyEntities.take(16).forEach { ke ->
                             val type = EntityType.fromKey(ke.entityType)
                             val id = ke.entityId
-                            if (type != null && id != null) Pill(ke.label, type.color(), onClick = { onOpenEntity(type, id, ke.label) })
-                            else Pill(ke.label, TextSecondary)
+                            val label = if (ke.count > 0) "${ke.label}  ${ke.count}" else ke.label
+                            if (type != null && id != null) Pill(label, type.color(), onClick = { onOpenEntity(type, id, ke.label) })
+                            else Pill(label, TextSecondary)
                         }
-                    }
-                }
-                detail.threadYield?.let { y ->
-                    val parts = listOfNotNull(
-                        y.cves.takeIf { it > 0 }?.let { "$it CVEs" },
-                        y.techniques.takeIf { it > 0 }?.let { "$it techniques" },
-                        y.products.takeIf { it > 0 }?.let { "$it products" },
-                        y.rules.takeIf { it > 0 }?.let { "$it detection rules" },
-                        y.echoesFolded.takeIf { it > 0 }?.let { "$it duplicate reports folded" }
-                    )
-                    if (parts.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        Text("Across the coverage: " + parts.joinToString(", "), fontSize = 13.sp, color = TextMuted)
                     }
                 }
             }
         }
 
+        if (fresh.isNotEmpty() && fresh.size < detail.members.size) {
+            item(key = "fresh-header", contentType = "header") { SectionHeader("New for you") }
+            items(fresh, key = { "f:" + it.entryId }, contentType = { "member" }) { member ->
+                MemberRow(member, nested = false, onClick = { onOpenEntry(member.entryId, memberIds) })
+            }
+        }
+
         if (detail.beats.isNotEmpty()) {
-            item(key = "beats-header", contentType = "header") { SectionHeader("What happened") }
+            item(key = "beats-header", contentType = "header") { SectionHeader("Timeline") }
             items(sortedBeats, key = { "beat:" + (it.id ?: it.position.toString()) }, contentType = { "beat" }) { beat ->
                 BeatRow(beat, titles, onOpen = { id -> onOpenEntry(id, memberIds) })
             }
         }
 
         item(key = "coverage-header", contentType = "header") {
-            SectionHeader("Coverage (${members.size})", trailing = {
-                if (unread > 0) TextButton(onClick = onMarkAllRead) { Text("Mark all read") }
-            })
+            Column {
+                SectionHeader("Coverage · ${detail.members.size} articles", trailing = {
+                    if (unread > 0) TextButton(onClick = onMarkAllRead) { Text("Mark all read") }
+                })
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    CoverageSort.entries.forEachIndexed { index, sort ->
+                        SegmentedButton(
+                            selected = coverageSort == sort,
+                            onClick = { onCoverageSort(sort) },
+                            shape = SegmentedButtonDefaults.itemShape(index, CoverageSort.entries.size),
+                            colors = SegmentedButtonDefaults.colors(
+                                activeContainerColor = CyberBlue.copy(alpha = 0.16f),
+                                activeContentColor = TextPrimary,
+                                activeBorderColor = SlateDark700,
+                                inactiveContainerColor = SlateDark900,
+                                inactiveContentColor = TextSecondary,
+                                inactiveBorderColor = SlateDark700
+                            ),
+                            icon = {},
+                            label = { Text(sort.label, fontSize = 13.sp) }
+                        )
+                    }
+                }
+            }
         }
-        items(members, key = { "m:" + it.entryId }, contentType = { "member" }) { member ->
-            MemberRow(member, onClick = { onOpenEntry(member.entryId, memberIds) })
+        items(coverage, key = { it.key }, contentType = { if (it is CoverageRow.Outlet) "outlet" else "member" }) { row ->
+            when (row) {
+                is CoverageRow.Outlet -> Text(
+                    "${row.name} · ${row.count}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextMuted,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                )
+                is CoverageRow.Article -> MemberRow(row.member, nested = row.nested, onClick = { onOpenEntry(row.member.entryId, memberIds) })
+            }
         }
 
         if (detail.nearest.isNotEmpty()) {
@@ -198,7 +304,7 @@ private fun ThreadBody(
             items(detail.nearest, key = { "n:" + it.slug }, contentType = { "nearest" }) { near ->
                 CardSurface(modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpenThread(near.slug, near.title) }) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AutoStories, contentDescription = null, tint = CyberPurple, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.AutoStories, contentDescription = null, tint = ThemeEngine.domainAccentColor("intel"), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(near.title ?: near.slug, fontSize = 14.sp, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -220,7 +326,7 @@ private fun BeatRow(beat: ThreadBeat, titles: Map<String, String>, onOpen: (Stri
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 4.dp)) {
         // Timeline rail, as tall as the beat's text.
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(18.dp).fillMaxHeight()) {
-            Box(Modifier.padding(top = 5.dp).size(10.dp).background(CyberPurple, CircleShape))
+            Box(Modifier.padding(top = 5.dp).size(10.dp).background(ThemeEngine.domainAccentColor("intel"), CircleShape))
             Box(Modifier.width(2.dp).weight(1f).background(SlateDark700))
         }
         Spacer(Modifier.width(10.dp))
@@ -231,7 +337,7 @@ private fun BeatRow(beat: ThreadBeat, titles: Map<String, String>, onOpen: (Stri
                     beat.kind?.replace('_', ' ')?.replaceFirstChar { it.titlecase(Locale.US) }
                 ).joinToString(" · "),
                 fontSize = 12.sp,
-                color = CyberPurple,
+                color = ThemeEngine.domainAccentColor("intel"),
                 fontWeight = FontWeight.SemiBold
             )
             beat.headline?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, lineHeight = 20.sp) }
@@ -249,8 +355,9 @@ private fun BeatRow(beat: ThreadBeat, titles: Map<String, String>, onOpen: (Stri
 }
 
 @Composable
-private fun MemberRow(member: ThreadMember, onClick: () -> Unit) {
-    CardSurface(modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
+private fun MemberRow(member: ThreadMember, nested: Boolean, onClick: () -> Unit) {
+    // A re-report sits indented under the article it repeats.
+    CardSurface(modifier = Modifier.padding(start = if (nested) 20.dp else 0.dp, top = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!member.isRead) {
@@ -262,7 +369,7 @@ private fun MemberRow(member: ThreadMember, onClick: () -> Unit) {
                     fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
                 when (member.role) {
-                    "origin" -> Pill("First to report", CyberPurple)
+                    "origin" -> Pill("First to report", ThemeEngine.domainAccentColor("intel"))
                     "echo" -> Pill("Re-report", TextMuted)
                     else -> Unit
                 }

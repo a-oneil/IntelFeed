@@ -19,7 +19,7 @@ interface PanelProps {
   padding?: PanelPadding;
   /** Which surface pair to sit on. "default" is --bg-secondary/--border, which the codebase uses far more than the card pair; "card" opts into --card-bg/--card-border. */
   surface?: PanelSurface;
-  /** "display" (default) is the app's house style: `index.css` sets `h1,h2,h3 { font-family: var(--font-display) }` globally, so existing card headings already render in the monospace face. "heading" switches to the BODY face at --fs-lg, which is the exception, not the norm. */
+  /** "display" (default) is the house style: the heading font (JetBrains Mono unless the user picks another) at --fs-md. "heading" is the interface font at --fs-lg / 600, for settings and dashboard card headings. */
   titleVariant?: "display" | "heading";
   /** Panels hosting a tooltip, popover or dropdown that overflows the card must set "visible". Doing this with a consumer className instead relies on bundler chunk order to win the cascade, so a chunking change could silently clip the content. */
   overflow?: "hidden" | "visible";

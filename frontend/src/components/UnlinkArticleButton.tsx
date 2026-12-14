@@ -1,8 +1,10 @@
+import { IconX } from "@tabler/icons-react";
 import { useUnlinkEntity } from "@/hooks/useIntelligence";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { useIsVisitor } from "@/stores/authStore";
 import styles from "./UnlinkArticleButton.module.css";
 
+import { Hint } from "@/components/primitives";
 type EntityType =
   | "ttp"
   | "cve"
@@ -35,20 +37,22 @@ export function UnlinkArticleButton({
   if (isVisitor) return null;
 
   return (
-    <button
-      className={styles.unlinkBtn}
-      title="Unlink"
-      onClick={(e) => {
-        e.stopPropagation();
-        undoableDelete({
-          label: "Article link",
-          key: `unlink-${entryId}-${entityId}`,
-          onDelete: () => unlink.mutate({ entryId, entityId, entityType }),
-        });
-      }}
-      disabled={unlink.isPending}
-    >
-      {unlink.isPending ? "..." : "\u2717"}
-    </button>
+    <Hint title="Unlink">
+      <button
+        className={styles.unlinkBtn}
+        aria-label="Unlink"
+        onClick={(e) => {
+          e.stopPropagation();
+          undoableDelete({
+            label: "Article link",
+            key: `unlink-${entryId}-${entityId}`,
+            onDelete: () => unlink.mutate({ entryId, entityId, entityType }),
+          });
+        }}
+        disabled={unlink.isPending}
+      >
+        {unlink.isPending ? "..." : <IconX size={14} stroke={1.75} aria-hidden />}
+      </button>
+    </Hint>
   );
 }

@@ -3,6 +3,7 @@
  *
  * The field list is derived from the same entityProfileConfig the profile header reads: the display name (when the type's identity isn't an external id), the alias list, every click-to-edit signal badge, the identity meta fields, and the description. Only fields the operator actually changed are sent, so a value the row payload didn't carry can never be blanked by saving.
  */
+import { IconX } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useUpdateEntity, EDITABLE_ENTITY_TYPES } from "@/hooks/useEntityProfile";
@@ -153,7 +154,7 @@ export function EntityEditModal({
             <div className={styles.subtitle}>{getEntityLabel(entityType)}</div>
           </div>
           <button className={styles.close} onClick={onClose} aria-label="Close">
-            ✕
+            <IconX size={14} stroke={1.75} aria-hidden />
           </button>
         </div>
 

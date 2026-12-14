@@ -505,8 +505,6 @@ _DIRECT_HTTP_ALLOWED = {
     # Re-imports rule files from GitHub repos the rule importer already
     # tracks; part of detection-rule import, not an enrichment source.
     ("workers/maintenance.py", "_backfill_rule_attack_mappings"),
-    # The Piper TTS sidecar on the compose network.
-    ("workers/tts_tasks.py", "_synthesize"),
 }
 
 

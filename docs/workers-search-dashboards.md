@@ -67,7 +67,7 @@ engine = create_async_engine(
 
 ### Task Catalog and Schedules
 
-`JOB_REGISTRY` (`backend/app/workers/job_registry.py:45`) lists all **83** scheduled jobs. Each has a task, a description, a category, a default schedule and, where it has them, the `settings_keys` that tune it. The Engine → Jobs screen reads it and shows those settings next to the job. Every setting named there is listed in [engine-settings.md](engine-settings.md#setting--scheduled-job).
+`JOB_REGISTRY` (`backend/app/workers/job_registry.py:45`) lists all **85** scheduled jobs. Each has a task, a description, a category, a default schedule and, where it has them, the `settings_keys` that tune it. The Engine → Jobs screen reads it and shows those settings next to the job. Every setting named there is listed in [engine-settings.md](engine-settings.md#setting--scheduled-job).
 
 All times are UTC. "AI" means the job calls an AI provider. "(`ai` queue)" means that work runs on the `ai` worker.
 
@@ -85,6 +85,7 @@ All times are UTC. "AI" means the job calls an AI provider. "(`ai` queue)" means
 | Task | Default schedule | What it does |
 |------|------------------|--------------|
 | `refresh_autolinker_vocabulary` | Every 30 min | Rebuild the entity-matching dictionary (Aho-Corasick automaton) |
+| `learn_cve_nicknames` | Hourly at :40 | Add the vulnerability nicknames (such as Log4Shell) that enough feeds tie to a CVE id to that CVE's aliases, then link the articles that use the name. Tuned by `cve_nickname_learning_enabled` and `cve_nickname_min_feeds` |
 | `rebuild_entity_profiles` | Daily 03:30 | Rebuild entity correlation profiles |
 | `archive_correlation_events` | Daily 04:45 | Archive old correlation events |
 | `check_requirement_expiry_task` | Daily 00:30 | Expire intelligence requirements past their date |
@@ -159,7 +160,7 @@ When `sync_cybergeist_feeds` creates new entities, it queues `refresh_autolinker
 | `decay_relationship_confidence` | Sunday 03:45 | Demote co-occurrence relationships with no recent evidence from probable to possible |
 | `rebuild_rule_coverage` | Daily 03:50 | Re-match detection rules to the CVEs, techniques and actors they cover (`rule_coverage`) |
 | `evict_image_cache` | Daily 04:10 | Delete cached images past their TTL |
-| `evict_tts_cache` | Daily 04:15 | Delete read-aloud (Piper) audio past its TTL or over the size cap |
+| `evict_tts_cache` | Daily 04:15 | Delete read-aloud audio past its TTL or over the size cap |
 | `rollup_targeted_sectors` | Daily 04:20 | Derive actor and malware target-sector claims from the victim sectors on their articles; rebuild the `targeted_sectors` cache |
 | `cleanup_telegram_media` | Sunday 04:20 | Delete Telegram media whose entry is gone |
 | `evict_old_telegram_media` | Daily 04:25 | Delete Telegram media files older than the TTL (entries are kept) |
@@ -192,7 +193,7 @@ When `sync_cybergeist_feeds` creates new entities, it queues `refresh_autolinker
 
 ### Beat Schedule and Runtime Overrides
 
-`build_beat_schedule()` (`backend/app/workers/job_registry.py:675`) builds the schedule when beat starts:
+`build_beat_schedule()` (`backend/app/workers/job_registry.py:685`) builds the schedule when beat starts:
 
 1. Read overrides from the Redis key `intelfeed:job_schedule_overrides`.
 2. For each job, skip it if the override disables it, or if it has `enabled_by_default: False` and no override turns it on.
@@ -383,7 +384,7 @@ A query with `OR` between parts may become several **branches**. Each branch is 
 
 `unified_search` reads entries straight from PostgreSQL (`_fetch_entries_by_ids`) when:
 
-1. **`sort:radar`** is used. It orders by `priority_score`, which is not in the index. Entries with no score are left out, and the order matches the Priority Queue.
+1. **`sort:radar`** is used. It orders by `priority_score`, which is not in the index. Entries with no score are left out, and the order matches the Priority sort.
 2. **There is nothing for the index to search**: an ID set exists but there is no text and no indexed filter (an entity-only query, or a bare `signal:under_reported`).
 3. **There are more than 500 IDs** (`MEILI_ID_FILTER_CAP`). That is the most the `id IN [...]` filter carries, so a larger set would be cut off.
 
@@ -625,7 +626,7 @@ Recurring:
   Every 30 min    sync_ransomware_victims, refresh_autolinker_vocabulary, refresh_claude_auth_status,
                   retry_untranslated_entries, submit_analysis_batches
   Hourly          run_cve_nvd_refresh (:00), refresh_correlation_cache (:10), run_cvelist_backfill (:20),
-                  run_cvelist_delta_sync (:40), run_osv_delta_sync (:40)
+                  run_cvelist_delta_sync (:40), run_osv_delta_sync (:40), learn_cve_nicknames (:40)
   Every 2 h       rebuild_story_threads
   Every 4 h       build_telegram_forward_relationships (:20), sync_entity_search_indexes (:45),
                   run_ransomware_group_profiles (:50)

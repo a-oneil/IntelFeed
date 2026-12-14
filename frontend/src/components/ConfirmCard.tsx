@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconBolt } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBolt, IconCheck, IconX } from "@tabler/icons-react";
 import type { CopilotConfirmRequest } from "@/hooks/useAI";
 import { Chip } from "./primitives";
 import styles from "./ConfirmCard.module.css";
@@ -59,7 +59,7 @@ export function ConfirmCard({
       aria-label="Confirm proposed action"
     >
       <div className={styles.head}>
-        <span className={styles.badge}><IconBolt size="1em" stroke={1.75} aria-hidden /> Proposed write</span>
+        <span className={styles.badge}><IconBolt size={12} stroke={2} aria-hidden /> Proposed write</span>
         <Chip className={styles.actionType} truncate>
           {actionLabel(request.tool_name)}
         </Chip>
@@ -115,14 +115,14 @@ export function ConfirmCard({
         <div className={styles.resolved}>
           {state.status === "executed" && (
             <span className={styles.resolvedOk}>
-              ✓ {state.summary}
+              <IconCheck size={12} stroke={2} aria-hidden /> {state.summary}
             </span>
           )}
           {state.status === "cancelled" && (
-            <span className={styles.resolvedMuted}>✕ Canceled</span>
+            <span className={styles.resolvedMuted}><IconX size={12} stroke={2} aria-hidden /> Canceled</span>
           )}
           {state.status === "error" && (
-            <span className={styles.resolvedError}><IconAlertTriangle size="1em" stroke={1.75} aria-hidden /> {state.message}</span>
+            <span className={styles.resolvedError}><IconAlertTriangle size={14} stroke={1.75} aria-hidden /> {state.message}</span>
           )}
         </div>
       )}

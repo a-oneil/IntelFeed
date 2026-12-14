@@ -27,7 +27,7 @@ class WidgetErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ color: "var(--text-muted)", fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", height: "100%" }}>
+        <div style={{ color: "var(--text-muted)", fontSize: "var(--fs-md)", display: "flex", alignItems: "center", justifyContent: "center", height: "100%" }}>
           Widget failed to load
         </div>
       );
@@ -72,7 +72,7 @@ function WidgetContent({ widget, timeRange, timeRangeStart, timeRangeEnd }: Prop
 
   const def = getWidgetDefinition(widget.widget_type);
   if (!def) {
-    return <div style={{ color: "var(--text-muted)", fontSize: 13 }}>Unknown widget: {widget.widget_type}</div>;
+    return <div style={{ color: "var(--text-muted)", fontSize: "var(--fs-md)" }}>Unknown widget: {widget.widget_type}</div>;
   }
 
   const Component = def.component;

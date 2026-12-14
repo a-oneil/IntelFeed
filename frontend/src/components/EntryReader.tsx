@@ -1,11 +1,34 @@
-import { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import {
+  IconArrowBackUp,
+  IconArrowRight,
+  IconDots,
+  IconDownload,
+  IconExternalLink,
+  IconFilePlus,
+  IconFolder,
+  IconLanguage,
+  IconListDetails,
+  IconNotes,
+  IconPlayerPlayFilled,
+  IconRoute,
+  IconSearch,
+  IconShare,
+  IconShieldCheck,
+  IconSparkles,
+  IconTag,
+  IconAffiliateFilled,
+  IconTypography,
+  IconVolume,
+  type IconProps,
+} from "@tabler/icons-react";
+import { useState, useMemo, useRef, useEffect, useCallback, type ComponentType } from "react";
 import { toast } from "sonner";
 import api from "@/api/client";
 import { useEntry, useToggleStar, useToggleBookmark, useMarkRead, useMarkUnread, useSimilarEntries, useTranslateEntry } from "@/hooks/useEntries";
 import { useFeeds } from "@/hooks/useFeeds";
 import { exportEntry } from "@/hooks/useExport";
-import { useUIStore } from "@/stores/uiStore";
-import { adjacentEntryId } from "@/utils/entryNavigation";
+import { useUIStore, type ReaderPanel } from "@/stores/uiStore";
+import { adjacentEntryId, parseNavKey } from "@/utils/entryNavigation";
 import { useOpenSavedSearch } from "@/hooks/useOpenSavedSearch";
 import { usePlayerStore } from "@/stores/playerStore";
 import { useExistingTts, useTts } from "@/hooks/useTts";
@@ -21,16 +44,18 @@ import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { EntryNotePanel } from "@/components/EntryNotePanel";
 import { TagInput } from "@/components/TagInput";
 import { ToolbarDropdown, DropdownItem } from "@/components/ToolbarDropdown";
-import { ResizeHandle } from "@/components/ResizeHandle";
-import { RailToggle } from "@/components/primitives";
+import { ReaderSidePanel, ReaderCloseButton } from "@/components/ReaderSidePanel";
+import { readerPanelMode, ReaderStateToggles, ReaderTabStrip, ReaderToolbarPanels, type ReaderTab } from "@/components/ReaderChrome";
 import { FeedNameMenuButton } from "@/components/FeedNameMenuButton";
-import { EntryPipelineStatus } from "@/components/EntryPipelineStatus";
+import { EntryPipelineStatus, PipelineStageList, useEntryRuns } from "@/components/EntryPipelineStatus";
 import { SignalChip } from "@/components/SignalChip";
 import WorkbenchPanel from "@/components/WorkbenchPanel";
 import EntryAIPanel from "@/components/EntryAIPanel";
 import { GlossaryTooltip } from "@/components/GlossaryTooltip";
-import { ReaderTOC } from "@/components/ReaderTOC";
-import { ArticleSummaryCard } from "@/components/ArticleSummaryCard";
+import { useReaderTOC, ReaderTOCList } from "@/components/ReaderTOC";
+import { AddToCampaignPanel } from "@/components/AddToCampaignPanel";
+import { ArticleSummaryCard, useArticleSummary } from "@/components/ArticleSummaryCard";
+import { ReaderRulesPanel } from "@/components/ReaderRulesPanel";
 import { WhyRankedCard } from "@/components/WhyRankedCard";
 import { InlineEntityHighlighter, type HighlightEntity, type HighlightEntityMeta } from "@/components/InlineEntityHighlighter";
 import { actorMeta, malwareMeta, vendorMeta, productMeta, toolMeta, countryMeta, mitigationMeta, cweMeta, observableMeta } from "@/utils/entityPopoverMeta";
@@ -38,6 +63,7 @@ import { RuleEntryCard } from "@/components/RuleEntryCard";
 import { IntelLevelBadge } from "@/components/IntelLevelBadge";
 import { InfoGradeChip } from "@/components/InfoGradeChip";
 import { EntryIntelBadges } from "@/components/EntryIntelBadges";
+import { ReaderNav } from "@/components/ReaderNav";
 import { SelectionContextMenu } from "@/components/SelectionContextMenu";
 import { CreateEntityPanel } from "@/components/CreateEntityPanel";
 import { AddAliasPanel } from "@/components/AddAliasPanel";
@@ -45,18 +71,45 @@ import { LinkEntityPanel } from "@/components/LinkEntityPanel";
 import { FindInArticle } from "@/components/FindInArticle";
 import { ReaderTypography } from "@/components/ReaderTypography";
 import { SpeechHighlighter } from "@/components/SpeechHighlighter";
-import { useEntryCVEs, useEntryTTPs, useEntryThreatActors, useEntryMalware, useEntryCountries, useEntryVendors, useEntryProducts, useEntryTools, useEntryMitigations, useEntryCWEs, useEntryObservables } from "@/hooks/useIntelligence";
+import { useDetectionRules, useEntryCVEs, useEntryTTPs, useEntryThreatActors, useEntryMalware, useEntryCountries, useEntryVendors, useEntryProducts, useEntryTools, useEntryMitigations, useEntryCWEs, useEntryObservables } from "@/hooks/useIntelligence";
 import { useEntryIntelBadges } from "@/hooks/useEntryIntelBadges";
 import { useIntelStore } from "@/stores/intelStore";
-import { useOpenEntry, useOpenThread } from "@/utils/openEntry";
+import { useOpenEntry, useOpenLinkedEntry, useOpenThread } from "@/utils/openEntry";
+import { keepReaderScroll, registerReaderScroll, restoreReaderScroll } from "@/utils/readerScroll";
 import styles from "./EntryReader.module.css";
+import { SendToReportOptions } from "@/components/SendToReportModal";
+import { EntityOpenProvider } from "@/components/sidePanel/entityOpen";
+import { PanelProfile } from "@/components/sidePanel/PanelProfile";
+import { PanelNavControls } from "@/components/sidePanel/PanelNavControls";
+import type { EntityType } from "@/stores/intelStore";
 import { AsyncStateLoading } from "@/components/AsyncState";
-import { Hint } from "@/components/primitives";
 import { UploadByline, UploadDownloadItem } from "@/components/EntryUploadInfo";
 
 interface EntryReaderProps {
   entryId: string;
 }
+
+type PanelTab = "ai" | "contents" | "intel" | "rules" | "notes" | "tag" | "report" | "campaign" | "pipeline";
+
+/** Panels a visitor (public read-only mode) may open: neither writes nor shows private work. */
+const VISITOR_PANELS = new Set<string>(["intel", "contents"]);
+
+const PANEL_TITLES: Record<string, string> = {
+  ai: "AI",
+  contents: "Contents",
+  intel: "Intel",
+  rules: "Detection rules",
+  notes: "Notes",
+  tag: "Tags",
+  campaign: "Add to campaign",
+  report: "Add to report",
+  pipeline: "Pipeline",
+  create_entity: "Create entity",
+  add_alias: "Add alias",
+  link_entity: "Link entity",
+};
+
+type TabDef = ReaderTab<PanelTab>;
 
 function formatDuration(seconds: number): string {
   const h = Math.floor(seconds / 3600);
@@ -85,6 +138,16 @@ function formatViewCount(count: number): string {
   return `${count} views`;
 }
 
+/** An entity open in the Intel tab. */
+interface IntelEntity {
+  type: EntityType;
+  id: string;
+  label?: string;
+}
+
+/** Article-pane width (px) below which the Aa view settings move into the More menu. The toolbar needs about 400px with the list counter, and more with a long "Story: …" back button, so a narrower pane (such as a reader docked beside a story) uses the menu. */
+const TYPOGRAPHY_IN_MENU_BELOW = 640;
+
 export function EntryReader({ entryId }: EntryReaderProps) {
   const { data: entry, isLoading, error: entryError } = useEntry(entryId);
   const toggleStar = useToggleStar();
@@ -97,35 +160,115 @@ export function EntryReader({ entryId }: EntryReaderProps) {
   // Every "open that other article" link in the reader routes through this: docked in the workbench it swaps the dock's entry, in the feed it moves the list selection. Writing the feed selection while docked would have no visible effect.
   const openEntry = useOpenEntry();
   const openThread = useOpenThread();
-  const openCopilotWith = useUIStore((s) => s.openCopilotWith);
+  // A link inside the article (an echo, "More like this") docks the linked article on the right and keeps this one open.
+  const openLinkedEntry = useOpenLinkedEntry();
   const playTrack = usePlayerStore((s) => s.play);
   // Settings → Reading → "Open links in new tab" (article-body links are handled inside SafeHTML).
   const openLinksNewTab = useReadingPrefs().open_links_new_tab;
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const activeReaderPanel = useUIStore((s) => s.activeReaderPanel);
-  const setActiveReaderPanel = useUIStore((s) => s.setActiveReaderPanel);
-  const sidePanelWidth = useUIStore((s) => s.sidePanelWidth);
-  const setSidePanelWidth = useUIStore((s) => s.setSidePanelWidth);
-  const readerFontSize = useUIStore((s) => s.readerFontSize);
-  const readerLineHeight = useUIStore((s) => s.readerLineHeight);
-  const readerMaxWidth = useUIStore((s) => s.readerMaxWidth);
+  const globalReaderPanel = useUIStore((s) => s.activeReaderPanel);
+  const setGlobalReaderPanel = useUIStore((s) => s.setActiveReaderPanel);
+  // With an article docked beside this one, the shared panel setting belongs to the docked article; this reader keeps a panel of its own so the two never open the same one.
+  const hasDockBeside = useUIStore((s) => !!s.storyDockEntryId && s.storyDockEntryId !== entryId && s.selectedEntryId === entryId);
+  const [ownReaderPanel, setOwnReaderPanel] = useState<ReaderPanel>(null);
+  useEffect(() => {
+    if (!hasDockBeside) setOwnReaderPanel(null);
+  }, [hasDockBeside]);
+  const activeReaderPanel = hasDockBeside ? ownReaderPanel : globalReaderPanel;
+  const setActiveReaderPanel = hasDockBeside ? setOwnReaderPanel : setGlobalReaderPanel;
+  // An entity opened from this article (its hover card, the Intel list) shows in the Intel tab, on top of the list; Back walks down to the list. On a phone the app's full-screen panel shows it instead.
+  const [intelEntityStack, setIntelEntityStack] = useState<IntelEntity[]>([]);
+  useEffect(() => {
+    setIntelEntityStack([]);
+  }, [entryId]);
+  useEffect(() => {
+    if (activeReaderPanel !== "intel") setIntelEntityStack([]);
+  }, [activeReaderPanel]);
+  const openEntityInIntel = useCallback(
+    (type: EntityType, id: string, label?: string) => {
+      setIntelEntityStack((s) => [...s.filter((e) => !(e.type === type && e.id === id)), { type, id, label }]);
+      setActiveReaderPanel("intel");
+    },
+    [setActiveReaderPanel],
+  );
+  const intelEntity = intelEntityStack[intelEntityStack.length - 1];
+  // The panel's Expand rail (offered while an entity is open in it) covers the article; it restores when the entity view goes.
+  const [panelExpanded, setPanelExpanded] = useState(false);
+  useEffect(() => {
+    if (!intelEntity || activeReaderPanel !== "intel") setPanelExpanded(false);
+  }, [intelEntity, activeReaderPanel]);
+  const { reader_font_size: readerFontSize, reader_line_height: readerLineHeight, reader_max_width: readerMaxWidth } = useReadingPrefs();
   const readerHighlightEntities = useUIStore((s) => s.readerHighlightEntities);
+  const readerEntityUnderline = useUIStore((s) => s.readerEntityUnderline);
   const openSavedSearch = useOpenSavedSearch();
   const navIds = useUIStore((s) => s.entryNavigationIds);
   const navigateEntry = useUIStore((s) => s.navigateEntry);
   const navTrail = useUIStore((s) => s.entryNavTrail);
   const navTrailIndex = useUIStore((s) => s.entryNavTrailIndex);
-  const currentNavIndex = navIds.indexOf(entryId);
-  // Prev/Next follow the same list-then-trail rule as j/k, so they stay enabled on an article that dropped out of the list after being auto-marked read, instead of becoming disabled.
-  const hasPrev = !!adjacentEntryId("prev", entryId, navIds, navTrail, navTrailIndex);
-  const hasNext = !!adjacentEntryId("next", entryId, navIds, navTrail, navTrailIndex);
+  const readerNavKeys = useUIStore((s) => s.readerNavKeys);
+  const setSelectedThread = useUIStore((s) => s.setSelectedThread);
+  const navPosition = readerNavKeys.indexOf(entryId);
+  // A story can sit next to this article in the list; ‹ › open it rather than skip over it.
+  const threadNeighbor = (direction: "prev" | "next") => {
+    if (navPosition < 0) return null;
+    const key = readerNavKeys[direction === "next" ? navPosition + 1 : navPosition - 1];
+    const target = key ? parseNavKey(key) : null;
+    return target?.kind === "thread" ? target.slug : null;
+  };
+  // Otherwise Prev/Next follow the same list-then-trail rule as j/k, so they stay enabled on an article that dropped out of the list after being auto-marked read, instead of becoming disabled.
+  const hasPrev = !!threadNeighbor("prev") || !!adjacentEntryId("prev", entryId, navIds, navTrail, navTrailIndex);
+  const hasNext = !!threadNeighbor("next") || !!adjacentEntryId("next", entryId, navIds, navTrail, navTrailIndex);
+  const stepReader = (direction: "prev" | "next") => {
+    const slug = threadNeighbor(direction);
+    if (slug) setSelectedThread(slug);
+    else navigateEntry(direction);
+  };
+  // Opened from a story: the bar leads back to it, and ‹ › step through that story's unread articles (strongest first) instead of the list.
+  const storyReturn = useUIStore((s) => s.storyReturn);
+  const story = storyReturn?.entryIds.includes(entryId) ? storyReturn : null;
+  // Docked on the right in the feed (beside a story, or beside the article it was linked from): the left side is still on screen, so the bar keeps Close (which closes only this article) and stepping stays in the dock.
+  const dockedByStory = useUIStore((s) => s.storyDockEntryId === entryId);
+  // The article docked beside this one, if any: closing this reader hands the main reader to it.
+  const dockBesideId = useUIStore((s) => (s.selectedEntryId === entryId ? s.storyDockEntryId : null));
+  const openStoryArticle = (id: string) =>
+    dockedByStory ? useUIStore.getState().openStoryDock(id) : openEntry(id);
+  const storyPosition = story ? story.unreadIds.indexOf(entryId) : -1;
+  const storyNeighbor = (direction: "prev" | "next") => {
+    if (!story) return undefined;
+    if (direction === "prev") return storyPosition > 0 ? story.unreadIds[storyPosition - 1] : undefined;
+    // From an article that was already read, "next" starts at the strongest unread one.
+    return story.unreadIds[storyPosition + 1];
+  };
   const { data: feedsData } = useFeeds();
   const { data: glossaryMatches } = useDetectGlossaryTerms(entryId);
   const articleContentRef = useRef<HTMLDivElement>(null);
   const articleHeaderRef = useRef<HTMLElement>(null);
   const autoOpenIntelPanel = useIntelStore((s) => s.autoOpenIntelPanel);
   const isMobile = useIsMobile();
-  const [sidePanelMaximized, setSidePanelMaximized] = useState(false);
+  // The reader is resizable and sits beside the entry list and the side panel, so the toolbar
+  // goes by the article pane's own width, not the window's. Below the threshold the Aa
+  // button moves into the More menu.
+  const [entryPaneEl, setEntryPaneEl] = useState<HTMLDivElement | null>(null);
+  const [entryPaneWidth, setEntryPaneWidth] = useState(0);
+  useEffect(() => {
+    if (!entryPaneEl || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setEntryPaneWidth(e.contentRect.width));
+    ro.observe(entryPaneEl);
+    return () => ro.disconnect();
+  }, [entryPaneEl]);
+  const typographyInMenu = entryPaneWidth > 0 && entryPaneWidth < TYPOGRAPHY_IN_MENU_BELOW;
+  // The article's scroll area is registered so a promotion (the docked article becoming the main one) can carry the reading position across the remount.
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!scrollEl) return;
+    restoreReaderScroll(entryId, scrollEl);
+    return registerReaderScroll(entryId, scrollEl);
+  }, [scrollEl, entryId]);
+  const moreAnchorRef = useRef<HTMLDivElement>(null);
+  const [typographyOpen, setTypographyOpen] = useState(false);
+  useEffect(() => {
+    if (!typographyInMenu) setTypographyOpen(false);
+  }, [typographyInMenu]);
   const [noteInitialContent, setNoteInitialContent] = useState<string | undefined>(undefined);
   const [noteKey, setNoteKey] = useState(0);
   const [entityInitialText, setEntityInitialText] = useState<string | undefined>(undefined);
@@ -151,9 +294,9 @@ export function EntryReader({ entryId }: EntryReaderProps) {
   // Public read-only mode: a visitor can only read. No personal state, no AI, nothing that writes or makes the server do work.
   const isVisitor = useIsVisitor();
   const existingAudio = useExistingTts(entryId, isVisitor);
-  // The Intel panel is the only one a visitor gets (AI, notes, tags and the entity tools all write or show private work); a shortcut or a persisted choice from a signed-in session must not open another.
+  // Intel and Contents are the only panels a visitor gets (AI, notes, tags, rules, campaigns, the pipeline and the entity tools all write or show private work); a shortcut or a persisted choice from a signed-in session must not open another.
   useEffect(() => {
-    if (isVisitor && activeReaderPanel && activeReaderPanel !== "intel") setActiveReaderPanel(null);
+    if (isVisitor && activeReaderPanel && !VISITOR_PANELS.has(activeReaderPanel)) setActiveReaderPanel(null);
   }, [isVisitor, activeReaderPanel, setActiveReaderPanel]);
   const isTtsForThisEntry =
     playerMode === "audio" && currentTrack?.kind === "tts" && currentTrack?.entryId === entryId;
@@ -170,10 +313,9 @@ export function EntryReader({ entryId }: EntryReaderProps) {
     }
   }, [entryId]);
 
-  // Reset find and similar when entry changes (speech keeps playing in the bottom bar)
+  // Reset find when the entry changes (speech keeps playing in the bottom bar)
   useEffect(() => {
     setShowFind(false);
-    setShowSimilar(false);
     setShowTranslated(!!entry?.translated_html);
   }, [entryId, entry?.translated_html]);
 
@@ -242,11 +384,13 @@ export function EntryReader({ entryId }: EntryReaderProps) {
   const { data: entryProducts } = useEntryProducts(entryId);
   const { data: entryTools } = useEntryTools(entryId);
   const { data: entryMitigations } = useEntryMitigations(entryId);
-  const [showSimilar, setShowSimilar] = useState(false);
-  const { data: similarData, isLoading: similarLoading } = useSimilarEntries(
-    entryId,
-    showSimilar,
-  );
+  // "More like this" loads with the article, so the footer shows real neighbours without a click.
+  const { data: similarData, isLoading: similarLoading } = useSimilarEntries(entryId, !!entry);
+  // Tab-strip badges. Both queries share their cache with the panels they label (Rules, Pipeline).
+  const { data: entryRulesData } = useDetectionRules({ entry_id: entryId }, { enabled: !isVisitor && !!entryId });
+  const { data: entryRuns } = useEntryRuns(entryId, !isVisitor);
+  const summary = useArticleSummary(entryId, !isVisitor);
+
 
   const highlightEntities = useMemo<HighlightEntity[]>(() => {
     const entities: HighlightEntity[] = [];
@@ -387,6 +531,7 @@ export function EntryReader({ entryId }: EntryReaderProps) {
     enabled: isMobile,
   });
 
+
   const getArticleParagraphs = useCallback((): string[] => {
     return extractSpeechParagraphs(articleContentRef.current, entry?.title);
   }, [entry?.title]);
@@ -417,6 +562,13 @@ export function EntryReader({ entryId }: EntryReaderProps) {
       nonEmptyIndex++;
     }
   }, [isSpeechForThisEntry, entry?.title, requestSpeechSkip]);
+
+  // Headings for the Contents panel. Called before the loading returns below so the hook order never changes.
+  const toc = useReaderTOC(
+    articleContentRef,
+    (entry?.content_text || entry?.content_html || "").length,
+    `${entryId}:${isLoading ? "loading" : "ready"}`,
+  );
 
   if (isLoading) {
     return <AsyncStateLoading label="Loading article…" />;
@@ -461,238 +613,359 @@ export function EntryReader({ entryId }: EntryReaderProps) {
 
   const isCurrentlyPlaying = currentTrack?.mediaId === audioMedia?.id;
 
-  const togglePanel = (panel: "intel" | "ai" | "notes" | "tag") => {
+  const togglePanel = (panel: PanelTab) => {
     setActiveReaderPanel(activeReaderPanel === panel ? null : panel);
   };
 
-  return (
-    <div className={styles.readerContainer} ref={swipeRef}>
-      <article className={styles.articlePane} style={articlePaneStyle}>
-        <div className={styles.topBar}>
-          <button
-            className={styles.closeBtn}
-            onClick={() => {
-              // The reader also lives docked in the workbench, where Close must clear that dock's entry rather than the main list selection.
-              setSelectedEntry(null);
-              useIntelStore.getState().closeWorkbenchReader();
-            }}
-          >
-            {isMobile ? (
-              <>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
-                Back
-              </>
-            ) : (
-              "Close"
-            )}
-          </button>
-          <div className={styles.entryNav}>
-            <button
-              className={styles.navBtn}
-              onClick={() => navigateEntry("prev")}
-              disabled={!hasPrev}
-              title="Previous entry (k)"
-              aria-label="Previous entry"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-            <span className={styles.navPosition}>{currentNavIndex >= 0 ? currentNavIndex + 1 : "–"}/{navIds.length}</span>
-            <button
-              className={styles.navBtn}
-              onClick={() => navigateEntry("next")}
-              disabled={!hasNext}
-              title="Next entry (j)"
-              aria-label="Next entry"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
-            </button>
-          </div>
-          <div className={styles.topBarActions}>
-            {!isVisitor && (<>
-            <button
-              className={`${styles.labelBtn} ${entry.is_starred ? styles.labelBtnActive : ""}`}
-              onClick={() => toggleStar.mutate(entryId)}
-              title={`${entry.is_starred ? "Unstar" : "Star"} this article (s)`}
-            >
-              {entry.is_starred ? "Unstar" : "Star"}
-            </button>
-            <button
-              className={styles.labelBtn}
-              onClick={() => entry.is_read ? markUnread.mutate(entryId) : markRead.mutate(entryId)}
-              title={`Mark ${entry.is_read ? "unread" : "read"} (m)`}
-            >
-              {entry.is_read ? "Unread" : "Read"}
-            </button>
-            <button
-              className={`${styles.labelBtn} ${entry.is_bookmarked ? styles.labelBtnActive : ""}`}
-              onClick={() => toggleBookmark.mutate(entryId)}
-              title={`${entry.is_bookmarked ? "Remove bookmark" : "Bookmark for later"} (b)`}
-            >
-              {entry.is_bookmarked ? "Unbookmark" : "Bookmark"}
-            </button>
-            <div className={styles.topBarDivider} />
-            </>)}
-            <Hint
-              title="Extracted intel"
-              body="Every entity, technique, CVE and indicator this article mentions. Click one to open its profile."
-              aside={<><kbd>w</kbd></>}
-            >
-              <button
-                className={`${styles.labelBtn} ${activeReaderPanel === "intel" ? styles.labelBtnActive : ""}`}
-                onClick={() => togglePanel("intel")}
-              >
-                Intel
-              </button>
-            </Hint>
-            {!isVisitor && (<>
-            <button
-              className={`${styles.labelBtn} ${activeReaderPanel === "ai" ? styles.labelBtnActive : ""}`}
-              onClick={() => togglePanel("ai")}
-              title="AI summary and analysis of this article (a)"
-            >
-              AI
-            </button>
-            <button
-              className={`${styles.labelBtn} ${activeReaderPanel === "notes" ? styles.labelBtnActive : ""}`}
-              onClick={() => togglePanel("notes")}
-              title="Your notes on this article (n)"
-            >
-              Notes
-            </button>
-            <button
-              className={`${styles.labelBtn} ${activeReaderPanel === "tag" ? styles.labelBtnActive : ""}`}
-              onClick={() => togglePanel("tag")}
-              title="Tag this article (t)"
-            >
-              Tags
-            </button>
-            <button
-              className={styles.labelBtn}
-              title="Ask the copilot about this article"
-              onClick={() =>
-                openCopilotWith({
-                  // Context-only seed: pin the article and let the analyst ask their own question, with no auto-submitted canned prompt.
-                  context: { entry_id: entryId, label: entry?.title },
-                  lockContext: true,
-                })
-              }
-            >
-              Ask Copilot
-            </button>
-            </>)}
-            <div className={styles.topBarDivider} />
-            <ReaderTypography />
-            <ToolbarDropdown
-              label="More"
-              icon={
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <circle cx="12" cy="5" r="1" />
-                  <circle cx="12" cy="12" r="1" />
-                  <circle cx="12" cy="19" r="1" />
-                </svg>
-              }
-            >
-              {!isVisitor && (<>
-              <DropdownItem
-                icon={
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" y1="15" x2="12" y2="3" />
-                  </svg>
-                }
-                label="Export"
-                onClick={() => exportEntry(entryId)}
-              />
-              <DropdownItem
-                icon={
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-                    <polyline points="16 6 12 2 8 6" />
-                    <line x1="12" y1="2" x2="12" y2="15" />
-                  </svg>
-                }
-                label="Share"
-                onClick={handleShare}
-              />
-              </>)}
-              <DropdownItem
-                icon={
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="11" cy="11" r="8" />
-                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                  </svg>
-                }
-                label="Find in article"
-                shortcut="⌘F"
-                active={showFind}
-                onClick={() => setShowFind((v) => !v)}
-              />
-              {(isVisitor
-                ? existingAudio.data?.status === "ready"
-                : readAloudEngine === "piper" || "speechSynthesis" in window) && (
-                <DropdownItem
-                  icon={
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                      <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                    </svg>
-                  }
-                  label={isReadingThisEntry ? "Stop reading" : tts.isPreparing ? "Generating audio…" : "Read aloud"}
-                  active={isReadingThisEntry}
-                  onClick={async () => {
-                    if (isReadingThisEntry) {
-                      if (isTtsForThisEntry) stopAudio();
-                      else stopSpeech();
-                      return;
-                    }
-                    const speakViaBrowser = () =>
-                      playSpeech({
-                        entryId: entry.id,
-                        title: entry.title,
-                        feedTitle: entry.feed_title || "",
-                        paragraphs: getArticleParagraphs(),
-                      });
-                    if (readAloudEngine === "piper" || isVisitor) {
-                      const ok = await tts.start({
-                        source: "entry",
-                        id: entry.id,
-                        track: {
-                          entryId: entry.id,
-                          title: entry.title,
-                          feedTitle: entry.feed_title || "",
-                          thumbnailUrl: entry.image_url ?? null,
-                        },
-                      });
-                      if (ok !== false || isVisitor) return;
-                      // Piper unavailable/failed — fall back to the browser voice.
-                      if ("speechSynthesis" in window) speakViaBrowser();
-                      else toast.error("Read-aloud audio is unavailable right now.");
-                      return;
-                    }
-                    speakViaBrowser();
-                  }}
+  const panelMode = readerPanelMode(isMobile);
+  const showStrip = panelMode === "strip";
+
+  const intelCount =
+    (entryCVEs?.length ?? 0) +
+    (entryTTPs?.length ?? 0) +
+    (entryCWEs?.length ?? 0) +
+    (entryActors?.length ?? 0) +
+    (entryMalware?.length ?? 0) +
+    (entryCountries?.length ?? 0) +
+    (entryVendors?.length ?? 0) +
+    (entryProducts?.length ?? 0) +
+    (entryTools?.length ?? 0) +
+    (entryMitigations?.length ?? 0) +
+    (entryObservables?.items?.length ?? 0);
+  const ruleCount = entryRulesData?.items?.length ?? 0;
+  const failedStages = entryRuns?.runs.filter((r) => r.status === "error").length ?? 0;
+
+  const tabs: TabDef[] = (
+    [
+    !isVisitor && { id: "ai", label: "AI", icon: IconSparkles, hint: "AI summary, analysis and suggested next steps for this article.", shortcut: "a" },
+    toc.entries.length > 0 && { id: "contents", label: "Contents", icon: IconListDetails, hint: "Jump to a section of the article." },
+    { id: "intel", label: "Intel", icon: IconAffiliateFilled, hint: "Every entity, technique, CVE and indicator this article mentions.", shortcut: "w", badge: intelCount },
+    !isVisitor && { id: "rules", label: "Rules", icon: IconShieldCheck, hint: "Detection rules extracted from or generated for this article.", badge: ruleCount },
+    !isVisitor && { id: "notes", label: "Notes", icon: IconNotes, hint: "Your notes on this article.", shortcut: "n" },
+    !isVisitor && { id: "tag", label: "Tags", icon: IconTag, hint: "Tag this article.", shortcut: "t" },
+    !isVisitor && { id: "report", label: "Report", icon: IconFilePlus, hint: "Add this article to a report draft, or start a new report." },
+    !isVisitor && { id: "campaign", label: "Campaign", icon: IconFolder, hint: "Add this article to a campaign." },
+    !isVisitor && {
+      id: "pipeline",
+      label: "Pipeline",
+      icon: IconRoute,
+      hint: "What each processing stage did with this article.",
+      alert: failedStages > 0 ? `${failedStages} stage${failedStages === 1 ? "" : "s"} failed` : undefined,
+      trailing: true,
+    },
+    ] as (TabDef | false)[]
+  )
+    .filter((t): t is TabDef => !!t)
+    // Alphabetical by label; the trailing tabs (Pipeline) stay after the divider.
+    .sort((a, b) => Number(!!a.trailing) - Number(!!b.trailing) || a.label.localeCompare(b.label));
+
+  const feedSub = feedsData?.items.find((s) => s.id === entry.feed_id);
+  const hasRank = (entry.priority_score != null && (entry.priority_signals?.length ?? 0) > 0) || !!entry.exposure;
+  const hasChips = !!intelBadges?.[entryId] || (!!entry.is_echo && !entry.echo_of) || !!entry.tags?.some((t) => t.display_as_chip);
+  const chips = hasChips ? (
+    <EntryIntelBadges
+      counts={intelBadges?.[entryId]}
+      // The echo note under the title already says this when it can name the earlier article.
+      echo={entry.is_echo && !entry.echo_of}
+      tags={entry.tags}
+      entryId={entryId}
+      hideNotes
+    />
+  ) : null;
+
+  // The story the neighbours share, when two or more of them belong to the same one.
+  const sharedThread = (() => {
+    const counts = new Map<string, { title: string; n: number }>();
+    for (const item of similarData?.items ?? []) {
+      if (!item.thread_slug) continue;
+      const c = counts.get(item.thread_slug) ?? { title: item.thread_title ?? "", n: 0 };
+      c.n += 1;
+      counts.set(item.thread_slug, c);
+    }
+    let best: { slug: string; title: string; n: number } | null = null;
+    for (const [slug, c] of counts) if (!best || c.n > best.n) best = { slug, ...c };
+    return best && best.n >= 2 ? best : null;
+  })();
+
+  const readAloudAvailable = isVisitor
+    ? existingAudio.data?.status === "ready"
+    : readAloudEngine === "server" || "speechSynthesis" in window;
+  const handleReadAloud = async () => {
+    if (isReadingThisEntry) {
+      if (isTtsForThisEntry) stopAudio();
+      else stopSpeech();
+      return;
+    }
+    const speakViaBrowser = () =>
+      playSpeech({
+        entryId: entry.id,
+        title: entry.title,
+        feedTitle: entry.feed_title || "",
+        paragraphs: getArticleParagraphs(),
+      });
+    if (readAloudEngine === "server" || isVisitor) {
+      const ok = await tts.start({
+        source: "entry",
+        id: entry.id,
+        track: {
+          entryId: entry.id,
+          title: entry.title,
+          feedTitle: entry.feed_title || "",
+          thumbnailUrl: entry.image_url ?? null,
+        },
+      });
+      if (ok !== false || isVisitor) return;
+      // Server read-aloud unavailable/failed — fall back to the browser voice.
+      if ("speechSynthesis" in window) speakViaBrowser();
+      else toast.error("Read-aloud audio is unavailable right now.");
+      return;
+    }
+    speakViaBrowser();
+  };
+
+  const menuIcon = (Icon: ComponentType<IconProps>) => <Icon size={14} stroke={1.75} aria-hidden="true" />;
+
+
+  const panelContent = (() => {
+    switch (activeReaderPanel) {
+      case "notes":
+        return (
+          <EntryNotePanel
+            key={noteKey}
+            entryId={entryId}
+            initialContent={noteInitialContent}
+            onClose={() => setNoteInitialContent(undefined)}
+          />
+        );
+      case "tag":
+        return <TagInput entryId={entryId} onClose={() => setActiveReaderPanel(null)} hideHeader />;
+      case "intel":
+        if (intelEntity) {
+          return (
+            <PanelProfile
+              type={intelEntity.type}
+              id={intelEntity.id}
+              onClose={() => setIntelEntityStack([])}
+              leading={
+                <PanelNavControls
+                  canGoBack={intelEntityStack.length > 1}
+                  backTo={intelEntityStack[intelEntityStack.length - 2]?.label}
+                  onBack={() => setIntelEntityStack((st) => st.slice(0, -1))}
+                  onClose={() => setActiveReaderPanel(null)}
                 />
-              )}
-              {!isVisitor && (
-              <DropdownItem
-                icon={
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M5 8l6 6" />
-                    <path d="M4 14l6-6 2-3" />
-                    <path d="M2 5h12" />
-                    <path d="M7 2h1" />
-                    <path d="M22 22l-5-10-5 10" />
-                    <path d="M14 18h6" />
-                  </svg>
+              }
+            />
+          );
+        }
+        return (
+          <WorkbenchPanel
+            entryId={entryId}
+            entryTitle={entry.title}
+            onGlossarySearch={isVisitor ? undefined : handleGlossarySearch}
+            expandGlossarySignal={glossaryExpandSignal}
+          />
+        );
+      case "ai":
+        // Keyed so a steer, a run in progress or a "done" check never carries over to the next article.
+        return <EntryAIPanel key={entryId} entryId={entryId} entryTitle={entry.title} />;
+      case "contents":
+        return (
+          <ReaderTOCList
+            entries={toc.entries}
+            activeId={toc.activeId}
+            // On a phone the panel covers the article, so close it to show the section.
+            onJump={isMobile ? () => setActiveReaderPanel(null) : undefined}
+          />
+        );
+      case "rules":
+        return <ReaderRulesPanel entryId={entryId} ttpCount={entryTTPs?.length ?? 0} cveCount={entryCVEs?.length ?? 0} />;
+      case "campaign":
+        return <AddToCampaignPanel entryId={entryId} />;
+      case "report":
+        return (
+          <SendToReportOptions
+            payload={{
+              entryIds: [entryId],
+              label: entry.title,
+              wizardState: { sourceType: "entry", entryId, entryTitle: entry.title },
+            }}
+            onDone={() => setActiveReaderPanel(null)}
+          />
+        );
+      case "pipeline":
+        return (
+          <div className={styles.pipelinePanel}>
+            <PipelineStageList entryId={entryId} data={entryRuns} />
+          </div>
+        );
+      case "create_entity":
+        return (
+          <CreateEntityPanel
+            key={entityKey}
+            entryId={entryId}
+            initialText={entityInitialText}
+            onClose={() => { setActiveReaderPanel(null); setEntityInitialText(undefined); }}
+          />
+        );
+      case "add_alias":
+        return aliasText ? (
+          <AddAliasPanel
+            key={aliasKey}
+            aliasText={aliasText}
+            onClose={() => { setActiveReaderPanel(null); setAliasText(undefined); }}
+          />
+        ) : null;
+      case "link_entity":
+        return (
+          <LinkEntityPanel
+            key={linkEntityKey}
+            entryId={entryId}
+            initialSearch={linkEntitySearch}
+            onClose={() => { setActiveReaderPanel(null); setLinkEntitySearch(undefined); }}
+          />
+        );
+      default:
+        return null;
+    }
+  })();
+
+  const visualMedia =
+    entry.media
+      ?.filter((m) => {
+        if (m.media_type === "photo" || m.media_type === "image") return true;
+        // A "video" record pointing at a watch/embed page (e.g. a YouTube watch URL) can't be played by a <video> tag; it renders a "No video with supported format and MIME type found" error. These already play via the iframe above, so drop them from the gallery.
+        if (m.media_type === "video") return !/(?:youtube\.com|youtu\.be)/i.test(m.url);
+        return false;
+      })
+      // Telegram media is login-only: a visitor gets the post text, not a broken image.
+      .filter((m) => !isVisitor || !m.url.startsWith("/api/telegram-media/")) ?? [];
+  // /api/telegram-media is auth-gated; img/video tags can't send the bearer header, so encode the access token in the query string for media URLs.
+  const signMediaUrl = (u: string): string => {
+    const accessToken = useAuthStore.getState().accessToken;
+    if (!accessToken || !u.startsWith("/api/telegram-media/")) return u;
+    return u.includes("?") ? `${u}&token=${encodeURIComponent(accessToken)}` : `${u}?token=${encodeURIComponent(accessToken)}`;
+  };
+
+  const displayHtml = showTranslated && entry.translated_html ? entry.translated_html : entry.content_html;
+  const translatedFrom =
+    entry.translation_source_language && entry.translation_source_language !== "auto"
+      ? ` from ${entry.translation_source_language.toUpperCase()}`
+      : "";
+  const translatedTo = entry.translation_target_language ? ` to ${entry.translation_target_language.toUpperCase()}` : "";
+
+  return (
+    <EntityOpenProvider value={isMobile ? null : openEntityInIntel}>
+    <div
+      className={styles.readerContainer}
+      ref={swipeRef}
+      style={articlePaneStyle}
+    >
+      <div className={`${styles.entryPane} ${panelExpanded ? styles.entryPaneHidden : ""}`} ref={setEntryPaneEl}>
+        <div className={styles.topBar}>
+          {dockedByStory ? (
+            <ReaderCloseButton label="Close article" onClick={() => useUIStore.getState().closeStoryDock()} />
+          ) : story && isMobile ? (
+            // On a phone the bar's first control is Back, and back from a story's article is the story.
+            <ReaderCloseButton label="Close article" onClick={() => openThread(story.slug)} />
+          ) : (
+            <ReaderCloseButton
+              label="Close article"
+              onClick={() => {
+                // With an article docked on the right, closing this one makes the docked article the main reader.
+                if (dockBesideId && dockBesideId !== entryId) {
+                  keepReaderScroll(dockBesideId);
+                  setSelectedEntry(dockBesideId);
+                  return;
                 }
+                // A profile open in the Intel tab outlives the article: it moves to the app's side panel, which takes the reader's place.
+                if (intelEntity && activeReaderPanel === "intel") {
+                  useUIStore.getState().openSidePanel({ kind: "entity", ...intelEntity });
+                }
+                // The reader also lives docked in the workbench, where Close must clear that dock's entry rather than the main list selection.
+                setSelectedEntry(null);
+                useIntelStore.getState().closeWorkbenchReader();
+              }}
+            />
+          )}
+          {story ? (
+            <ReaderNav
+              index={storyPosition}
+              total={story.unreadIds.length}
+              hasPrev={!!storyNeighbor("prev")}
+              hasNext={!!storyNeighbor("next")}
+              onPrev={() => openStoryArticle(storyNeighbor("prev")!)}
+              onNext={() => openStoryArticle(storyNeighbor("next")!)}
+              unit="unread"
+            />
+          ) : dockedByStory ? null : (
+            // A dock opened from a link has no list of its own: stepping the list would move the article on the left, so it shows no arrows.
+            <ReaderNav
+              index={isMobile ? -1 : navPosition}
+              total={readerNavKeys.length}
+              hasPrev={hasPrev}
+              hasNext={hasNext}
+              onPrev={() => stepReader("prev")}
+              onNext={() => stepReader("next")}
+            />
+          )}
+          <div className={styles.topBarSpacer} />
+          {!isVisitor && (
+            <>
+              <ReaderStateToggles
+                bookmarked={!!entry.is_bookmarked}
+                starred={!!entry.is_starred}
+                unread={!entry.is_read}
+                onBookmark={() => toggleBookmark.mutate(entryId)}
+                onStar={() => toggleStar.mutate(entryId)}
+                onToggleRead={() => (entry.is_read ? markUnread.mutate(entryId) : markRead.mutate(entryId))}
+              />
+              <div className={styles.topBarDivider} />
+            </>
+          )}
+          <ReaderToolbarPanels
+            tabs={tabs}
+            active={activeReaderPanel}
+            onToggle={togglePanel}
+            mode={panelMode}
+          />
+          {/* Reader settings are saved to the account, so a visitor gets no Aa menu. */}
+          {isVisitor ? null : typographyInMenu ? (
+            <ReaderTypography anchorRef={moreAnchorRef} open={typographyOpen} onOpenChange={setTypographyOpen} />
+          ) : (
+            <ReaderTypography />
+          )}
+          <div className={styles.moreAnchor} ref={moreAnchorRef}>
+          <ToolbarDropdown
+            label="More actions"
+            hint={{ title: "More", body: "Export, share, find, read aloud, translate, open the original." }}
+            triggerClassName={styles.iconBtn}
+            hideChevron
+            trigger={<IconDots size={17} stroke={1.75} aria-hidden />}
+          >
+            {!isVisitor && (
+              <>
+                <DropdownItem icon={menuIcon(IconDownload)} label="Export" shortcut="e" onClick={() => exportEntry(entryId)} />
+                <DropdownItem icon={menuIcon(IconShare)} label="Share" onClick={handleShare} />
+              </>
+            )}
+            <DropdownItem
+              icon={menuIcon(IconSearch)}
+              label="Find in article"
+              shortcut="⌘F"
+              active={showFind}
+              onClick={() => setShowFind((v) => !v)}
+            />
+            {readAloudAvailable && (
+              <DropdownItem
+                icon={menuIcon(IconVolume)}
+                label={isReadingThisEntry ? "Stop reading" : tts.isPreparing ? "Generating audio…" : "Read aloud"}
+                active={isReadingThisEntry}
+                onClick={handleReadAloud}
+              />
+            )}
+            {!isVisitor && (
+              <DropdownItem
+                icon={menuIcon(IconLanguage)}
                 label={
                   translateEntry.isPending
                     ? "Translating…"
@@ -705,478 +978,312 @@ export function EntryReader({ entryId }: EntryReaderProps) {
                 active={showTranslated}
                 onClick={handleTranslate}
               />
-              )}
-              {entry.url && (
-                <DropdownItem
-                  icon={
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                      <polyline points="15 3 21 3 21 9" />
-                      <line x1="10" y1="14" x2="21" y2="3" />
-                    </svg>
-                  }
-                  label="Open original"
-                  href={entry.url}
-                  newTab={openLinksNewTab}
-                />
-              )}
-              <UploadDownloadItem metadata={entry.metadata} />
-            </ToolbarDropdown>
+            )}
+            {entry.url && (
+              <DropdownItem icon={menuIcon(IconExternalLink)} label="Open original" href={entry.url} newTab={openLinksNewTab} />
+            )}
+            <UploadDownloadItem metadata={entry.metadata} />
+            {typographyInMenu && !isVisitor && (
+              <DropdownItem
+                icon={menuIcon(IconTypography)}
+                label="View settings"
+                active={typographyOpen}
+                onClick={() => setTypographyOpen(true)}
+              />
+            )}
+          </ToolbarDropdown>
           </div>
         </div>
 
-        {showFind && (
-          <FindInArticle
-            containerRef={articleContentRef}
-            onClose={() => setShowFind(false)}
-          />
-        )}
+        <div className={styles.articleScroll} ref={setScrollEl}>
+          {showFind && <FindInArticle containerRef={articleContentRef} onClose={() => setShowFind(false)} />}
 
-
-        <header className={styles.header} ref={articleHeaderRef}>
-          <div className={styles.meta}>
-            <FeedNameMenuButton feedId={entry.feed_id} className={styles.feedNameBtn}>
-              {(() => {
-                const sub = feedsData?.items.find((s) => s.id === entry.feed_id);
-                if (!sub) return null;
-                return (
-                  <IntelLevelBadge
-                    mode={sub.intel_extraction_mode || "selective"}
-                    aiAnalysis={sub.ai_analysis_enabled ?? true}
-                    autoExtract={sub.auto_extract_on_ingest ?? false}
-                    size="md"
-                  />
-                );
-              })()}
-              {entry.feed_title}
-            </FeedNameMenuButton>
-            {/* The feed's reliability letter is part of the grade (B2), so the feed name carries no separate badge. */}
-            <InfoGradeChip
-              entryId={entry.id}
-              reliability={feedsData?.items.find((s) => s.id === entry.feed_id)?.reliability_rating}
-              rating={entry.info_rating}
-              ratingBy={entry.info_rating_by}
-              aiRating={entry.info_rating_ai}
-              access={entry.info_rating_access}
-              note={entry.info_rating_note}
-              readOnly={isVisitor}
-            />
-            {/* The timestamp also opens the pipeline status popover (signed-in only: a visitor gets the date). */}
-            {isVisitor ? (
-              entry.published_at && <span className={styles.date}>{formatDateTime(entry.published_at)}</span>
-            ) : (
-              <EntryPipelineStatus entryId={entry.id} className={styles.date}>
-                {entry.published_at ? formatDateTime(entry.published_at) : "Pipeline"}
-              </EntryPipelineStatus>
-            )}
-            {entry.priority_score != null && (
-              <SignalChip score={entry.priority_score} signals={entry.top_signals ?? []} />
-            )}
-          </div>
-          <h1 className={styles.title}>
-            {showTranslated && entry.translated_title ? entry.translated_title : entry.title}
-          </h1>
-          <div className={styles.byline}>
-            {entry.author && <span>By {entry.author}</span>}
-            {readTime && !isYouTube && !isPodcast && <span>{readTime} min read</span>}
-            <UploadByline metadata={entry.metadata} feedId={entry.feed_id} />
-            {isYouTube && !!entry.metadata?.view_count && (
-              <span>{formatViewCount(Number(entry.metadata.view_count))}</span>
-            )}
-            {isPodcast && audioMedia?.duration_seconds && (
-              <span>{formatDuration(audioMedia.duration_seconds)}</span>
-            )}
-            {(intelBadges?.[entryId] || entry.is_echo || entry.tags?.some((t) => t.display_as_chip)) && (
-              <EntryIntelBadges counts={intelBadges?.[entryId]} echo={entry.is_echo} tags={entry.tags} entryId={entryId} />
-            )}
-          </div>
-          {entry.echo_of && (
-            <button
-              className={styles.echoOf}
-              onClick={() => entry.echo_of && openEntry(entry.echo_of.entry_id)}
-              title="Open the earlier article this one echoes"
-            >
-              <span className={styles.echoOfIcon} aria-hidden="true">↩</span>
-              <span className={styles.echoOfText}>
-                Echo of an earlier article: <strong>{entry.echo_of.title}</strong>
-                {entry.echo_of.feed_title ? ` · ${entry.echo_of.feed_title}` : ""}
-                {entry.echo_of.shared != null && entry.echo_of.total != null && (
-                  <span className={styles.echoOfMeta}>
-                    {" "}({entry.echo_of.shared}/{entry.echo_of.total} shared entities)
+          <article className={styles.column}>
+            <header className={styles.articleHeader} ref={articleHeaderRef}>
+              <div className={styles.articleMeta}>
+                <FeedNameMenuButton feedId={entry.feed_id} className={styles.feedNameBtn}>
+                  {feedSub && (
+                    <IntelLevelBadge
+                      mode={feedSub.intel_extraction_mode || "selective"}
+                      aiAnalysis={feedSub.ai_analysis_enabled ?? true}
+                      autoExtract={feedSub.auto_extract_on_ingest ?? false}
+                      size="md"
+                    />
+                  )}
+                  {entry.feed_title}
+                </FeedNameMenuButton>
+                {/* The feed's reliability letter is part of the grade (B2), so the feed name carries no separate badge. */}
+                <InfoGradeChip
+                  entryId={entry.id}
+                  reliability={feedSub?.reliability_rating}
+                  rating={entry.info_rating}
+                  ratingBy={entry.info_rating_by}
+                  aiRating={entry.info_rating_ai}
+                  access={entry.info_rating_access}
+                  note={entry.info_rating_note}
+                  readOnly={isVisitor}
+                />
+                {/* The timestamp also opens the pipeline status popover (signed-in only: a visitor gets the date). */}
+                {isVisitor ? (
+                  entry.published_at && <span className={`${styles.metaDetail} ${styles.date}`}>{formatDateTime(entry.published_at)}</span>
+                ) : (
+                  <span className={styles.metaDetail}>
+                    <EntryPipelineStatus entryId={entry.id} className={styles.date}>
+                      {entry.published_at ? formatDateTime(entry.published_at) : "Pipeline"}
+                    </EntryPipelineStatus>
                   </span>
                 )}
-              </span>
-              <span className={styles.echoOfArrow} aria-hidden="true">→</span>
-            </button>
-          )}
-          <ArticleSummaryCard entryId={entryId} />
-          {((entry.priority_score != null && (entry.priority_signals?.length ?? 0) > 0) ||
-            entry.exposure) && (
-            <WhyRankedCard
-              // Remount per entry so the card returns to its collapsed summary when the reader moves on.
-              key={entryId}
-              score={entry.priority_score ?? 0}
-              raw={entry.priority_raw}
-              signals={entry.priority_signals ?? []}
-              exposure={entry.exposure}
-              personal={entry.personal}
-              // Without an entryId the card has no votes: a visitor's ranking is the system score alone.
-              entryId={isVisitor ? undefined : entryId}
-            />
-          )}
-        </header>
+                {entry.author && <span className={styles.metaDetail}>{entry.author}</span>}
+                {readTime && !isYouTube && !isPodcast && <span className={styles.metaDetail}>{readTime} min read</span>}
+                {isYouTube && !!entry.metadata?.view_count && (
+                  <span className={styles.metaDetail}>{formatViewCount(Number(entry.metadata.view_count))}</span>
+                )}
+                <UploadByline metadata={entry.metadata} feedId={entry.feed_id} />
+                {/* The score lives in the ranking row; this chip only stands in when there is a score but no signals to explain it. */}
+                {entry.priority_score != null && !hasRank && (
+                  <SignalChip score={entry.priority_score} signals={entry.top_signals ?? []} />
+                )}
+              </div>
 
-        {isYouTube && videoId && <YouTubePlayer videoId={videoId} title={entry.title} />}
+              <h1 className={styles.articleTitle}>
+                {showTranslated && entry.translated_title ? entry.translated_title : entry.title}
+              </h1>
 
-        {audioMedia && (
-          <div className={styles.podcastControls}>
-            <button
-              className={`${styles.playEpisodeBtn} ${isCurrentlyPlaying ? styles.playing : ""}`}
-              onClick={handlePlayEpisode}
-            >
-              {isCurrentlyPlaying ? "Now Playing" : isPodcast ? "Play Episode" : "Play Audio"}
-            </button>
-            {audioMedia.duration_seconds && (
-              <span className={styles.episodeDuration}>
-                {formatDuration(audioMedia.duration_seconds)}
-              </span>
-            )}
-          </div>
-        )}
+              {(audioMedia || entry.echo_of || entry.translated_html) && (
+                <div className={styles.notes}>
+                  {audioMedia && (
+                    <div className={styles.note}>
+                      <button
+                        className={`${styles.playBtn} ${isCurrentlyPlaying ? styles.playing : ""}`}
+                        onClick={handlePlayEpisode}
+                      >
+                        <IconPlayerPlayFilled size={12} aria-hidden="true" />
+                        {isCurrentlyPlaying ? "Now playing" : isPodcast ? "Play episode" : "Play audio"}
+                      </button>
+                      {audioMedia.duration_seconds && (
+                        <span className={styles.duration}>{formatDuration(audioMedia.duration_seconds)}</span>
+                      )}
+                    </div>
+                  )}
+                  {entry.echo_of && (
+                    <div className={styles.note}>
+                      <IconArrowBackUp size={14} stroke={1.75} aria-hidden="true" />
+                      <span>
+                        Echo of{" "}
+                        <button className={styles.noteLink} onClick={() => entry.echo_of && openLinkedEntry(entry.echo_of.entry_id)}>
+                          {entry.echo_of.title}
+                        </button>
+                        {entry.echo_of.feed_title ? ` · ${entry.echo_of.feed_title}` : ""}
+                        {entry.echo_of.shared != null && entry.echo_of.total != null &&
+                          ` · ${entry.echo_of.shared}/${entry.echo_of.total} shared entities`}
+                      </span>
+                    </div>
+                  )}
+                  {entry.translated_html && (
+                    <div className={styles.note}>
+                      <IconLanguage size={14} stroke={1.75} aria-hidden="true" />
+                      {showTranslated ? (
+                        <span>
+                          Translated{translatedFrom}{translatedTo} ·{" "}
+                          <button className={styles.noteAction} onClick={() => setShowTranslated(false)}>
+                            Show original
+                          </button>
+                        </span>
+                      ) : (
+                        <span>
+                          A translation{translatedTo} is available ·{" "}
+                          <button className={styles.noteAction} onClick={() => setShowTranslated(true)}>
+                            Show translation
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
-        {(() => {
-          const visualMedia = entry.media?.filter((m) => {
-            if (m.media_type === "photo" || m.media_type === "image") return true;
-            // A "video" record pointing at a watch/embed page (e.g. a YouTube watch URL) can't be played by a <video> tag; it renders a "No video with supported format and MIME type found" error. These already play via the iframe above, so drop them from the gallery.
-            if (m.media_type === "video") return !/(?:youtube\.com|youtu\.be)/i.test(m.url);
-            return false;
-          })
-            // Telegram media is login-only: a visitor gets the post text, not a broken image.
-            .filter((m) => !isVisitor || !m.url.startsWith("/api/telegram-media/")) ?? [];
-          if (visualMedia.length === 0) return null;
-          // /api/telegram-media is auth-gated; img/video tags can't send the bearer header, so encode the access token in the query string for media URLs.
-          const accessToken = useAuthStore.getState().accessToken;
-          const sign = (u: string): string => {
-            if (!accessToken || !u.startsWith("/api/telegram-media/")) return u;
-            return u.includes("?") ? `${u}&token=${encodeURIComponent(accessToken)}` : `${u}?token=${encodeURIComponent(accessToken)}`;
-          };
-          return (
-            <div className={styles.mediaGallery}>
-              {visualMedia.map((m) => {
-                const src = sign(m.url);
-                const poster = m.thumbnail_url ? sign(m.thumbnail_url) : undefined;
-                if (m.media_type === "video") {
-                  return (
-                    <video
-                      key={m.id}
-                      src={src}
-                      poster={poster}
-                      controls
-                      preload="metadata"
+              {(summary || hasRank || chips) && (
+                <div className={styles.briefCard}>
+                  {summary && <ArticleSummaryCard summary={summary} />}
+                  {summary && (hasRank || chips) && <div className={styles.briefDivider} />}
+                  {hasRank ? (
+                    <WhyRankedCard
+                      // Remount per entry so the card returns to its collapsed summary when the reader moves on.
+                      key={entryId}
+                      score={entry.priority_score ?? 0}
+                      raw={entry.priority_raw}
+                      signals={entry.priority_signals ?? []}
+                      exposure={entry.exposure}
+                      personal={entry.personal}
+                      // Without an entryId the card has no votes: a visitor's ranking is the system score alone.
+                      entryId={isVisitor ? undefined : entryId}
+                      chips={chips}
                     />
+                  ) : (
+                    chips && <div className={styles.chipsOnly}>{chips}</div>
+                  )}
+                </div>
+              )}
+
+              {entry.metadata?.source === "github_repo" && <RuleEntryCard metadata={entry.metadata} />}
+            </header>
+
+            {isYouTube && videoId && (
+              <div className={styles.media}>
+                <YouTubePlayer videoId={videoId} title={entry.title} />
+              </div>
+            )}
+
+            {visualMedia.length > 0 && (
+              <div className={styles.mediaGallery}>
+                {visualMedia.map((m) => {
+                  const src = signMediaUrl(m.url);
+                  const poster = m.thumbnail_url ? signMediaUrl(m.thumbnail_url) : undefined;
+                  if (m.media_type === "video") {
+                    return <video key={m.id} src={src} poster={poster} controls preload="metadata" />;
+                  }
+                  return (
+                    <a key={m.id} href={src} target="_blank" rel="noopener noreferrer">
+                      <img src={src} alt="" loading="lazy" />
+                    </a>
                   );
-                }
-                return (
-                  <a key={m.id} href={src} target="_blank" rel="noopener noreferrer">
-                    <img src={src} alt="" loading="lazy" />
-                  </a>
-                );
-              })}
-            </div>
-          );
-        })()}
+                })}
+              </div>
+            )}
 
-        {entry.duplicates && entry.duplicates.length > 0 && (
-          <div className={styles.duplicates}>
-            Also reported by:{" "}
-            {entry.duplicates.map((d, i) => (
-              <span key={d.entry_id}>
-                {i > 0 && ", "}
-                <button
-                  className={styles.dupLink}
-                  onClick={() => openEntry(d.entry_id)}
-                >
-                  {d.feed_title}
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-
-        {entry.metadata?.source === "github_repo" && (
-          <div className={styles.ruleCardWrap}>
-            <RuleEntryCard metadata={entry.metadata} />
-          </div>
-        )}
-
-        {showTranslated && entry.translated_html && (
-          <div className={styles.translationBanner}>
-            <span>
-              Translated
-              {entry.translation_source_language && entry.translation_source_language !== "auto"
-                ? ` from ${entry.translation_source_language.toUpperCase()}`
-                : ""}
-              {entry.translation_target_language
-                ? ` to ${entry.translation_target_language.toUpperCase()}`
-                : ""}
-            </span>
-            <button
-              className={styles.translationToggle}
-              onClick={() => setShowTranslated(false)}
+            <div
+              className={`${styles.articleContent} ${isSpeechForThisEntry ? styles.speechActive : ""}`}
+              ref={articleContentRef}
+              onClick={handleContentClick}
             >
-              Show original
-            </button>
-          </div>
-        )}
-        <div className={`${styles.content} ${isSpeechForThisEntry ? styles.speechActive : ""}`} ref={articleContentRef} onClick={handleContentClick}>
-          <ReaderTOC containerRef={articleContentRef} contentLength={(entry.content_text || entry.content_html || "").length} />
-          {(() => {
-            const displayHtml =
-              showTranslated && entry.translated_html
-                ? entry.translated_html
-                : entry.content_html;
-            if (displayHtml) {
-              return (
+              {displayHtml ? (
                 <SafeHTML
                   html={isYouTube ? formatYouTubeDescription(displayHtml) : displayHtml}
                   className={styles.articleBody}
                   style={articleBodyStyle}
                   glossaryTerms={glossaryTermsForHighlight}
                 />
-              );
-            }
-            if (entry.summary) {
-              return (
+              ) : entry.summary ? (
                 <SafeHTML
                   html={isYouTube ? formatYouTubeDescription(`<p>${entry.summary}</p>`) : `<p>${entry.summary}</p>`}
                   className={styles.articleBody}
                   style={articleBodyStyle}
                   glossaryTerms={glossaryTermsForHighlight}
                 />
-              );
-            }
-            return (
-              <p className={styles.noContent}>
-                No content available.{" "}
-                <a href={entry.url || "#"} target={openLinksNewTab ? "_blank" : undefined} rel="noopener noreferrer">
-                  Open original article
-                </a>
-              </p>
-            );
-          })()}
-          {glossaryMatches && glossaryMatches.length > 0 && (
-            <GlossaryTooltip
-              containerRef={articleContentRef}
-              matches={glossaryMatches}
-              onOpenPanel={() => {
-                setActiveReaderPanel("intel");
-                setGlossaryExpandSignal((s) => s + 1);
-              }}
-              onSearchArticles={isVisitor ? undefined : handleGlossarySearch}
-            />
-          )}
-          <InlineEntityHighlighter
-            containerRef={articleContentRef}
-            entities={highlightEntities}
-            enabled={readerHighlightEntities}
-            entryId={entryId}
-          />
-          <SpeechHighlighter
-            entryId={entryId}
-            hasTitle={!!entry.title}
-            headerRef={articleHeaderRef}
-            contentRef={articleContentRef}
-          />
-          {!isVisitor && <SelectionContextMenu
-            containerRef={[articleContentRef, articleHeaderRef]}
-            entryId={entryId}
-            onCreateEntity={(text) => {
-              setEntityInitialText(text);
-              setEntityKey((k) => k + 1);
-              setActiveReaderPanel("create_entity");
-            }}
-            onCreateNote={(text) => {
-              setNoteInitialContent(`> ${text.replace(/\r?\n/g, "\n> ")}\n\n`);
-              setNoteKey((k) => k + 1);
-              setActiveReaderPanel("notes");
-            }}
-            onAddAlias={(text) => {
-              setAliasText(text);
-              setAliasKey((k) => k + 1);
-              setActiveReaderPanel("add_alias");
-            }}
-            onLinkEntity={(text) => {
-              setLinkEntitySearch(text);
-              setLinkEntityKey((k) => k + 1);
-              setActiveReaderPanel("link_entity");
-            }}
-          />}
-        </div>
-
-        <div className={styles.similarSection}>
-          {!showSimilar ? (
-            <button
-              className={styles.similarToggle}
-              onClick={() => setShowSimilar(true)}
-            >
-              More like this
-            </button>
-          ) : similarLoading ? (
-            <div className={styles.similarLoading}>Finding similar entries...</div>
-          ) : similarData && similarData.items.length > 0 ? (
-            <>
-              <h3 className={styles.similarTitle}>More like this</h3>
-              <div className={styles.similarList}>
-                {similarData.items.map((item) => (
-                  <div key={item.id} className={styles.similarRow}>
-                    <button className={styles.similarItem} onClick={() => openEntry(item.id)}>
-                      <span className={styles.similarItemTitle}>{item.title || "Untitled"}</span>
-                      <span className={styles.similarItemMeta}>
-                        {item.similarity != null && (
-                          <span className={styles.similarMatch}>{Math.round(item.similarity * 100)}%</span>
-                        )}
-                        {item.feed_title}
-                        {item.published_at ? ` · ${formatDateTime(new Date(item.published_at * 1000))}` : ""}
-                      </span>
-                    </button>
-                    {/* A neighbor that already belongs to a story links into that story, not just a label. It is a separate element because a button cannot be nested inside another button. */}
-                    {item.thread_slug && (
-                      <button
-                        className={styles.similarThread}
-                        onClick={() => openThread(item.thread_slug!)}
-                        title="Open this story thread"
-                      >
-                        ⟲ {item.thread_title}
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : similarData ? (
-            <div className={styles.similarEmpty}>No similar entries found</div>
-          ) : null}
-        </div>
-      </article>
-
-      {activeReaderPanel && (() => {
-        /* Rail on the panel's left edge, the same shared control the sidebar and copilot rails use. Here it toggles the panel between full width and its resizable half. When maximized, the panel covers the reader, so the rail moves inside it. The × in the header still closes the panel. */
-        const rail = !isMobile && (
-          <RailToggle
-            side="right"
-            collapsed={!sidePanelMaximized}
-            onToggle={() => setSidePanelMaximized(!sidePanelMaximized)}
-            label="panel"
-            verbs={["Expand", "Restore"]}
-            className={sidePanelMaximized ? styles.sidePanelRailMaximized : undefined}
-          />
-        );
-        return (
-        <>
-          {!sidePanelMaximized && rail}
-          {!isMobile && !sidePanelMaximized && (
-            <ResizeHandle
-              onResize={(delta) => {
-                const container = swipeRef.current;
-                const maxWidth = container ? container.clientWidth - 100 : 2400;
-                setSidePanelWidth(Math.min(sidePanelWidth - delta, maxWidth));
-              }}
-            />
-          )}
-          <div className={`${styles.sidePanel} ${sidePanelMaximized ? styles.sidePanelMaximized : ""}`} style={!isMobile && !sidePanelMaximized ? { width: sidePanelWidth } : undefined}>
-            {sidePanelMaximized && rail}
-            <div className={styles.sidePanelHeader}>
-              {activeReaderPanel === "intel" || activeReaderPanel === "ai" || activeReaderPanel === "notes" ? (
-                <div className={styles.sidePanelTabs} role="tablist">
-                  {(isVisitor ? (["intel"] as const) : (["intel", "ai", "notes"] as const)).map((tab) => (
-                    <button
-                      key={tab}
-                      role="tab"
-                      aria-selected={activeReaderPanel === tab}
-                      className={`${styles.sidePanelTab} ${activeReaderPanel === tab ? styles.sidePanelTabActive : ""} ${activeReaderPanel === tab ? styles[`sidePanelTab_${tab}`] : ""}`}
-                      onClick={() => setActiveReaderPanel(tab)}
-                    >
-                      {tab === "intel" ? "Intel" : tab === "ai" ? "AI" : "Notes"}
-                    </button>
-                  ))}
-                </div>
               ) : (
-                <span className={styles.sidePanelTitle}>
-                  {activeReaderPanel === "tag" && "Tags"}
-                  {activeReaderPanel === "create_entity" && "Create Entity"}
-                  {activeReaderPanel === "add_alias" && "Add Alias"}
-                  {activeReaderPanel === "link_entity" && "Link Entity"}
-                </span>
+                <p className={styles.noContent}>
+                  No content available.{" "}
+                  <a href={entry.url || "#"} target={openLinksNewTab ? "_blank" : undefined} rel="noopener noreferrer">
+                    Open original article
+                  </a>
+                </p>
               )}
-              <div className={styles.sidePanelHeaderActions}>
-                <button
-                  className={styles.sidePanelClose}
-                  onClick={() => { setSidePanelMaximized(false); setActiveReaderPanel(null); }}
-                  title="Close panel"
-                  aria-label="Close panel"
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-            <div className={styles.sidePanelContent}>
-              {activeReaderPanel === "notes" && (
-                <EntryNotePanel
-                  key={noteKey}
-                  entryId={entryId}
-                  initialContent={noteInitialContent}
-                  onClose={() => setNoteInitialContent(undefined)}
+              {glossaryMatches && glossaryMatches.length > 0 && (
+                <GlossaryTooltip
+                  containerRef={articleContentRef}
+                  matches={glossaryMatches}
+                  onOpenPanel={() => {
+                    setActiveReaderPanel("intel");
+                    setGlossaryExpandSignal((s) => s + 1);
+                  }}
+                  onSearchArticles={isVisitor ? undefined : handleGlossarySearch}
                 />
               )}
-              {activeReaderPanel === "tag" && (
-                <TagInput
+              <InlineEntityHighlighter
+                containerRef={articleContentRef}
+                entities={highlightEntities}
+                enabled={readerHighlightEntities}
+                underline={readerEntityUnderline}
+                entryId={entryId}
+              />
+              <SpeechHighlighter
+                entryId={entryId}
+                hasTitle={!!entry.title}
+                headerRef={articleHeaderRef}
+                contentRef={articleContentRef}
+              />
+              {!isVisitor && (
+                <SelectionContextMenu
+                  containerRef={[articleContentRef, articleHeaderRef]}
                   entryId={entryId}
-                  onClose={() => setActiveReaderPanel(null)}
-                />
-              )}
-              {activeReaderPanel === "intel" && (
-                <WorkbenchPanel
-                  entryId={entryId}
-                  entryTitle={entry.title}
-                  onGlossarySearch={isVisitor ? undefined : handleGlossarySearch}
-                  expandGlossarySignal={glossaryExpandSignal}
-                />
-              )}
-              {activeReaderPanel === "ai" && (
-                <EntryAIPanel entryId={entryId} entryTitle={entry.title} />
-              )}
-              {activeReaderPanel === "create_entity" && (
-                <CreateEntityPanel
-                  key={entityKey}
-                  entryId={entryId}
-                  initialText={entityInitialText}
-                  onClose={() => { setActiveReaderPanel(null); setEntityInitialText(undefined); }}
-                />
-              )}
-              {activeReaderPanel === "add_alias" && aliasText && (
-                <AddAliasPanel
-                  key={aliasKey}
-                  aliasText={aliasText}
-                  onClose={() => { setActiveReaderPanel(null); setAliasText(undefined); }}
-                />
-              )}
-              {activeReaderPanel === "link_entity" && (
-                <LinkEntityPanel
-                  key={linkEntityKey}
-                  entryId={entryId}
-                  initialSearch={linkEntitySearch}
-                  onClose={() => { setActiveReaderPanel(null); setLinkEntitySearch(undefined); }}
+                  onCreateEntity={(text) => {
+                    setEntityInitialText(text);
+                    setEntityKey((k) => k + 1);
+                    setActiveReaderPanel("create_entity");
+                  }}
+                  onCreateNote={(text) => {
+                    setNoteInitialContent(`> ${text.replace(/\r?\n/g, "\n> ")}\n\n`);
+                    setNoteKey((k) => k + 1);
+                    setActiveReaderPanel("notes");
+                  }}
+                  onAddAlias={(text) => {
+                    setAliasText(text);
+                    setAliasKey((k) => k + 1);
+                    setActiveReaderPanel("add_alias");
+                  }}
+                  onLinkEntity={(text) => {
+                    setLinkEntitySearch(text);
+                    setLinkEntityKey((k) => k + 1);
+                    setActiveReaderPanel("link_entity");
+                  }}
                 />
               )}
             </div>
-          </div>
-        </>
-        );
-      })()}
 
+            <footer className={styles.similarSection}>
+              <h3 className={styles.similarTitle}>More like this</h3>
+              {similarLoading ? (
+                <div className={styles.similarEmpty}>Finding similar articles…</div>
+              ) : similarData && similarData.items.length > 0 ? (
+                <>
+                  <ul className={styles.similarList}>
+                    {similarData.items.map((item) => (
+                      <li key={item.id}>
+                        <button className={styles.similarItem} onClick={() => openLinkedEntry(item.id)}>
+                          <span className={styles.similarItemTitle}>{item.title || "Untitled"}</span>
+                          <span className={styles.similarItemMeta}>
+                            {item.feed_title}
+                            {item.published_at ? ` · ${new Date(item.published_at * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}
+                          </span>
+                          <span className={styles.similarMatch}>
+                            {item.similarity != null ? `${Math.round(item.similarity * 100)}%` : ""}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {sharedThread && (
+                    <button className={styles.similarThread} onClick={() => openThread(sharedThread.slug)}>
+                      {sharedThread.n} of these are in the story “{sharedThread.title || "Untitled story"}”
+                      <IconArrowRight size={13} stroke={1.75} aria-hidden="true" />
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className={styles.similarEmpty}>No similar articles found.</div>
+              )}
+            </footer>
+          </article>
+        </div>
+      </div>
+
+      {activeReaderPanel && (
+        <ReaderSidePanel
+          containerRef={swipeRef}
+          onClose={() => setActiveReaderPanel(null)}
+          expandable={activeReaderPanel === "intel" && !!intelEntity}
+          expanded={panelExpanded}
+          onToggleExpanded={() => setPanelExpanded((v) => !v)}
+          // An entity open in the Intel tab is a profile with its own top bar (close X, Back), so the panel drops its header.
+          hideHeader={activeReaderPanel === "intel" && !!intelEntity}
+          title={PANEL_TITLES[activeReaderPanel] ?? ""}
+        >
+          {panelContent}
+        </ReaderSidePanel>
+      )}
+
+      {showStrip && <ReaderTabStrip tabs={tabs} active={activeReaderPanel} onToggle={togglePanel} label="Article panels" />}
     </div>
+    </EntityOpenProvider>
   );
 }

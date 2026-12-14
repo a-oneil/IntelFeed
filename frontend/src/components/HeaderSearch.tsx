@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { IconSearch, IconX } from "@tabler/icons-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useUIStore, type SearchScope } from "@/stores/uiStore";
 import { useSearchAutocomplete } from "@/hooks/useSearchAutocomplete";
@@ -10,14 +11,17 @@ import {
 } from "@/components/search";
 import { useIntelSuggestions } from "@/components/search/EntityResults";
 import { queryFieldColor } from "@/components/search/queryFields";
+import { CommandMenu } from "@/components/search/CommandMenu";
+import { useCommandResults, useTrackRecentPages } from "@/components/search/useCommandResults";
 import styles from "./HeaderSearch.module.css";
 
+import { Hint } from "@/components/primitives";
 interface Props {
   inputRef: React.RefObject<HTMLInputElement | null>;
 }
 
 /**
- * The `in:` chip's three states, in Tab order.
+ * The `in:` chip's search scopes, in Tab order. After the last one the chip has a fourth stop, `commands`, which is not a search scope: it switches the field to command mode and leaves the stored scope alone, so the /search page never receives it.
  *
  * The chip does not decide *where* results appear (/search is the only surface that renders them); it decides *what that page contains*.
  */
@@ -25,10 +29,14 @@ const SCOPE_CYCLE: SearchScope[] = ["everything", "workbench", "feeds"];
 
 // The chip decides what the results page renders, so the placeholder names that: a field that says "entries & intelligence" while the chip reads `in: feeds` would describe a search the user is not running.
 const SCOPE_PLACEHOLDER: Record<SearchScope, string> = {
-  everything: "Search entries & intelligence... ( / )",
-  workbench: "Search intelligence: actors, malware, CVEs, TTPs... ( / )",
-  feeds: "Search entries: articles, titles, content... ( / )",
+  everything: "Search entries & intel",
+  workbench: "Search actors, malware, CVEs…",
+  feeds: "Search articles",
 };
+const COMMAND_PLACEHOLDER = "Run a command or go to a page";
+
+/** A query starting with this is a command, not a search. Nothing in the search grammar starts with `>`: comparisons only appear inside a field value (`score:>5`). */
+const COMMAND_PREFIX = ">";
 
 /** The shape both completion dictionaries are normalized to. */
 interface HeaderSuggestion {
@@ -46,13 +54,15 @@ interface HeaderSuggestion {
  *
  * This is module state rather than a prop because `SuggestionSource` is a **hook** with a fixed signature: the composite below has to call both underlying hooks unconditionally and in a stable order, so it cannot receive the scope as an argument, and swapping the whole source between renders would change the hook sequence. Exactly one `HeaderSearch` is mounted at a time (MainLayout and SidebarLayout are mutually exclusive), and the component assigns this during its own render, immediately before the input renders.
  */
-let suggestionDictionary: "server" | "intel" = "server";
+let suggestionDictionary: "server" | "intel" | "none" = "server";
 
 const useScopedSuggestions: SuggestionSource<HeaderSuggestion> = (token, enabled) => {
   const mode = suggestionDictionary;
   const { data } = useSearchAutocomplete(token?.text ?? "", enabled && mode === "server");
   const intel = useIntelSuggestions(token, enabled && mode === "intel");
   return useMemo(() => {
+    // Command mode draws its own list; offering field completions under it would steal the arrow keys.
+    if (mode === "none") return NO_SUGGESTIONS;
     if (mode === "intel") {
       if (intel.length === 0) return NO_SUGGESTIONS;
       return intel.map((s) => ({
@@ -63,15 +73,17 @@ const useScopedSuggestions: SuggestionSource<HeaderSuggestion> = (token, enabled
         category: "entity",
       }));
     }
-    // Falls back to a module-level constant, not a fresh `[]`: the shared hook's selection reset effect keys off this identity, and a new array each render would loop and freeze the tab without failing any test (R6).
+    // Falls back to a module-level constant, not a fresh `[]`: the shared hook's selection reset effect keys off this identity, and a new array each render would loop and freeze the tab without failing any test.
     return data ?? NO_SUGGESTIONS;
   }, [mode, intel, data]);
 };
 
 /**
- * The one search field in the app: an input and nothing more.
+ * The one search field in the app, and the app's command launcher.
  *
- * It has no results dropdown of its own, because one would answer the same query as the /search page with different data and cover it. Typing anything routes to /search, which owns the answer, its facet rail, and its own reader.
+ * Search: it has no results dropdown of its own, because one would answer the same query as the /search page with different data and cover it. Typing anything routes to /search, which owns the answer, its facet rail, and its own reader.
+ *
+ * Commands: the chip's `commands` stop (also ⌘K) switches the field to command mode, where the text filters the command list in `components/search/commands.ts` and nothing is sent to /search. A query starting with `>` does the same without touching the chip, like VS Code's command palette; deleting that `>` goes back to searching. Escape, or cycling the chip on, leaves command mode. The command text is kept in local state, not in the store's search query, so the /search page never sees it.
  */
 export function HeaderSearch({ inputRef }: Props) {
   const navigate = useNavigate();
@@ -81,11 +93,61 @@ export function HeaderSearch({ inputRef }: Props) {
   const scope = useUIStore((s) => s.searchScope);
   const setScope = useUIStore((s) => s.setSearchScope);
   const searchRef = useRef<OmniSearchInputHandle>(null);
+  const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad|od)/.test(navigator.platform);
+  const menuId = useId();
 
   const onSearchPage = location.pathname === "/search";
 
+  // --- Command mode ---
+  // `command` is the command query (without any ">"), or null when the field is searching. `prefixed` is whether it was entered by typing ">", which then stays visible in the field; entered from the chip or ⌘K, there is no ">".
+  const [command, setCommand] = useState<string | null>(null);
+  const [prefixed, setPrefixed] = useState(false);
+  const [commandMenuOpen, setCommandMenuOpen] = useState(false);
+  const [commandIndex, setCommandIndex] = useState(0);
+  const commandMode = command !== null;
+
+  useTrackRecentPages();
+
+  const leaveCommandMode = useCallback(() => {
+    setCommand(null);
+    setPrefixed(false);
+    setCommandMenuOpen(false);
+    setCommandIndex(0);
+  }, []);
+
+  /** Leave command mode and drop focus: Escape, the clear button, and after a command runs. */
+  const exitCommandMode = useCallback(() => {
+    leaveCommandMode();
+    inputRef.current?.blur();
+  }, [leaveCommandMode, inputRef]);
+
+  /** The chip's `commands` stop and ⌘K: an empty command query, no ">" in the field. */
+  const enterCommandMode = useCallback(() => {
+    setCommand("");
+    setPrefixed(false);
+    setCommandMenuOpen(true);
+    setCommandIndex(0);
+    inputRef.current?.focus();
+  }, [inputRef]);
+
+  const commandResults = useCommandResults(commandMode && commandMenuOpen ? command : null, exitCommandMode);
+  const activeCommand = Math.min(commandIndex, Math.max(commandResults.length - 1, 0));
+
+  // ⌘K (handled by the layouts) bumps a counter in the store. The first value seen is the one this field mounted with, so crossing a layout boundary, which remounts the header, doesn't count as a press.
+  const commandModeRequest = useUIStore((s) => s.commandModeRequest);
+  const seenRequest = useRef(commandModeRequest);
+  const commandModeRef = useRef(commandMode);
+  commandModeRef.current = commandMode;
+  useEffect(() => {
+    if (commandModeRequest === seenRequest.current) return;
+    seenRequest.current = commandModeRequest;
+    // A second ⌘K while the field is in command mode and focused closes it.
+    if (commandModeRef.current && document.activeElement === inputRef.current) exitCommandMode();
+    else enterCommandMode();
+  }, [commandModeRequest, enterCommandMode, exitCommandMode, inputRef]);
+
   // See `suggestionDictionary`: assigned during render, read by the composite suggestion hook when the input renders a moment later.
-  suggestionDictionary = scope === "workbench" ? "intel" : "server";
+  suggestionDictionary = commandMode ? "none" : scope === "workbench" ? "intel" : "server";
 
   // Leaving /search abandons the query, so returning to the reader doesn't come back to a field still holding the last search.
   //
@@ -117,12 +179,25 @@ export function HeaderSearch({ inputRef }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // everything → workbench → feeds → commands → everything.
   const cycleScope = useCallback(() => {
-    setScope(SCOPE_CYCLE[(SCOPE_CYCLE.indexOf(scope) + 1) % SCOPE_CYCLE.length]);
+    if (commandMode) {
+      leaveCommandMode();
+      setScope(SCOPE_CYCLE[0]);
+    } else if (scope === SCOPE_CYCLE[SCOPE_CYCLE.length - 1]) {
+      enterCommandMode();
+      return;
+    } else {
+      setScope(SCOPE_CYCLE[SCOPE_CYCLE.indexOf(scope) + 1]);
+    }
     inputRef.current?.focus();
-  }, [scope, setScope, inputRef]);
+  }, [commandMode, scope, setScope, inputRef, leaveCommandMode, enterCommandMode]);
 
   const handleClear = () => {
+    if (commandMode) {
+      exitCommandMode();
+      return;
+    }
     setHeaderSearchQuery("");
     searchRef.current?.close();
     inputRef.current?.blur();
@@ -130,6 +205,31 @@ export function HeaderSearch({ inputRef }: Props) {
 
   // Keys the shared input doesn't claim. It handles the Escape ladder and the suggestion arrows/Tab/Enter first, so Tab only reaches the scope chip when no completion is offered.
   const handleExtraKeys = (e: React.KeyboardEvent) => {
+    if (commandMode) {
+      // The list stops at both ends (no wrap, nothing deselected), so Enter always runs something.
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setCommandMenuOpen(true);
+        setCommandIndex(Math.min(activeCommand + 1, commandResults.length - 1));
+        return true;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setCommandIndex(Math.max(activeCommand - 1, 0));
+        return true;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commandResults[activeCommand]?.onSelect();
+        return true;
+      }
+      if (e.key === "Tab" && !e.shiftKey) {
+        e.preventDefault();
+        cycleScope();
+        return true;
+      }
+      return false;
+    }
     if (e.key === "Tab" && !e.shiftKey) {
       e.preventDefault();
       cycleScope();
@@ -144,24 +244,51 @@ export function HeaderSearch({ inputRef }: Props) {
 
   // Second Escape step (the first, closing an open completion list, is handled by the shared input): clear the field.
   const handleEscape = () => {
+    if (commandMode) {
+      exitCommandMode();
+      return;
+    }
     setHeaderSearchQuery("");
     inputRef.current?.blur();
   };
 
   return (
-    <div className={styles.wrapper}>
+    <div
+      className={styles.wrapper}
+      // Focus leaving the field (and its menu) closes the command list; the field stays in command mode, and focusing it again reopens the list.
+      onBlur={(e) => {
+        if (commandMode && !e.currentTarget.contains(e.relatedTarget as Node | null)) setCommandMenuOpen(false);
+      }}
+    >
       {/* Without this, scope changes are silent to a screen reader: Tab changes the chip without moving focus. */}
-      <span className={styles.srOnly} aria-live="polite">Search scope: {scope}</span>
+      <span className={styles.srOnly} aria-live="polite">Search scope: {commandMode ? "commands" : scope}</span>
       <OmniSearchInput<HeaderSuggestion>
         inputRef={inputRef}
         controlRef={searchRef}
-        value={headerSearchQuery}
+        value={command === null ? headerSearchQuery : prefixed ? COMMAND_PREFIX + command : command}
         onChange={(next) => {
+          // Entered from the chip: every keystroke is the command query, and emptying the field stays in command mode. A typed ">" here is redundant and dropped.
+          if (commandMode && !prefixed) {
+            setCommand(next.startsWith(COMMAND_PREFIX) ? next.slice(COMMAND_PREFIX.length) : next);
+            setCommandMenuOpen(true);
+            setCommandIndex(0);
+            return;
+          }
+          if (next.startsWith(COMMAND_PREFIX)) {
+            setCommand(next.slice(COMMAND_PREFIX.length));
+            setPrefixed(true);
+            setCommandMenuOpen(true);
+            setCommandIndex(0);
+            return;
+          }
+          // The ">" was deleted: back to searching with whatever is left.
+          if (commandMode) leaveCommandMode();
           setHeaderSearchQuery(next);
           if (next.trim()) openSearchPage();
         }}
         onFocus={() => {
-          if (headerSearchQuery.trim()) openSearchPage();
+          if (commandMode) setCommandMenuOpen(true);
+          else if (headerSearchQuery.trim()) openSearchPage();
         }}
         // ArrowUp past the top deselects (-1 is a real state) and neither arrow wraps.
         wrap={false}
@@ -174,38 +301,35 @@ export function HeaderSearch({ inputRef }: Props) {
         onEscape={handleEscape}
         extraKeys={handleExtraKeys}
         suggestionSource={useScopedSuggestions}
-        placeholder={SCOPE_PLACEHOLDER[scope]}
+        placeholder={commandMode ? COMMAND_PLACEHOLDER : SCOPE_PLACEHOLDER[scope]}
         classes={{
           wrapper: styles.omniWrapper,
-          inputRow: `${styles.inputRow} ${onSearchPage && headerSearchQuery ? styles.inputRowActive : ""}`,
+          inputRow: styles.inputRow,
           input: styles.input,
           dropdown: styles.suggestionsDropdown,
         }}
         leading={
           <>
-            <svg className={styles.searchIcon} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
+            <IconSearch size={14} stroke={1.75} className={styles.searchIcon} aria-hidden />
             <button
               type="button"
               className={styles.scopeChip}
               // Keep the caret where it was — the chip is a control, not a destination.
               onMouseDown={(e) => e.preventDefault()}
               onClick={cycleScope}
-              aria-label={`Search scope: ${scope}. Activate, or press Tab in the field, to change it.`}
+              aria-label={`Search scope: ${commandMode ? "commands" : scope}. Activate, or press Tab in the field, to change it.`}
               title="Search scope. Press Tab to cycle."
             >
               <span className={styles.scopeChipKey}>in:</span>
-              {scope}
+              {commandMode ? "commands" : scope}
             </button>
           </>
         }
         trailing={
-          headerSearchQuery && (
-            <button className={styles.clearBtn} onClick={handleClear} title="Clear search">
-              &times;
-            </button>
+          (commandMode || headerSearchQuery) && (
+            <Hint title={commandMode ? "Back to search" : "Clear search"}><button className={styles.clearBtn} onClick={handleClear} aria-label={commandMode ? "Back to search" : "Clear search"}>
+              <IconX size={14} stroke={1.75} aria-hidden />
+            </button></Hint>
           )
         }
         renderSuggestion={(item, ctx) => (
@@ -225,6 +349,16 @@ export function HeaderSearch({ inputRef }: Props) {
           </button>
         )}
       />
+      {commandMode && commandMenuOpen && (
+        <CommandMenu
+          id={menuId}
+          results={commandResults}
+          activeIndex={activeCommand}
+          onActivate={setCommandIndex}
+          filtering={command.trim().length > 0}
+          isMac={isMac}
+        />
+      )}
     </div>
   );
 }

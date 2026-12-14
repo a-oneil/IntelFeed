@@ -15,6 +15,7 @@ import { useBulkExtract } from "@/hooks/useIntelligence";
 import { useUIStore } from "@/stores/uiStore";
 import { BulkSummaryModal } from "./BulkSummaryModal";
 import api from "@/api/client";
+import { Hint } from "@/components/primitives";
 import styles from "./BulkActionsToolbar.module.css";
 
 interface BulkActionsToolbarProps {
@@ -269,7 +270,7 @@ export const BulkActionsToolbar = memo(function BulkActionsToolbar({
         {/* Tag */}
         <div className={styles.tagDropdownWrapper} ref={tagRef}>
           <button
-            className={`${styles.btn} ${styles.btnAccent}`}
+            className={styles.btn}
             onClick={() => setShowTagDropdown((v) => !v)}
             title="Tag selected entries"
           >
@@ -333,7 +334,7 @@ export const BulkActionsToolbar = memo(function BulkActionsToolbar({
         {/* Extract Intelligence */}
         <div className={styles.tagDropdownWrapper} ref={extractRef}>
           <button
-            className={`${styles.btn} ${styles.btnAccent}`}
+            className={styles.btn}
             onClick={() => setShowExtractMenu((v) => !v)}
             title="Extract intelligence from selected entries"
           >
@@ -384,29 +385,29 @@ export const BulkActionsToolbar = memo(function BulkActionsToolbar({
         <span className={styles.divider} />
 
         {/* Export, Summarize & Report */}
+        <Hint title="Export" body="A ZIP with one Markdown file per selected article.">
+          <button className={styles.btn} onClick={handleExport}>
+            Export
+          </button>
+        </Hint>
+        <Hint
+          title="Export Bundle"
+          body="A ZIP for research: the articles as Markdown, an appendix of their entities, an indicator CSV and an ATT&CK Navigator layer."
+          width={280}
+        >
+          <button className={styles.btn} onClick={handleExportBundle}>
+            Export Bundle
+          </button>
+        </Hint>
         <button
           className={styles.btn}
-          onClick={handleExport}
-          title="Export selected entries as markdown ZIP"
-        >
-          Export
-        </button>
-        <button
-          className={styles.btn}
-          onClick={handleExportBundle}
-          title="Export a research bundle: entry markdown + entity appendix + IOC CSV + ATT&CK layer"
-        >
-          Export Bundle
-        </button>
-        <button
-          className={`${styles.btn} ${styles.btnAccent}`}
           onClick={() => setShowSummary(true)}
           title="Summarize selected entries with AI"
         >
           Summarize
         </button>
         <button
-          className={`${styles.btn} ${styles.btnAccent}`}
+          className={styles.btn}
           onClick={() =>
             // Pin the selection in the global copilot (the server adds the article contents, capped) and let the analyst ask.
             useUIStore.getState().openCopilotWith({

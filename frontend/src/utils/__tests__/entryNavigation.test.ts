@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { adjacentEntryId } from "@/utils/entryNavigation";
+import { adjacentEntryId, adjacentNavKey, threadNavKey } from "@/utils/entryNavigation";
 
 describe("adjacentEntryId", () => {
   const trail = ["a", "b", "c"];
@@ -27,5 +27,22 @@ describe("adjacentEntryId", () => {
 
   it("returns null for an entry the trail has never seen", () => {
     expect(adjacentEntryId("prev", "zz", [], trail, 2)).toBeNull();
+  });
+});
+
+describe("adjacentNavKey", () => {
+  const keys = ["a", threadNavKey("story"), "b"];
+
+  it("steps from an article onto a story and from a story onto an article", () => {
+    expect(adjacentNavKey("next", "a", keys)).toBe("thread:story");
+    expect(adjacentNavKey("next", "thread:story", keys)).toBe("b");
+    expect(adjacentNavKey("prev", "thread:story", keys)).toBe("a");
+  });
+
+  it("returns null at either end, off the list, or with nothing open", () => {
+    expect(adjacentNavKey("prev", "a", keys)).toBeNull();
+    expect(adjacentNavKey("next", "b", keys)).toBeNull();
+    expect(adjacentNavKey("next", "zzz", keys)).toBeNull();
+    expect(adjacentNavKey("next", null, keys)).toBeNull();
   });
 });

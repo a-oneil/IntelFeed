@@ -1,3 +1,4 @@
+import { IconDots, IconExternalLink, IconPencil, IconPin, IconPlus, IconX } from "@tabler/icons-react";
 import { useState, useEffect, useCallback, useRef, lazy, Suspense, Fragment } from "react";
 import { useNavigate, useLocation, useSearchParams, Outlet } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -63,7 +64,7 @@ import { ResizeHandle } from "@/components/ResizeHandle";
 import { SECTION_KEYS, VISITOR_HIDDEN_SECTIONS } from "@/components/WorkbenchNav";
 import styles from "./WorkbenchPage.module.css";
 import lib from "./RuleLibrary.module.css";
-import { Chip, FacetSection, PageHeader, RailToggle, Segmented } from "@/components/primitives";
+import { Chip, FacetSection, PageHeader, RailToggle, Segmented, Select } from "@/components/primitives";
 const DockedThreadReader = lazy(() =>
   import("@/components/ThreadReader").then((m) => ({ default: m.ThreadReader }))
 );
@@ -75,6 +76,7 @@ import { alertDialog } from "@/utils/dialog";
 import { useIsVisitor } from "@/stores/authStore";
 import { NotAvailable } from "@/components/NotAvailable";
 
+import { Hint } from "@/components/primitives";
 type SortOrder = "asc" | "desc";
 type SortState = { field: string; order: SortOrder };
 
@@ -150,6 +152,7 @@ export function WorkbenchLayout() {
   // /workbench/exposure is only a redirect into Threats, but listing it here avoids a one-frame collapse while the redirect resolves.
   const FULL_WORKBENCH_PAGES = [
     "/workbench/dashboard",
+    "/workbench/notes",
     "/workbench/explore",
     "/workbench/threats",
     "/workbench/exposure",
@@ -534,7 +537,7 @@ function LinkCell({ href, label }: { href: string | null | undefined; label?: st
       title={href}
       onClick={(e) => e.stopPropagation()}
     >
-      {text} ↗
+      {text} <IconExternalLink size={14} stroke={1.75} aria-hidden />
     </a>
   );
 }
@@ -1434,7 +1437,7 @@ const OBSERVABLE_COLUMNS: ColumnDef<ObservableResponse>[] = [
     render: (o) => (
       <span
         className={table.ellipsis}
-        style={{ fontFamily: "var(--font-mono)", fontSize: "12px" }}
+        style={{ fontFamily: "var(--font-mono)", fontSize: "var(--fs-base)" }}
         title={o.label ? `${o.label}: ${o.value}` : o.value}
       >
         {o.kind === "script" && o.label ? `“${o.label}” · ` : ""}
@@ -1474,10 +1477,16 @@ const OBSERVABLE_COLUMNS: ColumnDef<ObservableResponse>[] = [
             <span style={{ display: "block", width: `${pct}%`, height: "100%", background: tone }} />
           </span>
           <span className={table.count}>
-            {pct}%{o.confidence_pinned ? " ⚲" : ""}
+            {pct}%
+            {o.confidence_pinned && (
+              <>
+                {" "}
+                <IconPin size={12} stroke={2} aria-label="Pinned" role="img" />
+              </>
+            )}
           </span>
           {!o.confidence_pinned && o.decay_half_life_days ? (
-            <span className={table.muted} style={{ fontSize: 10 }}>↓{o.decay_half_life_days}d</span>
+            <span className={table.muted} style={{ fontSize: "var(--fs-xs)" }}>↓{o.decay_half_life_days}d</span>
           ) : null}
         </span>
       );
@@ -2235,7 +2244,7 @@ function RulesSection() {
         </td>
         <td className={lib.cSource} onClick={go}>
           {rule.is_authored_local ? (
-            <span className={lib.authoredLocal}>✎ authored here</span>
+            <span className={lib.authoredLocal}><IconPencil size={12} stroke={2} aria-hidden /> authored here</span>
           ) : (
             <div className={lib.source}>
               <span className={lib.sourceRepo}>
@@ -2244,7 +2253,11 @@ function RulesSection() {
               </span>
               {(rule.source_author || rule.license) && (
                 <span className={lib.sourceAuthor}>
-                  {rule.source_author}
+                  {rule.source_author && (
+                    <span className={lib.authorName} title={rule.source_author}>
+                      {rule.source_author}
+                    </span>
+                  )}
                   {rule.license && <span className={lib.license}>{rule.license}</span>}
                 </span>
               )}
@@ -2366,7 +2379,7 @@ function RulesSection() {
         {facetGroup("License", "license", facets?.license)}
         {anyFacet && (
           <div className={lib.railGroup}>
-            <button className={lib.clearFacet} onClick={clearFacets}>× Clear facets</button>
+            <button className={lib.clearFacet} onClick={clearFacets}><IconX size={12} stroke={2} aria-hidden /> Clear facets</button>
           </div>
         )}
       </aside>
@@ -2402,14 +2415,14 @@ function RulesSection() {
           // On a phone four buttons wrap onto a second line and take a third of the screen, so all but the primary action go behind ⋯, as in the entity tables.
           isMobile ? (
             <>
-              <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={handleNewRule}>+ New</button>
+              <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={handleNewRule}><IconPlus size={14} stroke={2} aria-hidden /> New</button>
               <button
                 className={styles.headerActionsBtn}
                 onClick={() => setActionsOpen((v) => !v)}
                 aria-label="Rules Library actions"
                 aria-expanded={actionsOpen}
               >
-                ⋯
+                <IconDots size={14} stroke={1.75} aria-hidden />
               </button>
               {actionsOpen && (
                 <>
@@ -2444,7 +2457,7 @@ function RulesSection() {
               >
                 {showGenerator ? "Hide Generator" : "Generate Rules"}
               </button>
-              <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={handleNewRule}>+ New Rule</button>
+              <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={handleNewRule}><IconPlus size={14} stroke={2} aria-hidden /> New Rule</button>
             </>
           )
         }
@@ -2774,16 +2787,16 @@ function TelemetrySourcesSection() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
-            <select
+            <Select
               className={styles.filterSelect}
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={setCategoryFilter}
             >
               <option value="">All Categories</option>
               {categories.map((c) => (
                 <option key={c} value={c}>{CATEGORY_LABELS[c] || c}</option>
               ))}
-            </select>
+            </Select>
           </>
         }
       />
@@ -2945,6 +2958,7 @@ function ReportsSection() {
   });
   const items = infiniteData?.pages.flatMap((p) => p.items) ?? [];
   const total = infiniteData?.pages[0]?.total ?? 0;
+  const [tableControlsSlot, setTableControlsSlot] = useState<HTMLSpanElement | null>(null);
 
   return (
     <>
@@ -2953,6 +2967,7 @@ function ReportsSection() {
         count={total}
         actions={
           <>
+            <span ref={setTableControlsSlot} className={styles.tableControlsSlot} />
             <button
               className={styles.btn}
               onClick={() => {
@@ -2968,7 +2983,7 @@ function ReportsSection() {
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={() => navigate("/workbench/report/new")}
             >
-              + New Report
+              <IconPlus size={14} stroke={2} aria-hidden /> New Report
             </button>
           </>
         }
@@ -3048,6 +3063,9 @@ function ReportsSection() {
         fetchNextPage={fetchNextPage}
         totalCount={total}
         noun="report"
+        barSlot={tableControlsSlot}
+        barButtonClassName={styles.btn}
+        topBorder
         emptyMessage="No intelligence reports yet. Create one to document findings and campaigns."
       />
     </>
@@ -3223,14 +3241,14 @@ function LinkedEntitiesEditor({
             <span key={`${key}-${ref.id}`} className={styles.reqEntityChip} data-entity-key={key}>
               <span className={styles.reqEntityChipType}>{REQ_ENTITY_KEY_LABELS[key]}</span>
               {ref.name}
-              <button
+              <Hint title="Remove entity"><button
                 type="button"
                 className={styles.reqEntityChipRemove}
                 onClick={() => removeEntity(key, ref.id)}
-                title="Remove entity"
+                aria-label="Remove entity"
               >
-                &times;
-              </button>
+                <IconX size={12} stroke={2} aria-hidden />
+              </button></Hint>
             </span>
           ))}
         </div>
@@ -3270,6 +3288,17 @@ function LinkedEntitiesEditor({
 function RequirementsSection() {
   const navigate = useNavigate();
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tableControlsSlot, setTableControlsSlot] = useState<HTMLSpanElement | null>(null);
+
+  // ?create=true (the "Create intelligence requirement" command) opens the form, then the param is removed.
+  useEffect(() => {
+    if (searchParams.get("create") !== "true") return;
+    setShowCreateForm(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const detailPane = useRailWidth("requirements-detail", { default: 420, min: 320, max: 700 });
@@ -3412,12 +3441,15 @@ function RequirementsSection() {
         count={reqTotal}
         subtitle="Priority intelligence requirements: the standing questions that collection must answer."
         actions={
-          <button
-            className={`${styles.btn} ${styles.btnPrimary}`}
-            onClick={() => setShowCreateForm((v) => !v)}
-          >
-            {showCreateForm ? "Cancel" : "+ New Requirement"}
-          </button>
+          <>
+            <span ref={setTableControlsSlot} className={styles.tableControlsSlot} />
+            <button
+              className={`${styles.btn} ${styles.btnPrimary}`}
+              onClick={() => setShowCreateForm((v) => !v)}
+            >
+              {showCreateForm ? "Cancel" : <><IconPlus size={14} stroke={2} aria-hidden />{" New Requirement"}</>}
+            </button>
+          </>
         }
       />
 
@@ -3441,14 +3473,14 @@ function RequirementsSection() {
           {coverage.needs_review.length > 5 && (
             <span className={styles.reqReviewBannerText}>+{coverage.needs_review.length - 5} more</span>
           )}
-          <button
+          <Hint title="Dismiss reminder"><button
             type="button"
             className={styles.reqReviewBannerDismiss}
             onClick={() => setReviewBannerDismissed(true)}
-            title="Dismiss reminder"
+            aria-label="Dismiss reminder"
           >
-            &times;
-          </button>
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
       )}
 
@@ -3508,20 +3540,20 @@ function RequirementsSection() {
             </div>
             <div className={styles.formRow}>
               <label className={styles.formLabel}>Priority</label>
-              <select className={styles.formSelect} value={formPriority} onChange={(e) => setFormPriority(e.target.value)}>
+              <Select value={formPriority} onChange={setFormPriority}>
                 <option value="critical">Critical</option>
                 <option value="high">High</option>
                 <option value="medium">Medium</option>
                 <option value="low">Low</option>
-              </select>
+              </Select>
             </div>
             <div className={styles.formRow}>
               <label className={styles.formLabel}>Category</label>
-              <select className={styles.formSelect} value={formCategory} onChange={(e) => setFormCategory(e.target.value)}>
+              <Select value={formCategory} onChange={setFormCategory}>
                 {REQ_CATEGORIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className={`${styles.formRow} ${styles.formRowFull}`}>
               <label className={styles.formLabel}>Keywords (comma-separated)</label>
@@ -3539,15 +3571,14 @@ function RequirementsSection() {
             </div>
             <div className={styles.formRow}>
               <label className={styles.formLabel}>Minimum Match Relevance</label>
-              <select
-                className={styles.formSelect}
+              <Select
                 value={formMinRelevance}
-                onChange={(e) => setFormMinRelevance(e.target.value)}
+                onChange={setFormMinRelevance}
               >
                 <option value="">Keep all matches</option>
                 <option value="medium">Medium+ (title keyword, entity, multi-keyword)</option>
                 <option value="high">High only (title keyword or entity)</option>
-              </select>
+              </Select>
             </div>
             <div className={styles.formRow}>
               <label className={styles.formLabel}>Expiry Date (optional)</label>
@@ -3599,6 +3630,9 @@ function RequirementsSection() {
             fetchNextPage={fetchNextReqPage}
             totalCount={reqTotal}
             noun="requirement"
+            barSlot={tableControlsSlot}
+            barButtonClassName={styles.btn}
+            topBorder
             emptyMessage="No intelligence requirements yet. Create PIRs to track topics, threats, and gaps."
           />
         </div>
@@ -3790,7 +3824,7 @@ function RequirementDetailPanel({
             {req.status}
           </Chip>
           <span className={styles.reqDetailCategory}>{req.category}</span>
-          <button className={styles.reqCloseBtn} onClick={onClose} title="Close panel">&times;</button>
+          <Hint title="Close panel"><button className={styles.reqCloseBtn} onClick={onClose} aria-label="Close panel"><IconX size={16} stroke={1.75} aria-hidden /></button></Hint>
         </div>
         <h3 className={styles.reqDetailTitle}>{req.title}</h3>
         {req.description && <p className={styles.reqDetailDesc}>{req.description}</p>}
@@ -3810,31 +3844,31 @@ function RequirementDetailPanel({
           <div className={styles.reqEditRow}>
             <div className={styles.formRow}>
               <label className={styles.formLabel}>Priority</label>
-              <select className={styles.formSelect} value={editPriority} onChange={(e) => setEditPriority(e.target.value)}>
+              <Select value={editPriority} onChange={setEditPriority}>
                 <option value="critical">Critical</option>
                 <option value="high">High</option>
                 <option value="medium">Medium</option>
                 <option value="low">Low</option>
-              </select>
+              </Select>
             </div>
             <div className={styles.formRow}>
               <label className={styles.formLabel}>Status</label>
-              <select className={styles.formSelect} value={editStatus} onChange={(e) => setEditStatus(e.target.value)}>
+              <Select value={editStatus} onChange={setEditStatus}>
                 <option value="active">Active</option>
                 <option value="fulfilled">Fulfilled</option>
                 <option value="expired">Expired</option>
                 <option value="draft">Draft</option>
-              </select>
+              </Select>
             </div>
           </div>
           <div className={styles.reqEditRow}>
             <div className={styles.formRow}>
               <label className={styles.formLabel}>Category</label>
-              <select className={styles.formSelect} value={editCategory} onChange={(e) => setEditCategory(e.target.value)}>
+              <Select value={editCategory} onChange={setEditCategory}>
                 {REQ_CATEGORIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className={styles.formRow}>
               <label className={styles.formLabel}>Expiry Date</label>
@@ -3851,15 +3885,14 @@ function RequirementDetailPanel({
           </div>
           <div className={styles.formRow}>
             <label className={styles.formLabel}>Minimum Match Relevance</label>
-            <select
-              className={styles.formSelect}
+            <Select
               value={editMinRelevance}
-              onChange={(e) => setEditMinRelevance(e.target.value)}
+              onChange={setEditMinRelevance}
             >
               <option value="">Keep all matches</option>
               <option value="medium">Medium+ (title keyword, entity, multi-keyword)</option>
               <option value="high">High only (title keyword or entity)</option>
-            </select>
+            </Select>
           </div>
           <div className={styles.formActions}>
             <button className={styles.btn} onClick={onCancelEdit}>Cancel</button>
@@ -3970,16 +4003,15 @@ function RequirementDetailPanel({
           {/* Fulfill: optionally link the report that answered this PIR */}
           {showFulfill && (
             <div className={styles.reqFulfillForm}>
-              <select
-                className={styles.formSelect}
+              <Select
                 value={fulfillReportId}
-                onChange={(e) => setFulfillReportId(e.target.value)}
+                onChange={setFulfillReportId}
               >
                 <option value="">No report (mark fulfilled only)</option>
                 {(reportsData?.items ?? []).map((r) => (
                   <option key={r.id} value={r.id}>{r.title}</option>
                 ))}
-              </select>
+              </Select>
               <button
                 className={`${styles.btn} ${styles.btnPrimary}`}
                 onClick={handleFulfill}
@@ -4041,14 +4073,14 @@ function RequirementDetailPanel({
                           )}
                         </span>
                       </div>
-                      <button
+                      <Hint title="Unlink this article from requirement"><button
                         className={styles.reqMatchUnlink}
                         onClick={() => handleRemoveMatch(m.entry_id)}
-                        title="Unlink this article from requirement"
+                        aria-label="Unlink this article from requirement"
                         disabled={removeMutation.isPending}
                       >
-                        &times;
-                      </button>
+                        <IconX size={12} stroke={2} aria-hidden />
+                      </button></Hint>
                     </div>
                   ))}
                 </div>

@@ -4,8 +4,8 @@
   justify-content: space-between;
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-5);
-  background: color-mix(in srgb, var(--accent) 12%, var(--bg-secondary));
-  border-bottom: 2px solid var(--accent);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
   min-height: 3rem;
   box-sizing: border-box;
   max-width: 100%;
@@ -54,8 +54,9 @@
 
 .selectedCount {
   font-size: var(--fs-md);
-  color: var(--accent);
+  color: var(--text-primary);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -65,21 +66,21 @@
   align-items: center;
   gap: var(--sp-2);
   padding: 0.3125rem 0.625rem;
-  background: var(--bg-primary);
+  background: transparent;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   color: var(--text-secondary);
   font-size: var(--fs-base);
+  font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.12s ease;
+  transition: color 0.12s ease, border-color 0.12s ease;
   line-height: 1.2;
 }
 
 .btn:hover {
   color: var(--text-primary);
-  border-color: var(--accent);
-  background: var(--bg-tertiary);
+  border-color: var(--text-muted);
 }
 
 .btn:disabled {
@@ -87,25 +88,9 @@
   cursor: not-allowed;
 }
 
-.btnAccent {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-}
-
-.btnAccent:hover {
-  background: var(--accent);
-  color: var(--accent-text);
-  border-color: var(--accent);
-}
-
-.btnDanger {
-  color: var(--danger);
-}
-
+/* Hide is reversible, so it stays neutral until hovered. */
 .btnDanger:hover {
-  background: var(--danger);
-  /* No --danger-text token exists, and --accent-text is derived from the accent, not from this fill. Every theme already guarantees --danger is legible against --bg-primary, so inverting to it is the only theme-safe foreground here: white on the default --danger is 3.36:1 and fails AA at this size. */
-  color: var(--bg-primary);
+  color: var(--danger);
   border-color: var(--danger);
 }
 
@@ -121,8 +106,9 @@
   padding: 0.3125rem 0.5rem;
   background: none;
   border: none;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: var(--fs-base);
+  font-family: inherit;
   cursor: pointer;
 }
 

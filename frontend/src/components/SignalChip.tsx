@@ -1,3 +1,4 @@
+import { IconDiamondFilled } from "@tabler/icons-react";
 import { Chip } from "./primitives";
 import { signalBand } from "@/utils/signalBand";
 
@@ -20,7 +21,7 @@ export function SignalChip({ score, signals }: { score: number; signals: TopSign
     : `Priority score ${score.toFixed(1)}`;
   return (
     <Chip tone="toned" tint={BAND_TINT[band]} pill title={tooltip}>
-      ◆ {score.toFixed(1)}
+      <IconDiamondFilled size={10} aria-hidden /> {score.toFixed(1)}
     </Chip>
   );
 }

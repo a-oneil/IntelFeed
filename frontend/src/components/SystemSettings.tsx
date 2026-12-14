@@ -5,6 +5,7 @@ import {
   useResetSystemSetting,
 } from "@/hooks/useSystemSettings";
 import type { SettingValue } from "@/hooks/useSystemSettings";
+import { Select } from "./primitives";
 import styles from "./SystemSettings.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 
@@ -117,6 +118,7 @@ export default function SystemSettings({
     "plans",
     "rate_limiting",
     "email",
+    "read_aloud",
     "monitoring",
     "public_rss",
   ];
@@ -263,17 +265,17 @@ function SettingRow({
           <span className={styles.settingHint}>{meta.description}</span>
         </div>
         <div className={styles.settingControl}>
-          <select
-            className={styles.input}
+          <Select
+            className={styles.select}
             value={displayValue !== null && displayValue !== undefined ? String(displayValue) : ""}
-            onChange={(e) => onChange(settingKey, e.target.value)}
+            onChange={(v) => onChange(settingKey, v)}
           >
             {meta.options.map((opt) => (
               <option key={opt} value={opt}>
                 {opt.replace(/_/g, " ")}
               </option>
             ))}
-          </select>
+          </Select>
           {isModified && meta.source === "database" && pendingValue === undefined && (
             <button
               className={styles.resetBtn}

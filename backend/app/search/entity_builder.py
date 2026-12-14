@@ -683,6 +683,7 @@ def _serialize_entity(entity_type: str, entity) -> dict:
         base.update(
             {
                 "cve_id": entity.cve_id,
+                "aliases": entity.aliases or [],
                 "cvss_score": float(entity.cvss_score) if entity.cvss_score else None,
                 "severity": entity.severity,
                 "description": entity.description,

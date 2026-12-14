@@ -2,17 +2,17 @@
 
 This is the list of every IntelFeed setting: what it does, its default, and where you change it. It is for admins tuning an instance and for developers adding a setting. [engine.md](engine.md) explains the systems these settings control.
 
-IntelFeed has **218 settings**:
+IntelFeed has **233 settings**:
 
-- **167** can be changed in the web UI. They are listed in `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:26`). One of them, `registration_invite_code`, lives only in the database.
-- **51** come only from the environment (`.env`). See [Env-only settings](#env-only-settings).
-- Six are **secrets**. They are encrypted in the database and never sent back to the browser: `github_token`, `nvd_api_key`, `observables_publish_token`, `registration_invite_code`, `sentry_dsn`, `smtp_password` (`SECRET_KEYS`, `backend/app/services/system_settings.py:14`).
+- **184** can be changed in the web UI. They are listed in `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:27`). One of them, `registration_invite_code`, lives only in the database.
+- **49** come only from the environment (`.env`). See [Env-only settings](#env-only-settings).
+- Seven are **secrets**. They are encrypted in the database and never sent back to the browser: `gemini_tts_api_key`, `github_token`, `nvd_api_key`, `observables_publish_token`, `registration_invite_code`, `sentry_dsn`, `smtp_password` (`SECRET_KEYS`, `backend/app/services/system_settings.py:14`).
 
 ---
 
 ## How a setting resolves
 
-Code reads a setting with `settings.get(key)` (`backend/app/config.py:549`). The value comes from the first of these that has one:
+Code reads a setting with `settings.get(key)` (`backend/app/config.py:558`). The value comes from the first of these that has one:
 
 1. **Database.** If the key is in `CONFIGURABLE_KEYS` and the `system_settings` table holds a value, that value wins.
 2. **Environment.** A value in `.env` or a real environment variable, read when the process starts.
@@ -32,9 +32,9 @@ A database value that equals the default does nothing useful, and it stops you g
 
 | Structure | File | Role |
 |---|---|---|
-| `CONFIGURABLE_KEYS` | `backend/app/services/system_settings.py:26` | Which keys the UI can edit, and each value's type |
-| `SETTING_METADATA` | `backend/app/services/system_settings.py:227` | Label, description and group shown in the UI |
-| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1494` | Moves engine keys into the group of the Engine panel that owns them |
+| `CONFIGURABLE_KEYS` | `backend/app/services/system_settings.py:27` | Which keys the UI can edit, and each value's type |
+| `SETTING_METADATA` | `backend/app/services/system_settings.py:237` | Label, description and group shown in the UI |
+| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1569` | Moves engine keys into the group of the Engine panel that owns them |
 | `SECRET_KEYS` | `backend/app/services/system_settings.py:14` | Encrypted in the database, hidden on read |
 | `GROUP_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:23` | Which Engine screen shows each group; drives the Engine settings search |
 | `KEY_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:63` | Single keys that live somewhere other than their group's screen |
@@ -59,6 +59,8 @@ Settings → Engine → *autolink* stage panel. These control the dictionary sca
 | `autolinker_false_positive_names` | csv, about 120 names | Names never matched: common words, malware category words, brand words, Windows built-ins and known bad aliases. Applies **only to actor, malware and country** matches, because vendor, product and tool names often are brand words. Edited as a table on the panel, or via `GET/POST/DELETE /api/engine/autolink/fp-names`. |
 | `autolinker_blocked_surface_forms` | csv, empty | Words an analyst blocked with the reader's *Wrong? → never match this word*. Applies to **every** entity type. Managed from the reader and the autolink panel. |
 | `autolink_pending_tier_enabled` | bool, `true` | Actor, malware, tool and country matches whose only matched words are ordinary dictionary words are held for the AI to confirm, not linked at once. If the feed has AI analysis off, nothing could confirm them, so they are dropped. Off links them straight away. |
+| `cve_nickname_learning_enabled` | bool, `true` | The hourly `learn-cve-nicknames` job adds a vulnerability's nickname ("Log4Shell") to its CVE once enough feeds have written the name next to the id. Articles that use only the name then link to the CVE. Off stops new names being added; names already added keep matching. |
+| `cve_nickname_min_feeds` | int, `3` | How many different feeds must tie a nickname to a CVE id, within 14 days, before it is added. The job never uses less than 2. |
 
 The autolinker rebuilds its word list every 30 minutes (job `refresh-autolinker-vocabulary`). Changes made through the API (deleting or denying a name, blocking a surface form, reporting a false positive) queue the same job on the worker about ten seconds later, so a burst of changes becomes one rebuild.
 
@@ -143,17 +145,17 @@ Settings → Engine → *score* stage panel. It has two groups: signal scoring (
 
 ### Signal engine and Radar
 
-Radar is the ranked view of articles (the `radar` sort and the Priority Queue). Analysts vote on whether an article deserved its rank, and those votes tune the scoring.
+Radar is the ranked view of articles (the `radar` sort and the Priority sort). Analysts vote on whether an article deserved its rank, and those votes tune the scoring.
 
 | Setting | Type / default | What it does |
 |---|---|---|
 | `signal_engine_shadow` | bool, `true` | Compute and store each article's signals and `priority_score`. Changes nothing in the UI by itself. |
 | `signal_engine_surface` | bool, `true` | Show the scores: priority chips, the `radar` sort, ranked triage and the `entry_scored` live event. |
 | `signal_feedback_min_samples` | int, `20` | Votes a signal family needs in 30 days before votes adjust its weight for everyone. Below this its weight stays 1.0. |
-| `radar_personalization_enabled` | bool, `false` | Let each analyst's own votes re-order their own `radar` list. The stored score stays the same for everyone, so this changes order, never which articles appear. The Priority Queue does not use it. Each user must also opt in (`User.settings["radar_personalized"]`). |
+| `radar_personalization_enabled` | bool, `false` | Let each analyst's own votes re-order their own `radar` list. The stored score stays the same for everyone, so this changes order, never which articles appear. The Priority sort does not use it. Each user must also opt in (`User.settings["radar_personalized"]`). |
 | `radar_personalization_min_samples` | int, `5` | Votes one analyst needs in a family before it gets a personal weight. |
 | `radar_personalization_window_days` | int, `90` | How far back the nightly per-user fit looks. |
-| `my_stack_exposure_enabled` | bool, `true` | Show CVEs that affect vendors and products you follow in the Priority Queue, and supply the Threats page's Vulnerabilities tab. **Needs `signal_engine_surface`.** |
+| `my_stack_exposure_enabled` | bool, `true` | Show CVEs that affect vendors and products you follow under the Priority sort, and supply the Threats page's Vulnerabilities tab. **Needs `signal_engine_surface`.** |
 | `exposure_attack_visibility_enabled` | bool, `true` | On the Vulnerabilities tab, for a CVE with no detection rule, estimate whether your telemetry could see it, using the ATT&CK techniques that appear alongside it in articles. This is a weaker signal than a real rule. |
 
 Jobs: `signal-rate-recompute` (daily 04:20 UTC), `signal-personal-weight-fit` (daily 04:35 UTC), `signal-rescore-recent` (every 6 hours at :35), `signal-rescore-all` (off by default; Sundays 03:00 UTC once an admin turns it on).
@@ -181,6 +183,7 @@ A story thread groups articles about the same unfolding story. Code: `backend/ap
 | `thread_window_days` | int, `21` | How old an article can be and still join a thread. |
 | `thread_dormancy_days` | int, `14` | Days of silence after which a thread stops taking new articles. |
 | `thread_gap_days` | int, `7` | Most quiet days allowed between an article and the thread's latest article. Stops an old story absorbing new, unrelated news; a story that pauses over a long weekend still continues. |
+| `thread_max_span_days` | int, `30` | Most days a thread can run from its first article to its last. Later articles on the subject start a new thread, and two threads are not merged into one longer than this. Stops a story turning into a standing topic. |
 | `thread_min_body_chars` | int, `400` | Shorter articles are treated as bulletins and never threaded. |
 | `thread_join_similarity` | float, `0.84` | Similarity needed to join a thread when the article shares an entity with it. |
 | `thread_join_similarity_no_entity` | float, `0.90` | Higher similarity needed when no entity is shared. |
@@ -480,6 +483,11 @@ These are editable in the UI too, but live on other Settings pages.
 | `smtp_password` | secret, empty | Password or app password for that login. |
 | `smtp_from_address` | str, empty | Sender on every email, for example `IntelFeed <alerts@example.com>`. Email is off until this is set too. The **Send Test Email** row at the end of the section uses the saved settings. |
 | `smtp_max_per_hour` | int, `30` | Most emails sent per clock hour across every rule, test emails included, so a busy rule does not exceed the mail provider's limits. Extra emails are not sent and show as errors in the rule's run log. Counted in Redis; if Redis is down, mail goes out uncounted. `0` = no limit. |
+| `tts_enabled` | bool, `true` | Server read-aloud: the server makes article audio with Google Gemini text-to-speech and caches the MP3. It runs only when this is on and `gemini_tts_api_key` is set; otherwise readers hear their browser's own voice. |
+| `gemini_tts_api_key` | secret, empty | Google AI Studio API key for speech generation. Article text is sent to Google when someone listens, and Google bills the key per character. |
+| `gemini_tts_model` | `gemini-3.8-flash-lite-tts` \| `gemini-3.8-flash-tts`, default `gemini-3.8-flash-lite-tts` | Speech model. Flash-Lite is fast and cheap and suits read-aloud; Flash sounds better and costs more. |
+| `gemini_tts_voice` | str, `Charon` | A Gemini prebuilt voice name (`Charon`, `Kore`, `Puck`, `Sulafat`, ...) or a custom voice id (`voice_...`) made in Google AI Studio. Model, voice and style are part of the audio cache key, so a change makes new audio on the next listen. |
+| `gemini_tts_style` | str, empty | Optional short direction for the delivery, such as `calm, measured newsreader`. The **Test Voice** row after it plays one sentence with the saved settings. |
 | `sentry_dsn` | secret, empty | Sentry error-reporting address. Empty turns Sentry off. Read when the API starts, so a change needs a restart. Unhandled exceptions and `logger.error` calls become events; users, client IPs, request bodies, AI prompts and outputs and database query values are not sent (`_sentry_options`, `backend/app/main.py:32`). If the SDK refuses the options, the API logs it and starts without Sentry. Tracing needs sentry.io or self-hosted Sentry 26.4.2 or later. |
 | `sentry_traces_sample_rate` | float, `0.1` | Share of traces sampled. Read at startup. |
 | `sentry_profiles_sample_rate` | float, `0.1` | Chance that an API process runs the profiler while a trace is open, decided once when the process starts. Read at startup. |
@@ -532,6 +540,7 @@ Each job in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) lists the set
 |---|---|---|
 | `poll-feeds` | every 60 s | `default_feed_fetch_interval`, `user_agent` |
 | `check-feed-health` | every 6 h at :30 | `feed_auto_pause_days` |
+| `learn-cve-nicknames` | hourly at :40 | `cve_nickname_learning_enabled`, `cve_nickname_min_feeds` |
 | `embed-entries` | every 15 min | `embeddings_enabled`, `embedding_model`, `embedding_base_url`, `embedding_batch_size`, `embedding_backfill_limit` |
 | `story-threads` | every 2 h | every `thread_*` except `thread_narrate_limit` and `thread_signals_enabled` |
 | `narrate-story-threads` | 06:10 | `thread_narrate_limit` |
@@ -561,13 +570,13 @@ Each job in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) lists the set
 
 `entity_maintenance_mode` is read by `actor-profile-refresh` but is not in its `settings_keys`, so the Jobs screen doesn't show it there. Edit it on the Maintenance screen.
 
-All 83 jobs, including those with no settings, are in [workers-search-dashboards.md](workers-search-dashboards.md).
+All 85 jobs, including those with no settings, are in [workers-search-dashboards.md](workers-search-dashboards.md).
 
 ---
 
 ## Env-only settings
 
-These 51 are not in `CONFIGURABLE_KEYS`. They come from the environment or `.env`, and a change needs a restart. They are infrastructure and secrets that should not be editable from a web page.
+These 49 are not in `CONFIGURABLE_KEYS`. They come from the environment or `.env`, and a change needs a restart. They are infrastructure and secrets that should not be editable from a web page.
 
 | Area | Keys |
 |---|---|
@@ -581,7 +590,7 @@ These 51 are not in `CONFIGURABLE_KEYS`. They come from the environment or `.env
 | GitHub repo adapter | `github_repo_max_file_size_kb`, `github_repo_default_interval_minutes` |
 | Telegram | `telegram_api_id`, `telegram_api_hash`, `telegram_max_media_size_mb`, `telegram_flood_sleep_threshold`, `telegram_ocr_enabled`, `telegram_ocr_min_chars` |
 | Translation sidecar | `libretranslate_url`, `libretranslate_api_key`, `translation_timeout_seconds` |
-| TTS sidecar | `tts_enabled`, `piper_url`, `piper_voice`, `piper_timeout_seconds`, `tts_max_text_chars` |
+| Read-aloud | `gemini_tts_base_url`, `gemini_tts_timeout_seconds`, `tts_max_text_chars` |
 | Copilot | `copilot_worker_dispatch` |
 
 Three networking keys need explanation:
@@ -590,7 +599,7 @@ Three networking keys need explanation:
 - `webhook_allow_private_networks` (default `true`): the same rule for automation webhooks.
 - `trusted_client_ip_header` (default empty): the header your edge proxy uses for the visitor's real IP, such as `CF-Connecting-IP` behind Cloudflare. Set it only when the server accepts traffic from that proxy alone. Empty uses the first `X-Forwarded-For` address.
 
-`postgres_password`, `meili_master_key`, `secret_key` and `encryption_key` are checked at startup. The value `changeme` gives a warning in development and **stops startup** in production (`_reject_insecure_defaults`, `backend/app/config.py:508`). `encryption_key` must also be a valid Fernet key (32 bytes, URL-safe base64).
+`postgres_password`, `meili_master_key`, `secret_key` and `encryption_key` are checked at startup. The value `changeme` gives a warning in development and **stops startup** in production (`_reject_insecure_defaults`, `backend/app/config.py:517`). `encryption_key` must also be a valid Fernet key (32 bytes, URL-safe base64).
 
 ---
 

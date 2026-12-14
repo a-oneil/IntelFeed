@@ -1,4 +1,5 @@
 import type { AIProvider } from "@/api/types";
+import { Select } from "./primitives";
 
 /**
  * Provider/model picker for AI task assignments. Options come from each provider's cached model list (populated by running Test on the provider). Value format is "providerId|model", "" = unassigned.
@@ -21,11 +22,11 @@ export default function AssignmentSelect({
   className?: string;
 }) {
   return (
-    <select
+    <Select
       className={className}
       value={value}
-      onChange={(e) => {
-        const [providerId, model] = e.target.value.split("|");
+      onChange={(v) => {
+        const [providerId, model] = v.split("|");
         if (providerId && model) onChange(providerId, model);
       }}
     >
@@ -43,6 +44,6 @@ export default function AssignmentSelect({
           </option>
         ));
       })}
-    </select>
+    </Select>
   );
 }

@@ -13,7 +13,6 @@
   align-items: center;
   gap: var(--sp-3);
   padding: 10px var(--sp-4);
-  border-left: 3px solid var(--accent);
   transition: background 0.1s;
 }
 
@@ -37,9 +36,9 @@
 
 .resultToggle strong {
   font-weight: 600;
-  font-size: var(--fs-base);
+  font-size: var(--fs-sm);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
 
@@ -190,7 +189,8 @@
   display: block;
   font-size: var(--fs-sm);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
   margin-bottom: var(--sp-1);
 }
@@ -242,6 +242,8 @@
 /* The chip sets size, shape and the severity tint (see SEVERITY_TINTS); only casing and the gap to the blocks below it are set here. */
 .severityBadge {
   text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
   margin-bottom: var(--sp-3);
 }
 
@@ -304,10 +306,6 @@
 }
 
 /* ─── Who answered ───────────────────────────────────── */
-
-.resultCardFallback .resultHeader {
-  border-left-color: var(--warning);
-}
 
 .providerChipWrap {
   display: inline-flex;

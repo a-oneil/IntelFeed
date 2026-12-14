@@ -58,7 +58,7 @@ describe("JobSchedules", () => {
 
     const enrichRow = screen.getByText("Cve Nvd Backfill").closest("div")!.parentElement!;
     expect(within(enrichRow).queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(within(enrichRow).queryByTitle("Run now")).not.toBeInTheDocument();
+    expect(within(enrichRow).queryByLabelText("Run now")).not.toBeInTheDocument();
     expect(within(enrichRow).getByText("daily 01:30")).toBeInTheDocument();
     fireEvent.click(within(enrichRow).getByRole("button", { name: "Open in Enrichment" }));
     expect(onOpen).toHaveBeenCalledWith("nvd");
@@ -76,6 +76,6 @@ describe("JobSchedules", () => {
     // Other jobs keep their controls.
     const otherRow = screen.getByText("Reindex Search").closest("div")!.parentElement!;
     expect(within(otherRow).getByRole("checkbox")).toBeInTheDocument();
-    expect(within(otherRow).getByTitle("Run now")).toBeInTheDocument();
+    expect(within(otherRow).getByLabelText("Run now")).toBeInTheDocument();
   });
 });

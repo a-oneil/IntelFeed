@@ -1,10 +1,13 @@
+import { Hint } from "./Hint";
 import styles from "./Segmented.module.css";
 
 export interface SegmentedOption<T extends string> {
   value: T;
   label: React.ReactNode;
-  /** Native tooltip — several call sites explain the mode this way. */
+  /** The segment's name. A native tooltip on its own; with `hint`, the card's bold title and the button's accessible name instead. */
   title?: string;
+  /** Explain the segment with a hover card rather than a native tooltip — use it when the name alone doesn't say what the mode does. */
+  hint?: { body: React.ReactNode; aside?: React.ReactNode };
   disabled?: boolean;
   /** Tab wiring: the tab's own id and the id of the panel it controls. */
   id?: string;
@@ -44,7 +47,7 @@ export function Segmented<T extends string>({
     >
       {options.map((opt) => {
         const selected = opt.value === value;
-        return (
+        const button = (
           <button
             key={opt.value}
             type="button"
@@ -54,12 +57,19 @@ export function Segmented<T extends string>({
             aria-selected={isTabs ? selected : undefined}
             aria-controls={isTabs ? opt.controls : undefined}
             aria-pressed={isTabs ? undefined : selected}
-            title={opt.title}
+            title={opt.hint ? undefined : opt.title}
+            aria-label={opt.hint ? opt.title : undefined}
             disabled={opt.disabled}
             onClick={() => onChange(opt.value)}
           >
             {opt.label}
           </button>
+        );
+        if (!opt.hint) return button;
+        return (
+          <Hint key={opt.value} title={opt.title ?? opt.label} body={opt.hint.body} aside={opt.hint.aside}>
+            {button}
+          </Hint>
         );
       })}
     </div>

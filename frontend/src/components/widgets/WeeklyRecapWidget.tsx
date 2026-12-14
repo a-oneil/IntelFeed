@@ -1,3 +1,4 @@
+import { IconCaretDownFilled, IconCaretUpFilled } from "@tabler/icons-react";
 import { useWeeklyRecap, type WeeklyRecapMetric } from "@/hooks/useWidgetStrategicData";
 import { WidgetStatSkeleton } from "@/components/Skeleton";
 import styles from "./widgets.module.css";
@@ -39,7 +40,7 @@ export default function WeeklyRecapWidget({ config }: Props) {
               <div className={styles.recapTrend} style={{ color: "var(--text-muted)" }}>—</div>
             ) : (
               <div className={`${styles.recapTrend} ${trendCls}`}>
-                {trend >= 0 ? "▲" : "▼"} {Math.abs(trend)}%
+                {trend >= 0 ? <IconCaretUpFilled size={14} aria-hidden /> : <IconCaretDownFilled size={14} aria-hidden />} {Math.abs(trend)}%
               </div>
             )}
           </div>

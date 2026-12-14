@@ -77,9 +77,10 @@
 
 /* Subscription pill: Chip's `toned` tone supplies the accent wash and border; only the uppercase face is local. The selector is doubled so this font-size beats the one Chip's size classes set. */
 .pill.pill {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
 
 .primaryBtn {
@@ -149,7 +150,7 @@
   flex: 1;
   padding: var(--sp-3) var(--sp-4);
   font-size: var(--fs-md);
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   color: var(--text-primary);
   background: var(--bg-primary);
   border: 1px solid var(--border);

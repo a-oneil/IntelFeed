@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useCreateCategory } from "@/hooks/useFeeds";
 import type { Category } from "@/api/types";
+import { Select } from "@/components/primitives";
 import styles from "../AddFeedModal.module.css";
 
 const NEW = "__new__";
@@ -87,15 +88,15 @@ export function FolderField({
       <label className={styles.rowLabel} htmlFor="add-feed-folder">
         Folder
       </label>
-      <select
+      {/* Required once folders exist: the add buttons in AddFeedModal and NoLinkView stay disabled until a folder is picked (`needsFolder`). */}
+      <Select
         id="add-feed-folder"
-        className={styles.field}
+        className={styles.selectField}
         value={value}
-        required={options.length > 0}
         aria-invalid={options.length > 0 && !value}
-        onChange={(e) => {
-          if (e.target.value === NEW) setCreating(true);
-          else onChange(e.target.value);
+        onChange={(v) => {
+          if (v === NEW) setCreating(true);
+          else onChange(v);
         }}
       >
         {options.length > 0 ? (
@@ -111,7 +112,7 @@ export function FolderField({
           </option>
         ))}
         <option value={NEW}>New folder…</option>
-      </select>
+      </Select>
     </div>
   );
 }

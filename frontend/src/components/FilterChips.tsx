@@ -1,7 +1,9 @@
+import { IconX } from "@tabler/icons-react";
 import styles from "./FilterChips.module.css";
 import type { ParsedFilter } from "@/utils/queryParser";
 import { getEntityColor } from "@/utils/entityTheme";
 
+import { Hint } from "@/components/primitives";
 // Short filter tokens (`type:` values and entity-search field roots) → canonical entity type used by entityTheme, so chips share the profile colors.
 const TYPE_VALUE_TO_ENTITY: Record<string, string> = {
   threat_actor: "threat_actor",
@@ -86,13 +88,13 @@ export default function FilterChips({ filters, onRemove, variant = "strip" }: Fi
             style={{ backgroundColor: getChipColor(filter) }}
           />
           <span className={styles.chipLabel}>{formatLabel(filter)}</span>
-          <button
+          <Hint title={`Remove ${filter.field} filter`}><button
             className={styles.chipRemove}
             onClick={() => onRemove(filter)}
             aria-label={`Remove ${filter.field} filter`}
           >
-            &times;
-          </button>
+            <IconX size={12} stroke={2} aria-hidden />
+          </button></Hint>
         </span>
       ))}
     </div>

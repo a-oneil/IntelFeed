@@ -1,3 +1,4 @@
+import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -6,7 +7,7 @@ import type { HighlightEntity } from "./InlineEntityHighlighter";
 import { getPivotLinks } from "@/utils/pivotLinks";
 import { getEntityColor, getEntityLabel } from "@/utils/entityTheme";
 import { getSeverityColor } from "@/utils/colorSchemes";
-import { Chip } from "./primitives";
+import { Chip, Spinner } from "./primitives";
 import { useEnrichEntity } from "@/hooks/useEnrichment";
 import { useEntityGlance, type GlanceItem } from "@/hooks/useEntityGlance";
 import { useReportFalsePositive, type FalsePositiveScope } from "@/hooks/useFalsePositives";
@@ -25,6 +26,7 @@ import { convertTargetsFor, runEntityConvert } from "@/utils/entityConvert";
 import { useAuthStore, useIsVisitor } from "@/stores/authStore";
 import { useUIStore } from "@/stores/uiStore";
 import { formatDate } from "@/utils/formatDate";
+import { useOpenLinkedEntry } from "@/utils/openEntry";
 import styles from "./EntityPopover.module.css";
 import { confirmDialog } from "@/utils/dialog";
 
@@ -94,7 +96,8 @@ interface EntityPopoverProps {
   x: number;
   y: number;
   onClose: () => void;
-  onNavigate: () => void;
+  /** Open the entity's profile. Receives the click, so ⌘/Ctrl-click can open the full page in a new tab. */
+  onNavigate: (e?: React.MouseEvent) => void;
   readOnly?: boolean;
   entryId?: string;
 }
@@ -159,6 +162,8 @@ export function EntityPopover({
   const ref = useRef<HTMLDivElement>(null);
   const pos = useClampPosition(ref, x, y);
   const navigate = useNavigate();
+  // A recent article opens beside the one being read (docked on the right in the feed, in the workbench reader under /workbench).
+  const openLinkedEntry = useOpenLinkedEntry();
   const setHeaderSearchQuery = useUIStore((s) => s.setHeaderSearchQuery);
   const [showFpMenu, setShowFpMenu] = useState(false);
   // Which way the dropdowns open. Decided when one is opened, from the space left under the card; the card itself does not move to make room.
@@ -611,7 +616,7 @@ export function EntityPopover({
               title={e.title}
               onClick={() => {
                 onClose();
-                navigate(`/?entry=${e.entry_id}`);
+                openLinkedEntry(e.entry_id);
               }}
             >
               <span className={styles.recentTitle}>{e.title || "Untitled"}</span>
@@ -651,7 +656,7 @@ export function EntityPopover({
       <div className={styles.actionsWrap}>
       {!readOnly && (
         <div className={styles.actions}>
-          <button className={styles.actionBtn} onClick={onNavigate}>
+          <button className={styles.actionBtn} onClick={(e) => onNavigate(e)}>
             Profile
           </button>
           {!isVisitor && (
@@ -667,6 +672,7 @@ export function EntityPopover({
             className={styles.actionBtn}
             onClick={() => lookUp(sources.map((s) => s.source_type))}
             disabled={enrichEntity.isPending || sources.length === 0}
+            aria-label={enrichEntity.isPending ? "Looking up" : undefined}
             title={
               sources.length
                 ? `Ask ${sources.map((s) => s.label).join(", ")}`
@@ -675,7 +681,7 @@ export function EntityPopover({
                   : "No enrichment source looks this up"
             }
           >
-            {enrichEntity.isPending ? "…" : glance?.looked_up ? "Refresh" : "Look up"}
+            {enrichEntity.isPending ? <Spinner size="sm" /> : glance?.looked_up ? "Refresh" : "Look up"}
           </button>
           <button
             className={styles.actionBtn}
@@ -740,7 +746,7 @@ export function EntityPopover({
           )}
           {isAdmin && (
             <button className={styles.enrichMenuItem} onClick={() => setShowConvertMenu((o) => !o)}>
-              Wrong type: convert <span className="caret-glyph">{showConvertMenu ? "▾" : "▸"}</span>
+              Wrong type: convert <span className="caret-glyph">{showConvertMenu ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span>
             </button>
           )}
           {isAdmin && showConvertMenu && (

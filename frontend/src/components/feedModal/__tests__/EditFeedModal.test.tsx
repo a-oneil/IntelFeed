@@ -74,6 +74,7 @@ vi.mock("@/utils/dialog", () => ({ confirmDialog: (...a: unknown[]) => mockConfi
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { EditFeedModal } from "../EditFeedModal";
+import { chooseOption, optionValues } from "@/test/select";
 
 function makeFeed(overrides: Partial<Feed> = {}): Feed {
   return {
@@ -181,9 +182,7 @@ describe("EditFeedModal", () => {
     render(<EditFeedModal subscription={makeFeed()} onClose={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Source" }));
 
-    const options = Array.from(
-      screen.getByLabelText("Read as").querySelectorAll("option")
-    ).map((o) => (o as HTMLOptionElement).value);
+    const options = optionValues(screen.getByLabelText("Read as"));
 
     // `github` has no adapter; the PUT once rejected these five, so the test checks that they are offered.
     expect(options).not.toContain("github");
@@ -219,7 +218,7 @@ describe("EditFeedModal", () => {
     render(<EditFeedModal subscription={makeFeed()} onClose={vi.fn()} />);
 
     await user.click(screen.getByRole("button", { name: "Assessment" }));
-    await user.selectOptions(screen.getByLabelText("Relevance"), "high");
+    chooseOption(screen.getByLabelText("Relevance"), "high");
 
     const assessment = screen.getByRole("button", { name: /Assessment/ });
     expect(assessment.querySelector('[aria-label="has unsaved changes"]')).toBeTruthy();
@@ -234,7 +233,7 @@ describe("EditFeedModal", () => {
     render(<EditFeedModal subscription={makeFeed()} onClose={onClose} />);
 
     await user.click(screen.getByRole("button", { name: "Assessment" }));
-    await user.selectOptions(screen.getByLabelText("Timeliness"), "good");
+    chooseOption(screen.getByLabelText("Timeliness"), "good");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(mockUpdateAsync).toHaveBeenCalledTimes(1));
@@ -250,7 +249,7 @@ describe("EditFeedModal", () => {
     render(<EditFeedModal subscription={makeFeed()} onClose={vi.fn()} />);
 
     await user.click(screen.getByRole("button", { name: "Source" }));
-    await user.selectOptions(screen.getByLabelText("Keep articles for"), "");
+    chooseOption(screen.getByLabelText("Keep articles for"), "");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(mockUpdateAsync).toHaveBeenCalled());

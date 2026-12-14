@@ -1,0 +1,108 @@
+/* The app's shared right-hand panel: the profile, with the panel's close X and Back in its breadcrumb row. */
+
+.panel {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-secondary);
+}
+
+/* Phones: a full-screen sheet over the page. */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-secondary);
+}
+
+.iconBtn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.iconBtn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.backText {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 var(--sp-2);
+  border: none;
+  border-radius: var(--r-md);
+  background: none;
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-primary);
+}
+/* The profile is its own scroll container (its tab bar sticks to the top). */
+.content > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.fullProfileBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+}
+
+
+/* Expanded over the page (the layout hides its content): the panel takes the row. */
+.panelExpanded {
+  flex: 1;
+  min-width: 0;
+}
+
+/* An empty in-flow marker: the element before it is the page content the expanded panel covers. */
+.marker {
+  display: none;
+}
+.dock {
+  display: flex;
+  flex-shrink: 0;
+  min-height: 0;
+}
+/* Expanded: over the page content only (left is measured), with the rail on its left to restore it. */
+.cover {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  background: var(--bg-primary);
+}
+
+/* The panel rail's right hairline while the panel is expanded (no resize handle beside it then). */
+.railEdgeRight {
+  border-right: 1px solid var(--border);
+}

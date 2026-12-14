@@ -63,7 +63,7 @@
   font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 
@@ -171,10 +171,10 @@
 }
 
 .confirmTitle {
-  font-size: var(--fs-base);
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.04em;
   color: var(--text-secondary);
   margin-bottom: 10px;
 }

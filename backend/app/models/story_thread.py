@@ -65,6 +65,24 @@ class StoryThread(Base):
     __table_args__ = (Index("ix_story_threads_status_last_seen", "status", "last_seen"),)
 
 
+class StoryThreadSlug(Base):
+    """An address a story used to have, kept so old links keep opening it.
+
+    Written when the nightly pass retitles a story (its slug follows the
+    title) and when a story is folded into another.
+    """
+
+    __tablename__ = "story_thread_slugs"
+
+    slug: Mapped[str] = mapped_column(String(120), primary_key=True)
+    thread_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("story_threads.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (Index("ix_story_thread_slugs_thread", "thread_id"),)
+
+
 class StoryThreadEntry(Base):
     """Membership of one article in one thread. An article joins at most one."""
 
@@ -117,7 +135,8 @@ class StoryThreadBeat(Base):
 
 
 class UserThreadState(Base):
-    """Per-analyst thread state: when they last opened it."""
+    """Per-analyst thread state: when they last opened it, and whether they
+    starred or bookmarked the story itself (never its member articles)."""
 
     __tablename__ = "user_thread_states"
 
@@ -129,6 +148,8 @@ class UserThreadState(Base):
         UUID(as_uuid=True), ForeignKey("story_threads.id", ondelete="CASCADE"), nullable=False
     )
     last_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_starred: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    is_bookmarked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     __table_args__ = (
         UniqueConstraint("user_id", "thread_id", name="uq_user_thread_states_user_thread"),

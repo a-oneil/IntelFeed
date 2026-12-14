@@ -1,8 +1,10 @@
+import { IconCheck, IconChevronDown, IconPlayerPlayFilled } from "@tabler/icons-react";
 import { memo } from "react";
+import type { Entry } from "@/api/types";
 import type { GroupItem } from "@/utils/groupEntries";
 import type { EntryIntelCounts } from "@/hooks/useEntryIntelBadges";
 import { EntryRow } from "./EntryList";
-import { Chip } from "./primitives";
+import { Chip, Hint } from "./primitives";
 import { FeedTypeIcon } from "./FeedTypeIcon";
 import { FeedNameMenuButton } from "./FeedNameMenuButton";
 import { formatDate } from "@/utils/formatDate";
@@ -17,6 +19,7 @@ export const CVEGroupRow = memo(function CVEGroupRow({
   selectedEntryIds,
   bulkMode,
   viewMode,
+  viewModeFor,
   onEntryClick,
   onCheckboxClick,
   onMarkRead,
@@ -31,6 +34,8 @@ export const CVEGroupRow = memo(function CVEGroupRow({
   selectedEntryIds: Set<string>;
   bulkMode: boolean;
   viewMode: "compact" | "expanded";
+  /** The layout of one entry of an expanded group, when it can differ from the list's (Focus draws an entry with no priority score as a one-line row). */
+  viewModeFor?: (entry: Entry) => "compact" | "expanded";
   onEntryClick: (entryId: string) => void;
   onCheckboxClick: (flatIndex: number, entryId: string, e: React.MouseEvent) => void;
   onMarkRead?: () => void;
@@ -65,7 +70,7 @@ export const CVEGroupRow = memo(function CVEGroupRow({
           className={styles.groupCollapseBar}
           onClick={onToggleExpand}
         >
-          <span className={styles.collapseIcon}>▼</span>
+          <span className={styles.collapseIcon}><IconChevronDown size={14} stroke={1.75} aria-hidden /></span>
           <span className={styles.groupLabel}>
             {group.entries.length} CVEs for {group.label}
           </span>
@@ -78,7 +83,7 @@ export const CVEGroupRow = memo(function CVEGroupRow({
             isSelected={selectedEntryId === entry.id}
             isChecked={selectedEntryIds.has(entry.id)}
             bulkMode={bulkMode}
-            viewMode={viewMode}
+            viewMode={viewModeFor?.(entry) ?? viewMode}
             onClick={() => onEntryClick(entry.id)}
             onCheck={(e) => onCheckboxClick(group.flatIndex + i, entry.id, e)}
             intelCounts={intelBadges?.[entry.id]}
@@ -119,7 +124,7 @@ export const CVEGroupRow = memo(function CVEGroupRow({
           <span className={entryStyles.date}>{dateDisplay}</span>
         </div>
         <div className={styles.groupTitle}>
-          <span className={styles.expandIcon}>▶</span>
+          <span className={styles.expandIcon}><IconPlayerPlayFilled size={14} aria-hidden /></span>
           <span className={styles.count}>{group.entries.length}</span>
           <span>new CVEs for <strong>{group.label}</strong></span>
         </div>
@@ -130,25 +135,24 @@ export const CVEGroupRow = memo(function CVEGroupRow({
         </div>
       </div>
       {onMarkRead && (
-        <button
-          type="button"
-          className={styles.clearBtn}
-          disabled={isMarking}
-          onClick={(e) => {
-            e.stopPropagation();
-            onMarkRead();
-          }}
-          title={isMarking ? "Marking…" : "Mark all read & clear"}
-          aria-label={isMarking ? "Marking…" : "Mark all read & clear"}
-        >
-          {isMarking ? (
-            <span className={styles.spinner} aria-hidden />
-          ) : (
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M3 8.5l3 3 7-7" />
-            </svg>
-          )}
-        </button>
+        <Hint title={isMarking ? "Marking…" : "Mark all read & clear"}>
+          <button
+            type="button"
+            className={styles.clearBtn}
+            disabled={isMarking}
+            onClick={(e) => {
+              e.stopPropagation();
+              onMarkRead();
+            }}
+            aria-label={isMarking ? "Marking…" : "Mark all read & clear"}
+          >
+            {isMarking ? (
+              <span className={styles.spinner} aria-hidden />
+            ) : (
+              <IconCheck stroke={1.75} aria-hidden />
+            )}
+          </button>
+        </Hint>
       )}
     </div>
   );

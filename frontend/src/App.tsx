@@ -1,14 +1,15 @@
-import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Toaster } from "sonner";
 import { useAuthStore, useIsVisitor } from "@/stores/authStore";
+import { useUIStore } from "@/stores/uiStore";
 import { useRegistrationStatus } from "@/hooks/useAuth";
 import { useAutoTheme } from "@/hooks/useThemes";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
 import { useSSE } from "@/hooks/useSSE";
 import { useTableLayoutSync } from "@/hooks/useTableLayoutSync";
-import { useReadingPrefsSync } from "@/hooks/useReadingPrefs";
+import { useFontPrefs, useLegacyReaderTypographyUpload, useReadingPrefsSync } from "@/hooks/useReadingPrefs";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { OnboardingWizard } from "@/components/onboarding/OnboardingWizard";
@@ -69,6 +70,9 @@ const ExposureBuilderPage = lazy(() =>
     default: m.ExposureBuilderPage,
   }))
 );
+const NotesPage = lazy(() =>
+  import("@/components/NoteBrowser").then((m) => ({ default: m.NoteBrowser }))
+);
 const DashboardPage = lazy(() =>
   import("@/pages/DashboardPage").then((m) => ({
     default: m.DashboardPage,
@@ -87,6 +91,16 @@ const SharedCopilotPage = lazy(() =>
 const SharedReportPage = lazy(() =>
   import("@/pages/SharedReportPage").then((m) => ({
     default: m.SharedReportPage,
+  }))
+);
+const SharedStoryPage = lazy(() =>
+  import("@/pages/SharedStoryPage").then((m) => ({
+    default: m.SharedStoryPage,
+  }))
+);
+const SharedStoryArticlePage = lazy(() =>
+  import("@/pages/SharedStoryPage").then((m) => ({
+    default: m.SharedStoryArticlePage,
   }))
 );
 const ThreatsPage = lazy(() =>
@@ -143,6 +157,18 @@ function TriageRedirect() {
   return <Navigate to={`/workbench/dashboard${location.search}`} replace />;
 }
 
+/** `/priority-queue`: open the main list (every feed, no folder) with the Priority sort chosen. The query string is kept, so `?thread=<slug>` links from the copilot, CLI and Threats board still open the story. */
+function PriorityQueueRedirect() {
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  useEffect(() => {
+    useUIStore.getState().setVirtualFolder(null);
+    useUIStore.setState({ sortOrder: "radar" });
+    navigate(`/${search}`, { replace: true });
+  }, [navigate, search]);
+  return <RouteFallback />;
+}
+
 function HomeRedirect() {
   return <MainLayout />;
 }
@@ -191,6 +217,10 @@ export default function App() {
   useTableLayoutSync();
   // Settings → Reading seeds this browser's list toggles (unread, sort, density).
   useReadingPrefsSync();
+  // Settings → Reading fonts, on <html>, for every route (visitors get the defaults).
+  useFontPrefs();
+  // Carry a browser's parked reader size, spacing and width up to the account, once.
+  useLegacyReaderTypographyUpload();
   const isMobile = useIsMobile();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated());
 
@@ -203,6 +233,9 @@ export default function App() {
             background: "var(--bg-primary)",
             color: "var(--text-primary)",
             border: "1px solid var(--border)",
+            // sonner ships its own font stack; follow the interface font like everything else.
+            fontFamily: "var(--font-ui)",
+            fontSize: "var(--fs-md)",
           },
         }}
       />
@@ -211,7 +244,7 @@ export default function App() {
       {/* Reports are signed-in work; their modals (and their queries) aren't mounted for visitors. */}
       {isAuthenticated && <ReportWizardModal />}
       {isAuthenticated && <SendToReportModal />}
-      {/* Add-feed and the shortcut cheatsheet live here, not in a layout: the command palette opens them from anywhere, and rendered inside the sidebar, add-feed was hidden whenever the sidebar was collapsed. */}
+      {/* Add-feed and the shortcut cheatsheet live here, not in a layout: ⌘K commands open them from anywhere, and rendered inside the sidebar, add-feed was hidden whenever the sidebar was collapsed. */}
       <GlobalModals />
       {/* App shell: routed content + the copilot dock as an in-flow flex sibling, so opening or collapsing the dock shifts the content (the same mechanism as the sidebars) instead of overlaying it. */}
       <div style={{ display: "flex", height: "100vh", overflow: "hidden" }}>
@@ -223,6 +256,8 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/shared/copilot/:token" element={<SharedCopilotPage />} />
           <Route path="/shared/report/:token" element={<SharedReportPage />} />
+          <Route path="/shared/story/:token" element={<SharedStoryPage />} />
+          <Route path="/shared/story/:token/a/:entryId" element={<SharedStoryArticlePage />} />
           <Route path="/shared/:token" element={<SharedEntryPage />} />
           <Route
             element={
@@ -247,6 +282,7 @@ export default function App() {
               {/* The dashboard is the workbench landing page: the index redirects to its canonical /workbench/dashboard URL. */}
               <Route index element={<Navigate to="/workbench/dashboard" replace />} />
               <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="notes" element={<SignedInOnly><NotesPage /></SignedInOnly>} />
               <Route path="engine" element={<EngineRedirect />} />
               <Route path="explore" element={<WorkbenchPage />} />
               <Route path="threats" element={<SignedInOnly><ThreatsPage /></SignedInOnly>} />
@@ -290,12 +326,12 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          {/* Priority Queue is the entry list + reader shell, pinned to the signal-engine "radar" sort: a second, ranked entry list. */}
+          {/* The Priority Queue is the main list's Priority sort. /priority-queue redirects there, query string included, so links and shortcuts work. */}
           <Route
             path="/priority-queue"
             element={
               <ProtectedRoute>
-                <MainLayout priorityMode />
+                <PriorityQueueRedirect />
               </ProtectedRoute>
             }
           />

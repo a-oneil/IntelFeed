@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
+import { chooseOption, selectValue } from "@/test/select";
 import type { AIProvider, UserAIOverview } from "@/api/types";
 
 const authState = { user: { id: "me", username: "mreyes", role: "user" } };
@@ -138,26 +139,24 @@ describe("MyAISection", () => {
 
   it("says which key each prompt runs on, and that copilot on this key has no tools", () => {
     render(<MyAISection />, { wrapper: MemoryRouter });
-    const copilot = screen.getByLabelText("Copilot route") as HTMLSelectElement;
-    expect(copilot.value).toBe("k1");
+    const copilot = screen.getByLabelText("Copilot route");
+    expect(selectValue(copilot)).toBe("k1");
     expect(screen.getByText("no tools")).toBeInTheDocument();
     // Detection rules has no route of its own: it follows the default key.
-    const rules = screen.getByLabelText("Detection rules route") as HTMLSelectElement;
-    expect(rules.value).toBe("");
+    const rules = screen.getByLabelText("Detection rules route");
+    expect(selectValue(rules)).toBe("");
     expect(screen.getByText(/follows default/)).toBeInTheDocument();
   });
 
-  it("offers an explicit instance option once a default key exists", async () => {
-    const user = userEvent.setup();
+  it("offers an explicit instance option once a default key exists", () => {
     render(<MyAISection />, { wrapper: MemoryRouter });
-    await user.selectOptions(screen.getByLabelText("Detection rules route"), "instance");
+    chooseOption(screen.getByLabelText("Detection rules route"), "instance");
     expect(mockUpsertRoute).toHaveBeenCalledWith({ task_id: "t-rules", provider_id: null });
   });
 
-  it("routes a prompt to a key with its first model", async () => {
-    const user = userEvent.setup();
+  it("routes a prompt to a key with its first model", () => {
     render(<MyAISection />, { wrapper: MemoryRouter });
-    await user.selectOptions(screen.getByLabelText("Detection rules route"), "k1");
+    chooseOption(screen.getByLabelText("Detection rules route"), "k1");
     expect(mockUpsertRoute).toHaveBeenCalledWith({
       task_id: "t-rules",
       provider_id: "k1",
@@ -186,11 +185,10 @@ describe("MyAISection", () => {
     // Add is hidden and the server refuses adds, so the notice must not promise a queue.
     expect(screen.getByText(/every prompt you run uses the instance's providers/)).toBeInTheDocument();
     expect(screen.queryByText(/waits until/)).toBeNull();
-    expect(screen.queryByText("+ Add key")).toBeNull();
+    expect(screen.queryByText("Add key")).toBeNull();
   });
 
-  it("lets the default key's model be changed, through the default route", async () => {
-    const user = userEvent.setup();
+  it("lets the default key's model be changed, through the default route", () => {
     mockUseAIProviders.mockReturnValue({
       data: [
         key({}),
@@ -198,9 +196,9 @@ describe("MyAISection", () => {
       ],
     });
     render(<MyAISection />, { wrapper: MemoryRouter });
-    const picker = screen.getByLabelText("Default model") as HTMLSelectElement;
-    expect(picker.value).toBe("claude-sonnet-4-6");
-    await user.selectOptions(picker, "claude-opus-4-1");
+    const picker = screen.getByLabelText("Default model");
+    expect(selectValue(picker)).toBe("claude-sonnet-4-6");
+    chooseOption(picker, "claude-opus-4-1");
     expect(mockUpsertRoute).toHaveBeenCalledWith({ task_id: null, provider_id: "k2", model_name: "claude-opus-4-1" });
   });
 
@@ -275,7 +273,7 @@ describe("MyAISection", () => {
     mockUseMyAI.mockReturnValue({ data: overview({ monthly_cap_usd: "10.0000" }), isLoading: false });
     render(<MyAISection />, { wrapper: MemoryRouter });
     expect(screen.getByLabelText("My monthly cap")).toHaveValue("10.00");
-    await user.click(screen.getByText("+ Add key"));
+    await user.click(screen.getByText("Add key"));
     expect(screen.getByLabelText("Monthly cap")).toHaveValue("10.00");
   });
 
@@ -291,8 +289,8 @@ describe("MyAISection", () => {
   it("refuses Claude Code as a personal key in the add form, with the reason", async () => {
     const user = userEvent.setup();
     render(<MyAISection />, { wrapper: MemoryRouter });
-    await user.click(screen.getByText("+ Add key"));
-    await user.selectOptions(screen.getByLabelText("Provider type"), "claude_code");
+    await user.click(screen.getByText("Add key"));
+    chooseOption(screen.getByLabelText("Provider type"), "claude_code");
     expect(screen.getByText(/Claude Code cannot be a personal key/)).toBeInTheDocument();
     expect(screen.getByText("Test and save")).toHaveProperty("disabled", true);
   });

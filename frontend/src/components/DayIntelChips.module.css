@@ -101,7 +101,7 @@
 /* The "click again to clear" affordance, so the toggle isn't tooltip-only. */
 .clear {
   margin-left: 2px;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   line-height: 1;
   opacity: 0.75;
 }
@@ -109,7 +109,7 @@
 .mono {
   font-family: var(--font-mono);
   font-size: var(--fs-xs);
-  letter-spacing: -0.2px;
+  letter-spacing: -0.02em;
 }
 
 /* Signal chip: actively-exploited CVEs. Solid alert treatment, distinct from the frequency chips so a dangerous day reads at a glance. */
@@ -147,7 +147,7 @@
   font-size: var(--fs-2xs);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.05em;
   color: var(--chip-color, var(--text-muted));
   padding: 1px 5px;
   border-radius: var(--r-full);

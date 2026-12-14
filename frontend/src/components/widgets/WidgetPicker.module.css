@@ -163,7 +163,7 @@
 }
 
 .sizeChip {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   color: var(--text-muted);
   background: var(--bg-tertiary);

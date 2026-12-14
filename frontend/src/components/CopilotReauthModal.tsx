@@ -1,3 +1,4 @@
+import { IconExternalLink } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -123,7 +124,7 @@ export default function CopilotReauthModal({ open, onClose, onSuccess }: Props) 
             <ol className={styles.steps}>
               <li>
                 <a className={styles.link} href={session.url} target="_blank" rel="noreferrer">
-                  Open the Claude sign-in page ↗
+                  Open the Claude sign-in page <IconExternalLink size={12} stroke={2} aria-hidden />
                 </a>{" "}
                 and authorize with your Max account.
               </li>

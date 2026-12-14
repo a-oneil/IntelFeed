@@ -1,3 +1,4 @@
+import { IconQuestionMark, IconStarFilled, IconX } from "@tabler/icons-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -9,6 +10,7 @@ import {
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import styles from "./DayIntelChips.module.css";
 
+import { Hint } from "@/components/primitives";
 /** Entry-list filter a chip asks for. Mirrors the `/entries` query params it becomes; `entity_type`/`entity_id` travel together. */
 export interface DayFocusFilter {
   exploited_cves?: boolean;
@@ -107,7 +109,7 @@ export function DayIntelChips({ dayKey, filters, focus, onFocus }: Props) {
         {children}
         {active && (
           <span className={styles.clear} aria-hidden="true">
-            ✕
+            <IconX size={12} stroke={2} aria-hidden />
           </span>
         )}
       </button>
@@ -157,7 +159,7 @@ export function DayIntelChips({ dayKey, filters, focus, onFocus }: Props) {
           : `${n.name} first tracked today`,
         <>
           <span className={styles.star} aria-hidden="true">
-            ★
+            <IconStarFilled size={14} aria-hidden />
           </span>
           <span className={styles.chipLabel}>new {NEW_ENTITY_LABEL[n.type] ?? n.type}</span>
           <span className={styles.chipName}>{n.name}</span>
@@ -329,20 +331,21 @@ function ChipLegend({ items }: { items: ChipSpec[] }) {
 
   return (
     <>
-      <button
-        ref={btnRef}
-        type="button"
-        className={`${styles.chip} ${styles.explain}`}
-        aria-expanded={open}
-        aria-label="Explain these chips"
-        title="Explain these chips"
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-      >
-        ?
-      </button>
+      <Hint title="Explain these chips">
+        <button
+          ref={btnRef}
+          type="button"
+          className={`${styles.chip} ${styles.explain}`}
+          aria-expanded={open}
+          aria-label="Explain these chips"
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen((v) => !v);
+          }}
+        >
+          <IconQuestionMark size={13} stroke={2.25} aria-hidden />
+        </button>
+      </Hint>
       {open &&
         createPortal(
           <div

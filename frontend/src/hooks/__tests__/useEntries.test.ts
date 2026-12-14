@@ -14,7 +14,7 @@ vi.mock("@/api/client", () => ({
 }));
 
 import api from "@/api/client";
-import { useEntries, useMarkRead, useToggleStar } from "../useEntries";
+import { consumeKeptUnread, useEntries, useMarkRead, useMarkUnread, useToggleStar } from "../useEntries";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockedApi = api as any;
@@ -95,6 +95,51 @@ describe("useEntries", () => {
     expect(mockedApi.put).toHaveBeenCalledWith("/entries/entry-1/read");
   });
 
+  it("mark read/unread flips the hit in cached search results", async () => {
+    mockedApi.put.mockResolvedValue({ data: undefined });
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const key = ["unified-search", "ransomware"];
+    queryClient.setQueryData(key, {
+      entries: { hits: [{ id: "e1", is_read: false }, { id: "e2", is_read: false }], estimatedTotalHits: 2 },
+      entities: { items: [], counts: {} },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
+    const read = renderHook(() => useMarkRead(), { wrapper });
+    const unread = renderHook(() => useMarkUnread(), { wrapper });
+    const hits = () =>
+      (queryClient.getQueryData(key) as { entries: { hits: { id: string; is_read: boolean }[] } }).entries.hits;
+
+    await act(async () => {
+      await read.result.current.mutateAsync("e1");
+    });
+    expect(hits()).toEqual([{ id: "e1", is_read: true }, { id: "e2", is_read: false }]);
+
+    await act(async () => {
+      await unread.result.current.mutateAsync("e1");
+    });
+    expect(hits()[0].is_read).toBe(false);
+  });
+
+  it("a hand mark-unread is remembered until read again", async () => {
+    mockedApi.put.mockResolvedValue({ data: undefined });
+    const wrapper = createWrapper();
+    const read = renderHook(() => useMarkRead(), { wrapper });
+    const unread = renderHook(() => useMarkUnread(), { wrapper });
+
+    await act(async () => {
+      await unread.result.current.mutateAsync("k1");
+    });
+    expect(consumeKeptUnread("k1")).toBe(true);
+    expect(consumeKeptUnread("k1")).toBe(false);
+
+    await act(async () => {
+      await unread.result.current.mutateAsync("k2");
+      await read.result.current.mutateAsync("k2");
+    });
+    expect(consumeKeptUnread("k2")).toBe(false);
+  });
+
   it("rapid mark-reads share one reconcile once the clicking stops", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -118,7 +163,15 @@ describe("useEntries", () => {
         vi.advanceTimersByTime(1500);
       });
       const keys = invalidate.mock.calls.map(([f]) => (f as { queryKey: unknown[] }).queryKey[0]);
-      expect(keys.sort()).toEqual(["entries", "entries-count", "entry", "feeds"]);
+      expect(keys.sort()).toEqual([
+        "entries",
+        "entries-count",
+        "entry",
+        "feeds",
+        "priority-unread-count",
+        "thread",
+        "threads",
+      ]);
     } finally {
       vi.useRealTimers();
     }

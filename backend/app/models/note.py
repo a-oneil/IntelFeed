@@ -18,6 +18,11 @@ class Note(Base):
     entry_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("entries.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # A note on a story thread. SET NULL rather than CASCADE: a thread is
+    # deleted when its articles age out, and the analyst's note outlives it.
+    thread_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("story_threads.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     content_markdown: Mapped[str] = mapped_column(Text, nullable=False, default="")
     content_html: Mapped[str | None] = mapped_column(Text, nullable=True)

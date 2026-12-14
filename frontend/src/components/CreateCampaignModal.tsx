@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useCreateCampaign } from "@/hooks/useCampaigns";
+import { Select } from "@/components/primitives";
 import styles from "./CreateCampaignModal.module.css";
 
 interface CreateCampaignModalProps {
@@ -64,19 +65,19 @@ export default function CreateCampaignModal({ onClose, onCreated }: CreateCampai
         <div className={styles.row}>
           <label className={styles.label}>
             Status
-            <select className={styles.select} value={status} onChange={(e) => setStatus(e.target.value)}>
+            <Select className={styles.select} fullWidth value={status} onChange={(v) => setStatus(v)}>
               {STATUS_OPTIONS.map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className={styles.label}>
             TLP Marking
-            <select className={styles.select} value={tlp} onChange={(e) => setTlp(e.target.value)}>
+            <Select className={styles.select} fullWidth value={tlp} onChange={(v) => setTlp(v)}>
               {TLP_OPTIONS.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
 

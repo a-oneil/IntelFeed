@@ -141,22 +141,13 @@
   border-color: var(--accent);
 }
 
-.select {
-  padding: 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: var(--fs-md);
-}
-
 .textarea {
   padding: 0.5rem;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   background: var(--bg-primary);
   color: var(--text-primary);
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-md);
   resize: vertical;
 }
@@ -334,11 +325,11 @@
 }
 
 .branchLabel {
-  font-size: var(--fs-base);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
 }
 
 .branchSubAction {

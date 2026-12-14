@@ -14,7 +14,7 @@ const { playSpeech, stopSpeech, stopAudio, stateRef } = vi.hoisted(() => ({
     speechTrack: null as null | { entryId: string },
     mode: "audio" as "audio" | "speech",
     currentTrack: null as null | { kind?: string; entryId: string },
-    engine: "browser" as "piper" | "browser",
+    engine: "browser" as "server" | "browser",
   },
 }));
 
@@ -52,8 +52,9 @@ vi.mock("@/components/SummarySelectionMenu", () => ({
   SummarySelectionMenu: () => null,
 }));
 
+const { dayEntitiesRef } = vi.hoisted(() => ({ dayEntitiesRef: { data: undefined as unknown } }));
 vi.mock("@/hooks/useDayEntities", () => ({
-  useDayEntities: () => ({ data: undefined }),
+  useDayEntities: () => ({ data: dayEntitiesRef.data }),
 }));
 
 const SUMMARY = `## TL;DR
@@ -63,12 +64,13 @@ Ransomware hit ACME Corp. CVE-2024-1234 was exploited in the wild.
 - APT29 resumed phishing operations.
 - A second notable development landed late in the day.`;
 
+/** Renders the summary and opens it: Listen and the ⋯ menu only show with the full summary. */
 function renderSummary() {
   useDailySummaryMock.mockReturnValue({
     data: { summary: SUMMARY, cached: true, generated_at: null },
     isLoading: false,
   });
-  return render(
+  const result = render(
     <MemoryRouter>
       <DayDividerSummary
         dayKey="2026-07-08"
@@ -78,6 +80,8 @@ function renderSummary() {
       />
     </MemoryRouter>,
   );
+  fireEvent.click(screen.getByRole("button", { name: /Read the full summary/ }));
+  return result;
 }
 
 describe("DayDividerSummary — Listen button", () => {
@@ -112,8 +116,8 @@ describe("DayDividerSummary — Listen button", () => {
     expect(stopSpeech).not.toHaveBeenCalled();
   });
 
-  it("uses the Piper engine (not the browser voice) when selected", async () => {
-    stateRef.engine = "piper";
+  it("uses the server engine (not the browser voice) when selected", async () => {
+    stateRef.engine = "server";
     renderSummary();
     fireEvent.click(screen.getByRole("button", { name: "Listen" }));
 
@@ -123,7 +127,7 @@ describe("DayDividerSummary — Listen button", () => {
     expect(arg.id).toBe("2026-07-08");
     // Text is resolved server-side; the client passes the filter context.
     expect(arg.filters).toEqual({ dedup: true });
-    // Piper succeeded → no browser fallback.
+    // Server audio succeeded → no browser fallback.
     await Promise.resolve();
     expect(playSpeech).not.toHaveBeenCalled();
   });
@@ -138,7 +142,7 @@ describe("DayDividerSummary — Listen button", () => {
     expect(playSpeech).not.toHaveBeenCalled();
   });
 
-  it("stops the audio player when the summary is playing via Piper", () => {
+  it("stops the audio player when the summary is playing via server audio", () => {
     stateRef.mode = "audio";
     stateRef.currentTrack = { kind: "tts", entryId: "daily-summary:2026-07-08" };
     renderSummary();
@@ -155,10 +159,154 @@ describe("DayDividerSummary — Listen button", () => {
     expect(screen.queryByRole("button", { name: "Listen" })).toBeNull();
   });
 
-  it("still shows Listen with Piper even when Web Speech is unavailable", () => {
-    stateRef.engine = "piper";
+  it("still shows Listen with the server engine even when Web Speech is unavailable", () => {
+    stateRef.engine = "server";
     vi.unstubAllGlobals();
     renderSummary();
     expect(screen.getByRole("button", { name: "Listen" })).toBeInTheDocument();
+  });
+});
+
+// --- panel layout: entity column, first-mention highlighting, sections ---------
+
+const named = (id: string, name: string) => ({
+  id,
+  name,
+  aliases: [],
+  description: null,
+  article_count: 3,
+  first_seen_at: null,
+  wikipedia_url: null,
+  wikipedia_image_url: null,
+  matched_names: [],
+});
+
+const DAY_ENTITIES = {
+  cves: [
+    {
+      id: "c1",
+      cve_id: "CVE-2024-1234",
+      cvss_score: 9.8,
+      severity: "critical",
+      description: null,
+      exploit_status: null,
+      epss_score: null,
+      is_kev: true,
+      github_poc_count: null,
+      metasploit_module: null,
+      first_seen_at: null,
+    },
+  ],
+  ttps: [],
+  actors: [{ ...named("a1", "APT29"), mitre_id: null, country: null, motivation: null, targeted_sectors: [] }],
+  malware: [],
+  vendors: [],
+  products: [],
+  countries: [
+    { ...named("k1", "Russia"), region: null },
+    { ...named("k2", "Ukraine"), region: null },
+  ],
+  tools: [],
+  mitigations: [],
+};
+
+const LONG_SUMMARY = `## TL;DR
+APT29 exploited CVE-2024-1234 against targets in Russia and Ukraine.
+
+## Key Developments
+### First story
+APT29 came back. APT29 again, and Russia once more.
+
+### Second story
+Nothing else.
+
+## Notable Individual Items
+- One item.
+- Two items.
+- Three items.`;
+
+function renderLong() {
+  useDailySummaryMock.mockReturnValue({
+    data: { summary: LONG_SUMMARY, cached: true, generated_at: null },
+    isLoading: false,
+  });
+  return render(
+    <MemoryRouter>
+      <DayDividerSummary dayKey="2026-07-08" dayCount={5} filters={{ dedup: true }} label="Yesterday" />
+    </MemoryRouter>,
+  );
+}
+
+describe("DayDividerSummary — panel layout", () => {
+  beforeEach(() => {
+    vi.stubGlobal("speechSynthesis", {});
+    dayEntitiesRef.data = DAY_ENTITIES;
+  });
+
+  afterEach(() => {
+    dayEntitiesRef.data = undefined;
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  // The panel also holds a hidden full copy (the read-aloud source), so text checks look only at the visible body.
+  const visibleBody = (c: HTMLElement) => c.querySelector("[data-untrusted-content]") as HTMLElement;
+
+  it("starts collapsed: TL;DR only, no TL;DR heading, and a button that gives the reading time", () => {
+    const { container } = renderLong();
+    expect(visibleBody(container)).not.toHaveTextContent(/tl;dr/i);
+    expect(visibleBody(container)).not.toHaveTextContent("First story");
+    expect(screen.queryByRole("complementary", { name: "In this summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Listen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More actions for AI summary" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Read the full summary · about \d+ min/ })).toBeInTheDocument();
+  });
+
+  it("underlines only the first mention of each entity and never countries", () => {
+    const { container } = renderLong();
+    fireEvent.click(screen.getByRole("button", { name: /Read the full summary/ }));
+    const body = container.querySelector("[data-untrusted-content]")!;
+    const linked = Array.from(body.querySelectorAll("a")).map((a) => a.textContent);
+    expect(linked.filter((t) => t === "APT29")).toHaveLength(1);
+    expect(linked.filter((t) => t === "CVE-2024-1234")).toHaveLength(1);
+    expect(linked).not.toContain("Russia");
+    expect(linked).not.toContain("Ukraine");
+    // Threat actors are entity mentions (profile popover), not source-article links.
+    const actor = Array.from(body.querySelectorAll("a")).find((a) => a.textContent === "APT29")!;
+    expect(actor.className).toMatch(/entityLink/);
+  });
+
+  it("lists every mentioned entity with counts, folds countries, and links the sections", () => {
+    renderLong();
+    fireEvent.click(screen.getByRole("button", { name: /Read the full summary/ }));
+    const rail = screen.getByRole("complementary", { name: "In this summary" });
+    expect(rail).toHaveTextContent("Vulnerabilities");
+    expect(rail).toHaveTextContent("KEV");
+    // APT29: once in the TL;DR, twice in the first story.
+    const actor = Array.from(rail.querySelectorAll("a")).find((a) => a.textContent?.startsWith("APT29"));
+    expect(actor).toHaveTextContent("APT293");
+    // Two countries, three mentions, folded into one row until opened.
+    const countries = screen.getByRole("button", { name: /2 countries/ });
+    expect(countries).toHaveTextContent("3");
+    fireEvent.click(countries);
+    expect(rail).toHaveTextContent("Russia");
+    expect(rail).toHaveTextContent("Ukraine");
+    // Section links count subsections, else list items.
+    expect(screen.getByRole("button", { name: "Key Developments · 2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Notable Individual Items · 3" })).toBeInTheDocument();
+  });
+
+  it("puts Close, Listen and the ⋯ menu at the top of the column, and collapses from there", () => {
+    const { container } = renderLong();
+    fireEvent.click(screen.getByRole("button", { name: /Read the full summary/ }));
+    expect(visibleBody(container)).toHaveTextContent("First story");
+    const rail = screen.getByRole("complementary", { name: "In this summary" });
+    const buttons = Array.from(rail.querySelectorAll("button")).map((b) => b.getAttribute("aria-label") || b.textContent);
+    expect(buttons.slice(0, 3)).toEqual(["Close", "Listen", "More actions for AI summary"]);
+    // No second collapse button at the bottom, and no "read" button while it is open.
+    expect(screen.queryByRole("button", { name: "Collapse summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Read the full summary/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(visibleBody(container)).not.toHaveTextContent("First story");
   });
 });

@@ -50,6 +50,8 @@ data class ReaderUiState(
     val highlightEntities: Boolean = true,
     // Intelligence requirements this article matched (POST /api/entries/intel-counts), as on the web reader.
     val pirMatches: List<PirMatch> = emptyList(),
+    // The article's AI summary (its current entry analysis), shown in a card under the title like the web reader. Null when it has none.
+    val aiSummary: com.example.intelfeed.data.model.ArticleSummary? = null,
     // On-device neural translation state
     val translation: ArticleTranslator.TranslationResult? = null,
     val isTranslating: Boolean = false,
@@ -169,6 +171,9 @@ class ReaderViewModel(
         viewModelScope.launch {
             val intel = repository.getEntryIntel(entryId)
             _state.update { it.copy(intel = intel) }
+        }
+        viewModelScope.launch {
+            repository.getArticleSummary(entryId).onSuccess { summary -> _state.update { it.copy(aiSummary = summary) } }
         }
         viewModelScope.launch {
             repository.detectGlossary(entryId).onSuccess { matches ->

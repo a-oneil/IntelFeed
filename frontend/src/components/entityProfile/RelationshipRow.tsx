@@ -1,4 +1,5 @@
 /** RelationshipRow: one relationship row. Shows the related entity, a trust chip (corroborated with its provenance, or signal; reported rows get no chip), and the evidence counts (articles · feeds · recency). Clicking the counts expands the contributing articles, grouped by story, with the monthly co-mention trend. Pin / reject / unlink buttons appear on hover. Strength words are never shown; evidence volume is shown as raw counts. */
+import { IconCheck, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import type { EntityType } from "@/stores/intelStore";
 import { getEntityColor, getEntityLabel } from "@/utils/entityTheme";
@@ -7,6 +8,7 @@ import { structurePhrase, timeAgo, trustOf, verbChipLabel, verbSentence, type Re
 import styles from "./entityProfile.module.css";
 import { useIsVisitor } from "@/stores/authStore";
 
+import { Hint } from "@/components/primitives";
 function Spark({ trend }: { trend: number[] }) {
   const max = Math.max(...trend, 1);
   return (
@@ -154,22 +156,26 @@ export function RelationshipRow({
 
         <span className={styles.rowActions}>
           {canModerate && onConfirm && (
-            <button
-              className={`${styles.rowActionBtn} ${styles.rowActionConfirm}`}
-              title="Pin: mark as corroborated by you"
-              onClick={() => onConfirm(item.relationship_id!)}
-            >
-              ✓
-            </button>
+            <Hint title="Pin" body="Mark as corroborated by you">
+              <button
+                className={`${styles.rowActionBtn} ${styles.rowActionConfirm}`}
+                aria-label="Pin: mark as corroborated by you"
+                onClick={() => onConfirm(item.relationship_id!)}
+              >
+                <IconCheck size={14} stroke={1.75} aria-hidden />
+              </button>
+            </Hint>
           )}
           {canModerate && onReject && (
-            <button
-              className={`${styles.rowActionBtn} ${styles.rowActionReject}`}
-              title="Reject: hide and never infer again"
-              onClick={() => onReject(item.relationship_id!)}
-            >
-              ✕
-            </button>
+            <Hint title="Reject" body="Hide and never infer again">
+              <button
+                className={`${styles.rowActionBtn} ${styles.rowActionReject}`}
+                aria-label="Reject: hide and never infer again"
+                onClick={() => onReject(item.relationship_id!)}
+              >
+                <IconX size={14} stroke={1.75} aria-hidden />
+              </button>
+            </Hint>
           )}
           {onUnlink && !isVisitor && (item.co_occurrence_count ?? 0) > 0 && (
             <button className={styles.rowActionBtn} title="Unlink from shared articles" onClick={() => onUnlink(row)}>

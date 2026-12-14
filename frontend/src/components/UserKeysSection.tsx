@@ -291,7 +291,7 @@ export function UserKeysSection() {
                 <td className={styles.right}>
                   {t.user_provider_locked ? (
                     <span className={styles.lock} title="Writes results the whole instance reads">
-                      <IconLock size="1em" stroke={1.75} aria-hidden /> Site only
+                      <IconLock size={12} stroke={2} aria-hidden /> Site only
                     </span>
                   ) : (
                     <label className={page.toggle}>

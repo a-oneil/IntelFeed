@@ -1,3 +1,4 @@
+import { IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import {
   useEntityNotes,
@@ -56,7 +57,7 @@ export function EntityNotesSection({ entityType, entityId }: EntityNotesSectionP
         </span>
         {!creating && (
           <button className={styles.addBtn} onClick={() => setCreating(true)}>
-            + Add Note
+            <IconPlus size={14} stroke={2} aria-hidden /> Add Note
           </button>
         )}
       </div>

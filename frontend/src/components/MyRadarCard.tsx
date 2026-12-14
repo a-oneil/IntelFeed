@@ -3,6 +3,7 @@
  *
  * The engine's priority score is global: one number per entry, shared by everyone. These weights are applied on top of it at read time, so they only reorder this analyst's queue; they never change what the queue contains and never write to a stored score. Turning them off takes one click either way: the toggle restores the default ranking immediately, and the reset discards the learned weights so the nightly job starts over.
  */
+import { IconCaretDownFilled, IconCaretUpFilled } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
 
@@ -75,8 +76,8 @@ function FamilyRow({ row, minSamples }: { row: MyRadarFamily; minSamples: number
         <span className={styles.famVotes}>
           {row.learned ? (
             <>
-              {row.up_votes > 0 && <span className={styles.up}>▲{row.up_votes}</span>}
-              {row.down_votes > 0 && <span className={styles.down}>▼{row.down_votes}</span>}
+              {row.up_votes > 0 && <span className={styles.up}><IconCaretUpFilled size={14} aria-hidden />{row.up_votes}</span>}
+              {row.down_votes > 0 && <span className={styles.down}><IconCaretDownFilled size={14} aria-hidden />{row.down_votes}</span>}
               <span className={styles.dim}>{row.sample_count} votes</span>
             </>
           ) : (
@@ -124,14 +125,14 @@ export function MyRadarCard() {
       </div>
 
       <p className={styles.lede}>
-        Your ▲/▼ votes on Priority Queue items set a weight per signal family, applied to your
+        Your up and down votes on ranked articles set a weight per signal family, applied to your
         ordering only. The shared score does not change. Personalizing changes the order you
-        see, not which entries reach the queue.
+        see under the Priority sort, not which articles are ranked.
       </p>
 
       {learnedCount === 0 ? (
         <div className={styles.empty}>
-          <b>Nothing learned yet.</b> Vote on Priority Queue items with ▲ and ▼. A family starts
+          <b>Nothing learned yet.</b> Vote ranked articles up or down. A family starts
           changing your order once it has {data.min_samples} votes in the last {data.window_days}{" "}
           days. {data.total_votes === 0 ? "You have none so far." : `You have ${data.total_votes} so far.`}
         </div>

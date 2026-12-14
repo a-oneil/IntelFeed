@@ -94,3 +94,25 @@ describe("readingPrefsStamp", () => {
     expect(readingPrefsStamp("u1", { ...READING_DEFAULTS, date_format: "absolute" })).toBe(a);
   });
 });
+
+describe("font and reader typography preferences", () => {
+  it("accept only fonts the role offers", () => {
+    const prefs = readingPrefs({
+      font_interface: "inter",
+      font_heading: "source-serif",
+      font_reader: "jetbrains-mono", // a mono font is not offered for article text
+      font_mono: "inter", // nor a sans for data
+    });
+    expect(prefs.font_interface).toBe("inter");
+    expect(prefs.font_heading).toBe("source-serif");
+    expect(prefs.font_reader).toBe(READING_DEFAULTS.font_reader);
+    expect(prefs.font_mono).toBe(READING_DEFAULTS.font_mono);
+  });
+
+  it("accept only the reader sizes the menus offer", () => {
+    const prefs = readingPrefs({ reader_font_size: 18, reader_line_height: 3, reader_max_width: 0 });
+    expect(prefs.reader_font_size).toBe(18);
+    expect(prefs.reader_line_height).toBe(READING_DEFAULTS.reader_line_height);
+    expect(prefs.reader_max_width).toBe(0);
+  });
+});

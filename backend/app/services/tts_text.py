@@ -1,10 +1,10 @@
 """Server-side port of the frontend read-aloud text preprocessing.
 
-Mirrors frontend/src/utils/speechPreprocess.ts so Piper reads security articles
+Mirrors frontend/src/utils/speechPreprocess.ts so the server voice reads security articles
 sanely: URLs/emails/hashes are collapsed to a word, CVE IDs are spelled out,
 IPs/hostnames are dotted, and <pre> code blocks are stubbed instead of read
 character by character. Kept behaviorally in sync with the TS version so the
-browser (Web Speech) fallback and the Piper path pronounce content the same.
+browser (Web Speech) fallback and the server voice pronounce content the same.
 """
 
 import re
@@ -99,7 +99,7 @@ def extract_paragraphs(content_html: str | None, title: str | None = None) -> li
 def paragraphs_to_speech_text(paragraphs: list[str]) -> str:
     """Join paragraphs into a single string for the synthesizer.
 
-    Blank lines between paragraphs give Piper a prosodic pause.
+    Blank lines between paragraphs give the voice a prosodic pause.
     """
     return "\n\n".join(p for p in paragraphs if p.strip()).strip()
 

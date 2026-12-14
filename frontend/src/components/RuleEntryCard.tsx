@@ -1,8 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import api from "@/api/client";
-import { useIntelStore } from "@/stores/intelStore";
 import { Chip } from "@/components/primitives";
 import styles from "./RuleEntryCard.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface RuleMetadata {
   content_type?: string;
@@ -74,7 +74,7 @@ interface Props {
 
 export function RuleEntryCard({ metadata }: Props) {
   const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
   const meta = metadata as unknown as RuleMetadata;
 
   if (!meta?.content_type || !CONTENT_TYPE_LABELS[meta.content_type]) {
@@ -113,8 +113,7 @@ export function RuleEntryCard({ metadata }: Props) {
     try {
       const { data } = await api.get(`/ttps/by-technique/${encodeURIComponent(tid)}`);
       if (data?.id) {
-        selectEntity("ttp", data.id, tid);
-        navigate("/workbench/explore");
+        openEntityPanel("ttp", data.id, tid);
         return;
       }
     } catch {
@@ -127,8 +126,7 @@ export function RuleEntryCard({ metadata }: Props) {
     try {
       const { data } = await api.get(`/cves/${encodeURIComponent(cveId)}`);
       if (data?.id) {
-        selectEntity("cve", data.id, cveId);
-        navigate("/workbench/explore");
+        openEntityPanel("cve", data.id, cveId);
         return;
       }
     } catch {

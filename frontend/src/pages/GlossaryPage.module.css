@@ -44,7 +44,7 @@
   margin: 0;
   flex: 1;
   min-width: 0;
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--text-primary);
@@ -272,7 +272,7 @@
 }
 
 .formField label {
-  font-size: var(--fs-base);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-secondary);
   text-transform: uppercase;
@@ -283,8 +283,7 @@
 }
 
 .formField input[type="text"],
-.formField textarea,
-.formField select {
+.formField textarea {
   padding: var(--sp-3) var(--sp-4);
   background: var(--bg-primary);
   border: 1px solid var(--border);
@@ -295,8 +294,7 @@
 }
 
 .formField input:focus,
-.formField textarea:focus,
-.formField select:focus {
+.formField textarea:focus {
   outline: none;
   border-color: var(--accent);
 }
@@ -492,7 +490,7 @@
 
   .formField input[type="text"],
   .formField textarea,
-  .formField select {
+  .formField [data-select] {
     min-height: 44px;
   }
 

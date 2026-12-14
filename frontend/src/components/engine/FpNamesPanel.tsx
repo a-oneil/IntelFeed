@@ -1,3 +1,4 @@
+import { IconChevronLeft, IconChevronRight, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -10,6 +11,7 @@ import {
 
 import styles from "./DenylistPanel.module.css";
 
+import { Hint } from "@/components/primitives";
 const PAGE_SIZE = 25;
 
 const COPY: Record<AutolinkNameList, { heading: string; sub: React.ReactNode; addPlaceholder: string }> = {
@@ -88,18 +90,20 @@ export function FpNamesPanel({ list = "fp" }: { list?: AutolinkNameList }) {
         {items.map((name) => (
           <div key={name} className={styles.row}>
             <span className={styles.name}>{name}</span>
-            <button
-              type="button"
-              className={styles.remove}
-              title="Let the autolinker match this name again"
-              disabled={removeName.isPending}
-              onClick={async () => {
-                await removeName.mutateAsync(name);
-                toast.success(`"${name}" can be autolinked again`);
-              }}
-            >
-              ✕
-            </button>
+            <Hint title="Let the autolinker match this name again">
+              <button
+                type="button"
+                className={styles.remove}
+                aria-label="Let the autolinker match this name again"
+                disabled={removeName.isPending}
+                onClick={async () => {
+                  await removeName.mutateAsync(name);
+                  toast.success(`"${name}" can be autolinked again`);
+                }}
+              >
+                <IconX size={12} stroke={2} aria-hidden />
+              </button>
+            </Hint>
           </div>
         ))}
         {!isLoading && items.length === 0 && (
@@ -110,7 +114,7 @@ export function FpNamesPanel({ list = "fp" }: { list?: AutolinkNameList }) {
       {total > PAGE_SIZE && (
         <div className={styles.pager}>
           <button type="button" disabled={offset === 0} onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}>
-            ← Prev
+            <IconChevronLeft size={14} stroke={2} aria-hidden /> Prev
           </button>
           <span>
             {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
@@ -120,7 +124,7 @@ export function FpNamesPanel({ list = "fp" }: { list?: AutolinkNameList }) {
             disabled={offset + PAGE_SIZE >= total}
             onClick={() => setOffset((o) => o + PAGE_SIZE)}
           >
-            Next →
+            Next <IconChevronRight size={14} stroke={2} aria-hidden />
           </button>
         </div>
       )}

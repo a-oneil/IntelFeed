@@ -1,4 +1,5 @@
 /** SignalBadges: the per-type signal chips in the profile header. Badges with an `editKey` can be clicked to edit in place (an empty value renders a ghost chip with the placeholder). Country badges link to the country profile when the country id can be resolved, with a pencil beside the link that opens the editor; targeted-sector badges link to the sector profile. */
+import { IconPencil } from "@tabler/icons-react";
 import { useState } from "react";
 import type { EntitySearchResult } from "@/api/types";
 import type { EntityType } from "@/stores/intelStore";
@@ -8,6 +9,7 @@ import type { BadgeSpec, BadgeTone } from "./entityProfileConfig";
 import { FieldProvenance } from "./FieldProvenance";
 import styles from "./entityProfile.module.css";
 
+import { Hint } from "@/components/primitives";
 const TONE_CLASS: Record<BadgeTone, string> = {
   critical: styles.toneCritical,
   high: styles.toneHigh,
@@ -85,17 +87,16 @@ export function SignalBadges({
                   {b.label}
                 </button>
                 {b.editKey && onUpdateField && (
-                  <button
-                    type="button"
-                    className={styles.badgeEditButton}
-                    title={`Edit ${(b.title || "country").toLowerCase()}`}
-                    aria-label={`Edit ${(b.title || "country").toLowerCase()}`}
-                    onClick={() => setEditingKey(key)}
-                  >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                    </svg>
-                  </button>
+                  <Hint title={`Edit ${(b.title || "country").toLowerCase()}`}>
+                    <button
+                      type="button"
+                      className={styles.badgeEditButton}
+                      aria-label={`Edit ${(b.title || "country").toLowerCase()}`}
+                      onClick={() => setEditingKey(key)}
+                    >
+                      <IconPencil stroke={1.75} aria-hidden />
+                    </button>
+                  </Hint>
                 )}
                 {sources(b)}
               </span>

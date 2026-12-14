@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -115,7 +116,7 @@ export function ScoreStageConfig() {
                 <td>{fmtRun(health.last_rescore)}</td>
               </tr>
               <tr>
-                <td title="Radar ▲▼ feedback per signal family over 30 days. A family needs the minimum sample count before its nudge applies.">
+                <td title="Radar up and down votes per signal family over 30 days. A family needs the minimum sample count before its nudge applies.">
                   Feedback collected (30d)
                 </td>
                 <td>
@@ -170,8 +171,8 @@ export function ScoreStageConfig() {
 
       <h4 className={styles.heading}>Radar threshold</h4>
       <p className={styles.hint}>
-        Entries scoring at or above this threshold show signal chips and rank first in the
-        Priority Queue. Currently {stats.threshold.toFixed(1)} out of 10{" "}
+        Entries scoring at or above this threshold show signal chips and are the ranked rows of the
+        Priority sort. Currently {stats.threshold.toFixed(1)} out of 10{" "}
         ({stats.threshold_is_auto
           ? "auto: the 95th percentile of the last 7 days' scores, so about the top 5% of entries"
           : "manual override"}).
@@ -194,7 +195,7 @@ export function ScoreStageConfig() {
       <h4 className={styles.heading}>Watched &amp; muted entities</h4>
       <p className={styles.hint}>
         Watches boost matching entries at read time, and mutes suppress them. Add or remove them from any entity
-        profile's ⋯ menu.
+        profile's More actions menu.
       </p>
       {!watches?.length ? (
         <p className={styles.hint}>No watched or muted entities yet.</p>
@@ -215,14 +216,16 @@ export function ScoreStageConfig() {
                 <td>{w.entity_type.replace(/_/g, " ")}</td>
                 <td>{w.mode === "watch" ? `watch (+${w.boost.toFixed(1)})` : "mute"}</td>
                 <td>
-                  <button
-                    className={styles.removeBtn}
-                    onClick={() => deleteWatch.mutate({ entity_type: w.entity_type, entity_id: w.entity_id })}
-                    disabled={deleteWatch.isPending}
-                    title="Remove"
-                  >
-                    ✕
-                  </button>
+                  <Hint title="Remove">
+                    <button
+                      className={styles.removeBtn}
+                      onClick={() => deleteWatch.mutate({ entity_type: w.entity_type, entity_id: w.entity_id })}
+                      disabled={deleteWatch.isPending}
+                      aria-label="Remove"
+                    >
+                      <IconX size={12} stroke={2} aria-hidden />
+                    </button>
+                  </Hint>
                 </td>
               </tr>
             ))}
@@ -234,7 +237,7 @@ export function ScoreStageConfig() {
       <p className={styles.hint}>
         Firing rate is the share of scored entries where the signal fired over the last 30 days
         (recomputed nightly). Effective weight is rarity weight × family multiplier: what one
-        firing adds to an entry's score. ▲▼ feedback on Priority Queue items nudges family weights up to
+        firing adds to an entry's score. Up and down votes on ranked articles nudge family weights up to
         ±10%. Hover a signal name for what it detects.
       </p>
       <table className={styles.statsTable}>

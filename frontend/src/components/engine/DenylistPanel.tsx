@@ -1,3 +1,4 @@
+import { IconChevronLeft, IconChevronRight, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -8,6 +9,7 @@ import {
   type ExtractionType,
 } from "@/hooks/useExtraction";
 
+import { Select, Hint } from "@/components/primitives";
 import styles from "./DenylistPanel.module.css";
 
 const PAGE_SIZE = 25;
@@ -83,11 +85,11 @@ export function DenylistPanel() {
             setOffset(0);
           }}
         />
-        <select
-          className={styles.select}
+        <Select
+          size="sm"
           value={type}
-          onChange={(e) => {
-            setType(e.target.value as DenyType | "");
+          onChange={(v) => {
+            setType(v as DenyType | "");
             setOffset(0);
           }}
           aria-label="Filter by entity type"
@@ -98,7 +100,7 @@ export function DenylistPanel() {
               {t.label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <div className={styles.rows}>
@@ -113,18 +115,20 @@ export function DenylistPanel() {
             <span className={styles.origin}>
               {row.source === "do_not_recreate" ? row.reason || "analyst" : "2026-08 cleanup"}
             </span>
-            <button
-              type="button"
-              className={styles.remove}
-              title="Allow this name to be created again"
-              disabled={removeEntry.isPending}
-              onClick={async () => {
-                await removeEntry.mutateAsync(row.id);
-                toast.success(`"${row.display_name}" can be created again`);
-              }}
-            >
-              ✕
-            </button>
+            <Hint title="Allow this name to be created again">
+              <button
+                type="button"
+                className={styles.remove}
+                aria-label="Allow this name to be created again"
+                disabled={removeEntry.isPending}
+                onClick={async () => {
+                  await removeEntry.mutateAsync(row.id);
+                  toast.success(`"${row.display_name}" can be created again`);
+                }}
+              >
+                <IconX size={12} stroke={2} aria-hidden />
+              </button>
+            </Hint>
           </div>
         ))}
         {!isLoading && items.length === 0 && (
@@ -137,7 +141,7 @@ export function DenylistPanel() {
       {total > PAGE_SIZE && (
         <div className={styles.pager}>
           <button type="button" disabled={offset === 0} onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}>
-            ← Prev
+            <IconChevronLeft size={14} stroke={2} aria-hidden /> Prev
           </button>
           <span>
             {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
@@ -147,16 +151,16 @@ export function DenylistPanel() {
             disabled={offset + PAGE_SIZE >= total}
             onClick={() => setOffset((o) => o + PAGE_SIZE)}
           >
-            Next →
+            Next <IconChevronRight size={14} stroke={2} aria-hidden />
           </button>
         </div>
       )}
 
       <div className={styles.addRow}>
-        <select
-          className={styles.select}
+        <Select
+          size="sm"
           value={newType}
-          onChange={(e) => setNewType(e.target.value as DenyType)}
+          onChange={(v) => setNewType(v as DenyType)}
           aria-label="Type to ban the name for"
         >
           {TYPES.map((t) => (
@@ -164,7 +168,7 @@ export function DenylistPanel() {
               {t.label}
             </option>
           ))}
-        </select>
+        </Select>
         <input
           className={styles.search}
           placeholder="Name to never create…"

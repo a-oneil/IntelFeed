@@ -1,13 +1,13 @@
+import { IconArrowRight, IconShieldCheck, IconSparkles } from "@tabler/icons-react";
 import { useState } from "react";
 import { currentReadingPrefs } from "@/hooks/useReadingPrefs";
 import { defaultRuleTypes } from "@/utils/queryLanguage";
 import { useUIStore } from "@/stores/uiStore";
-import type { TTP, CVE, ThreatActor, MalwareFamily, AITask, AIResult } from "@/api/types";
+import type { TTP, CVE, ThreatActor, AITask, AIResult } from "@/api/types";
 import {
   useEntryTTPs,
   useEntryCVEs,
   useEntryThreatActors,
-  useEntryMalware,
   useGenerateDetectionRules,
   useDetectionRules,
 } from "@/hooks/useIntelligence";
@@ -15,7 +15,6 @@ import { AskAgentPanel } from "./AskAgentPanel";
 import { AIResultsDisplay } from "./AIResultsDisplay";
 import { AIAnalysisSection } from "./AIAnalysisSection";
 import type { RunTaskResult } from "./AIAnalysisSection";
-import { CampaignMenuButton } from "./CampaignMenuButton";
 import styles from "./WorkbenchPanel.module.css";
 import aiStyles from "./EntryAIPanel.module.css";
 
@@ -29,13 +28,14 @@ interface EntryAIPanelProps {
   aiRunTaskFn?: (taskName: string) => Promise<RunTaskResult>;
   aiCompletedTasks?: Set<string>;
   aiStaticResults?: AIResult[];
+  /** Shared pages: answers the Ask Agent chat. Without it a read-only panel offers no Ask Agent (a story's share link runs no AI). */
   aiAskAgentFn?: (
     question: string,
     history: Array<{ role: string; content: string }>,
   ) => Promise<{ answer: string; remaining_today?: number | null }>;
 }
 
-/** The reader's AI tab: suggested next actions, one-click AI task rows, the Ask Agent chat, and persisted AI results for this entry. */
+/** The reader's AI panel: suggested next actions, one-click AI task rows, the Ask Agent chat, and persisted AI results for this entry. */
 export default function EntryAIPanel({
   entryId,
   entryTitle,
@@ -57,7 +57,6 @@ export default function EntryAIPanel({
   const { data: ttps } = useEntryTTPs(fetchId);
   const { data: cves } = useEntryCVEs(fetchId);
   const { data: actors } = useEntryThreatActors(fetchId);
-  const { data: malware } = useEntryMalware(fetchId);
   const { data: rulesData } = useDetectionRules(readOnly ? { entry_id: "" } : { entry_id: entryId });
   const generateRules = useGenerateDetectionRules();
 
@@ -70,39 +69,24 @@ export default function EntryAIPanel({
 
   return (
     <div className={styles.panel}>
-      <div className={styles.actionBarPrimary}>
-        <button
-          className={styles.actionBtnPrimary}
-          onClick={() => {
-            if (readOnly) {
-              setShowAskAgent((v) => !v);
-            } else {
-              // Pin the article in the global copilot (content is injected server-side) and let the analyst ask their own question.
-              useUIStore.getState().openCopilotWith({
-                context: { entry_id: entryId, label: entryTitle },
-                lockContext: true,
-              });
-            }
-          }}
-        >
-          {readOnly ? "Ask Agent" : "Ask Copilot"}
-        </button>
-        {!readOnly && (
-          <button
-            className={styles.actionBtn}
-            onClick={() => {
-              useUIStore.getState().openSendToReport({
-                entryIds: [entryId],
-                label: entryTitle,
-                wizardState: { sourceType: "entry", entryId, entryTitle },
-              });
-            }}
-            title="Add this article to a report draft or start a new report"
-          >
-            Report
-          </button>
-        )}
-      </div>
+      {(!readOnly || aiAskAgentFn) && (
+        <div className={styles.actionBarPrimary}>
+          {readOnly ? (
+            <button className={styles.actionBtnPrimary} onClick={() => setShowAskAgent((v) => !v)}>
+              Ask Agent
+            </button>
+          ) : (
+            <button
+              className={styles.actionBtnPrimary}
+              onClick={handleGenerateRules}
+              disabled={generateRules.isPending}
+              title="Write detection rules from this article's techniques, CVEs and indicators"
+            >
+              {generateRules.isPending ? "Generating..." : "Generate Rules"}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className={styles.scrollArea}>
         {/* Suggested next actions — rule-based, derived from existing signals (no AI call) */}
@@ -113,45 +97,46 @@ export default function EntryAIPanel({
             ttps={ttps || []}
             cves={cves || []}
             actors={actors || []}
-            malware={malware || []}
             hasDetectionGap={hasDetectionGap}
             onGenerateRules={handleGenerateRules}
             generatingRules={generateRules.isPending}
           />
         )}
 
-        {/* AI task action rows */}
-        <AIAnalysisSection
-          entryId={entryId}
-          tasks={aiTasks}
-          runTaskFn={aiRunTaskFn}
-          completedTasks={aiCompletedTasks}
-          onTaskComplete={readOnly ? (data) => {
-            if (typeof data.remaining_today === "number") setRemainingToday(data.remaining_today);
-            setNewAIResults((prev) => [...prev, {
-              id: crypto.randomUUID(),
-              entry_id: entryId,
-              target_type: "entry",
-              target_id: entryId,
-              is_current: true,
-              task_id: "",
-              task_name: data.task_name,
-              provider_id: null,
-              model_name: data.model_name,
-              parsed_result: data.result,
-              tokens_input: null,
-              tokens_output: null,
-              cost_estimate: data.cost_estimate,
-              processing_time_ms: null,
-              // A share-page result: the instance answered, and the API never returns who asked.
-              caller_kind: "share",
-              user_id: null,
-              key_owner_id: null,
-              provider_name: null,
-              created_at: new Date().toISOString(),
-            }]);
-          } : undefined}
-        />
+        {/* AI task action rows. A read-only page with no way to run a task through its link (a story share) shows saved results only, and skips the section's signed-in lookups. */}
+        {(!readOnly || aiRunTaskFn) && (
+          <AIAnalysisSection
+            entryId={entryId}
+            tasks={aiTasks}
+            runTaskFn={aiRunTaskFn}
+            completedTasks={aiCompletedTasks}
+            onTaskComplete={readOnly ? (data) => {
+              if (typeof data.remaining_today === "number") setRemainingToday(data.remaining_today);
+              setNewAIResults((prev) => [...prev, {
+                id: crypto.randomUUID(),
+                entry_id: entryId,
+                target_type: "entry",
+                target_id: entryId,
+                is_current: true,
+                task_id: "",
+                task_name: data.task_name,
+                provider_id: null,
+                model_name: data.model_name,
+                parsed_result: data.result,
+                tokens_input: null,
+                tokens_output: null,
+                cost_estimate: data.cost_estimate,
+                processing_time_ms: null,
+                // A share-page result: the instance answered, and the API never returns who asked.
+                caller_kind: "share",
+                user_id: null,
+                key_owner_id: null,
+                provider_name: null,
+                created_at: new Date().toISOString(),
+              }]);
+            } : undefined}
+          />
+        )}
 
         {/* Shared-page Ask Agent chat (unauthenticated — no copilot access) */}
         {readOnly && showAskAgent && (
@@ -185,14 +170,13 @@ export default function EntryAIPanel({
 
 /* ─── Suggested Actions ─── */
 
-/** Rule-based "next actions" derived from the entry's existing enrichment signals (TTPs, CVEs, actors, malware, linked rules). No per-entry AI call is made to compute these; each suggestion routes to an existing action (rule generation, the copilot, or the campaign flow). Shows 1–3 suggestions; renders nothing when none apply. */
+/** Rule-based "next actions" derived from the entry's existing enrichment signals (TTPs, CVEs, actors, linked rules). No per-entry AI call is made to compute these; each suggestion routes to an existing action (rule generation or the copilot). Shows 1–3 suggestions; renders nothing when none apply. */
 function SuggestedActions({
   entryId,
   entryTitle,
   ttps,
   cves,
   actors,
-  malware,
   hasDetectionGap,
   onGenerateRules,
   generatingRules,
@@ -202,7 +186,6 @@ function SuggestedActions({
   ttps: TTP[];
   cves: CVE[];
   actors: ThreatActor[];
-  malware: MalwareFamily[];
   hasDetectionGap: boolean;
   onGenerateRules: () => void;
   generatingRules: boolean;
@@ -231,8 +214,9 @@ function SuggestedActions({
   interface Suggestion {
     key: string;
     label: string;
-    /** Short accent-colored action verb rendered on the right (e.g. "Generate rules →"). */
+    /** Short accent-colored action verb rendered on the right (e.g. "Generate rules"), followed by an arrow unless `busy`. */
     action: string;
+    busy?: boolean;
     icon: React.ReactNode;
     onClick: () => void;
     disabled?: boolean;
@@ -245,7 +229,8 @@ function SuggestedActions({
     suggestions.push({
       key: "gen-rules",
       label: ttps.length > 0 ? `${ttps.length} TTP${ttps.length === 1 ? "" : "s"} but no detection rules` : "CVEs but no detection rules",
-      action: generatingRules ? "Generating…" : "Generate rules →",
+      action: generatingRules ? "Generating…" : "Generate rules",
+      busy: generatingRules,
       icon: ICON_SHIELD,
       onClick: onGenerateRules,
       disabled: generatingRules,
@@ -257,7 +242,7 @@ function SuggestedActions({
     suggestions.push({
       key: "detect-cve",
       label: `Detect ${notableCve.cve_id} exploitation`,
-      action: "Ask →",
+      action: "Ask",
       icon: ICON_SPARKLE,
       onClick: () =>
         openCopilotWith({
@@ -273,7 +258,7 @@ function SuggestedActions({
     suggestions.push({
       key: "brief-actor",
       label: `Brief me on ${notableActor.name}`,
-      action: "Ask →",
+      action: "Ask",
       icon: ICON_SPARKLE,
       onClick: () =>
         openCopilotWith({
@@ -289,7 +274,7 @@ function SuggestedActions({
     suggestions.push({
       key: "analyze",
       label: "Ask copilot to analyze this",
-      action: "Ask →",
+      action: "Ask",
       icon: ICON_SPARKLE,
       onClick: () =>
         openCopilotWith({
@@ -300,13 +285,10 @@ function SuggestedActions({
     });
   }
 
-  // Named actors/malware present → offer to track this in a campaign (rendered as its own chip with the campaign dropdown attached).
-  const showCampaignChip = actors.length > 0 || malware.length > 0;
+  if (suggestions.length === 0) return null;
 
-  if (suggestions.length === 0 && !showCampaignChip) return null;
-
-  // At most three suggestions (campaign chip included).
-  const shown = suggestions.slice(0, showCampaignChip ? 2 : 3);
+  // At most three suggestions.
+  const shown = suggestions.slice(0, 3);
 
   return (
     <div className={aiStyles.suggested}>
@@ -321,36 +303,20 @@ function SuggestedActions({
         >
           {s.icon}
           <span className={aiStyles.suggestedText}>{s.label}</span>
-          <span className={aiStyles.suggestedGo}>{s.action}</span>
+          <span className={aiStyles.suggestedGo}>
+            {s.action}
+            {!s.busy && <IconArrowRight size={12} stroke={2} aria-hidden />}
+          </span>
         </button>
       ))}
-      {showCampaignChip && (
-        <CampaignMenuButton entryId={entryId} buttonClassName={aiStyles.suggestedRow} title="Add to a campaign">
-          {ICON_FOLDER}
-          <span className={aiStyles.suggestedText}>Track this in a campaign</span>
-          <span className={aiStyles.suggestedGo}>Add →</span>
-        </CampaignMenuButton>
-      )}
     </div>
   );
 }
 
 const ICON_SPARKLE = (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M17.7 6.3l-2.8 2.8M9.1 14.9l-2.8 2.8" />
-  </svg>
+  <IconSparkles size={12} stroke={2} aria-hidden />
 );
 
 const ICON_SHIELD = (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 2l8 3v6c0 5-3.4 8.5-8 11-4.6-2.5-8-6-8-11V5l8-3z" />
-    <path d="M9 12l2 2 4-4" />
-  </svg>
-);
-
-const ICON_FOLDER = (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
-    <path d="M12 11v4M10 13h4" />
-  </svg>
+  <IconShieldCheck size={12} stroke={2} aria-hidden />
 );

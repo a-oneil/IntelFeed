@@ -159,3 +159,44 @@ export function useMergeTags() {
     },
   });
 }
+
+/** Tags on a story itself (not on its articles), as this user sees them. */
+export function useThreadTags(threadId: string | null) {
+  return useQuery({
+    queryKey: ["thread-tags", threadId],
+    queryFn: async () => {
+      const res = await api.get<Tag[]>(`/tags/threads/${threadId}`);
+      return res.data;
+    },
+    enabled: !!threadId,
+  });
+}
+
+function invalidateAfterThreadTagChange(queryClient: ReturnType<typeof useQueryClient>, threadId: string) {
+  queryClient.invalidateQueries({ queryKey: ["tags"] });
+  queryClient.invalidateQueries({ queryKey: ["thread-tags", threadId] });
+  // The story's own `tags` field is on its detail and in every thread list.
+  queryClient.invalidateQueries({ queryKey: ["thread"] });
+  queryClient.invalidateQueries({ queryKey: ["threads"] });
+}
+
+export function useAddTagsToThread() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ threadId, tagIds }: { threadId: string; tagIds: string[] }) => {
+      const res = await api.post<{ added: number }>(`/tags/threads/${threadId}`, { tag_ids: tagIds });
+      return res.data;
+    },
+    onSuccess: (_data, variables) => invalidateAfterThreadTagChange(queryClient, variables.threadId),
+  });
+}
+
+export function useRemoveTagFromThread() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ threadId, tagId }: { threadId: string; tagId: string }) => {
+      await api.delete(`/tags/threads/${threadId}/${tagId}`);
+    },
+    onSuccess: (_data, variables) => invalidateAfterThreadTagChange(queryClient, variables.threadId),
+  });
+}

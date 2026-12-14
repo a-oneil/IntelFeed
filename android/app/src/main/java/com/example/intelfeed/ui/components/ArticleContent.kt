@@ -59,7 +59,6 @@ import coil.compose.AsyncImage
 import com.example.intelfeed.theme.CyberAmber
 import com.example.intelfeed.theme.CyberBlue
 import com.example.intelfeed.theme.CyberCyan
-import com.example.intelfeed.theme.SlateDark500
 import com.example.intelfeed.theme.SlateDark700
 import com.example.intelfeed.theme.SlateDark800
 import com.example.intelfeed.theme.TextMuted
@@ -80,7 +79,7 @@ data class EntityMark(val type: String, val id: String, val name: String, val te
 /**
  * Renders parsed article blocks. Text is selectable (for copying indicators); links go through [onLinkClick], which opens them via ExternalLinks.
  *
- * Marks added by ArticleLinker look like the web reader's: an entity name keeps the text color and gets a 2 dp dotted underline in its type's color (observables are also monospace); a glossary term gets a thin dotted underline in the muted text color. An entity inside a link takes the tap, as on the web (the popover opens instead of the link).
+ * Marks added by ArticleLinker look like the web reader's: an entity name keeps the text color and gets a 1.5 dp solid underline in its type's color (observables are also monospace); a glossary term gets a thin dotted underline in the primary text color. An entity inside a link takes the tap, as on the web (the popover opens instead of the link).
  */
 @Composable
 fun ArticleContent(
@@ -198,15 +197,15 @@ fun CodeBlock(code: String, modifier: Modifier = Modifier, marked: MarkedString?
     }
 }
 
-/** Text plus the dotted underlines drawn under its entity and glossary marks. */
+/** Text plus the underlines drawn under its entity and glossary marks. */
 class MarkedString(val text: AnnotatedString, val underlines: List<Underline>)
 
-/** [thick]: the entity style (2 dp, below the descenders); otherwise the glossary style (1 dp). */
+/** [thick] true: the entity style (solid, below the descenders); false: the glossary style (dotted). Both strokes are 1.5 dp. */
 class Underline(val start: Int, val end: Int, val color: Color, val thick: Boolean)
 
-// The web's --text-muted, used for the glossary underline.
+// The web's --text-primary (white on dark themes, black on light), used for the glossary underline.
 private val GlossaryUnderline: Color
-    get() = SlateDark500
+    get() = TextPrimary
 
 
 /** Text that draws [MarkedString.underlines] behind itself once it's laid out. */
@@ -252,10 +251,10 @@ private fun DrawScope.drawUnderlines(layout: TextLayoutResult, underlines: List<
         val start = u.start.coerceIn(0, length)
         val end = u.end.coerceIn(0, length)
         if (end <= start) continue
-        // Entity: CSS `border-bottom: 2px dotted` under the inline box (descent + 1px padding). Glossary: `text-decoration: underline dotted` offset 3px, about 1px thick.
-        val stroke = if (u.thick) 2.dp.toPx() else 1.dp.toPx()
+        // Entity: CSS `border-bottom: 1.5px solid` under the inline box (descent + 1px padding). Glossary: `text-decoration: underline dotted` offset 3px, 1.5px thick.
+        val stroke = 1.5.dp.toPx()
         val drop = if (u.thick) em * 0.24f + 2.dp.toPx() else em * 0.1f + 3.dp.toPx()
-        val effect = PathEffect.dashPathEffect(floatArrayOf(0.01f, stroke * 2), 0f)
+        val effect = if (u.thick) null else PathEffect.dashPathEffect(floatArrayOf(0.01f, stroke * 2), 0f)
         for (line in layout.getLineForOffset(start)..layout.getLineForOffset(end - 1)) {
             val s = maxOf(start, layout.getLineStart(line))
             val e = minOf(end, layout.getLineEnd(line, visibleEnd = true))
@@ -265,7 +264,7 @@ private fun DrawScope.drawUnderlines(layout: TextLayoutResult, underlines: List<
             val left = minOf(first.left, last.left)
             val right = maxOf(first.right, last.right)
             val y = layout.getLineBaseline(line) + drop
-            drawLine(u.color, Offset(left + stroke / 2, y), Offset(right - stroke / 2, y), strokeWidth = stroke, cap = StrokeCap.Round, pathEffect = effect)
+            drawLine(u.color, Offset(if (u.thick) left else left + stroke / 2, y), Offset(if (u.thick) right else right - stroke / 2, y), strokeWidth = stroke, cap = if (u.thick) StrokeCap.Butt else StrokeCap.Round, pathEffect = effect)
         }
     }
 }

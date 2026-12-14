@@ -1,3 +1,4 @@
+import { IconArrowDown, IconArrowUp, IconChevronDown } from "@tabler/icons-react";
 import {
   memo,
   useCallback,
@@ -8,10 +9,11 @@ import {
   type ReactNode,
   type MutableRefObject,
 } from "react";
+import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useUIStore, EMPTY_TABLE_LAYOUT } from "@/stores/uiStore";
 import { TableSkeleton } from "@/components/Skeleton";
-import { Hint } from "@/components/primitives";
+import { Hint, Select } from "@/components/primitives";
 import { DEFAULT_TABLE_LAYOUTS, EMPTY_DEFAULT_LAYOUT } from "./defaultLayouts";
 import { scalePx } from "@/utils/uiScale";
 import styles from "./DataTable.module.css";
@@ -102,6 +104,12 @@ interface DataTableProps<T> {
   toolbar?: ReactNode;
   /** Scroll container, exposed so owners can persist/restore scroll position */
   scrollRef?: MutableRefObject<HTMLDivElement | null>;
+  /** Host the table's controls (Clear filters, Columns) inside the owner's own toolbar instead of the table bar. When passed, the table bar and its counts line are not rendered; the controls portal into the element once it exists. */
+  barSlot?: HTMLElement | null;
+  /** Class for the bar buttons when they portal into `barSlot`, so they match the owner's toolbar */
+  barButtonClassName?: string;
+  /** Draw a line above the column headers. For barSlot owners whose own header has no bottom border (the entity tables' PageHeader). */
+  topBorder?: boolean;
 }
 
 const RowView = memo(function RowView({
@@ -151,6 +159,9 @@ export function DataTable<T>({
   emptyState,
   toolbar,
   scrollRef,
+  barSlot,
+  barButtonClassName,
+  topBorder = false,
 }: DataTableProps<T>) {
   const layout = useUIStore((s) => s.tables[tableId]) ?? EMPTY_TABLE_LAYOUT;
   const setColumnVisible = useUIStore((s) => s.setTableColumnVisible);
@@ -168,6 +179,9 @@ export function DataTable<T>({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuPanelRef = useRef<HTMLDivElement>(null);
+  // In barSlot mode the owner's toolbar clips overflow, so the menu renders into document.body at fixed coordinates under the button.
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
   const localScrollRef = useRef<HTMLDivElement>(null);
   const scroller = scrollRef ?? localScrollRef;
 
@@ -451,7 +465,8 @@ export function DataTable<T>({
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+      const target = e.target as Node;
+      if (!menuRef.current?.contains(target) && !menuPanelRef.current?.contains(target)) setMenuOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
@@ -485,58 +500,88 @@ export function DataTable<T>({
   const pluralNoun = nounPlural ?? `${noun}s`;
   const plural = rows.length === 1 ? noun : pluralNoun;
 
-  return (
-    <div className={styles.container}>
-      <div className={styles.tableBar}>
-        <span className={styles.tableInfo}>
-          {anyClientFilterActive
-            ? `${displayRows.length.toLocaleString()} of ${rows.length.toLocaleString()} loaded`
-            : `${rows.length.toLocaleString()} ${plural} loaded`}
-          {totalCount != null && ` · ${totalCount.toLocaleString()} total`}
-          {anyClientFilterActive && hasNextPage && " · loading more…"}
-        </span>
-        <div className={styles.tableBarRight}>
-          {toolbar}
-          {anyFilterActive && (
-            <button type="button" className={styles.barBtn} onClick={handleClearFilters}>
-              Clear filters
+  const hasHideableColumns = columns.some((c) => c.hideable);
+  const barBtnClass = barSlot !== undefined && barButtonClassName ? barButtonClassName : styles.barBtn;
+  const barControls = (
+    <div className={styles.tableBarRight}>
+      {toolbar}
+      {anyFilterActive && (
+        <button type="button" className={barBtnClass} onClick={handleClearFilters}>
+          Clear filters
+        </button>
+      )}
+      {/* Only a table with a column the user can hide gets the Columns menu; with none, the menu would offer nothing to pick. */}
+      {hasHideableColumns && (
+      <div className={styles.columnsMenuWrap} ref={menuRef}>
+        <button
+          className={barBtnClass}
+          onClick={(e) => {
+            if (barSlot !== undefined) {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenuPos({ top: r.bottom + 4, right: window.innerWidth - r.right });
+            }
+            setMenuOpen((o) => !o);
+          }}
+        >
+          Columns{" "}
+          <IconChevronDown stroke={1.75} style={{ width: "var(--sz-caret)", height: "var(--sz-caret)", flex: "none", opacity: 0.6 }} aria-hidden />
+        </button>
+        {menuOpen && (() => {
+          const panel = (
+          <div
+            ref={menuPanelRef}
+            className={styles.columnsMenu}
+            style={menuPos && barSlot !== undefined ? { position: "fixed", top: menuPos.top, right: menuPos.right, zIndex: 1000 } : undefined}
+          >
+            {orderedColumns
+              .filter((c) => c.hideable)
+              .map((c) => (
+                <label key={c.key} className={styles.columnsMenuItem}>
+                  <input
+                    type="checkbox"
+                    checked={isColVisible(c)}
+                    onChange={() => setColumnVisible(tableId, c.key, !isColVisible(c))}
+                  />
+                  {c.label}
+                </label>
+              ))}
+            <span className={styles.columnsMenuHint}>
+              Drag headers to reorder. Visibility, order and widths are saved automatically.
+            </span>
+            <button
+              className={styles.columnsMenuReset}
+              onClick={() => {
+                resetLayout(tableId);
+                setMenuOpen(false);
+              }}
+            >
+              Reset to defaults
             </button>
-          )}
-          <div className={styles.columnsMenuWrap} ref={menuRef}>
-            <button className={styles.barBtn} onClick={() => setMenuOpen((o) => !o)}>
-              Columns <span className="caret-glyph">▾</span>
-            </button>
-            {menuOpen && (
-              <div className={styles.columnsMenu}>
-                {orderedColumns
-                  .filter((c) => c.hideable)
-                  .map((c) => (
-                    <label key={c.key} className={styles.columnsMenuItem}>
-                      <input
-                        type="checkbox"
-                        checked={isColVisible(c)}
-                        onChange={() => setColumnVisible(tableId, c.key, !isColVisible(c))}
-                      />
-                      {c.label}
-                    </label>
-                  ))}
-                <span className={styles.columnsMenuHint}>
-                  Drag headers to reorder. Visibility, order and widths are saved automatically.
-                </span>
-                <button
-                  className={styles.columnsMenuReset}
-                  onClick={() => {
-                    resetLayout(tableId);
-                    setMenuOpen(false);
-                  }}
-                >
-                  Reset to defaults
-                </button>
-              </div>
-            )}
           </div>
-        </div>
+          );
+          return barSlot !== undefined ? createPortal(panel, document.body) : panel;
+        })()}
       </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className={topBorder ? `${styles.container} ${styles.topBorder}` : styles.container}>
+      {barSlot === undefined ? (
+        <div className={styles.tableBar}>
+          <span className={styles.tableInfo}>
+            {anyClientFilterActive
+              ? `${displayRows.length.toLocaleString()} of ${rows.length.toLocaleString()} loaded`
+              : `${rows.length.toLocaleString()} ${plural} loaded`}
+            {totalCount != null && ` · ${totalCount.toLocaleString()} total`}
+            {anyClientFilterActive && hasNextPage && " · loading more…"}
+          </span>
+          {barControls}
+        </div>
+      ) : (
+        barSlot && createPortal(barControls, barSlot)
+      )}
 
       <div className={styles.scroller} ref={scroller}>
         <div className={styles.inner} style={{ minWidth: minTableWidth }}>
@@ -604,7 +649,11 @@ export function DataTable<T>({
                   }}
                 >
                   <span className={styles.ellipsis}>{col.label}</span>
-                  {dir && <span className={styles.sortArrow}>{dir === "asc" ? "↑" : "↓"}</span>}
+                  {dir && (
+                    <span className={styles.sortArrow} role="img" aria-label={dir === "asc" ? "Sorted ascending" : "Sorted descending"}>
+                      {dir === "asc" ? <IconArrowUp size={12} stroke={2} aria-hidden /> : <IconArrowDown size={12} stroke={2} aria-hidden />}
+                    </span>
+                  )}
                   <span
                     className={styles.resizeHandle}
                     onPointerDown={(e) => onResizeStart(e, col)}
@@ -628,17 +677,20 @@ export function DataTable<T>({
                 className={`${styles.filterCell} ${col.sticky === "right" ? styles.stickyRight : ""}`}
               >
                 {col.choices ? (
-                  <select
+                  <Select
+                    size="sm"
+                    fullWidth
                     className={styles.filterSelect}
+                    aria-label={`Filter ${col.label}`}
                     value={choiceFilters[col.key] ?? ALL}
-                    onChange={(e) => setChoiceFilter(tableId, col.key, e.target.value)}
+                    onChange={(v) => setChoiceFilter(tableId, col.key, v)}
                   >
                     {col.choices.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 ) : col.textValue || col.serverText ? (
                   <input
                     className={styles.filterInput}

@@ -328,7 +328,7 @@ def split_into_paragraphs(title: str, summary: str, content_text: str) -> list[t
 
 @dataclass
 class VocabEntry:
-    entity_type: str  # threat_actor, malware, country, vendor, product, tool
+    entity_type: str  # threat_actor, malware, country, vendor, product, tool, cve (nicknames only)
     entity_id: uuid.UUID
     canonical_name: str
     surface_form: str  # The text being matched (name or alias)
@@ -367,8 +367,13 @@ class EntityVocabulary:
         vendors: list[Vendor] | None = None,
         products: list[Product] | None = None,
         tools: list[Tool] | None = None,
+        cve_nicknames: list[tuple[uuid.UUID, str, list[str]]] | None = None,
     ) -> int:
         """Build Aho-Corasick automaton from entity names and aliases.
+
+        ``cve_nicknames`` is ``(id, cve_id, names)`` per CVE that has a
+        nickname ("NemesIIS"). Only the names are added: the id itself is
+        matched by the regex pass, in every spelling.
 
         Mitigations are not in it: their catalog names ("Audit", "User
         Training") are ordinary English, so a name match is almost never a
@@ -396,6 +401,9 @@ class EntityVocabulary:
 
         for tool in tools or []:
             count += self._add_entity("tool", tool.id, tool.name, tool.aliases or [])
+
+        for cve_uuid, cve_id, names in cve_nicknames or []:
+            count += self._add_entity("cve", cve_uuid, cve_id, names, include_name=False)
 
         if count > 0:
             self.automaton.make_automaton()
@@ -435,10 +443,11 @@ class EntityVocabulary:
         entity_id: uuid.UUID,
         name: str,
         aliases: list[str],
+        include_name: bool = True,
     ) -> int:
         """Add an entity's name and aliases to the automaton."""
         count = 0
-        all_forms = [(name, False)] + [(alias, True) for alias in aliases]
+        all_forms = ([(name, False)] if include_name else []) + [(alias, True) for alias in aliases]
 
         # Post-merge entities often carry aliases that duplicate their own
         # canonical name (case variants folded in by merge). Each surface form
@@ -459,13 +468,19 @@ class EntityVocabulary:
             provisional = is_provisional_form(entity_type, surface_form)
             if entity_type == "threat_actor" and _INITIALS_NAME_RE.match(surface_form):
                 provisional = True
+            if entity_type == "cve" and is_common_english_word(surface_form):
+                # A CVE nickname has no AI confirmation behind it, so one that
+                # is an ordinary word never matches.
+                continue
             entry = VocabEntry(
                 entity_type=entity_type,
                 entity_id=entity_id,
                 canonical_name=name,
                 surface_form=surface_form,
                 is_alias=is_alias,
-                is_ambiguous=_is_ambiguous_surface_form(surface_form),
+                # A CVE nickname is a coined word, matched in any letter case
+                # ("nemesIIS" in a video title is NemesIIS).
+                is_ambiguous=entity_type != "cve" and _is_ambiguous_surface_form(surface_form),
                 is_provisional=provisional,
                 lowercase_only=surface_form == key
                 and not any(f and f.lower() == key and f != key for f, _ in all_forms),
@@ -1017,11 +1032,13 @@ def scan_text(text_or_paragraphs: str | list[tuple[int, str]]) -> list[dict]:
                     # Frequency gate only applies to actor/malware-style codenames
                     # (e.g. "Storm", "Agent") — for vendor/product/tool proper
                     # nouns, high frequency means the article is about that entity.
-                    if vocab_entry.entity_type not in ("vendor", "product", "tool"):
+                    if vocab_entry.entity_type not in ("vendor", "product", "tool", "cve"):
                         term_lower = vocab_entry.surface_form.lower()
                         if combined_lower.count(term_lower) > max_occurrences:
                             continue
                 held = verdict == _HOLD or vocab_entry.is_provisional
+                if held and vocab_entry.entity_type == "cve":
+                    continue  # nothing confirms a held nickname match
                 candidates.append((start_idx, end_idx + 1, vocab_entry, held))
 
         for start_idx, end, vocab_entry, held in candidates:
@@ -1038,12 +1055,30 @@ def scan_text(text_or_paragraphs: str | list[tuple[int, str]]) -> list[dict]:
                 for s, e, other, other_held in candidates
             ):
                 continue
-            key = (vocab_entry.entity_type, str(vocab_entry.entity_id))
+            if vocab_entry.entity_type == "cve":
+                # A nickname match is keyed like an id match (the regex pass
+                # below), so "NemesIIS" and "CVE-2026-142748" in one article
+                # are one link to one CVE.
+                key = ("cve", vocab_entry.canonical_name)
+                if key not in seen:
+                    seen[key] = {
+                        "entity_type": "cve",
+                        "entity_id": None,
+                        "canonical_name": vocab_entry.canonical_name,
+                        "surface_form": vocab_entry.surface_form,
+                        "surface_forms": [],
+                        "confidence": "medium",
+                        "source": "auto_link",
+                        "lookup_key": vocab_entry.canonical_name,
+                        "paragraph_indices": [],
+                    }
+            else:
+                key = (vocab_entry.entity_type, str(vocab_entry.entity_id))
             if key in seen:
                 # Entity already matched — record this paragraph + surface form
                 if para_idx not in seen[key]["paragraph_indices"]:
                     seen[key]["paragraph_indices"].append(para_idx)
-                if vocab_entry.surface_form not in seen[key]["surface_forms"]:
+                if vocab_entry.surface_form not in seen[key].setdefault("surface_forms", []):
                     seen[key]["surface_forms"].append(vocab_entry.surface_form)
                 # A single clean occurrence (multi-word form, coined name, a
                 # sentence that leaves no doubt) takes the whole match out of
@@ -1829,13 +1864,22 @@ async def _rebuild_vocabulary(db: AsyncSession) -> tuple[int, list]:
     tools_result = await db.execute(select(Tool))
     tools = tools_result.scalars().all()
 
+    from sqlalchemy import func
+
+    from app.intelligence.cve_nicknames import cve_nicknames
+
+    cve_rows = (
+        await db.execute(select(CVE.id, CVE.cve_id, CVE.aliases).where(func.cardinality(CVE.aliases) > 0))
+    ).all()
+    nicknames = [(cid, cve_id, names) for cid, cve_id, aliases in cve_rows if (names := cve_nicknames(aliases))]
+
     vocab = EntityVocabulary()
     # Pure CPU (Aho-Corasick over every name and alias) with nothing to await:
     # inline, it would block the event loop — and every other request on this
     # worker — for the whole build. The rows are fully loaded, so the thread only reads
     # plain attributes and never touches the session.
     count = await asyncio.to_thread(
-        vocab.build_from_entities, actors, malware_families, countries, vendors, products, tools
+        vocab.build_from_entities, actors, malware_families, countries, vendors, products, tools, nicknames
     )
     loaded = [*actors, *malware_families, *countries, *vendors, *products, *tools]
 
@@ -1994,7 +2038,7 @@ async def link_entity_to_existing_entries(
 
     Supports all entity types:
     - threat_actor, malware, country: name + aliases text search
-    - cve: CVE ID pattern search
+    - cve: CVE id and nickname text search
     - cwe: weakness ID pattern search
     - ttp: technique ID pattern search
     - tool, vendor, product: name + aliases text search
@@ -2082,7 +2126,9 @@ async def _link_entity_to_existing_entries_inner(
         entity = (await db.execute(select(CVE).where(CVE.id == entity_id))).scalar_one_or_none()
         if not entity:
             return {**stats, "error": "entity_not_found"}
-        search_terms = [entity.cve_id]
+        from app.intelligence.cve_nicknames import cve_nicknames
+
+        search_terms = [entity.cve_id, *cve_nicknames(entity.aliases)]
     elif entity_type == "cwe":
         entity = (await db.execute(select(CWE).where(CWE.id == entity_id))).scalar_one_or_none()
         if not entity:
@@ -2114,7 +2160,7 @@ async def _link_entity_to_existing_entries_inner(
             canonical_name=canonical_term or t,
             surface_form=t,
             is_alias=t != canonical_term,
-            is_ambiguous=_is_ambiguous_surface_form(t),
+            is_ambiguous=entity_type != "cve" and _is_ambiguous_surface_form(t),
             lowercase_only=t == t.lower() and not any(o != t and o.lower() == t for o in search_terms),
         )
         for t in search_terms

@@ -45,7 +45,8 @@
   text-align: left;
   cursor: pointer;
   color: var(--text-secondary);
-  font-size: var(--fs-sm);
+  /* Same size as the main sidebar's nav rows. */
+  font-size: var(--fs-md);
   font-family: inherit;
   border-left: 2px solid transparent;
   transition: background 0.1s, color 0.1s;
@@ -76,7 +77,7 @@
 
 .rowHint {
   margin-left: auto;
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   white-space: nowrap;
   flex: none;
@@ -85,7 +86,8 @@
 .count {
   margin-left: auto;
   flex: none;
-  font-size: var(--fs-xs);
+  font-family: var(--font-mono);
+  font-size: var(--fs-base);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   padding-left: var(--sp-3);

@@ -1,58 +1,60 @@
-"""Celery task: synthesize read-aloud audio via the Piper sidecar.
+"""Celery task: synthesize read-aloud audio with Google Gemini TTS.
 
-Runs on the default ``celery`` queue (CPU-bound, off the API request path — a
-long article can take ~20s to synthesize and must not tie up a gunicorn worker).
-Writes the MP3 to the shared tts_media volume atomically and flips the
-``tts_audio`` row to ready/error for the frontend's status poll.
+Runs on the default ``celery`` queue, off the API request path: a long article
+is several speech requests and must not tie up a gunicorn worker. Writes the
+MP3 to the shared tts_media volume atomically and flips the ``tts_audio`` row
+to ready/error for the frontend's status poll.
 """
 
+import dataclasses
 import logging
 import time
 
 import httpx
 
-from app.config import settings
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
 from app.models.tts_audio import TTSAudio
-from app.services.tts import audio_path
+from app.services.gemini_tts import synthesize_mp3
+from app.services.tts import NOT_CONFIGURED, audio_path, load_config
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 
 logger = logging.getLogger(__name__)
 
-# MP3 bitrate the piper sidecar encodes at; used to estimate duration. The
-# player reads the true duration from the audio element on load, so this is
-# only for pre-play display.
-_MP3_BITRATE = 48000
-
-
-# Transient piper unavailability (restart/OOM recovery window) surfaces as these
-# httpx errors — retry with backoff and keep the row "pending" rather than failing.
-_TRANSIENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.RemoteProtocolError, httpx.ReadError)
+# A network blip between the worker and Google surfaces as these httpx errors —
+# retry with backoff and keep the row "pending" rather than failing. Rate limits
+# and 5xx responses are retried per request inside the Gemini client. A read
+# timeout is not retried here: Google may have generated (and billed) the audio,
+# and a retry sends every chunk of the article again.
+_TRANSIENT = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.RemoteProtocolError,
+    httpx.ReadError,
+)
 
 
 @celery_app.task(
     bind=True,
     name="app.workers.tts_tasks.synthesize_tts",
     max_retries=4,
-    # Long daily summaries (~13 min audio) synthesize slowly under CPU contention;
-    # this runs in the background (pre-gen or after the user has navigated on).
+    # A long daily summary (~13 min of audio) is several requests; this runs in
+    # the background (pre-generation, or after the user has navigated on).
     soft_time_limit=900,
     time_limit=960,
 )
-def synthesize_tts(self, cache_key: str, text: str, voice: str):
+def synthesize_tts(self, cache_key: str, text: str, voice: str, model: str | None = None, style: str | None = None):
     start = time.monotonic()
     try:
-        run_async(_synthesize(cache_key, text, voice))
+        run_async(_synthesize(cache_key, text, voice, model, style))
         CELERY_TASKS_TOTAL.labels(task_name="synthesize_tts", status="success").inc()
     except _TRANSIENT as exc:
-        # Piper likely restarting — retry with backoff, leave row pending.
         logger.warning("TTS synthesis transient error for %s (retry %d): %s", cache_key, self.request.retries, exc)
         try:
             raise self.retry(exc=exc, countdown=min(2**self.request.retries, 30))
         except self.MaxRetriesExceededError:
             CELERY_TASKS_TOTAL.labels(task_name="synthesize_tts", status="error").inc()
-            run_async(_mark_error(cache_key, f"piper unreachable: {str(exc)[:200]}"))
+            run_async(_mark_error(cache_key, f"Gemini API unreachable: {str(exc)[:200]}"))
             raise
     except Exception as exc:
         CELERY_TASKS_TOTAL.labels(task_name="synthesize_tts", status="error").inc()
@@ -63,31 +65,32 @@ def synthesize_tts(self, cache_key: str, text: str, voice: str):
         CELERY_TASK_DURATION_SECONDS.labels(task_name="synthesize_tts").observe(time.monotonic() - start)
 
 
-async def _synthesize(cache_key: str, text: str, voice: str) -> None:
+async def _synthesize(cache_key: str, text: str, voice: str, model: str | None, style: str | None) -> None:
     path = audio_path(cache_key)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    async with httpx.AsyncClient(timeout=settings.piper_timeout_seconds) as client:
-        resp = await client.post(f"{settings.piper_url}/synthesize", json={"text": text})
-        resp.raise_for_status()
-        audio = resp.content
+    async with worker_session() as db:
+        cfg = await load_config(db)
+    if cfg is None:
+        raise RuntimeError(NOT_CONFIGURED)
+    # Speak with the settings the cache key was computed from, not whatever the
+    # settings say by the time the task runs.
+    cfg = dataclasses.replace(cfg, voice=voice, model=model or cfg.model, style=cfg.style if style is None else style)
 
+    audio, duration = await synthesize_mp3(cfg, text)
     if not audio:
-        raise ValueError("piper returned empty audio")
+        raise ValueError("Gemini returned empty audio")
 
     # Atomic publish: write to a temp sibling then rename.
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(audio)
     tmp.replace(path)
 
-    byte_size = len(audio)
-    duration = round(byte_size * 8 / _MP3_BITRATE, 1) if byte_size else None
-
     async with worker_session() as db:
         row = await db.get(TTSAudio, cache_key)
         if row is not None:
             row.status = "ready"
-            row.byte_size = byte_size
+            row.byte_size = len(audio)
             row.duration_seconds = duration
             row.error = None
             await db.commit()

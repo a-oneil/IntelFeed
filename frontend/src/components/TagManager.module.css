@@ -9,19 +9,6 @@
   box-shadow: var(--elevation-1);
 }
 
-.cardTitle {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-4);
-  font-size: var(--fs-md);
-  font-weight: 600;
-  color: var(--text-primary);
-  margin: 0 0 var(--sp-4);
-  padding-bottom: 0.625rem;
-  border-bottom: 1px solid var(--border);
-}
-
 .tally {
   font-size: var(--fs-base);
   font-weight: 400;
@@ -155,8 +142,7 @@
   background: var(--bg-tertiary);
 }
 
-.newInput,
-.mergeSelect {
+.newInput {
   font-family: inherit;
   font-size: var(--fs-md);
   background: var(--bg-primary);
@@ -174,11 +160,10 @@
 }
 
 .mergeSelect {
-  cursor: pointer;
+  font-size: var(--fs-md);
 }
 
-.newInput:focus,
-.mergeSelect:focus {
+.newInput:focus {
   border-color: var(--accent);
 }
 
@@ -270,9 +255,9 @@
 
 .head {
   padding: 6px 10px;
-  font-size: var(--fs-base);
+  font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-secondary);
   border-bottom: 1px solid var(--border);
@@ -457,7 +442,8 @@
   flex-shrink: 0;
   font-size: var(--fs-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: var(--text-muted);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);

@@ -50,11 +50,12 @@
 }
 
 .h4 {
+  font-family: var(--font-ui);
   margin: 0;
   font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
 
@@ -237,6 +238,7 @@
 .strip span {
   font-size: var(--fs-xs);
   text-transform: uppercase;
+  font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--text-secondary);
 }
@@ -269,9 +271,9 @@
 
 .attnHead {
   margin: 0;
-  font-family: var(--font-sans);
+  font-family: var(--font-ui);
   padding: var(--sp-3) var(--sp-4);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -395,7 +397,8 @@
   padding: var(--sp-4) var(--sp-2) var(--sp-2);
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-tertiary);
 }
 
@@ -440,8 +443,9 @@
   padding: 0 5px;
   border-radius: var(--r-sm);
   background: var(--bg-tertiary);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   text-transform: uppercase;
+  font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--text-secondary);
 }
@@ -512,9 +516,10 @@
   padding: 0 6px;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: var(--text-tertiary);
 }
 
@@ -554,7 +559,7 @@
 
 .panelTop h3 {
   margin: 0;
-  font-family: var(--font-sans);
+  font-family: var(--font-ui);
   font-size: var(--fs-lg);
   font-weight: 600;
 }
@@ -581,9 +586,10 @@
 }
 
 .fact > span:first-child {
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-tertiary);
 }
 
@@ -728,8 +734,7 @@
   min-width: 0;
 }
 
-.in input,
-.in select {
+.in input {
   font: inherit;
   font-size: var(--fs-base);
   padding: 4px 8px;
@@ -743,8 +748,7 @@
   width: 84px;
 }
 
-.in input:focus-visible,
-.in select:focus-visible {
+.in input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

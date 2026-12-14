@@ -1,3 +1,4 @@
+import { IconChevronDown, IconFilter, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -8,6 +9,7 @@ import {
 import { useTriageView } from "@/hooks/useTriageView";
 import type { CorrelationEvent } from "@/api/types";
 import { CorrelationSkeleton } from "@/components/Skeleton";
+import { Select, Hint } from "@/components/primitives";
 import { type CorrelationFilter, type CorrelationSeverity } from "@/types/triageView";
 import {
   CorrEventIcon,
@@ -216,22 +218,22 @@ export default function CorrelationBrowserWidget({ config }: Props) {
         </div>
 
         {/* Advanced filters toggle */}
-        <button
-          className={`${styles.advancedToggle} ${showAdvancedFilters ? styles.advancedToggleActive : ""}`}
-          onClick={() => setShowAdvancedFilters((v) => !v)}
-          title="More filters"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-          </svg>
-        </button>
+        <Hint title="More filters">
+          <button
+            className={`${styles.advancedToggle} ${showAdvancedFilters ? styles.advancedToggleActive : ""}`}
+            onClick={() => setShowAdvancedFilters((v) => !v)}
+            aria-label="More filters"
+          >
+            <IconFilter size={12} stroke={2} aria-hidden />
+          </button>
+        </Hint>
 
         {corrHasFilters && (
-          <button className={styles.corrClearBtn} onClick={handleCorrClearFilters} title="Clear filters">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
+          <Hint title="Clear filters">
+            <button className={styles.corrClearBtn} onClick={handleCorrClearFilters} aria-label="Clear filters">
+              <IconX size={12} stroke={2} aria-hidden />
+            </button>
+          </Hint>
         )}
 
         {corrUnread > 0 && !isVisitor && (
@@ -259,9 +261,7 @@ export default function CorrelationBrowserWidget({ config }: Props) {
                     ? CORR_EVENT_LABELS[corrEventTypes[0]] || corrEventTypes[0]
                     : `${corrEventTypes.length} types selected`}
               </span>
-              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <path d="M2 4l3 3 3-3" />
-              </svg>
+              <IconChevronDown size={12} stroke={2} aria-hidden />
             </button>
             {showEventTypePicker && (
               <div className={styles.eventTypeMenu}>
@@ -297,13 +297,13 @@ export default function CorrelationBrowserWidget({ config }: Props) {
             )}
           </div>
 
-          <select className={styles.corrSelect} value={corrEntityType} onChange={(e) => setCorrEntityType(e.target.value)}>
+          <Select size="sm" className={styles.corrEntitySelect} aria-label="Entity type" value={corrEntityType} onChange={setCorrEntityType}>
             <option value="">All entities</option>
             <option value="threat_actor">Threat Actor</option>
             <option value="malware">Malware</option>
             <option value="ttp">TTP</option>
             <option value="cve">CVE</option>
-          </select>
+          </Select>
         </div>
       )}
 

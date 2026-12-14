@@ -1,5 +1,6 @@
+import { IconArrowRight } from "@tabler/icons-react";
 import { Fragment, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { EntityLink } from "@/components/sidePanel/entityOpen";
 
 import {
   type EvidenceArticle,
@@ -172,9 +173,12 @@ function RelationshipBody({
             <li key={i}>
               <span className={styles.reviewHead}>
                 <b>{VERDICT_LABEL[r.verdict] ?? r.verdict}</b>
-                {r.suggested_verb
-                  ? ` → ${r.suggested_verb.replace(/_/g, " ")}`
-                  : ""}
+                {r.suggested_verb && (
+                  <>
+                    {" "}
+                    <IconArrowRight size={12} stroke={2} role="img" aria-label="change to" /> {r.suggested_verb.replace(/_/g, " ")}
+                  </>
+                )}
                 {r.flipped ? " (reversed)" : ""}
                 {" · "}
                 {REVIEWER_LABEL[r.reviewer] ?? r.reviewer}
@@ -244,12 +248,9 @@ export function RowEvidencePanel({
             {profiles.map((p) => (
               <div key={p.entity_id} className={styles.profile}>
                 <span>
-                  <Link
-                    className={styles.profileName}
-                    to={`/workbench/${p.entity_type}/${p.entity_id}`}
-                  >
+                  <EntityLink className={styles.profileName} type={p.entity_type} id={p.entity_id} label={p.name ?? undefined}>
                     {p.name}
-                  </Link>
+                  </EntityLink>
                   <span className={styles.muted}>
                     {" · "}
                     {p.article_count.toLocaleString()} article

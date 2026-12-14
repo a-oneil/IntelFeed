@@ -1,10 +1,12 @@
+import { IconX } from "@tabler/icons-react";
 import { memo, useMemo, useState } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { useFeeds, useCategories } from "@/hooks/useFeeds";
 import { useTags } from "@/hooks/useTags";
-import { Chip } from "@/components/primitives";
+import { Chip, Select } from "@/components/primitives";
 import styles from "./NodeStyles.module.css";
 
+import { Hint } from "@/components/primitives";
 const CONDITION_TYPES = [
   { value: "feed_matches", label: "Feed Matches" },
   { value: "content_contains", label: "Content Contains" },
@@ -95,27 +97,28 @@ export const ConditionNode = memo(function ConditionNode({
             conditionType}
         </span>
         {onDelete && (
-          <button onClick={onDelete} className={styles.deleteBtn}>
-            x
-          </button>
+          <Hint title="Delete"><button aria-label="Delete" onClick={onDelete} className={styles.deleteBtn}>
+            <IconX size={14} stroke={1.75} aria-hidden />
+          </button></Hint>
         )}
       </div>
 
       <div className={styles.nodeBody}>
         <label className={styles.fieldLabel}>Type</label>
-        <select
+        <Select
           value={conditionType}
-          onChange={(e) =>
-            onUpdate?.({ conditionType: e.target.value, config: {} })
+          onChange={(v) =>
+            onUpdate?.({ conditionType: v, config: {} })
           }
-          className={styles.select}
+          size="sm"
+          className="nodrag"
         >
           {CONDITION_TYPES.map((c) => (
             <option key={c.value} value={c.value}>
               {c.label}
             </option>
           ))}
-        </select>
+        </Select>
 
         {conditionType === "feed_matches" && (
           <>

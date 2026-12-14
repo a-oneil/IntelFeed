@@ -1723,7 +1723,7 @@ async def _merge_malware(
 _PROFILE_SAFE_FIELDS: dict[str, set[str]] = {
     "threat_actor": {"name", "aliases", "description", "mitre_id", "country", "motivation"},
     "malware": {"name", "aliases", "description", "malpedia_url", "malware_type"},
-    "cve": {"description", "severity", "exploit_status", "affected_products", "exploit_availability"},
+    "cve": {"aliases", "description", "severity", "exploit_status", "affected_products", "exploit_availability"},
     "ttp": {"technique_name", "tactic", "description"},
     "country": {"name", "iso_code", "aliases", "region", "description"},
     # Closed vocabulary: the name and slug are the vocabulary itself.
@@ -1744,7 +1744,7 @@ _NAME_GUARDED_TYPES = frozenset({"threat_actor", "malware", "country", "tool", "
     description=(
         "Update an entity's profile. Supports every profile type with per-type editable fields: "
         "threat_actor (name/aliases/description/mitre_id/country/motivation), malware (name/aliases/"
-        "description/malpedia_url/malware_type), cve (description/severity/exploit_status/"
+        "description/malpedia_url/malware_type), cve (aliases/description/severity/exploit_status/"
         "affected_products/exploit_availability), ttp (technique_name/tactic/description), country "
         "(name/iso_code/aliases/region/description), sector (aliases/description), tool (name/aliases/"
         "description/tool_type/malpedia_url/github_url), vendor (name/aliases/description/website/"
@@ -1833,7 +1833,22 @@ async def _update_entity_profile(
 
     # Removing aliases unlinks entries matched only via those aliases (API parity).
     original_aliases = list(getattr(entity, "aliases", None) or [])
-    if junction is not None and "aliases" in updates and updates["aliases"] is not None:
+    cve_alias_edit = None
+    if entity_type == "cve" and updates.get("aliases") is not None:
+        # A CVE's aliases are nicknames plus other advisories' ids; its links
+        # carry no matched names, so removal has its own path.
+        from app.intelligence.autolinker import schedule_vocabulary_refresh
+        from app.intelligence.cve_nicknames import apply_cve_alias_edit
+        from app.models.user import User
+
+        updates = dict(updates)
+        editor = await db.get(User, user_id)
+        cve_alias_edit = await apply_cve_alias_edit(
+            db, entity, updates.pop("aliases"), can_lift_blocks=editor is not None and editor.role == "admin"
+        )
+        if cve_alias_edit["added"] or cve_alias_edit["removed"]:
+            await schedule_vocabulary_refresh(db)
+    elif junction is not None and "aliases" in updates and updates["aliases"] is not None:
         await _unlink_entries_for_removed_aliases(
             db,
             original_aliases,
@@ -1860,6 +1875,8 @@ async def _update_entity_profile(
         country_written = True
 
     updated = ["country", "origin_country_id"] if country_written else []
+    if cve_alias_edit is not None:
+        updated.append("aliases")
     for key, value in updates.items():
         if key in safe_fields and hasattr(entity, key):
             if key == "vendor_id" and value is not None:

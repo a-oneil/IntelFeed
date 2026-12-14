@@ -31,6 +31,18 @@ data class UserProfile(
     val id: String? = null,
     val username: String? = null,
     val role: String? = null,
-    @SerialName("theme_id") val themeId: String? = null
-)
+    @SerialName("theme_id") val themeId: String? = null,
+    // The account's settings blob, shared with the web. The app reads priority_floor from it.
+    val settings: kotlinx.serialization.json.JsonObject? = null
+) {
+    /** Where priority starts in this reader's list, 0–10 (Settings "Priority starts at"). Null follows the server's threshold. */
+    val priorityFloor: Double?
+        get() = (settings?.get("priority_floor") as? kotlinx.serialization.json.JsonPrimitive)
+            ?.takeUnless { it is kotlinx.serialization.json.JsonNull }
+            ?.content?.toDoubleOrNull()?.takeIf { it in 0.0..10.0 }
+}
+
+/** PATCH /api/auth/me/settings: merges just these top-level keys into the account's settings. */
+@Serializable
+data class UserSettingsPatch(val settings: kotlinx.serialization.json.JsonObject)
 

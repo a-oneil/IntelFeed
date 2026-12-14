@@ -1,53 +1,14 @@
-/* Mirrors EntryReader's shell: a fixed action bar over a scrolling pane, so the control that closes a thread is in the same place as the one that closes an article. */
-.readerContainer {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-
-.topBar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: 0.375rem var(--sp-4);
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-secondary);
-  min-height: 2.625rem;
-  flex: none;
-}
-
-.closeBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: var(--sp-2) var(--sp-3);
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  color: var(--text-secondary);
-  font-size: var(--fs-base);
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.closeBtn:hover {
-  color: var(--text-primary);
-}
-
-.barActions {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
+/* The shell (bar, scrolling pane, side panel) is EntryReader's own styles, so a story reads in the same frame as an article. These are the story page's contents. */
+/* Centred in the scroll area like the article column, with the same 40px above the header. */
 .reader {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--sp-lg, 1.25rem) var(--sp-xl, 1.75rem) 3rem;
+  padding: 40px 2rem 80px;
   max-width: 60rem;
+  margin: 0 auto;
+}
+
+/* The bar sits above the scroll area now, so a Contents jump only needs a little air. */
+.reader [id^="story-"] {
+  scroll-margin-top: 0.75rem;
 }
 
 .loading {
@@ -71,13 +32,18 @@
 }
 .status {
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: var(--accent-intel);
 }
 
+/* Titles read in the UI sans, as in the article reader; monospace stays for IDs, counts and code. */
 .title {
   margin: 0;
-  font-size: var(--fs-2xl, 1.6rem);
+  font-family: var(--font-ui);
+  font-size: calc(32px * var(--ui-scale, 1));
+  font-weight: 650;
+  letter-spacing: -0.01em;
   line-height: 1.2;
   color: var(--text-primary);
 }
@@ -100,33 +66,6 @@
 .stats b {
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-}
-
-/* The bar's one action: clear the story out of the queue. */
-.clearBtn {
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-.clearBtn:hover:not(:disabled) {
-  border-color: var(--success, var(--accent-intel));
-  color: var(--success, var(--accent-intel));
-}
-.clearBtn:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.heuristicNote {
-  margin: 0.6rem 0 0;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  font-style: italic;
 }
 
 .entities {
@@ -157,12 +96,13 @@
 }
 
 .sectionTitle {
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
   margin: 0 0 0.75rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .spine {
@@ -196,7 +136,8 @@
 }
 .beatKind {
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
 .beatKind.first_disclosure {
   color: var(--accent-intel);
@@ -250,8 +191,10 @@
 
 .member {
   display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex: 1;
+  min-width: 0;
   width: 100%;
   padding: 0.4rem 0.5rem;
   background: none;
@@ -265,19 +208,21 @@
   background: var(--bg-tertiary);
 }
 .read .memberTitle {
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 .memberMeta {
   display: flex;
   gap: 0.4rem;
   font-size: var(--fs-sm);
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  opacity: 0.8;
 }
 .originTag {
   color: var(--accent-intel);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
 .memberTitle {
   font-size: var(--fs-md);
@@ -285,14 +230,6 @@
   color: var(--text-primary);
 }
 
-.echoes {
-  margin-top: 0.75rem;
-}
-.echoes summary {
-  cursor: pointer;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-}
 
 .nearestList {
   list-style: none;
@@ -318,6 +255,290 @@
   color: var(--accent);
 }
 .nearestScore {
-  color: var(--text-muted);
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
+}
+
+/* --- Section heads: the name on the left, where the section stands (or its controls) on the right --- */
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  margin-bottom: 0.75rem;
+}
+.sectionHead .sectionTitle {
+  margin: 0;
+}
+.sectionNote {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.moreChips {
+  padding: 0.1rem 0.4rem;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.moreChips:hover {
+  color: var(--accent);
+}
+
+/* --- New for you --- */
+.fresh {
+  margin-bottom: 2rem;
+  padding: 0.85rem 1rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.freshTitle {
+  color: var(--accent);
+}
+.freshRow {
+  padding-left: 0;
+  padding-right: 0;
+}
+.freshRow .memberTitle {
+  font-weight: 600;
+}
+
+/* --- Article rows --- */
+.memberRow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.scoreCell {
+  flex: none;
+  width: 3.4rem;
+  font-size: var(--fs-sm);
+}
+.memberText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+}
+.unread .memberTitle {
+  font-weight: 600;
+}
+.unreadDot {
+  flex: none;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.echoToggle {
+  flex: none;
+  padding: 0.15rem 0.4rem;
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.echoToggle:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+.echoList {
+  margin: 0 0 0.35rem 4.15rem;
+  border-left: 1px solid var(--border);
+}
+
+/* --- Coverage controls and week groups --- */
+.coverageControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.filterBtn {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.filterBtn:hover {
+  color: var(--text-primary);
+}
+.filterBtnOn {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.weekGroup {
+  margin-bottom: 0.35rem;
+}
+.weekHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: none;
+  border-radius: var(--r-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.weekHead:hover {
+  background: var(--bg-tertiary);
+}
+.weekHeadName {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+.showMore {
+  margin-top: 0.25rem;
+  padding: 0.3rem 0.5rem;
+  border: none;
+  background: none;
+  color: var(--accent-intel);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+/* --- Articles per week, above the timeline --- */
+.weeks {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.weeksCaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--border);
+}
+.weekBars {
+  display: grid;
+  gap: 4px;
+  align-items: end;
+  margin-top: 0.5rem;
+}
+.week {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.weekCount,
+.weekLabel {
+  font-size: var(--fs-xs, 0.7rem);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-height: 1em;
+}
+.weekBar {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--border);
+}
+.weekCovered,
+.swatch.weekCovered {
+  background: var(--accent-intel);
+}
+
+/* The article a timeline entry rests on, with its score. */
+.beatLead {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.3rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.beatLead:hover {
+  color: var(--accent);
+}
+
+/* A long story has more weeks than a phone has room to label. */
+@media (max-width: 600px) {
+  .weekLabel {
+    display: none;
+  }
+  .scoreCell {
+    width: 2.9rem;
+  }
+  .echoList {
+    margin-left: 1rem;
+  }
+}
+
+/* A timeline entry's other articles: a count that opens the list. */
+.entryArticles {
+  margin: 0.35rem 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+.entryArticlesToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-size: inherit;
+  cursor: pointer;
+}
+.entryArticlesToggle:hover {
+  color: var(--accent);
+}
+
+/* The shared story page (pages/SharedStoryPage.tsx) uses these two. */
+.heuristicNote {
+  margin: 0.6rem 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.echoes {
+  margin-top: 0.75rem;
+}
+
+.echoes summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
 }

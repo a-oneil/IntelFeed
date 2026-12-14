@@ -1,8 +1,7 @@
-import { useNavigate } from "react-router-dom";
 import { useKEVDeadlines } from "@/hooks/useWidgetBoardData";
-import { useIntelStore } from "@/stores/intelStore";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import styles from "./widgets.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   config: Record<string, unknown>;
@@ -24,8 +23,7 @@ function dueLabel(daysLeft: number): string {
 export default function KEVDeadlinesWidget({ config }: Props) {
   const limit = (config.limit as number) || 10;
   const { data, isLoading } = useKEVDeadlines(limit);
-  const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
 
   if (isLoading) return <WidgetListSkeleton />;
   if (!data || data.items.length === 0) {
@@ -43,12 +41,11 @@ export default function KEVDeadlinesWidget({ config }: Props) {
             key={cve.id}
             className={styles.boardRow}
             onClick={() => {
-              selectEntity("cve", cve.id, cve.cve_id);
-              navigate("/workbench/explore");
+              openEntityPanel("cve", cve.id, cve.cve_id);
             }}
           >
             <span className={styles.boardGrow}>
-              <span className={styles.boardPrimary} style={{ fontFamily: "var(--font-display)", fontSize: 12.5 }}>
+              <span className={styles.boardPrimary} style={{ fontFamily: "var(--font-mono)", fontSize: "var(--fs-base)" }}>
                 {cve.cve_id}
               </span>
               <span className={styles.boardMeta}>

@@ -48,13 +48,6 @@
 
 .sortSel {
   margin-left: auto;
-  background: var(--bg-secondary);
-  color: var(--text-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  padding: var(--sp-2) var(--sp-3);
 }
 
 .prodStrip {
@@ -113,7 +106,7 @@
 }
 
 .cveId {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   font-weight: 600;
   color: var(--text-primary);
@@ -127,9 +120,9 @@
 
 /* Not a `Chip` on purpose: `tone="outline"` paints a full-strength tinted border, and this row keeps its styling low-contrast, so the status marker is a 1px border at 35% alpha. */
 .statusChip {
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.05em;
   color: rgba(248, 113, 113, 0.9);
   border: 1px solid rgba(239, 68, 68, 0.35);
   border-radius: var(--r-sm);
@@ -162,7 +155,7 @@
 }
 
 .verTag {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--text-muted);
@@ -185,7 +178,7 @@
 }
 
 .cvss {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-md);
   font-weight: 700;
   color: var(--text-primary);

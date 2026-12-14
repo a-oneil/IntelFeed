@@ -195,7 +195,8 @@ async def sync_entry_tags_to_search(db: AsyncSession, entry_ids: Iterable[uuid.U
 
 # ── Scope changes ────────────────────────────────────────
 #
-# Flipping a tag between personal and global re-homes every assignment it has.
+# Flipping a tag between personal and global re-homes every assignment it has:
+# its entry_tags rows and its thread_tags rows, which follow the same rule.
 # Both directions insert first and delete second, with ON CONFLICT, so a row
 # that already exists in the target shape (a user's own row alongside the
 # shared one, or a shared row left by a raced rule) is kept.
@@ -206,50 +207,63 @@ async def sync_entry_tags_to_search(db: AsyncSession, entry_ids: Iterable[uuid.U
 # (`gen_random_uuid()`) mints one per row instead.
 
 
+def _assignment_tables() -> list[tuple[type, str, str]]:
+    """(model, owner-keyed column name, unique constraint) per assignment table."""
+    from app.models.tag import ThreadTag
+
+    return [
+        (EntryTag, "entry_id", ASSIGNMENT_UNIQUE),
+        (ThreadTag, "thread_id", "uq_thread_tags_thread_tag_user"),
+    ]
+
+
 async def _entry_ids_for(db: AsyncSession, tag_id: uuid.UUID) -> list[uuid.UUID]:
     rows = await db.execute(select(distinct(EntryTag.entry_id)).where(EntryTag.tag_id == tag_id))
     return [r[0] for r in rows.all()]
 
 
 async def make_tag_global(db: AsyncSession, tag: Tag) -> list[uuid.UUID]:
-    """Collapse everyone's assignments of `tag` into one shared row per entry.
+    """Collapse everyone's assignments of `tag` into one shared row per entry
+    (and per story thread).
 
     Returns the entries whose index documents need re-pushing.
     """
     affected = await _entry_ids_for(db, tag.id)
-    shared_rows = (
-        select(EntryTag.entry_id, EntryTag.tag_id, _NO_OWNER)
-        .where(EntryTag.tag_id == tag.id, EntryTag.user_id.isnot(None))
-        .distinct()
-    )
-    await db.execute(
-        pg_insert(EntryTag)
-        .from_select(["entry_id", "tag_id", "user_id"], shared_rows, include_defaults=False)
-        .on_conflict_do_nothing(constraint=ASSIGNMENT_UNIQUE)
-    )
-    await db.execute(delete(EntryTag).where(EntryTag.tag_id == tag.id, EntryTag.user_id.isnot(None)))
+    for model, key, constraint in _assignment_tables():
+        key_col = getattr(model, key)
+        shared_rows = (
+            select(key_col, model.tag_id, _NO_OWNER).where(model.tag_id == tag.id, model.user_id.isnot(None)).distinct()
+        )
+        await db.execute(
+            pg_insert(model)
+            .from_select([key, "tag_id", "user_id"], shared_rows, include_defaults=False)
+            .on_conflict_do_nothing(constraint=constraint)
+        )
+        await db.execute(delete(model).where(model.tag_id == tag.id, model.user_id.isnot(None)))
     tag.is_global = True
     return affected
 
 
 async def make_tag_personal(db: AsyncSession, tag: Tag) -> list[uuid.UUID]:
-    """Hand the shared assignments of `tag` to every human account as their own.
+    """Hand the shared assignments of `tag` (on entries and story threads) to
+    every human account as their own.
 
     Nobody loses sight of a tag they could see; each can then remove their copy.
     Returns the entries whose index documents need re-pushing.
     """
     affected = await _entry_ids_for(db, tag.id)
-    personal_rows = (
-        select(EntryTag.entry_id, EntryTag.tag_id, User.id)
-        .join(User, true())
-        .where(EntryTag.tag_id == tag.id, EntryTag.user_id.is_(None), User.role != "system")
-    )
-    await db.execute(
-        pg_insert(EntryTag)
-        .from_select(["entry_id", "tag_id", "user_id"], personal_rows, include_defaults=False)
-        .on_conflict_do_nothing(constraint=ASSIGNMENT_UNIQUE)
-    )
-    await db.execute(delete(EntryTag).where(EntryTag.tag_id == tag.id, EntryTag.user_id.is_(None)))
+    for model, key, constraint in _assignment_tables():
+        personal_rows = (
+            select(getattr(model, key), model.tag_id, User.id)
+            .join(User, true())
+            .where(model.tag_id == tag.id, model.user_id.is_(None), User.role != "system")
+        )
+        await db.execute(
+            pg_insert(model)
+            .from_select([key, "tag_id", "user_id"], personal_rows, include_defaults=False)
+            .on_conflict_do_nothing(constraint=constraint)
+        )
+        await db.execute(delete(model).where(model.tag_id == tag.id, model.user_id.is_(None)))
     tag.is_global = False
     return affected
 
@@ -257,47 +271,49 @@ async def make_tag_personal(db: AsyncSession, tag: Tag) -> list[uuid.UUID]:
 async def merge_assignments(db: AsyncSession, source_ids: list[uuid.UUID], target: Tag) -> list[uuid.UUID]:
     """Re-home every source tag's assignments onto `target`, under the target's scope.
 
-    Into a global target everything collapses to one shared row per entry. Into
-    a personal target, personal rows keep their owner and a global source's
-    shared rows fan out to every human account, as `make_tag_personal` does.
-    The caller deletes the source tags afterwards (their rows cascade).
-    Returns the entries whose index documents need re-pushing.
+    Into a global target everything collapses to one shared row per entry (or
+    story thread). Into a personal target, personal rows keep their owner and
+    a global source's shared rows fan out to every human account, as
+    `make_tag_personal` does. The caller deletes the source tags afterwards
+    (their rows cascade). Returns the entries whose index documents need
+    re-pushing.
     """
     rows = await db.execute(select(distinct(EntryTag.entry_id)).where(EntryTag.tag_id.in_(source_ids)))
     affected = [r[0] for r in rows.all()]
-    if not affected:
-        return affected
 
-    def _insert(select_stmt):
-        return (
-            pg_insert(EntryTag)
-            .from_select(["entry_id", "tag_id", "user_id"], select_stmt, include_defaults=False)
-            .on_conflict_do_nothing(constraint=ASSIGNMENT_UNIQUE)
-        )
+    for model, key, constraint in _assignment_tables():
+        key_col = getattr(model, key)
 
-    if target.is_global:
+        def _insert(select_stmt, model=model, key=key, constraint=constraint):
+            return (
+                pg_insert(model)
+                .from_select([key, "tag_id", "user_id"], select_stmt, include_defaults=False)
+                .on_conflict_do_nothing(constraint=constraint)
+            )
+
+        if target.is_global:
+            await db.execute(
+                _insert(
+                    select(key_col, literal(target.id, PG_UUID(as_uuid=True)), _NO_OWNER)
+                    .where(model.tag_id.in_(source_ids))
+                    .distinct()
+                )
+            )
+            continue
+
         await db.execute(
             _insert(
-                select(EntryTag.entry_id, literal(target.id), _NO_OWNER)
-                .where(EntryTag.tag_id.in_(source_ids))
+                select(key_col, literal(target.id, PG_UUID(as_uuid=True)), model.user_id)
+                .where(model.tag_id.in_(source_ids), model.user_id.isnot(None))
                 .distinct()
             )
         )
-        return affected
-
-    await db.execute(
-        _insert(
-            select(EntryTag.entry_id, literal(target.id), EntryTag.user_id)
-            .where(EntryTag.tag_id.in_(source_ids), EntryTag.user_id.isnot(None))
-            .distinct()
+        await db.execute(
+            _insert(
+                select(key_col, literal(target.id, PG_UUID(as_uuid=True)), User.id)
+                .join(User, true())
+                .where(model.tag_id.in_(source_ids), model.user_id.is_(None), User.role != "system")
+                .distinct()
+            )
         )
-    )
-    await db.execute(
-        _insert(
-            select(EntryTag.entry_id, literal(target.id), User.id)
-            .join(User, true())
-            .where(EntryTag.tag_id.in_(source_ids), EntryTag.user_id.is_(None), User.role != "system")
-            .distinct()
-        )
-    )
     return affected

@@ -3,6 +3,7 @@
  *
  * Rows group under day dividers, and each day's catch-all relationship events collapse to a single expandable summary row ("14 relationship changes · 6 tools · 4 CVEs"), so bulk extraction runs don't bury the articles. Rendering stops at a page of rows with Show more, so a long feed doesn't make the profile tens of thousands of pixels tall.
  */
+import { IconChevronRight } from "@tabler/icons-react";
 import { useState, type ReactNode } from "react";
 import { formatDate } from "@/utils/formatDate";
 import { UnlinkArticleButton } from "@/components/UnlinkArticleButton";
@@ -240,9 +241,7 @@ export function ActivityFeed({
       if (dayArticleTotal > articleCap && rendered < limit) {
         out.push(
           <button key={`arts:${key}`} className={styles.feedCollapseRow} onClick={() => toggleArticleDay(key)}>
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
-              <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
+            <IconChevronRight size={14} stroke={2} aria-hidden />
             {dayArticleTotal - articleCap} more article{dayArticleTotal - articleCap === 1 ? "" : "s"} this day
           </button>,
         );
@@ -251,9 +250,7 @@ export function ActivityFeed({
       if (collapse && rendered < limit) {
         out.push(
           <button key={`rel:${key}`} className={styles.feedCollapseRow} onClick={() => toggleDay(key)}>
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
-              <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
+            <IconChevronRight size={14} stroke={2} aria-hidden />
             {relRows.length} relationship changes
             <span className={styles.feedCollapseDetail}> · {relationshipBreakdown(relRows)}</span>
           </button>,
@@ -262,9 +259,7 @@ export function ActivityFeed({
       } else if (relRows.length >= 3 && expandedDays.has(key) && rendered < limit) {
         out.push(
           <button key={`relless:${key}`} className={styles.feedCollapseRow} onClick={() => toggleDay(key)}>
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden style={{ transform: "rotate(90deg)" }}>
-              <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-            </svg>
+            <IconChevronRight size={14} stroke={2} style={{ transform: "rotate(90deg)" }} aria-hidden />
             collapse relationship changes
           </button>,
         );

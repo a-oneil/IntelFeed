@@ -1,3 +1,4 @@
+import { IconArrowRight } from "@tabler/icons-react";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useRegister, useRegistrationStatus } from "@/hooks/useAuth";
@@ -95,7 +96,7 @@ export function RegisterPage() {
               "Creating account..."
             ) : (
               <>
-                Create Account <span aria-hidden="true">→</span>
+                Create Account <IconArrowRight size={16} stroke={2} aria-hidden />
               </>
             )}
           </button>

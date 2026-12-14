@@ -6,12 +6,12 @@ import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useSwipe } from "@/hooks/useSwipe";
 import { Sidebar } from "@/components/Sidebar";
 import { AppHeader } from "@/components/AppHeader";
-import { CommandPalette } from "@/components/CommandPalette";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { RailToggle } from "@/components/primitives";
 import { RouteFallback } from "@/components/RouteFallback";
+import { AppSidePanel } from "@/components/sidePanel/AppSidePanel";
 import styles from "./SidebarLayout.module.css";
-import { isVisitorNow, useIsVisitor } from "@/stores/authStore";
+import { isVisitorNow } from "@/stores/authStore";
 
 export function SidebarLayout() {
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
@@ -20,9 +20,6 @@ export function SidebarLayout() {
   const setSidebarWidth = useUIStore((s) => s.setSidebarWidth);
   const hasActiveTrack = usePlayerStore((s) => !!s.currentTrack || (s.mode === "speech" && !!s.speechTrack && s.isPlaying));
   const isMobile = useIsMobile();
-  const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
-  // No command palette in public read-only mode: most of what it does writes.
-  const isVisitor = useIsVisitor();
 
   const sidebarSwipeRef = useSwipe<HTMLDivElement>({
     onSwipeLeft: () => useUIStore.getState().setSidebarCollapsed(true),
@@ -34,7 +31,7 @@ export function SidebarLayout() {
     const handler = (e: KeyboardEvent) => {
       if (!isVisitorNow() && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        useUIStore.getState().toggleCommandPalette();
+        useUIStore.getState().requestCommandMode();
       }
     };
     window.addEventListener("keydown", handler);
@@ -74,11 +71,9 @@ export function SidebarLayout() {
             <Outlet />
           </Suspense>
         </div>
+        {/* Entity profiles (and articles opened from them) open here, beside the page, from a link anywhere on it. */}
+        <AppSidePanel />
       </div>
-      <CommandPalette
-        open={commandPaletteOpen && !isVisitor}
-        onClose={useUIStore.getState().closeCommandPalette}
-      />
     </div>
   );
 }

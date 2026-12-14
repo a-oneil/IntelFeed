@@ -9,7 +9,6 @@ flowchart TD
     api --> redis
     api -.-> meili["meilisearch v1.6<br/>:7700"]
     api -.-> lt["libretranslate<br/>host 5050 → 5000"]
-    api -.-> piper["piper TTS<br/>host 5060 → 5000"]
 
     worker["celery-worker<br/>default queue"] --> db
     worker --> redis

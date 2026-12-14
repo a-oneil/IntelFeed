@@ -21,13 +21,13 @@ fixing mistakes. The types:
 Each known name or alias found in a new article becomes a link and adds the
 article to that entity's profile.
 
-![The Threat Actors table in the Workbench, with columns for aliases, country, motivation, sectors, activity and first seen](../assets/screenshots/entities-list.png)
+![The Threat Actors table in the Workbench, with columns for aliases, country, motivation, sectors, activity, first seen and top link](../assets/screenshots/entities-list.png)
 
 *Every entity type has the same kind of table. You can filter each column and choose which columns to show.*
 
 ## Profile pages
 
-![The Lazarus Group profile page showing aliases, best-evidenced claims, an AI assessment, latest developments and next steps](../assets/screenshots/entity-profile.png)
+![The Lazarus Group profile page showing aliases, tags, an activity chart, an AI assessment, key facts and next steps with detection coverage](../assets/screenshots/entity-profile.png)
 
 *A profile page is built from every article that mentioned the entity.*
 
@@ -37,6 +37,17 @@ To open a profile, click a linked name in an article, or pick a type under
 **The header** shows the name, aliases, description and badges (such as **KEV**
 on a CVE known to be exploited). Click the name or aliases to edit them. The
 **Watch** button and the **⋯** menu of other actions are here too.
+
+**CVE nicknames.** A CVE's aka line shows the names people call the flaw,
+such as *Log4Shell*. An article that writes only the name still links to the
+CVE. The hourly `learn-cve-nicknames` job adds a name once at least three
+different feeds (`cve_nickname_min_feeds`, never fewer than two) have written
+it next to the CVE id in the last 14 days. One article never adds a name. Click
+the aliases to edit them. Removing a nickname blocks it: the job does not learn
+it again, the autolinker stops matching it, and articles linked only by that
+name are unlinked. An admin who adds the name back by hand, on this CVE or
+another, lifts the block. When anyone else adds it, the name is saved but stays
+blocked until an admin lifts it.
 
 **Tabs.** Every profile has **Overview** and **Relationships**. Some types add
 more:
@@ -160,11 +171,11 @@ In the graph view, click a cluster to filter the list to it.
 Watching and muting are personal. They don't change what anyone else sees.
 
 - **Watch**: click **Watch** in the profile header, or **Watch entity** in the
-  **⋯** menu. Articles that mention it get a boost in *your* Priority Queue,
+  **⋯** menu. Articles that mention it rank higher for *you* under the Priority sort,
   and threats involving it are pinned to the
   [Threats board](threats-board.md).
-- **Mute**: **Mute entity** in the **⋯** menu hides articles that mention it
-  from your Priority Queue. They still show in feeds and search.
+- **Mute**: **Mute entity** in the **⋯** menu keeps articles that mention it
+  out of your ranked articles under the Priority sort. They still show in feeds and search.
 
 On vendors and products, **Follow for vuln alerts** in the **⋯** menu shows
 their vulnerabilities in **Vendor watch** on the Threats board.
@@ -197,4 +208,4 @@ Hover an unfamiliar term, such as a technique ID or acronym, to see a
 definition. Edit the glossary under **Intelligence → Glossary** in the
 Workbench sidebar to add your own terms.
 
-Next: [Priority Queue and watching](priority-queue.md)
+Next: [Priority sort and watching](priority-queue.md)

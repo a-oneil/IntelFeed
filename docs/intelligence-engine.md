@@ -72,7 +72,7 @@ The non-AI layer ("Layer 0") runs on every entry the feed allows. The AI layer r
 
 Paragraph numbers matter because they are stored on every link. Correlation uses them to tell "named in the same paragraph" (strong) from "both somewhere in a long roundup" (weak).
 
-When an entry has a translation, the autolinker and the extract stage scan the original and translated text together (`entry_text_with_translation`, called from `_autolink_entry` in `backend/app/workers/intel_feed_tasks.py:218`).
+When an entry has a translation, the autolinker and the extract stage scan the original and translated text together (`entry_text_with_translation`, called from `_autolink_entry` in `backend/app/workers/intel_feed_tasks.py:267`).
 
 ### Step 2: Autolinker Scan (Layer 0)
 
@@ -82,13 +82,13 @@ The autolinker matches text against a dictionary of every known entity name and 
 
 **Keeping workers in sync.** Each worker process holds its own copy. The vocabulary's version is a hash of its contents, published to Redis under `intelfeed:autolinker:vocab_version`. Before a scan, `_ensure_vocabulary()` compares its local version with Redis and rebuilds on a mismatch. The `refresh-autolinker-vocabulary` job rebuilds every 30 minutes, and denying a name or curating extractions queues that job on the worker about ten seconds later (`schedule_vocabulary_refresh()`; a burst of changes within that window becomes one build, keyed on `intelfeed:autolinker:vocab_refresh_pending`). A request never builds the vocabulary itself: a build loads seven tables and compiles a 34,000-form automaton, around ten seconds of CPU, and each process compiles its own copy in a thread so other requests keep being served. A brand-new entity therefore starts matching new articles within 30 minutes.
 
-**The scan** (`scan_text()`, `backend/app/intelligence/autolinker.py:953`), per paragraph:
+**The scan** (`scan_text()`, `backend/app/intelligence/autolinker.py:966`), per paragraph:
 
 1. Match the lowercased text against every name and alias.
 2. Drop matches that sit inside a longer word ("APT" inside "RAPT", "RTM" inside "RTMP" or `RTM_NEWLINK`) or inside a longer matched name ("Korea" inside "North Korea").
 3. Short single words (alphabetic, up to `autolinker_ambiguous_name_max_length`, default 10) must be written the way the name is: an acronym in capitals, a mixed-case name exactly ("SynAck", not "Synack"), any other word with a capital first letter. A name written in lower case on purpose, such as the npm package "axios", matches lower-case text; capitalized mid-sentence ("reported by Axios") it is something else. For actor, malware, country and mitigation names, a short word is also dropped if it appears more than `autolinker_ambiguous_max_occurrences` (default 3) times in the entry.
 4. A name of several words must have its first real word cased as in the name: "push security" is not Push Security, and "the COM object" is not The Com.
-5. Each match is then judged in its sentence (`_occurrence_verdict()`, `backend/app/intelligence/autolinker.py:890`). It is dropped when it is:
+5. Each match is then judged in its sentence (`_occurrence_verdict()`, `backend/app/intelligence/autolinker.py:903`). It is dropped when it is:
    - inside a "Related:" / "Read more:" headline, at the start of a line or run into the body (Dark Reading), since that headline is another article's. IDs in it are skipped too;
    - part of a code or file token: a dotted package id (`com.apple.…`), a hyphenated compound with a capital or digit after the hyphen ("X-Agent-Secret", "Proton-J"; "-linked" and "-based" only describe the name), or a capitalized name written in lower case inside a file name or path (`push security-audit.yml`, `id-ed25519`);
    - a number used as a number, for a name made only of digits ("PID: 764", "port 764", "1,764", "764 seconds");
@@ -100,11 +100,11 @@ The autolinker matches text against a dictionary of every known entity name and 
    - an actor name with initials ("J.P. Morgan"), and an actor or malware name that a vendor or product also uses.
    With the pending tier off these matches are dropped, not linked.
 7. A canonical-name match is `high` confidence; an alias match is `medium`.
-8. Regex picks up structured IDs in the same pass: `CVE-YYYY-NNNN…` (through `extract_cve_ids()`, which strips a CVSS score glued onto an id, so "CVE-2026-10384910.0" is CVE-2026-103849, and skips ids that can't be real), `CWE-N`, and ATT&CK technique IDs (`T1234` or `T1234.001`; the invalid `.000` falls back to the parent).
+8. Regex picks up structured IDs in the same pass: `CVE-YYYY-NNNN…` in any spelling (through `extract_cve_ids()`, which rewrites every spelling to the canonical one, strips a CVSS score glued onto an id, so "CVE-2026-10384910.0" is CVE-2026-103849, and skips ids that can't be real), `CWE-N`, and ATT&CK technique IDs (`T1234` or `T1234.001`; the invalid `.000` falls back to the parent).
 
 ### Step 3: Junction Record Storage
 
-`store_autolink_matches()` (`backend/app/intelligence/autolinker.py:1200`) writes one junction row per entity, with:
+`store_autolink_matches()` (`backend/app/intelligence/autolinker.py:1239`) writes one junction row per entity, with:
 
 - `confidence` — the match's confidence scaled by the feed's reliability rating (see [Confidence weighting](#confidence-weighting-and-reliability-rating))
 - `source = "auto_link"` (TTP links store `source_text = "auto_link:T1234"` instead)
@@ -117,7 +117,7 @@ How each ID type is handled:
 
 | Type | Behavior |
 |---|---|
-| CVE | The one type the autolinker creates. An unknown ID becomes a stub row (`created_via = "auto_link"`) and is queued for NVD enrichment, unless the ID is on the do-not-recreate list or can't be a real id (`is_plausible_cve_id()`). |
+| CVE | The one type the autolinker creates. An unknown ID becomes a stub row (`created_via = "auto_link"`) and is queued for NVD enrichment, unless the ID is on the do-not-recreate list or can't be a real id (`is_plausible_cve_id()`). A CVE's nicknames ("Log4Shell") are in the vocabulary too, so an article that writes only the name links to the CVE; see [Vulnerability nicknames](#vulnerability-nicknames). |
 | TTP | Checked against the ATT&CK catalog first (`resolve_technique_ids()`, `backend/app/intelligence/attack_catalog.py:615`): unknown IDs are dropped, revoked IDs map to their replacement, and ICS techniques (`T0xxx`) need ICS/OT words in the entry. |
 | CWE | Linked only if the ID is in the seeded CWE catalog. Never created. |
 | Dictionary words | Held for AI confirmation instead of linked; see [Pending Tier](#pending-tier-dictionary-word-matches). |
@@ -127,7 +127,7 @@ How each ID type is handled:
 Other stages add more intelligence after (or beside) the autolinker:
 
 - **Observables stage** — stages IOC candidates and records sightings of known observable values. See [observables.md](observables.md).
-- **Extract stage** (`_extract_entry_intel`, `backend/app/workers/intel_feed_tasks.py:483`) — a standalone regex pass for CVEs (new ones are queued for NVD lookups), TTPs and mitigation IDs, plus detection-rule extraction and GitHub rule import.
+- **Extract stage** (`_extract_entry_intel`, `backend/app/workers/intel_feed_tasks.py:532`) — a standalone regex pass for CVEs (new ones are queued for NVD lookups), TTPs and mitigation IDs, plus detection-rule extraction and GitHub rule import.
 - **One-pass AI analysis** (`entry_analysis` task) — reads the article once and returns entities, relationships, IOCs and a summary. It confirms or rejects held autolinks.
 - **Adjudicate stage** — a second AI call that reviews what the analysis wrote. See [Entity Hygiene Console](#entity-hygiene-console).
 
@@ -345,7 +345,7 @@ Adjustments:
 
 ### Timeline Construction
 
-`GET /api/intelligence/timeline/{entity_type}/{entity_id}` (`entity_timeline()`, `backend/app/intelligence/correlation.py:2397`) merges, by date: linked articles (one per duplicate story), correlation events, enrichment runs, detection rules created, typed relationships and campaign membership.
+`GET /api/intelligence/timeline/{entity_type}/{entity_id}` (`entity_timeline()`, `backend/app/intelligence/correlation.py:2411`) merges, by date: linked articles (one per duplicate story), correlation events, enrichment runs, detection rules created, typed relationships and campaign membership.
 
 ### Typed relationships
 
@@ -443,6 +443,39 @@ CVE IDs come from the autolinker (stubs), the extract stage (`extract_and_store_
 
 `exploit_availability` is one of `none`, `poc`, `weaponized`, `active_exploitation`. An analyst-set value (`exploit_status_source = 'manual'`) is never overwritten by enrichment.
 
+### CVE id spellings
+
+Sources do not all write `CVE-YYYY-NNNN`. `canonicalize_cve_text()` (`backend/app/intelligence/cve_ids.py`) rewrites the other spellings to that form before anything matches, so one id is stored and linked under one spelling:
+
+| Written as | Where it comes from |
+| --- | --- |
+| `CVE-2026–142748` (en dash, em dash, non-breaking hyphen, minus sign) | A CMS that replaces hyphens with typographic dashes (Medium does) |
+| `cve-2026-142748` | URL slugs and rule file names |
+| `CVE 2026 142748`, `cve_2026_142748` | Translated posts, file names. With spaces the sequence needs five digits, so "CVE 2025 2026 trends" is not an id |
+| `%%cve:2026-142748%%` | The SANS ISC diary macro |
+
+`extract_cve_ids()` calls it, so the autolinker, the extract stage and the relevance score all see the canonical id. Paths that create a CVE row from an id they were handed (the manual-create API, the KEV sync, GitHub rule import) store `normalize_cve_id()`'s result and skip a string that is not one plausible id.
+
+### Vulnerability nicknames
+
+A CVE's `aliases` column holds other advisories' ids for the same record (GHSA-…, PYSEC-…, written by OSV enrichment) and the names people call the bug. `cve_nicknames()` (`backend/app/intelligence/cve_nicknames.py`) separates the two, and only the names go into the autolinker vocabulary. A nickname match and an id match in one article are one link. A nickname that is an ordinary dictionary word never matches, and the capital-letter rule and per-article repeat limit for short names do not apply to nicknames.
+
+Names are learned from articles by the `learn-cve-nicknames` job (hourly, `learn_cve_nicknames()` in the same file). It reads the title and the first 20,000 characters of every CVE-linked article from the last 14 days for sentences that tie a name to an id:
+
+- `NemesIIS (CVE-2026-142748)`, `NemesIIS RCE (CVE-2026-142748)`
+- `CVE-2026-142748 (NemesIIS)`, `CVE-2022-0847 (aka Dirty Pipe)`
+- `NemesIIS, tracked as CVE-2026-142748`
+- `a vulnerability dubbed NemesIIS` with exactly one id nearby, where the thing being named is the vulnerability and not malware, a campaign or a group
+
+Without a cue word such as "dubbed" or "aka", the name must be a coined word: a capital after a lower-case letter or digit, or a digit between letters. A pairing becomes an alias when `cve_nickname_min_feeds` (default 3) different feeds state it and the name is none of these:
+
+- the name or alias of an actor, malware family, tool, vendor, product or country
+- on the autolinker's false-positive or blocked-word lists
+- part of the CVE's own description, affected products or KEV entry (it is the affected product)
+- paired with more than three CVEs in the window (a product written next to each of its ids)
+
+After a name is added the job rebuilds the vocabulary and links the stored articles that use the name. A nickname is an alias like any other: it shows on the CVE profile's *aka* line (names first, other advisories' ids after), is found by search, and can be added or removed there or with `PUT /api/entities/cves/{id}`. Adding one links the stored articles that use it. Removing one puts the name on the do-not-recreate list, so the job does not add it back and the autolinker stops matching it, and unlinks the articles that were linked only by that name (no id and no other nickname in their text). Adding a blocked name back lifts the block only when an admin makes the edit, since the false-positive list is shared by every entity type; anyone else's edit saves the name but leaves it blocked. Nicknames match in any letter case. `cve_nickname_learning_enabled` turns learning off; names already added keep matching.
+
 ### CVE Scoring & Priority
 
 The UI shows a **risk tier** from `compute_risk_tier()` (`backend/app/intelligence/cve.py:557`), weighted toward evidence of exploitation:
@@ -531,6 +564,8 @@ Every setting below is read through `settings.get()`, which checks the `system_s
 | `autolinker_ambiguous_name_max_length` | 10 | Single words up to this length must be written the way the name is (see the scan, step 3) |
 | `autolinker_ambiguous_max_occurrences` | 3 | More repeats than this and a short word is ignored |
 | `autolink_pending_tier_enabled` | true | Hold dictionary-word matches for AI confirmation |
+| `cve_nickname_learning_enabled` | true | Add vulnerability nicknames several feeds agree on to their CVEs |
+| `cve_nickname_min_feeds` | 3 | Feeds that must tie a nickname to a CVE id before it is added |
 | `entity_creation_gates` | `on` | `off` / `shadow` / `on` for the creation gates |
 | `adjudication_mode` | `apply` | `off` / `shadow` / `apply` for the adjudicate stage |
 | `proximity_default_score` | 0.3 | Proximity when paragraph data is missing |
@@ -586,13 +621,13 @@ Each feed has switches that decide what the pipeline does with its articles. Edi
 
 The observables stage has no switch of its own, but `_scan_entry_observables` skips feeds set to `none`. Its tuning is in the global `observables_*` settings.
 
-**The AI pass has its own gates.** `enqueue_entry_analysis()` (`backend/app/services/entry_analysis.py:401`) queues an entry only when `ai_one_pass_enabled` is on, the feed's mode is not `none`, and `ai_analysis_enabled` is true. Use `ai_analysis_enabled = false` to keep matching a noisy source against your catalog without letting the AI create entities from it. Apart from `none`, the mode has no effect on the AI.
+**The AI pass has its own gates.** `enqueue_entry_analysis()` (`backend/app/services/entry_analysis.py:472`) queues an entry only when `ai_one_pass_enabled` is on, the feed's mode is not `none`, and `ai_analysis_enabled` is true. Use `ai_analysis_enabled = false` to keep matching a noisy source against your catalog without letting the AI create entities from it. Apart from `none`, the mode has no effect on the AI.
 
 ### The two pipelines
 
-**Pipeline A — the autolinker.** Entry point `_autolink_entry` (`backend/app/workers/intel_feed_tasks.py:218`). Runs for `full` and `selective` (if the entry passes the relevance filter). It links actors, malware, countries, vendors, products, tools and mitigations, plus CVE, CWE and technique IDs. See [Step 2](#step-2-autolinker-scan-layer-0).
+**Pipeline A — the autolinker.** Entry point `_autolink_entry` (`backend/app/workers/intel_feed_tasks.py:267`). Runs for `full` and `selective` (if the entry passes the relevance filter). It links actors, malware, countries, vendors, products, tools and mitigations, plus CVE, CWE and technique IDs. See [Step 2](#step-2-autolinker-scan-layer-0).
 
-**Pipeline B — the extract stage.** Entry point `_extract_entry_intel` (`backend/app/workers/intel_feed_tasks.py:483`):
+**Pipeline B — the extract stage.** Entry point `_extract_entry_intel` (`backend/app/workers/intel_feed_tasks.py:532`):
 
 - CVE extraction with NVD enrichment
 - Technique-ID regex pass
@@ -650,7 +685,7 @@ Use for personal or non-security feeds, test feeds, or to quiet a feed while you
 
 ### Confidence weighting and reliability rating
 
-`_weighted_confidence()` (`backend/app/intelligence/autolinker.py:1128`) scales each autolink's confidence by the feed's reliability rating. A canonical-name match starts at 0.9 and an alias at 0.5. The result is multiplied by the feed weight (`reliability_to_weight()`, `backend/app/intelligence/autolinker.py:235`):
+`_weighted_confidence()` (`backend/app/intelligence/autolinker.py:1167`) scales each autolink's confidence by the feed's reliability rating. A canonical-name match starts at 0.9 and an alias at 0.5. The result is multiplied by the feed weight (`reliability_to_weight()`, `backend/app/intelligence/autolinker.py:235`):
 
 | Rating | A | B | C | D | E | F | unrated |
 |---|---|---|---|---|---|---|---|
@@ -673,8 +708,8 @@ Then it is bucketed: ≥ 0.7 high, ≥ 0.4 medium, else low. So "APT29" on an A-
 
 ### Operational notes
 
-- Changing a feed's mode only affects new entries. To re-process old ones, use the rescan endpoints or `autolink_batch()` (`backend/app/intelligence/autolinker.py:1621`), which commits every 100 entries.
-- Creating an entity by hand runs `link_entity_to_existing_entries()` (`backend/app/intelligence/autolinker.py:1982`), which links it to existing entries using the same rules as ingest: `manual` and `none` feeds skipped, both word lists applied, the case and context rules applied, and confidence scaled by feed reliability. The pending tier does not apply, so a match ingest would hold is not linked.
+- Changing a feed's mode only affects new entries. To re-process old ones, use the rescan endpoints or `autolink_batch()` (`backend/app/intelligence/autolinker.py:1639`), which commits every 100 entries.
+- Creating an entity by hand runs `link_entity_to_existing_entries()` (`backend/app/intelligence/autolinker.py:2024`), which links it to existing entries using the same rules as ingest: `manual` and `none` feeds skipped, both word lists applied, the case and context rules applied, and confidence scaled by feed reliability. The pending tier does not apply, so a match ingest would hold is not linked.
 
 ### None of this uses AI
 
@@ -711,4 +746,4 @@ With `signal_engine_surface` on:
 - Per-user watch and mute (`/api/intelligence/watchlist`) boost or hide entities at read time.
 - Entity profiles show recent developments from `GET /api/engine/entities/{type}/{id}/whats-new`.
 
-The Priority Queue (`/priority-queue`) mixes open **story threads** with single ranked entries, built server-side by `GET /api/entries/priority-queue` (`build_priority_queue`, `backend/app/api/entries.py:1452`). A thread ranks by the score of its best non-echo article, read or not (reading an article doesn't change it), and its articles do not also appear on their own. See [story-threads.md](story-threads.md). Signal details: [engine.md](engine.md#signal-catalog).
+The reader's Priority sort mixes open **story threads** with single ranked entries. The ranked rows are built server-side by `GET /api/entries/priority-queue` (`build_priority_queue`, `backend/app/api/entries.py:1596`). A thread ranks by the score of its best non-echo article, read or not (reading an article doesn't change it), and its articles do not also appear on their own. See [story-threads.md](story-threads.md). Signal details: [engine.md](engine.md#signal-catalog).

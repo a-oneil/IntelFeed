@@ -6,8 +6,7 @@
  * Rows are kept low-contrast on purpose: severity is shown by the left stripe and the CVSS color, there is at most one small status chip (KEV, else EXPLOITED), and everything else is monochrome.
  */
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { Chip } from "@/components/primitives";
+import { Chip, Select } from "@/components/primitives";
 import {
   useAffectedCves,
   formatVersionRange,
@@ -16,10 +15,10 @@ import {
   type AffectedKind,
   type AffectedSort,
 } from "@/hooks/useAffectedCves";
-import { entityProfilePath } from "../entityProfileConfig";
 import profileStyles from "../entityProfile.module.css";
 import styles from "./VulnerabilitiesTab.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
+import { EntityLink } from "@/components/sidePanel/entityOpen";
 
 const SEVERITIES = [
   { key: "critical", label: "Critical", dot: "#f87171" },
@@ -65,7 +64,7 @@ function Row({
     <div className={`${styles.row} ${sevClass}`}>
       <div className={styles.rowMain}>
         <div className={styles.rowHead}>
-          <Link className={styles.cveId} to={entityProfilePath("cve", item.id)}>{item.cve_id}</Link>
+          <EntityLink className={styles.cveId} type={"cve"} id={item.id}>{item.cve_id}</EntityLink>
           {item.is_kev ? (
             <span className={styles.statusChip} title="CISA Known Exploited Vulnerability">KEV</span>
           ) : item.exploited ? (
@@ -88,7 +87,7 @@ function Row({
                 <span key={p.id ?? p.cpe_product}>
                   {i > 0 && ", "}
                   {p.id ? (
-                    <Link className={styles.prodTag} to={entityProfilePath("product", p.id)}>{p.name}</Link>
+                    <EntityLink className={styles.prodTag} type={"product"} id={p.id}>{p.name}</EntityLink>
                   ) : (
                     <span className={styles.prodTag}>{p.name ?? p.cpe_product}</span>
                   )}
@@ -105,7 +104,7 @@ function Row({
                   <span key={p.id ?? p.cpe_product}>
                     {i > 0 && ", "}
                     {p.id ? (
-                      <Link className={styles.prodTag} to={entityProfilePath("product", p.id)}>{p.name}</Link>
+                      <EntityLink className={styles.prodTag} type={"product"} id={p.id}>{p.name}</EntityLink>
                     ) : (
                       <span className={styles.prodTag}>{p.name ?? p.cpe_product}</span>
                     )}
@@ -265,16 +264,18 @@ export function VulnerabilitiesTab({
             Direct only
           </Chip>
         )}
-        <select
+        <Select
+          variant="ghost"
+          size="sm"
           className={styles.sortSel}
           value={sort}
-          onChange={(e) => setSort(e.target.value as AffectedSort)}
+          onChange={(v) => setSort(v as AffectedSort)}
           aria-label="Sort"
         >
           <option value="cvss">Sort · CVSS</option>
           <option value="epss">Sort · EPSS</option>
           <option value="recent">Sort · Recent</option>
-        </select>
+        </Select>
       </div>
 
       {mode === "vendor" && first && first.by_product.length > 0 && (

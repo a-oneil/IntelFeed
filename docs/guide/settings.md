@@ -39,8 +39,8 @@ personal keys are off, the page says so. See
 ## Reading
 
 **Your Radar** appears only when an admin has turned on personalized ranking.
-Your ▲/▼ votes in the Priority Queue teach it how much each kind of signal
-matters to you. It changes the order you see, not what reaches the queue. The switch turns it off (back to the shared ranking), and
+Your ▲/▼ votes on ranked articles teach it how much each kind of signal
+matters to you. It changes the order you see under the Priority sort, not which articles are ranked. The switch turns it off (back to the shared ranking), and
 **Forget what it learned** clears your learned weights.
 
 **Display**: **Default view** (all entries or unread only), **Entries per
@@ -70,12 +70,25 @@ MITRE, NIST (NVD), CVE.org and CISA, and their subdomains, never ask. Tick
 cover `blog.example.com`. A trusted site still asks if the link looks like one
 of the techniques above.
 
+**Fonts**: one font each for the **Interface** (lists, menus, forms and page
+titles), **Headings** (card and panel titles; JetBrains Mono by default), **Article text** (the article body in the
+reader; follows the interface font by default) and **Data and code** (IDs,
+hashes, URLs, counts, dates, queries and rules). Each row shows a sample line in
+the chosen font.
+
 **Reader Typography**: **Font size**, **Line spacing** and **Content width**,
 plus **Read-aloud voice**: **Natural voice (server)** sounds the same everywhere
-but takes a few seconds the first time; **Browser voice** is instant and works
-offline but sounds different on each device.
+but takes a few seconds the first time, and needs an admin to set up read-aloud
+(below); **Browser voice** is instant and works offline but sounds different on
+each device.
 
-Tip: rather than tuning sort order, use the [Priority Queue](priority-queue.md).
+**Read aloud (admins).** **Settings → System → Read Aloud** sets up the server
+voice for everyone on the instance: paste a Google AI Studio API key into
+**Gemini API Key**, pick the **Speech Model** and **Voice**, save, then press
+**Play sample** to hear it. Article text is sent to Google when someone listens,
+and Google bills the key. Without a key, everyone hears their browser's voice.
+
+Tip: to read what matters first, choose the [Priority sort](priority-queue.md).
 
 ## Tags
 

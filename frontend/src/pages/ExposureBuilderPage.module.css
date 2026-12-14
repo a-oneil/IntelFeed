@@ -14,10 +14,11 @@
 }
 
 .label {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--text-secondary);
   flex: none;
 }
@@ -39,7 +40,6 @@
   flex-wrap: wrap;
 }
 
-.select,
 .input {
   background: var(--bg-primary);
   border: 1px solid var(--border);
@@ -49,8 +49,7 @@
   padding: 6px 10px;
 }
 
-.input:focus-visible,
-.select:focus-visible {
+.input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -202,7 +201,7 @@
 }
 
 .surfaceTitle {
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-size: var(--fs-lg);
   font-weight: 600;
   margin: 0;
@@ -290,7 +289,7 @@
 }
 
 .partialFlag {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   color: var(--warning);
   border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);

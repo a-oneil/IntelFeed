@@ -1,3 +1,4 @@
+import { IconArrowRight, IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import {
   useDismissMergeSuggestion,
@@ -11,6 +12,7 @@ import { Chip } from "./primitives";
 import styles from "./EntityMergeModal.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 
+import { Hint } from "@/components/primitives";
 const ENTITY_TYPE_LABELS: Record<string, string> = {
   threat_actor: "Threat Actors",
   malware: "Malware Families",
@@ -106,9 +108,9 @@ export function EntityMergeModal({ entityType, onClose }: Props) {
             Find Duplicates:{" "}
             {ENTITY_TYPE_LABELS[entityType] || entityType}
           </h3>
-          <button className={styles.closeBtn} onClick={onClose}>
-            &times;
-          </button>
+          <Hint title="Close"><button aria-label="Close" className={styles.closeBtn} onClick={onClose}>
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
 
         <div className={styles.body}>
@@ -233,20 +235,13 @@ export function EntityMergeModal({ entityType, onClose }: Props) {
           )}
         </div>
 
-        <div className={styles.footer}>
-          <span className={styles.footerInfo}>
-            {data?.total_groups
-              ? `${data.total_groups} duplicate group${data.total_groups !== 1 ? "s" : ""} found`
-              : ""}
-          </span>
-          <button
-            className={styles.mergeBtn}
-            onClick={onClose}
-            style={{ background: "var(--bg-tertiary)", color: "var(--text-secondary)", border: "1px solid var(--border)" }}
-          >
-            Close
-          </button>
-        </div>
+        {!!data?.total_groups && (
+          <div className={styles.footer}>
+            <span className={styles.footerInfo}>
+              {`${data.total_groups} duplicate group${data.total_groups !== 1 ? "s" : ""} found`}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -275,7 +270,8 @@ function SuggestionRow({
       <div className={styles.entityInfo}>
         <div className={styles.entityName}>
           {candidate.name}
-          <span className={styles.suggestionArrow}> → </span>
+          {" "}
+          <IconArrowRight className={styles.suggestionArrow} size={14} stroke={2} role="img" aria-label="into" />{" "}
           {keeper.name}
           {crossType && (
             <Chip

@@ -46,7 +46,7 @@ export default function TelegramMentionsWidget({ config }: Props) {
           title={m.canonical_url}
         >
           <span className={styles.telegramHandle}>
-            {m.primary_link_type === "channel" && <><IconSpeakerphone size="1em" stroke={1.75} aria-hidden />{" "}</>}
+            {m.primary_link_type === "channel" && <><IconSpeakerphone size={12} stroke={2} aria-hidden />{" "}</>}
             {m.display_handle || m.handle}
           </span>
           <Chip pill className={styles.numBadge}>

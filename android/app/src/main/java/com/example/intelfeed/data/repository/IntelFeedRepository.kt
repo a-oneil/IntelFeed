@@ -27,6 +27,7 @@ import com.example.intelfeed.data.model.DetectionRule
 import com.example.intelfeed.data.model.RuleCommitTimeline
 import com.example.intelfeed.data.model.RuleVersion
 import com.example.intelfeed.data.model.ShareLink
+import com.example.intelfeed.data.model.articleSummary
 import com.example.intelfeed.data.model.DiscoveredFeed
 import com.example.intelfeed.data.model.EntityNote
 import com.example.intelfeed.data.model.EntityRelationship
@@ -98,38 +99,33 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.coroutines.cancellation.CancellationException
 
+/**
+ * The Reading views, as the web sidebar lists them: Unread (the main list) under Read, then Starred, Bookmarked and
+ * Watched under Saved. ALL is not a view of its own: it is a feed or folder with "show all" on (see ScopeBanner).
+ */
 enum class FeedFilter(val label: String) {
-    PRIORITY_QUEUE("Priority Queue"),
     UNREAD("Unread"),
-    LAST_24H("Last 24 hours"),
-    THIS_WEEK("This week"),
-    // Articles about entities you watch (GET /api/entries?watched=true), like the web's quick view.
+    // Articles about entities you watch (GET /api/entries?watched=true).
     WATCHED("Watched"),
     ALL("All articles"),
     STARRED("Starred"),
     BOOKMARKED("Bookmarked")
 }
 
-/** Unread counts for the quick views, as the web sidebar shows them. Null means unknown (not loaded or the request failed); "All articles" has no count. */
+/** The main list's sorts. PRIORITY goes a day at a time: the day's rows that clear the priority threshold by score, then the rest by date. */
+object FeedSort {
+    const val NEWEST = "newest"
+    const val OLDEST = "oldest"
+    const val PRIORITY = "priority"
+}
+
+/** Unread counts for the Reading sheet, as the web sidebar shows them: only Unread carries one. Null means unknown (not loaded or the request failed). */
 data class ViewCounts(
-    val priority: Int? = null,
     val unread: Int? = null,
-    val last24h: Int? = null,
-    val thisWeek: Int? = null,
-    val watched: Int? = null,
-    val starred: Int? = null,
-    val bookmarked: Int? = null
+    // Unread rows that clear the priority threshold: the count beside "Priority" in the sort menu.
+    val priority: Int? = null
 ) {
-    fun forFilter(filter: FeedFilter): Int? = when (filter) {
-        FeedFilter.PRIORITY_QUEUE -> priority
-        FeedFilter.UNREAD -> unread
-        FeedFilter.LAST_24H -> last24h
-        FeedFilter.THIS_WEEK -> thisWeek
-        FeedFilter.WATCHED -> watched
-        FeedFilter.STARRED -> starred
-        FeedFilter.BOOKMARKED -> bookmarked
-        FeedFilter.ALL -> null
-    }
+    fun forFilter(filter: FeedFilter): Int? = if (filter == FeedFilter.UNREAD) unread else null
 }
 
 /** A change to an entry's read/star/bookmark flags. Every screen showing entries applies these, so a star in the reader also shows in the feed list, search results and story threads. A failed request is followed by the reverse update. */
@@ -207,6 +203,7 @@ class IntelFeedRepository(
     private suspend fun getApi(): IntelFeedApi {
         val serverUrl = authPreferences.getServerUrl()
         cachedApi?.let { (url, api) -> if (url == serverUrl) return api }
+        readingListSupported = null
         return apiClient.createApi(serverUrl).also { cachedApi = serverUrl to it }
     }
 
@@ -301,77 +298,73 @@ class IntelFeedRepository(
 
     // FEED
 
+    // Null until the first main-list load; false on a server without GET /api/entries/reading-list (before 2026-12), until a first page finds it. Reset when the server changes.
+    @Volatile
+    private var readingListSupported: Boolean? = null
+
+    /** False once the server turned out to have no reading list: the Priority sort is then unavailable. */
+    val supportsReadingList: Boolean get() = readingListSupported != false
+
+    /** True when [filter] with no feed, folder or day filter is the main list, which the web reads from GET /api/entries/reading-list. */
+    fun isMainList(filter: FeedFilter, feedId: String?, categoryId: String?, dayFocus: com.example.intelfeed.data.model.DayFocus?) =
+        filter == FeedFilter.UNREAD && feedId == null && categoryId == null && dayFocus == null
+
     suspend fun getEntries(
         filter: FeedFilter,
         cursor: String? = null,
         feedId: String? = null,
         categoryId: String? = null,
         limit: Int = 30,
-        // "Hide read" for date-ordered views; the Unread and Priority Queue views are unread anyway.
+        // "Hide read". The main list sends it as unread_only; a feed or folder's Unread view is unread anyway.
         hideRead: Boolean = false,
-        // "newest" or "oldest". Doesn't apply to the ranked Priority Queue.
-        sort: String = "newest",
+        // newest, oldest or priority (the main list only; elsewhere priority falls back to newest).
+        sort: String = FeedSort.NEWEST,
         // A day chip's filter: that day's articles only, narrowed like the web's day focus.
-        dayFocus: com.example.intelfeed.data.model.DayFocus? = null
+        dayFocus: com.example.intelfeed.data.model.DayFocus? = null,
+        // The reader's own "Priority starts at" (0–10); null follows the server's threshold.
+        priorityFloor: Double? = null
     ): Result<CursorPage<EntryItem>> = apiCall {
         // The chip's day, when the filter is on that day (the web's behavior).
         val focusBounds = dayFocus?.takeIf { it.window == com.example.intelfeed.data.model.FocusWindow.DAY }?.let { DateUtils.dayBounds(it.dayKey) }
-        // The priority-queue endpoint can't filter by feed or category. A scoped Priority Queue view uses that scope's unread entries (the closest equivalent) rather than silently showing the unscoped queue under the category banner.
-        if (filter == FeedFilter.PRIORITY_QUEUE && feedId == null && categoryId == null && dayFocus == null) {
-            val pq = getApi().getPriorityQueue(limit = limit, cursor = cursor)
-            val mappedItems = pq.items.mapNotNull { item ->
-                when {
-                    item.entry != null -> item.entry.copy(priorityScore = item.score, awaitingStory = item.awaitingStory)
-                    item.thread != null -> {
-                        // A story row: it opens the thread reader, not one of its articles.
-                        val key = item.thread.slug ?: item.thread.id ?: return@mapNotNull null
-                        EntryItem(
-                            id = "thread:$key",
-                            title = item.thread.title ?: "Story thread",
-                            summary = item.thread.summary,
-                            publishedAt = item.thread.lastSeen,
-                            // The row's 0–10 rank (the scaled score of the story's highest-scoring article, read or not), matching the server's queue order and the web badge.
-                            priorityScore = item.score,
-                            isRead = item.thread.unreadCount == 0,
-                            thread = item.thread
-                        )
-                    }
-                    else -> null
-                }
-            }
-            CursorPage(items = mappedItems, nextCursor = pq.nextCursor, hasMore = pq.hasMore)
+        // On a server older than the reading list the main list is the plain article list, newest or oldest first.
+        // A first page asks again, so a server upgraded while the app was open is picked up on the next refresh; later pages follow the first.
+        val readingList = isMainList(filter, feedId, categoryId, dayFocus) && (cursor == null || readingListSupported != false)
+        val page = if (readingList) try {
+            getApi().getReadingList(
+                sort = sort,
+                unreadOnly = hideRead,
+                limit = limit,
+                cursor = cursor,
+                tz = TimeZone.getDefault().id,
+                priorityFloor = priorityFloor
+            ).also { readingListSupported = true }
+        } catch (e: HttpException) {
+            // An older server has no such route: it answers 404, or reads "reading-list" as an article id and rejects it (400 / 422). Only a first page decides (a later page's 400 is a real error, such as a stale cursor), and only while the server hasn't already answered one.
+            if (cursor != null || readingListSupported == true || e.code() !in setOf(400, 404, 405, 422)) throw e
+            readingListSupported = false
+            null
+        } else null
+        if (page != null) {
+            CursorPage(items = page.items.mapNotNull { it.toEntryItem() }, nextCursor = page.nextCursor, hasMore = page.hasMore)
         } else {
+            val mainList = isMainList(filter, feedId, categoryId, dayFocus)
             getApi().getEntries(
-                isRead = if (filter == FeedFilter.UNREAD || filter == FeedFilter.PRIORITY_QUEUE || hideRead) false else null,
+                isRead = if ((filter == FeedFilter.UNREAD && !mainList) || hideRead) false else null,
                 isStarred = if (filter == FeedFilter.STARRED) true else null,
                 isBookmarked = if (filter == FeedFilter.BOOKMARKED) true else null,
                 feedId = feedId,
                 categoryId = categoryId,
                 since = run {
-                    val viewSince = when (filter) {
-                        FeedFilter.LAST_24H -> isoTimestamp(System.currentTimeMillis() - 24 * HOUR_MS)
-                        FeedFilter.THIS_WEEK -> isoTimestamp(System.currentTimeMillis() - 7 * 24 * HOUR_MS)
-                        else -> null
-                    }
-                    // A chip filter with its own range replaces the view's range.
-                    val window = dayFocus?.window
-                    when (window) {
+                    // A chip filter with its own range sets the window.
+                    when (val window = dayFocus?.window) {
                         com.example.intelfeed.data.model.FocusWindow.H24, com.example.intelfeed.data.model.FocusWindow.D7,
                         com.example.intelfeed.data.model.FocusWindow.D30 ->
-                            return@run isoTimestamp(System.currentTimeMillis() - (window.hours ?: 24) * HOUR_MS)
-                        com.example.intelfeed.data.model.FocusWindow.ALL -> return@run null
-                        else -> Unit
-                    }
-                    // As on the web: the day's start, unless the view's own window starts later.
-                    val daySince = focusBounds?.first
-                    when {
-                        daySince == null -> viewSince
-                        viewSince == null -> daySince
-                        DateUtils.parseIsoMillis(daySince) > DateUtils.parseIsoMillis(viewSince) -> daySince
-                        else -> viewSince
+                            isoTimestamp(System.currentTimeMillis() - (window.hours ?: 24) * HOUR_MS)
+                        com.example.intelfeed.data.model.FocusWindow.ALL -> null
+                        else -> focusBounds?.first
                     }
                 },
-                sort = if (sort == "oldest") "oldest" else "newest",
+                sort = if (sort == FeedSort.OLDEST) FeedSort.OLDEST else FeedSort.NEWEST,
                 limit = limit,
                 cursor = cursor,
                 watched = if (filter == FeedFilter.WATCHED) true else null,
@@ -381,20 +374,48 @@ class IntelFeedRepository(
         }
     }
 
-    /** The quick views' unread counts, fetched in parallel the way the web sidebar does: unread entries per view (dedup=true, time windows rounded down to the hour), and for the Priority Queue its folded unread count from /api/entries/priority-unread-count. A failed count is null. */
-    suspend fun getViewCounts(): ViewCounts = coroutineScope {
+    /** Ranked rows of the Priority Queue, for the alert worker. The web no longer lists it as a view, but the endpoint ranks across days, which is what alerts need. */
+    suspend fun getPriorityQueuePage(cursor: String? = null, limit: Int = 50): Result<CursorPage<EntryItem>> = apiCall {
+        val pq = getApi().getPriorityQueue(limit = limit, cursor = cursor)
+        val items = pq.items.mapNotNull { item ->
+            when {
+                item.entry != null -> item.entry.copy(priorityScore = item.score, awaitingStory = item.awaitingStory)
+                item.thread != null -> {
+                    val key = item.thread.slug ?: item.thread.id ?: return@mapNotNull null
+                    EntryItem(
+                        id = "thread:$key",
+                        title = item.thread.title ?: "Story",
+                        summary = item.thread.summary,
+                        publishedAt = item.thread.lastSeen,
+                        priorityScore = item.score,
+                        isRead = item.thread.unreadCount == 0,
+                        thread = item.thread
+                    )
+                }
+                else -> null
+            }
+        }
+        CursorPage(items = items, nextCursor = pq.nextCursor, hasMore = pq.hasMore)
+    }
+
+    /** The Unread count (dedup=true, like the web sidebar) and the unread rows clearing the priority threshold at [priorityFloor]. A failed count is null. */
+    suspend fun getViewCounts(priorityFloor: Double? = null): ViewCounts = coroutineScope {
         val api = getApi()
-        val hour = System.currentTimeMillis() / HOUR_MS * HOUR_MS
-        suspend fun count(isStarred: Boolean? = null, isBookmarked: Boolean? = null, watched: Boolean? = null, since: String? = null) =
-            apiCall { api.countEntries(isRead = false, isStarred = isStarred, isBookmarked = isBookmarked, watched = watched, since = since).total }.getOrNull()
-        val unread = async { count() }
-        val day = async { count(since = isoTimestamp(hour - 24 * HOUR_MS)) }
-        val week = async { count(since = isoTimestamp(hour - 7 * 24 * HOUR_MS)) }
-        val watched = async { count(watched = true) }
-        val starred = async { count(isStarred = true) }
-        val bookmarked = async { count(isBookmarked = true) }
-        val priority = async { apiCall { api.getPriorityUnreadCount().unreadCount }.getOrNull() }
-        ViewCounts(priority.await(), unread.await(), day.await(), week.await(), watched.await(), starred.await(), bookmarked.await())
+        val unread = async { apiCall { api.countEntries(isRead = false).total }.getOrNull() }
+        val priority = async { apiCall { api.getPriorityUnreadCount(priorityFloor).unreadCount }.getOrNull() }
+        ViewCounts(unread = unread.await(), priority = priority.await())
+    }
+
+    /** Saves "Priority starts at" to the account (PATCH /api/auth/me/settings, shared with the web). Null follows the server's threshold. */
+    suspend fun setPriorityFloor(floor: Double?): Result<UserProfile> = apiCall {
+        val value = floor?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull
+        val updated = getApi().patchUserSettings(
+            com.example.intelfeed.data.model.UserSettingsPatch(kotlinx.serialization.json.JsonObject(mapOf("priority_floor" to value)))
+        )
+        // The PATCH answers with the whole profile; keep the theme we already know if it is left out.
+        val merged = updated.copy(themeId = updated.themeId ?: _currentUser.value?.themeId)
+        _currentUser.value = merged
+        merged
     }
 
 
@@ -517,20 +538,44 @@ class IntelFeedRepository(
     }
 
     /** Marks unread entries read, limited to [feedId] / [categoryId] when given; with neither, every feed. [priorityOnly] limits it to the Priority Queue's articles (`radar_only`, as the web's Priority Queue sends), so clearing the queue doesn't mark every other unread article read. */
-    suspend fun markAllRead(feedId: String? = null, categoryId: String? = null, priorityOnly: Boolean = false): Result<Unit> = apiCall {
-        val request = if (priorityOnly) MarkAllReadRequest(radarOnly = true) else MarkAllReadRequest(feedId = feedId, categoryId = categoryId)
-        getApi().markAllRead(request).requireSuccess()
+    /** Marks unread entries read, limited to [feedId] / [categoryId] when given and to the Starred / Bookmarked / Watched view; with none of them, every feed. Returns the undo token, or null when nothing was marked. */
+    suspend fun markAllRead(
+        feedId: String? = null,
+        categoryId: String? = null,
+        filter: FeedFilter? = null
+    ): Result<com.example.intelfeed.data.model.MarkAllReadResponse> = apiCall {
+        getApi().markAllRead(
+            MarkAllReadRequest(
+                feedId = feedId,
+                categoryId = categoryId,
+                isStarred = if (filter == FeedFilter.STARRED) true else null,
+                isBookmarked = if (filter == FeedFilter.BOOKMARKED) true else null,
+                watched = if (filter == FeedFilter.WATCHED) true else null
+            )
+        )
+    }
+
+    /** Puts back to unread exactly what one mark-all-read changed (the token lasts 15 minutes and works once). */
+    suspend fun undoMarkAllRead(token: String): Result<Unit> = apiCall {
+        getApi().undoMarkAllRead(com.example.intelfeed.data.model.MarkReadUndoRequest(token)).requireSuccess()
     }
 
     /** Marks every unread article published on the local day [dayKey] read, in the feed/folder if given (the web's day button). */
     suspend fun markDayRead(dayKey: String, feedId: String? = null, categoryId: String? = null): Result<Unit> = apiCall {
         val (since, before) = DateUtils.dayBounds(dayKey) ?: error("Bad day key $dayKey")
-        getApi().markAllRead(MarkAllReadRequest(feedId = feedId, categoryId = categoryId, since = since, before = before)).requireSuccess()
+        getApi().markAllRead(MarkAllReadRequest(feedId = feedId, categoryId = categoryId, since = since, before = before))
+        Unit
     }
 
     // READER
 
-    suspend fun getEntryDetail(id: String): Result<EntryDetail> = apiCall { getApi().getEntryDetail(id) }
+    /** The article's AI summary (the current entry_analysis), or null when it has none. */
+    suspend fun getArticleSummary(entryId: String): Result<com.example.intelfeed.data.model.ArticleSummary?> = apiCall {
+        getApi().getAiResults("entry", entryId).articleSummary()
+    }
+
+    /** The article, with the score and signals judged at the reader's own priority floor so it matches its list row. */
+    suspend fun getEntryDetail(id: String): Result<EntryDetail> = apiCall { getApi().getEntryDetail(id, _currentUser.value?.priorityFloor) }
 
     /** Loads the entities linked to an entry from the per-type endpoints in parallel, the same ones the web reader uses. A type that fails is left empty rather than failing the whole panel. */
     suspend fun getEntryIntel(id: String): EntryIntel = coroutineScope {
@@ -604,6 +649,18 @@ class IntelFeedRepository(
         if (element is JsonNull) null else apiClient.json.decodeFromJsonElement(DailySummary.serializer(), element)
     }
 
+    /** Writes the day's AI summary for this scope (or returns the one already saved). Spends AI tokens, like the web's "Summarize day". */
+    suspend fun generateDailySummary(dayKey: String, scope: DayScope = DayScope()): Result<DailySummary?> = apiCall {
+        val (since, before) = DateUtils.dayBounds(dayKey) ?: error("Bad day key $dayKey")
+        val element = getApi().generateDailySummary(
+            com.example.intelfeed.data.model.DailySummaryRequest(
+                dayKey = dayKey, since = since, before = before, feedId = scope.feedId, categoryId = scope.categoryId,
+                isStarred = scope.starred.takeIf { it }, isBookmarked = scope.bookmarked.takeIf { it }
+            )
+        )
+        if (element is JsonNull) null else apiClient.json.decodeFromJsonElement(DailySummary.serializer(), element)
+    }
+
     /** The day divider's topic chips for [dayKey] (local YYYY-MM-DD) in [scope]. Null on a day with no data. */
     suspend fun getDayIntel(dayKey: String, scope: DayScope = DayScope()): Result<DayIntel?> = apiCall {
         val (since, before) = DateUtils.dayBounds(dayKey) ?: error("Bad day key $dayKey")
@@ -656,6 +713,21 @@ class IntelFeedRepository(
 
     suspend fun markThreadOpened(threadId: String): Result<Unit> = apiCall {
         getApi().markThreadOpened(threadId).requireSuccess()
+    }
+
+    /** Sets the story's own star. The server only toggles, so it is called only when the state differs; returns the server's state. */
+    suspend fun setThreadStarred(threadId: String, current: Boolean, starred: Boolean): Result<Boolean> = apiCall {
+        if (current == starred) starred else getApi().toggleThreadStar(threadId).isStarred
+    }
+
+    suspend fun setThreadBookmarked(threadId: String, current: Boolean, bookmarked: Boolean): Result<Boolean> = apiCall {
+        if (current == bookmarked) bookmarked else getApi().toggleThreadBookmark(threadId).isBookmarked
+    }
+
+    suspend fun createThreadShareLink(threadId: String): Result<String> = apiCall {
+        val link = getApi().createThreadShareLink(threadId)
+        val path = link.url ?: link.token?.let { "/shared/story/$it" } ?: error("The server didn't return a link")
+        if (path.startsWith("http")) path else currentServerUrl().trimEnd('/') + "/" + path.trimStart('/')
     }
 
     suspend fun getRuleVersions(id: String): Result<List<RuleVersion>> = apiCall { getApi().getRuleVersions(id) }
@@ -717,6 +789,21 @@ class IntelFeedRepository(
 
     suspend fun getTelemetryNotes(search: String?, source: String?, offset: Int): Result<OffsetPage<TelemetryNote>> = apiCall {
         getApi().getTelemetryNotes(search, source, PAGE, offset).toOffsetPage(offset)
+    }
+
+    /** Notes on articles and stories, up to 200 like the web's Notes page; [pinned] keeps the pinned ones. */
+    suspend fun listNotes(search: String?, pinned: Boolean = false): Result<List<com.example.intelfeed.data.model.EntryNote>> = apiCall {
+        getApi().listNotes(search, if (pinned) true else null).items
+    }
+
+    /** Entity notes across every entity, up to 200. */
+    suspend fun searchEntityNotes(search: String?): Result<List<com.example.intelfeed.data.model.EntityNote>> = apiCall {
+        getApi().searchEntityNotes(search).items
+    }
+
+    /** Telemetry source notes, up to 200 (the Notes page lists them with the rest). */
+    suspend fun listTelemetryNotes(search: String?): Result<List<TelemetryNote>> = apiCall {
+        getApi().getTelemetryNotes(search, null, 200, 0).items
     }
 
     // WORKBENCH LISTS (offset-paged)
@@ -985,4 +1072,26 @@ enum class BulkAction(val serverAction: String, val value: Boolean) {
         STAR, UNSTAR -> EntryFlagUpdate(id, isStarred = flag)
         BOOKMARK, UNBOOKMARK -> EntryFlagUpdate(id, isBookmarked = flag)
     }
+}
+
+/** A reading-list row as a list item. A story row opens the story reader, not one of its articles. */
+internal fun com.example.intelfeed.data.model.ReadingListRow.toEntryItem(): EntryItem? = when {
+    entry != null -> entry.copy(priorityScore = score ?: entry.priorityScore, awaitingStory = awaitingStory, listSection = section)
+    thread != null -> {
+        val key = thread.slug ?: thread.id
+        key?.let {
+            EntryItem(
+                id = "thread:$it",
+                title = thread.title ?: "Story",
+                summary = thread.summary,
+                publishedAt = thread.lastSeen,
+                // The row's 0–10 score (the story's highest-scoring article), as the web badge shows it.
+                priorityScore = score,
+                isRead = thread.unreadCount == 0,
+                thread = thread,
+                listSection = section
+            )
+        }
+    }
+    else -> null
 }

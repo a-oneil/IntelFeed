@@ -264,7 +264,7 @@ Without `*`, `url:` matches anywhere in the link. With `*`, the pattern must mat
 
 #### Signal and Sector
 
-`signal:` filters by the reasons the signal engine gave an article its score. These are the same reasons shown on the "Why" card in the Priority Queue.
+`signal:` filters by the reasons the signal engine gave an article its score. These are the same reasons shown on the "Why" card under the Priority sort.
 
 | Signal | Meaning |
 |--------|---------|
@@ -359,7 +359,7 @@ sort:radar       # signal engine score, highest first
 
 Any other value is ignored.
 
-`sort:radar` uses the same score and order as the Priority Queue. That score is stored in the database, not the search index, so a `sort:radar` query is answered from the database:
+`sort:radar` uses the same score and order as the Priority sort. That score is stored in the database, not the search index, so a `sort:radar` query is answered from the database:
 
 - Articles with no score are left out.
 - Plain words and index filters (`tag:`, `type:`, `feed:`, `date:`, `is:starred` and the like) are ignored. Only entity filters, `signal:`, `url:`, `is:translated` and `is:image` apply.

@@ -5,6 +5,7 @@
  *
  * Per-type signal panels (CVE affected products, TTP catalog, CWE family, observable provenance, infrastructure…) render inside the section that hosts them (OVERVIEW_SECTION_PANELS). Relational data lives in the Relationships tab; scalar identity fields live in the header.
  */
+import { IconChevronDown, IconChevronUp, IconExternalLink } from "@tabler/icons-react";
 import { useEffect, useRef, useState, useMemo, type ReactNode } from "react";
 import api from "@/api/client";
 import { useAuthStore, useIsVisitor } from "@/stores/authStore";
@@ -70,7 +71,6 @@ import { SinceLastVisitRibbon } from "../SinceLastVisitRibbon";
 import type { PivotResponse } from "@/api/types";
 import {
   entityDisplayName,
-  entityProfilePath,
   OVERVIEW_SECTION_LABELS,
   OVERVIEW_SECTION_PANELS,
   orderedOverviewSections,
@@ -99,6 +99,7 @@ import {
 } from "@/hooks/useInfrastructure";
 import styles from "../entityProfile.module.css";
 import { confirmDialog } from "@/utils/dialog";
+import { EntityLink } from "@/components/sidePanel/entityOpen";
 
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
@@ -373,9 +374,9 @@ export function OverviewTab({
                   <div key={cpeVendor} className={styles.affGroup}>
                     <div className={styles.affGroupHead}>
                       {group.vendorId ? (
-                        <Link className={styles.affVendorLink} to={entityProfilePath("vendor", group.vendorId)}>
+                        <EntityLink className={styles.affVendorLink} type={"vendor"} id={group.vendorId}>
                           {group.vendorName}
-                        </Link>
+                        </EntityLink>
                       ) : (
                         <span className={styles.affUnres}>{cpeVendor}</span>
                       )}
@@ -389,9 +390,9 @@ export function OverviewTab({
                       return (
                         <div key={row.cpe_product} className={styles.affRow}>
                           {row.product_id ? (
-                            <Link className={styles.affProdLink} to={entityProfilePath("product", row.product_id)}>
+                            <EntityLink className={styles.affProdLink} type={"product"} id={row.product_id}>
                               {row.product_name}
-                            </Link>
+                            </EntityLink>
                           ) : (
                             <span className={styles.affUnres}>{row.cpe_product}</span>
                           )}
@@ -416,7 +417,7 @@ export function OverviewTab({
         return (
           <Panel key={key} title="MITRE ATT&CK">
             {entity.mitre_url && (
-              <a className={styles.mitreLink} href={entity.mitre_url} target="_blank" rel="noopener noreferrer">View on MITRE ↗</a>
+              <a className={styles.mitreLink} href={entity.mitre_url} target="_blank" rel="noopener noreferrer">View on MITRE <IconExternalLink size={12} stroke={2} aria-hidden /></a>
             )}
             {entity.platforms?.length ? (
               <div className={styles.tagRow}><span className={styles.metaLabel}>Platforms</span>{entity.platforms.map((p) => <span key={p} className={styles.platformTag}>{p}</span>)}</div>
@@ -430,9 +431,9 @@ export function OverviewTab({
       case "ttp_family": {
         if (!ttpFamily || (!ttpFamily.parent && !ttpFamily.subtechniques.length && !ttpFamily.replacement)) return null;
         const techLink = (t: TTPFamilyRef) => (
-          <Link key={t.id} className={styles.familyLink} to={entityProfilePath("ttp", t.id)}>
+          <EntityLink key={t.id} className={styles.familyLink} type={"ttp"} id={t.id}>
             <span className={styles.mono}>{t.technique_id}</span> {t.technique_name}
-          </Link>
+          </EntityLink>
         );
         return (
           <Panel key={key} title="Technique Family">
@@ -475,9 +476,9 @@ export function OverviewTab({
         if (!lineage.length && !children.length && !siblings.length && !replacement) return null;
         const cweLink = (r: CWEFamilyRef) =>
           r.id ? (
-            <Link key={r.cwe_id} className={styles.familyLink} to={entityProfilePath("cwe", r.id)}>
+            <EntityLink key={r.cwe_id} className={styles.familyLink} type={"cwe"} id={r.id}>
               <span className={styles.mono}>{r.cwe_id}</span> {r.name}
-            </Link>
+            </EntityLink>
           ) : (
             <span key={r.cwe_id} className={styles.mono}>
               {r.cwe_id}
@@ -576,9 +577,9 @@ export function OverviewTab({
           c.relationship_confidence === "confirmed" ? "corroborated" : c.relationship_confidence === "probable" ? "reported" : "signal";
         const renderRow = (r: ClaimedObservable | ReportedObservable, meta: string) => (
           <div key={r.id} className={styles.affRow}>
-            <Link className={styles.affProdLink} to={entityProfilePath("observable", r.id)} style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}>
+            <EntityLink className={styles.affProdLink} type={"observable"} id={r.id} style={{ fontFamily: "var(--font-mono)", fontSize: "var(--fs-base)" }}>
               {defangObservable(r.kind, r.value)}
-            </Link>
+            </EntityLink>
             <span className={styles.metaLabel}>
               {[r.kind.replace(/_/g, " "), r.role?.replace(/_/g, " "), meta, r.infra_tag ? `${r.infra_tag} · dual-use` : null]
                 .filter(Boolean)
@@ -641,9 +642,9 @@ export function OverviewTab({
         if (!b || (b.claimed_by.length === 0 && b.reported_with.length === 0)) return null;
         const row = (x: { entity_type: string; entity_id: string; name: string | null }, meta: string) => (
           <div key={`${x.entity_type}-${x.entity_id}`} className={styles.affRow}>
-            <Link className={styles.affProdLink} to={entityProfilePath(x.entity_type as EntityType, x.entity_id)}>
+            <EntityLink className={styles.affProdLink} type={x.entity_type} id={x.entity_id}>
               {x.name ?? x.entity_id}
-            </Link>
+            </EntityLink>
             <span className={styles.metaLabel}>{meta}</span>
           </div>
         );
@@ -732,7 +733,7 @@ export function OverviewTab({
               />
             )}
             {["ipv4", "ipv6", "domain", "url", "email"].includes(o.kind) && (
-              <Row k="Defanged" v={<code style={{ fontSize: 11 }}>{defangObservable(o.kind, o.value)}</code>} />
+              <Row k="Defanged" v={<code style={{ fontSize: "var(--fs-sm)" }}>{defangObservable(o.kind, o.value)}</code>} />
             )}
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
               <button className={styles.railBtn} onClick={() => navigator.clipboard.writeText(o.value)}>
@@ -791,7 +792,7 @@ export function OverviewTab({
               )}
             </div>
             {o.kind === "script" && o.content && (
-              <pre style={{ marginTop: 8, maxHeight: 180, overflow: "auto", fontSize: 11, fontFamily: "var(--font-mono)" }}>
+              <pre style={{ marginTop: 8, maxHeight: 180, overflow: "auto", fontSize: "var(--fs-sm)", fontFamily: "var(--font-mono)" }}>
                 {o.content.slice(0, 2000)}
               </pre>
             )}
@@ -805,7 +806,7 @@ export function OverviewTab({
           <Panel key={key} title="MITRE CWE">
             {entity.cwe_url && (
               <a className={styles.mitreLink} href={entity.cwe_url} target="_blank" rel="noopener noreferrer">
-                View on cwe.mitre.org ↗
+                View on cwe.mitre.org <IconExternalLink size={12} stroke={2} aria-hidden />
               </a>
             )}
             {entity.status && <Row k="Status" v={entity.status} />}
@@ -887,9 +888,9 @@ export function OverviewTab({
           <Panel key={key} title="Most-affected vendors (from NVD CPE)">
             {cweVendors.map((v) => (
               <div key={v.vendor_id} className={styles.affRow}>
-                <Link className={styles.affProdLink} to={entityProfilePath("vendor", v.vendor_id)}>
+                <EntityLink className={styles.affProdLink} type={"vendor"} id={v.vendor_id}>
                   {v.name}
-                </Link>
+                </EntityLink>
                 <span className={styles.affVer}>
                   {v.cve_count} CVE{v.cve_count === 1 ? "" : "s"}
                   {v.kev_count > 0 ? ` · ${v.kev_count} KEV` : ""}
@@ -1237,7 +1238,7 @@ export function OverviewTab({
                       <span className={styles.wikiTitleLabel}>Wikipedia</span>
                       {entity.wikipedia_url && (
                         <a className={styles.wikiLink} href={entity.wikipedia_url} target="_blank" rel="noopener noreferrer">
-                          View article ↗
+                          View article <IconExternalLink size={12} stroke={2} aria-hidden />
                         </a>
                       )}
                       {!isVisitor && (
@@ -1254,14 +1255,14 @@ export function OverviewTab({
                       <div className={styles.wikiContent}>
                         <Markdown remarkPlugins={[remarkGfm]}>{entity.wikipedia_content}</Markdown>
                         <button className={styles.wikiLedeMore} onClick={() => setWikiOpen(false)}>
-                          show less <span className="caret-glyph">▴</span>
+                          show less <span className="caret-glyph"><IconChevronUp size={14} stroke={1.75} aria-hidden /></span>
                         </button>
                       </div>
                     ) : (
                       <div className={styles.wikiLede}>
                         {wikiLede(entity.wikipedia_content)}{" "}
                         <button className={styles.wikiLedeMore} onClick={() => setWikiOpen(true)}>
-                          read more <span className="caret-glyph">▾</span>
+                          read more <span className="caret-glyph"><IconChevronDown size={14} stroke={1.75} aria-hidden /></span>
                         </button>
                       </div>
                     )}
@@ -1335,9 +1336,9 @@ export function OverviewTab({
               <>
                 This weakness was retired from the CWE catalog and replaced by{" "}
                 {cweFamily?.replacement?.id ? (
-                  <Link className={styles.familyLink} to={entityProfilePath("cwe", cweFamily.replacement.id)}>
+                  <EntityLink className={styles.familyLink} type={"cwe"} id={cweFamily.replacement.id}>
                     <span className={styles.mono}>{cweFamily.replacement.cwe_id}</span> {cweFamily.replacement.name}
-                  </Link>
+                  </EntityLink>
                 ) : (
                   <span className={styles.mono}>{entity.superseded_by}</span>
                 )}
@@ -1350,9 +1351,9 @@ export function OverviewTab({
             <>
               This technique was revoked by MITRE and replaced by{" "}
               {ttpFamily?.replacement ? (
-                <Link className={styles.familyLink} to={entityProfilePath("ttp", ttpFamily.replacement.id)}>
+                <EntityLink className={styles.familyLink} type={"ttp"} id={ttpFamily.replacement.id}>
                   <span className={styles.mono}>{ttpFamily.replacement.technique_id}</span> {ttpFamily.replacement.technique_name}
-                </Link>
+                </EntityLink>
               ) : (
                 <span className={styles.mono}>{entity.superseded_by}</span>
               )}

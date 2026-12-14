@@ -156,54 +156,91 @@ def narrate_story_threads(limit: int | None = None):
         CELERY_TASK_DURATION_SECONDS.labels(task_name="narrate_story_threads").observe(time.monotonic() - start)
 
 
+# The nightly pass stops starting new timelines this long into its run. One
+# timeline can take minutes on a single-GPU host, and a task killed at its time
+# limit loses the run's record along with whatever it was writing.
+NARRATE_BUDGET_SECONDS = 1500
+
+# Stories that went quiet this recently still get their timeline written or
+# brought up to date, after every open story has had its turn: otherwise a
+# story's last days never reach its timeline.
+NARRATE_DORMANT_DAYS = 30
+
+
 async def _narrate_story_threads(limit: int | None = None) -> dict:
-    from app.services.thread_narrative import ensure_spine
+    from app.services.thread_narrative import MEMBER_HASH_SQL, ensure_spine
 
     stats: dict[str, int] = {}
+    started = time.monotonic()
     async with worker_session() as db:
         await warm_settings_cache(db)
         cap = int(limit or settings.get("thread_narrate_limit") or 10)
-        # Only threads that need a spine, busiest live ones first: a story nobody
-        # is still writing about does not need a fresh spine tonight, and a
-        # thread whose written spine still describes its members does not need
-        # one at all. Selecting by recency alone would spend the whole nightly
-        # budget on threads that return "cached" while many others keep their
-        # day-grouped headlines.
+        # Threads whose written timeline is missing or was written from a
+        # different set of articles (re-reports aside: see member_hash).
+        # Open stories first, and among them the ones with the strongest
+        # article the timeline has not seen, so a story that just gained a
+        # major report is written tonight even on a busy night. Stories with
+        # nothing new (a timeline written under an older SPINE_VERSION) follow,
+        # most recently active first.
         rows = (
             (
                 await db.execute(
                     text(
-                        """
+                        f"""
                     SELECT t.id FROM story_threads t
                     LEFT JOIN LATERAL (
                         SELECT bool_or(b.is_ai) AS has_ai
                         FROM story_thread_beats b WHERE b.thread_id = t.id
                     ) b ON true
-                    WHERE t.status = 'open'
+                    LEFT JOIN LATERAL (
+                        SELECT {MEMBER_HASH_SQL} AS member_hash,
+                               MAX(e.priority_raw) FILTER (
+                                   WHERE ste.role <> 'echo'
+                                     AND (t.narrated_at IS NULL OR ste.added_at > t.narrated_at)
+                               ) AS new_raw
+                        FROM story_thread_entries ste
+                        JOIN entries e ON e.id = ste.entry_id
+                        WHERE ste.thread_id = t.id
+                    ) m ON true
+                    WHERE (
+                            t.status = 'open'
+                         OR (t.status = 'dormant' AND t.last_seen >= now() - make_interval(days => :dormant_days))
+                      )
+                      AND m.member_hash IS NOT NULL
                       AND (
                             COALESCE(b.has_ai, false) IS NOT TRUE
-                         OR t.narrated_at IS NULL
-                         -- refresh_thread() bumps updated_at whenever the
-                         -- member set changes: the spine is out of date.
-                         OR t.updated_at > t.narrated_at
+                         OR t.narrative_hash IS DISTINCT FROM m.member_hash
                       )
-                    ORDER BY t.last_seen DESC NULLS LAST, t.entry_count DESC
-                    LIMIT :cap
-                    """
+                    ORDER BY (t.status = 'open') DESC, m.new_raw DESC NULLS LAST,
+                             t.last_seen DESC NULLS LAST, t.entry_count DESC
+                    LIMIT :candidates
+                    """  # noqa: S608 — MEMBER_HASH_SQL is a module constant
                     ),
-                    {"cap": cap},
+                    # Read past the cap: a candidate that turns out to need no
+                    # model call does not use up one of tonight's timelines.
+                    {"candidates": cap * 3, "dormant_days": NARRATE_DORMANT_DAYS},
                 )
             )
             .scalars()
             .all()
         )
+        attempts = 0
         for thread_id in rows:
+            if attempts >= cap:
+                break
+            if time.monotonic() - started > NARRATE_BUDGET_SECONDS:
+                stats["out_of_time"] = 1
+                break
             try:
                 result = await ensure_spine(db, thread_id, allow_ai=True)
             except Exception:
                 logger.exception("Spine generation failed for thread %s", thread_id)
                 stats["errored"] = stats.get("errored", 0) + 1
+                attempts += 1
                 continue
             key = result.get("status", "skipped")
             stats[key] = stats.get(key, 0) + 1
+            # Only a pass that called the model counts against the cap.
+            if key in {"narrated", "heuristic", "failed"}:
+                attempts += 1
     return stats

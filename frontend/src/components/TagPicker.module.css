@@ -23,7 +23,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   padding: 3px 8px;
   border-radius: var(--r-md);
@@ -58,7 +58,7 @@
   outline: none;
   color: var(--text-primary);
   font-size: var(--fs-md);
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
 }
 .input::placeholder {
   color: var(--text-muted);
@@ -84,7 +84,7 @@
   gap: 8px;
   width: 100%;
   text-align: left;
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-base);
   color: var(--text-primary);
   background: none;
@@ -112,7 +112,8 @@
 .chipMark {
   font-size: var(--fs-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: var(--text-muted);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
@@ -206,7 +207,7 @@
   border-radius: var(--r-md);
   color: var(--text-primary);
   font-size: var(--fs-sm);
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
 }
 
 .description:focus {

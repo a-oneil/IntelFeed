@@ -7,7 +7,7 @@ For contributors and operators. After reading this you will know which stages pr
 "The engine" covers three connected parts:
 
 1. **Pipeline** (`backend/app/pipeline/`): the list of processing stages each new entry goes through. The stages are defined in code (the *stage registry*). Optional *pipeline plans* switch stages on or off per feed, category or globally.
-2. **Signal engine** (`backend/app/intelligence/signals.py`, `backend/app/workers/signal_tasks.py`): small, explainable facts about each entry (*signals*, such as "a CVE in this article was just added to CISA KEV") and a priority score built from them. The score drives the Radar, the Priority Queue, the chips on entry lists, and automation rules.
+2. **Signal engine** (`backend/app/intelligence/signals.py`, `backend/app/workers/signal_tasks.py`): small, explainable facts about each entry (*signals*, such as "a CVE in this article was just added to CISA KEV") and a priority score built from them. The score drives the Radar, the Priority sort, the chips on entry lists, and automation rules.
 3. **Engine console** (`backend/app/api/engine.py` and Settings → Engine): where an admin configures the pipeline, reviews what the AI proposes, and sees per-entry and per-job run history.
 
 The switches live in the `system_settings` database table (editable at Settings → Engine, admin only), with defaults in `backend/app/config.py`. Every engine setting is listed in [engine-settings.md](engine-settings.md). Because they are stored in the database, a change in one environment (say, dev) does not carry over to another.
@@ -21,7 +21,7 @@ The switches live in the `system_settings` database table (editable at Settings 
 | `pipeline_engine_enabled` | `false` | Use pipeline plans instead of each feed's own extraction switches (`backend/app/config.py:117`) |
 | `adjudication_mode` | `apply` | The `adjudicate` stage: `off`, `shadow` (file verdicts as proposals) or `apply` (apply confident verdicts, file the rest) |
 
-Setting metadata is in `backend/app/services/system_settings.py`: `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:26`) says which keys may be overridden and their type, `SETTING_METADATA` (`backend/app/services/system_settings.py:227`) holds labels and help text, and `_ENGINE_SECTION_GROUPS` (`backend/app/services/system_settings.py:1494`) places engine keys on console sections.
+Setting metadata is in `backend/app/services/system_settings.py`: `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:27`) says which keys may be overridden and their type, `SETTING_METADATA` (`backend/app/services/system_settings.py:237`) holds labels and help text, and `_ENGINE_SECTION_GROUPS` (`backend/app/services/system_settings.py:1569`) places engine keys on console sections.
 
 Related docs: [entries.md](entries.md) (the full entry lifecycle), [intelligence-engine.md](intelligence-engine.md) (the autolinker and correlation code the stages call), [data-model.md](data-model.md) (table schemas), [workers-search-dashboards.md](workers-search-dashboards.md) (Celery and beat schedules).
 
@@ -222,7 +222,7 @@ Tasks in `backend/app/workers/signal_tasks.py`, scheduled through `backend/app/w
 
 **Learned Radar weights (per analyst).** The nudge above pools everyone's votes into the shared score. `fit_user_signal_weights` keeps each analyst's votes separate and fits a personal family weight: `1 + 0.35 × mean(vote) × n/(n+8)`, clamped to 0.65–1.35 (`fit_personal_weight`, `backend/app/intelligence/signals.py:342`). The `n/(n+8)` term stops three votes from moving a family as far as thirty.
 
-These weights apply **when reading only** (`backend/app/services/radar_personalization.py`). The Radar query adds a per-entry lift, `Σ strength × idf_weight × (w − 1)`, to the score and orders by score + exposure lift + personal lift. Because each signal's contribution is linear, that equals what the engine would have scored with the analyst's weights, with no rescoring. Personalization **re-orders** a `GET /api/entries?sort=radar` page but never changes which entries are on it: the Radar threshold still gates on the shared score. The Priority Queue (`GET /api/entries/priority-queue`) sorts on the stored score it displays; the lifts only add extra entries (such as a stack-relevant CVE below the threshold) and label them.
+These weights apply **when reading only** (`backend/app/services/radar_personalization.py`). The Radar query adds a per-entry lift, `Σ strength × idf_weight × (w − 1)`, to the score and orders by score + exposure lift + personal lift. Because each signal's contribution is linear, that equals what the engine would have scored with the analyst's weights, with no rescoring. Personalization **re-orders** a `GET /api/entries?sort=radar` page but never changes which entries are on it: the Radar threshold still gates on the shared score. The ranked queue (`GET /api/entries/priority-queue`) sorts on the stored score it displays; the lifts only add extra entries (such as a stack-relevant CVE below the threshold) and label them.
 
 It needs `radar_personalization_enabled` (instance-wide) and the user's own opt-in (`User.settings["radar_personalized"]`). Settings → Reading → "Your Radar" shows each family's weight and votes, a toggle, and a reset. `GET`/`PUT`/`DELETE /api/engine/my-radar` back that panel. The reader's "Why it's ranked" card adds a *Tuned for you* row naming the families that moved the entry.
 
@@ -236,7 +236,7 @@ All tuning state is in Redis (key names at `backend/app/intelligence/signals.py:
 |---|---|---|
 | `intelfeed:signal_engine:rates` | `recompute_signal_rates` | `get_signal_rates()` at score time, `GET /api/engine/signals/stats` |
 | `intelfeed:signal_engine:multipliers` | `PUT /api/engine/signals/settings` | `get_family_multipliers()` at score time |
-| `intelfeed:signal_engine:scale_cutoffs` | `recompute_signal_rates` (after a flush, the first scoring run computes it and caches it for a day) | `get_scale_cutoffs()` at score time, Priority Queue scores |
+| `intelfeed:signal_engine:scale_cutoffs` | `recompute_signal_rates` (after a flush, the first scoring run computes it and caches it for a day) | `get_scale_cutoffs()` at score time, Priority sort scores |
 | `intelfeed:signal_engine:threshold10` | `recompute_signal_rates` (auto, 0–10) | `get_radar_threshold()` |
 | `intelfeed:signal_engine:threshold_override10` | `PUT /api/engine/signals/settings` (manual, 0–10; clear it to go back to auto) | `get_radar_threshold()`, ahead of the auto value |
 | `intelfeed:signal_engine:feedback_nudge` | `recompute_signal_rates` (from votes) | `get_feedback_nudges()` at score time |
@@ -266,13 +266,15 @@ Per-user adjustments in signals mode, applied when reading:
 
 ### Entry-list chips and radar sort
 
-With surfacing on, the entry list (`list_entries`, `backend/app/api/entries.py:454`) loads signals for the page. Each item carries `priority_score`, up to 2 non-echo `top_signals`, and `is_echo`. Score and chips are filled only when the entry clears the threshold; `is_echo` is always set so re-reports can be dimmed. `sort=radar` orders by score with a score-based cursor and, with surfacing on, lists only entries above the threshold, matching the Priority Queue badge (`GET /api/entries/priority-unread-count`). Chips render in `frontend/src/components/SignalChip.tsx`.
+With surfacing on, the entry list (`list_entries`, `backend/app/api/entries.py:463`) loads signals for the page. Each item carries `priority_score`, up to 2 non-echo `top_signals`, and `is_echo`. Score and chips are filled only when the entry clears the threshold; `is_echo` is always set so re-reports can be dimmed. `sort=radar` orders by score with a score-based cursor and, with surfacing on, lists only entries above the threshold, matching the Priority sort badge (`GET /api/entries/priority-unread-count`). Chips render in `frontend/src/components/SignalChip.tsx`.
 
 ### Story threads in the ranked queue
 
-The Priority Queue (`/priority-queue`) is a second, ranked entry list: `MainLayout` in `priorityMode`, which mounts `EntryList` with `sortOverride="radar"` and `withThreads`, a docked reader, and a "Why it's ranked" card (`frontend/src/components/WhyRankedCard.tsx`). It groups **story threads** into single rows in the list.
+A reader can put their own cut-off in place of the radar threshold for their own main list (the toolbar's Priority control; `priority_floor` on `GET /api/entries/reading-list`, applied through `threshold_override`, `backend/app/api/entries.py:570`). It changes which rows that reader's list shows a score on and ranks; it does not change stored scores, the threshold above, the Priority Queue endpoint or any other reader. An article admitted to the ranked rows by the My Stack exposure lift stays ranked whatever the cut-off.
 
-Ranking and grouping happen on the server (`build_priority_queue`, `backend/app/api/entries.py:1452`). The endpoint lists open threads with something unread, scores each one by its best **unread, non-echo** member, and merges them into the radar-ordered entries so a thread appears just before the first entry it outranks. Every member of a live thread is held back from the list as a standalone entry, including members on later pages. A thread with nothing unread is not shown.
+Priority is a sort of the reader's main list (`mergedList`, `frontend/src/components/EntryList.tsx:880`): under each day, the rows that clear the radar threshold by score, then that day's other rows under "Lower priority", from `GET /api/entries/reading-list` (`build_reading_list`, `backend/app/api/entries.py:2035`). The reader shows a "Why it's ranked" card (`frontend/src/components/WhyRankedCard.tsx`). **Story threads** are single rows in the list. `/priority-queue` opens the main list with that sort chosen.
+
+Ranking and grouping happen on the server (`build_priority_queue`, `backend/app/api/entries.py:1596`). The endpoint lists open threads (with the default `unread_only`, only those with something unread; with `unread_only=false`, every open thread, read or not), scores each one by its best **non-echo** member, read or not, and merges them into the radar-ordered entries so a thread appears just before the first entry it outranks. The reader passes its time zone (`tz`), which groups the queue by local publish day, newest day first, and ranks by score inside each day; a thread files under the day of its newest article. Without `tz` (the registry tool) the queue is one ranking. Every member of a live thread is held back from the list as a standalone entry, including members on later pages. A thread with nothing unread is shown only when the queue is also listing read entries.
 
 The client only flattens the response into rows (`queueItems`, `frontend/src/utils/threads.ts:39`) and adds day dividers. The cursor carries both the entry position and the thread position, so paging never repeats a thread.
 
@@ -330,9 +332,9 @@ How it works: the button saves the `engine_stopped` setting in the database (`ba
 
 ### Clearing the check-engine light
 
-The engine icon in the header is red while an entry is stuck at a stage and amber while stages retried in the last 24 hours. Some failures you know about and choose to leave: a feed worth keeping that errors now and then, or an entry that can't be retried. **Clear check engine**, beside **Stop engine**, turns the light green until a new error or retry comes in. It's grayed out while there is nothing to clear.
+The engine status strip at the bottom of the sidebar (admins only) is red while an entry is stuck at a stage and amber while stages retried in the last 24 hours or the engine is stopped. Some failures you know about and choose to leave: a feed worth keeping that errors now and then, or an entry that can't be retried. **Clear check engine**, beside **Stop engine**, sets the strip back to healthy until a new error or retry comes in. It's grayed out while there is nothing to clear.
 
-Clearing hides nothing in the console: the errors stay in the Entries view and the Needs you strip, and the light's hover card says how many older errors are still there. The clear time is kept in Redis (`engine:health_cleared_at`, set by `POST /api/engine/state/clear-health`), so a Redis wipe turns the light back on. `GET /api/engine/pipeline` returns `new_error` and `new_retry` per stage: the counts since the clear, which the light reads.
+Clearing hides nothing in the console: the errors stay in the Entries view and the Needs you strip, and the strip's hover card says how many older errors are still there. The clear time is kept in Redis (`engine:health_cleared_at`, set by `POST /api/engine/state/clear-health`), so a Redis wipe brings the warning back. `GET /api/engine/pipeline` returns `new_error` and `new_retry` per stage: the counts since the clear, which the strip reads.
 
 ### `entry_pipeline_runs` — per-entry stage observability
 
@@ -341,7 +343,7 @@ One row per stage run per entry, written by `@pipeline_stage`. Used by:
 - The **entry processing popover** (`frontend/src/components/EntryPipelineStatus.tsx`) via `GET /api/engine/entries/{entry_id}/runs`: the latest run per stage, with labels from `PIPELINE_STAGE_LABELS` (`backend/app/api/engine.py:392`).
 - The **stage drill-down** via `GET /api/engine/pipeline/stages/{stage}/runs`, filterable by status.
 - The **Entries view** via `GET /api/engine/processing`.
-- **Retry**: `POST /api/engine/entries/{entry_id}/stages/{stage}/retry` re-sends the stage's task with the entry id. Only stages in `RETRYABLE_STAGE_TASKS` (`backend/app/api/engine.py:409`) qualify. `automate` (needs a feed id) and `translate` (needs a target language) are excluded. A manual `adjudicate` retry skips the enqueue gates and checks only the mode. `POST /api/engine/pipeline/retry-errors` does the same for every stage still stuck on an error at once (optionally one stage, scoped to the ingest window); the Entries view shows it as **retry all** next to the error filter. An entry whose stage has since succeeded is left alone.
+- **Retry**: `POST /api/engine/entries/{entry_id}/stages/{stage}/retry` re-sends the stage's task with the entry id. Only stages in `RETRYABLE_STAGE_TASKS` (`backend/app/api/engine.py:413`) qualify. `automate` (needs a feed id) and `translate` (needs a target language) are excluded. A manual `adjudicate` retry skips the enqueue gates and checks only the mode. `POST /api/engine/pipeline/retry-errors` does the same for every stage still stuck on an error at once (optionally one stage, scoped to the ingest window); the Entries view shows it as **retry all** next to the error filter. An entry whose stage has since succeeded is left alone. The `analyze` stage has no task to re-send: retrying it puts the entry's failed analysis back in the analysis queue with a fresh set of attempts, and the next `ai-analysis-batch-submit` run sends it to the provider. **retry all** includes those failed analyses. An analysis is tried three times before it is marked failed. One that failed because the provider was unreachable (a 5xx status, a timeout, a refused connection) is also re-queued by the submit job itself, once another analysis has completed in the last two hours, for up to six attempts in total; this covers the last seven days.
 
 ### `job_runs` — scheduled-job history
 
@@ -388,7 +390,8 @@ Related endpoints elsewhere:
 
 - `GET /api/entries/triage?mode=legacy|signals`: the triage queue.
 - `GET /api/entries?sort=radar`: entries by priority, with chips.
-- `GET /api/entries/priority-queue`: the Priority Queue, with threads grouped into single rows.
+- `GET /api/entries/priority-queue`: the ranked queue, with threads grouped into single rows.
+- `GET /api/entries/reading-list`: the reader's main list under any sort, stories among the articles.
 - `GET /api/entity-links` (plus `/stats`, unlink, bulk unlink): the Links view (`backend/app/api/entity_links.py`).
 - `GET /api/intelligence/temporal-clusters`: temporal clusters for the convergence widgets.
 - Job schedule editing lives on the jobs router; see [workers-search-dashboards.md](workers-search-dashboards.md).

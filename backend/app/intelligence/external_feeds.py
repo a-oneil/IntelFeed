@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enrichment.gateway import JOB_TOKEN_WAIT, SOURCE_REFUSALS
+from app.intelligence.cve_ids import normalize_cve_id
 from app.intelligence.entity_resolution import gate_aliases, resolve_entity_creation
 from app.models.cve import CVE
 from app.models.malware_family import MalwareFamily
@@ -124,7 +125,7 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
     logger.info("Processing %d KEV vulnerabilities (version %s)", len(vulnerabilities), catalog_version)
 
     # Batch-load existing CVEs for efficiency
-    kev_cve_ids = [v.get("cveID") for v in vulnerabilities if v.get("cveID")]
+    kev_cve_ids = [cid for v in vulnerabilities if (cid := normalize_cve_id(v.get("cveID")))]
     existing_result = await db.execute(select(CVE).where(CVE.cve_id.in_(kev_cve_ids)))
     existing_map = {cve.cve_id: cve for cve in existing_result.scalars().all()}
 
@@ -134,7 +135,7 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
     claims: list[tuple[CVE, str, object]] = []
 
     for vuln in vulnerabilities:
-        cve_id = vuln.get("cveID")
+        cve_id = normalize_cve_id(vuln.get("cveID"))
         if not cve_id:
             continue
 

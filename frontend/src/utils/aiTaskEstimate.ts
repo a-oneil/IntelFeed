@@ -45,7 +45,7 @@ function nominalTokens(category: string | null, taskName: string): { in: number;
 }
 
 export interface TaskEstimate {
-  /** Formatted hint like "~$0.01 · ~15s", or null when unassigned. */
+  /** Formatted hint like "~$0.01 · ~15s", "local" for an Ollama model, or null when unassigned or when nothing is known about the model. */
   label: string | null;
   /** True when no assignment/model could be resolved (caller shows "not configured"). */
   unassigned: boolean;
@@ -81,8 +81,8 @@ export function estimateTask(
   }
 
   if (!family) {
-    // Assigned, but the model family is unknown: show a bare "≈" and skip the dollar figure and time rather than guessing rates.
-    return { label: "≈", unassigned: false };
+    // Assigned, but the model family has no rates here. A local Ollama model costs nothing per call, so say where it runs; anything else gets no hint rather than a guessed rate.
+    return { label: provider?.provider_type === "ollama" ? "local" : null, unassigned: false };
   }
 
   const tokens = nominalTokens(category, taskName);

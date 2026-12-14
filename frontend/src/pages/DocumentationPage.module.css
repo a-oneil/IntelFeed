@@ -19,6 +19,13 @@
   background: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
 }
 
+/* The drag handle beside this pane draws the edge line; a border here as well sat 2px from it as a double line. The handle is hidden on phones, so the border stays there. */
+@media (min-width: 768px) {
+  .sidebar {
+    border-right: none;
+  }
+}
+
 /* Fully hidden when collapsed; the RailToggle strip beside it reopens it, as in the settings nav. */
 .sidebarCollapsed {
   display: none;
@@ -58,13 +65,15 @@
   margin-top: var(--sp-4);
 }
 
+/* An <h2> styled like the main sidebar's section headers: interface font, not the global heading font. */
 .groupTitle {
   margin: 0;
+  font-family: var(--font-ui);
   padding: var(--sp-3) var(--sp-5) var(--sp-1);
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 

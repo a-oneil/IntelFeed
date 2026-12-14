@@ -67,6 +67,7 @@ import com.example.intelfeed.ui.components.CardSurface
 import com.example.intelfeed.ui.components.ErrorState
 import com.example.intelfeed.ui.components.InlineLoading
 import com.example.intelfeed.ui.entity.EntityRef
+import com.example.intelfeed.util.DateUtils
 import com.example.intelfeed.ui.i18n.LocalStrings
 import com.example.intelfeed.ui.i18n.tr
 import com.example.intelfeed.ui.reader.ReaderFontSize
@@ -299,6 +300,22 @@ fun TelemetryNoteCard(note: TelemetryNote) {
             val byline = listOfNotNull(note.username, note.createdAt?.take(10)).joinToString(" · ")
             if (byline.isNotEmpty()) Text(byline, color = TextMuted, fontSize = 12.sp)
             note.url?.let { url -> TextButton(onClick = { ExternalLinks.openInBrowser(context, url) }) { Text(tr("Open source link")) } }
+        }
+    }
+}
+
+/** A note on the Notes page. Tapping opens what it is attached to: the article, or the entity's profile. */
+@Composable
+fun UserNoteCard(row: WorkbenchRow.UserNote, onEntry: (String) -> Unit, onEntity: (EntityRef) -> Unit) {
+    val open: (() -> Unit)? = row.entryId?.let { id -> { onEntry(id) } } ?: row.entity?.let { ref -> { onEntity(ref) } }
+    CardSurface(modifier = if (open != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = open) else Modifier) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val context = listOfNotNull(if (row.pinned) tr("Pinned") else null, row.context).joinToString(" · ")
+            if (context.isNotEmpty()) Text(context, color = CyberBlue, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            row.title?.let { Text(it, color = TextPrimary, fontWeight = FontWeight.Bold) }
+            if (row.body.isNotBlank()) Text(row.body, color = TextSecondary, maxLines = 8, overflow = TextOverflow.Ellipsis)
+            val byline = listOfNotNull(row.author, DateUtils.formatRelativeTime(row.updatedAt).takeIf { it.isNotBlank() }).joinToString(" · ")
+            if (byline.isNotEmpty()) Text(byline, color = TextMuted, fontSize = 12.sp)
         }
     }
 }

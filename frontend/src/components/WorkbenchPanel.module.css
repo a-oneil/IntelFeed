@@ -12,7 +12,7 @@
 
 .actionBarPrimary {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
   padding: var(--sp-3) var(--sp-4);
   border-bottom: 1px solid var(--border);
@@ -20,11 +20,14 @@
 }
 
 .actionBtnPrimary {
-  padding: 6px 14px;
-  font-size: var(--fs-base);
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
   border-radius: var(--r-sm);
-  border: none;
+  border: 1px solid var(--accent);
   background: var(--accent);
   color: var(--accent-text);
   cursor: pointer;
@@ -41,50 +44,32 @@
   cursor: not-allowed;
 }
 
-.actionBtn {
-  padding: 5px 10px;
-  font-size: var(--fs-sm);
-  font-weight: 600;
+.actionBtnAuto {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid transparent;
   border-radius: var(--r-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
+  background: none;
+  color: var(--text-muted);
   cursor: pointer;
-  white-space: nowrap;
   transition: background 0.15s, color 0.15s;
 }
 
-.actionBtn:hover {
-  background: var(--bg-primary);
+.actionBtnAuto:hover {
+  background: var(--bg-tertiary);
   color: var(--text-primary);
 }
 
-.actionBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.actionBtnAccent {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: none;
-}
-
-.actionBtnAccent:hover {
-  background: var(--accent);
-  color: var(--accent-text);
-}
-
-.actionBtnAuto {
-  font-size: var(--fs-xs);
-  padding: var(--sp-2) var(--sp-3);
-  margin-left: auto;
-}
-
 .actionBtnAutoActive {
-  background: var(--accent);
-  color: var(--accent-text);
-  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
 /* ─── AI Analysis Section ─── */
@@ -100,7 +85,6 @@
   width: 100%;
   padding: 10px var(--sp-4);
   border: none;
-  border-left: 3px solid var(--accent);
   background: none;
   cursor: pointer;
   text-align: left;
@@ -116,9 +100,9 @@
 .aiAnalysisTitle {
   flex: 1;
   font-weight: 600;
-  font-size: var(--fs-base);
+  font-size: var(--fs-sm);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
 
@@ -267,7 +251,6 @@
   align-items: center;
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
-  border-left: 3px solid var(--accent);
   transition: background 0.1s;
 }
 
@@ -291,9 +274,9 @@
 
 .aiResultToggle strong {
   font-weight: 600;
-  font-size: var(--fs-base);
+  font-size: var(--fs-sm);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
 
@@ -344,7 +327,8 @@
   display: block;
   font-size: var(--fs-sm);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
   margin-bottom: var(--sp-1);
 }
@@ -382,7 +366,7 @@
 .aiResultJson {
   padding: 10px var(--sp-4);
   margin: 0;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   line-height: 1.4;
   color: var(--text-secondary);
@@ -409,6 +393,7 @@
   font-size: var(--fs-xs);
   font-weight: 700;
   text-transform: uppercase;
+  letter-spacing: 0.05em;
   border-radius: var(--r-sm);
   margin-bottom: var(--sp-3);
   background: var(--bg-secondary);
@@ -438,122 +423,6 @@
 .aiSeverity_informational {
   background: color-mix(in srgb, var(--accent-intel) 15%, transparent);
   color: var(--accent-intel);
-}
-
-.campaignDropdown {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  z-index: 100;
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  min-width: 200px;
-  max-height: 280px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-  display: flex;
-  flex-direction: column;
-  padding: var(--sp-2) 0;
-  margin-top: var(--sp-2);
-}
-
-.campaignOption {
-  padding: 6px 14px;
-  font-size: var(--fs-base);
-  color: var(--text-primary);
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.campaignOption:hover {
-  background: var(--bg-tertiary);
-}
-
-.campaignOption:disabled {
-  cursor: default;
-}
-
-.campaignOptionAdded {
-  opacity: 0.5;
-}
-
-.campaignCheck {
-  color: var(--accent);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-
-.campaignDivider {
-  height: 1px;
-  background: var(--border);
-  margin: var(--sp-2) 0;
-}
-
-.campaignFlash {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin-top: var(--sp-2);
-  padding: var(--sp-2) 10px;
-  font-size: var(--fs-sm);
-  background: var(--bg-primary);
-  border: 1px solid var(--accent);
-  border-radius: var(--r-sm);
-  color: var(--accent);
-  white-space: nowrap;
-  z-index: 101;
-  animation: campaignFlashIn 0.15s ease-out;
-}
-
-@keyframes campaignFlashIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.campaignCreateRow {
-  display: flex;
-  padding: var(--sp-2) var(--sp-3);
-  gap: var(--sp-2);
-}
-
-.campaignCreateInput {
-  flex: 1;
-  min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-  font-size: var(--fs-base);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  outline: none;
-}
-
-.campaignCreateInput:focus {
-  border-color: var(--accent);
-}
-
-.campaignCreateBtn {
-  padding: var(--sp-2) 10px;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  background: var(--accent);
-  color: var(--accent-text);
-  border: none;
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-
-.campaignCreateBtn:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 /* ─── Scrollable Content ─── */
@@ -640,9 +509,9 @@
   align-items: center;
   gap: var(--sp-2);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   margin-right: var(--sp-1);
 }
@@ -706,30 +575,39 @@
   color: var(--text-primary);
   font-size: var(--fs-md);
   transition: background 0.1s;
-  border-left: 3px solid transparent;
+}
+
+/* Colored square before the title; muted when the section is empty. */
+.sectionHeader::before {
+  content: "";
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--section-accent, var(--border));
 }
 
 .sectionHeader:hover {
   background: var(--bg-tertiary);
 }
 
-/* Accent left borders per entity type, from the canonical --entity-* palette so sidebar sections match the inline highlight colors. */
-.sectionAccentIOC .sectionHeader { border-left-color: var(--entity-ttp); }
-.sectionAccentTTP .sectionHeader { border-left-color: var(--entity-ttp); }
-.sectionAccentCVE .sectionHeader { border-left-color: var(--entity-cve); }
-.sectionAccentActor .sectionHeader { border-left-color: var(--entity-actor); }
-.sectionAccentMalware .sectionHeader { border-left-color: var(--entity-malware); }
-.sectionAccentCountry .sectionHeader { border-left-color: var(--entity-country); }
-.sectionAccentSector .sectionHeader { border-left-color: var(--entity-sector); }
-.sectionAccentMitigation .sectionHeader { border-left-color: var(--entity-mitigation); }
-.sectionAccentTool .sectionHeader { border-left-color: var(--entity-tool); }
-.sectionAccentVendor .sectionHeader { border-left-color: var(--entity-vendor); }
-.sectionAccentProduct .sectionHeader { border-left-color: var(--entity-product); }
-.sectionAccentRule .sectionHeader { border-left-color: var(--entity-rule); }
-.sectionAccentInsights .sectionHeader { border-left-color: #f59e0b; }
-.sectionAccentURLs .sectionHeader { border-left-color: #10b981; }
-.sectionAccentPIR .sectionHeader { border-left-color: var(--accent-intel); }
-.sectionAccentGlossary .sectionHeader { border-left-color: #64748b; }
+/* Accent squares per entity type, from the canonical --entity-* palette so sidebar sections match the inline highlight colors. */
+.sectionAccentIOC { --section-accent: var(--entity-ttp); }
+.sectionAccentTTP { --section-accent: var(--entity-ttp); }
+.sectionAccentCVE { --section-accent: var(--entity-cve); }
+.sectionAccentActor { --section-accent: var(--entity-actor); }
+.sectionAccentMalware { --section-accent: var(--entity-malware); }
+.sectionAccentCountry { --section-accent: var(--entity-country); }
+.sectionAccentSector { --section-accent: var(--entity-sector); }
+.sectionAccentMitigation { --section-accent: var(--entity-mitigation); }
+.sectionAccentTool { --section-accent: var(--entity-tool); }
+.sectionAccentVendor { --section-accent: var(--entity-vendor); }
+.sectionAccentProduct { --section-accent: var(--entity-product); }
+.sectionAccentRule { --section-accent: var(--entity-rule); }
+.sectionAccentInsights { --section-accent: #f59e0b; }
+.sectionAccentURLs { --section-accent: #10b981; }
+.sectionAccentPIR { --section-accent: var(--accent-intel); }
+.sectionAccentGlossary { --section-accent: #64748b; }
 
 .pirInsightCard {
   display: flex;
@@ -741,11 +619,10 @@
   border: 1px solid color-mix(in srgb, var(--accent-intel) 35%, transparent);
 }
 
-.pirInsightCard::before {
-  content: "◎";
+.pirInsightIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
   color: var(--accent-intel);
-  font-weight: 800;
-  font-size: var(--fs-md);
 }
 
 .pirInsightBody {
@@ -758,9 +635,9 @@
 
 .pirInsightLabel {
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   color: var(--accent-intel);
   flex-shrink: 0;
 }
@@ -793,7 +670,7 @@
   padding: 1px 3px;
   border-radius: var(--r-sm);
   letter-spacing: 0.02em;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 .sourceAi {
@@ -812,28 +689,6 @@
 }
 
 /* ─── Entity History Badge ─── */
-
-.historyBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.historyDot {
-  font-size: var(--fs-2xs);
-}
-
-.historyArticleLink {
-  cursor: pointer;
-  color: var(--accent);
-}
-
-.historyArticleLink:hover {
-  text-decoration: underline;
-}
 
 /* ─── Entity Relationship Summary ─── */
 
@@ -894,10 +749,12 @@
 }
 
 .sectionArrow {
-  font-size: var(--fs-caret);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   color: var(--text-muted);
   flex-shrink: 0;
-  line-height: 1;
 }
 
 .sectionBody {
@@ -912,35 +769,93 @@
   gap: 6px;
 }
 
-.entityCard {
-  padding: 10px var(--sp-4);
-  border-radius: var(--r-md);
-  background: var(--bg-secondary);
-  border: 1px solid transparent;
-  border-left: 2px solid var(--entity-accent, transparent);
-  transition: border-color 0.15s, background 0.15s;
+/* Flat rows that run edge to edge under the section header, with the text
+   lined up with the section title (header padding + square + gap). */
+.cardList:has(> .entityCard) {
+  gap: 0;
 }
 
-.entityCardIOC { --entity-accent: var(--entity-ttp); }
-.entityCardTTP { --entity-accent: var(--entity-ttp); }
-.entityCardCVE { --entity-accent: var(--entity-cve); }
-.entityCardActor { --entity-accent: var(--entity-actor); }
-.entityCardMalware { --entity-accent: var(--entity-malware); }
-.entityCardCountry { --entity-accent: var(--entity-country); }
-.entityCardSector { --entity-accent: var(--entity-sector); }
-.entityCardMitigation { --entity-accent: var(--entity-mitigation); }
-.entityCardTool { --entity-accent: var(--entity-tool); }
-.entityCardVendor { --entity-accent: var(--entity-vendor); }
-.entityCardProduct { --entity-accent: var(--entity-product); }
-.entityCardURL { --entity-accent: #10b981; }
+.entityCard {
+  margin: 0 calc(-1 * var(--sp-4));
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) calc(var(--sp-4) + 8px + var(--sp-3));
+  transition: background 0.1s;
+}
+
+.entityCard + .entityCard {
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
 
 .entityCardClickable {
   cursor: pointer;
 }
 
-.entityCardClickable:hover {
-  border-color: var(--border);
+.entityCard:hover,
+.entityCard:focus-within {
   background: var(--bg-tertiary);
+}
+
+/* ─── Intel Row (one entity per row) ─── */
+
+.rowMain {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 22px;
+}
+
+.rowLead {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.rowMore {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* The menu trigger colors itself by entity type inline; keep it neutral in rows. */
+.rowMore > div > button:first-child {
+  color: var(--text-secondary) !important;
+}
+
+.listTopBtn {
+  margin: 0 calc(-1 * var(--sp-4));
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) calc(var(--sp-4) + 8px + var(--sp-3));
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  background: none;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.listTopBtn:hover {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+.rowMeta {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowDesc {
+  display: -webkit-box;
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .entityCardRow {
@@ -950,47 +865,24 @@
   flex-wrap: wrap;
 }
 
-.entityCardMeta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: var(--sp-2);
-  flex-wrap: wrap;
-}
-
-.entityCardActions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-top: 6px;
-  flex-wrap: wrap;
-}
-
-.entityCardDesc {
-  margin-top: var(--sp-2);
-  font-size: var(--fs-base);
-  line-height: 1.4;
-  color: var(--text-secondary);
-}
-
 /* ─── Shared Entity Styles ─── */
 
 /* Extra styling for the entity-card type `Chip`: only the properties Chip does not set, plus font-weight. The selector is doubled because Chip sets 600 and a single class would win only by bundle order. */
-.typeBadge.typeBadge {
-  font-weight: 700;
-  text-transform: uppercase;
+/* The URL card's type chip uses the card's own accent instead of the default chip foreground. Doubled for the same reason. */
+.urlLink.urlLink {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  text-decoration: none;
 }
 
-/* The URL card's type chip uses the card's own accent instead of the default chip foreground. Doubled for the same reason. */
-.typeBadgeURL.typeBadgeURL {
-  color: var(--entity-accent);
+.urlLink.urlLink:hover {
+  color: var(--text-primary);
 }
 
 .entityValue {
   flex: 1;
   min-width: 0;
-  font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", "Monaco", "Courier New", monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   color: var(--text-primary);
   background: none;
@@ -1020,31 +912,11 @@
 }
 
 .cveId {
-  font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", "Monaco", "Courier New", monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   font-weight: 700;
   color: var(--accent);
   flex-shrink: 0;
-}
-
-.cvssScore {
-  font-size: var(--fs-sm);
-  font-weight: 700;
-  font-family: monospace;
-  color: var(--text-primary);
-  flex-shrink: 0;
-}
-
-.tacticTag {
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  text-transform: capitalize;
-}
-
-.aliasTag {
-  font-size: var(--fs-xs);
-  font-style: italic;
-  color: var(--text-muted);
 }
 
 .sourceTag {
@@ -1076,37 +948,10 @@
 .severityBadge.severityBadge {
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
-}
-
-.exploitTag {
-  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 /* ─── Pivot Links ─── */
-
-.pivotLinks {
-  display: flex;
-  gap: 3px;
-  flex-wrap: wrap;
-}
-
-.pivotLink {
-  padding: 1px 6px;
-  font-size: var(--fs-xs);
-  border-radius: var(--r-sm);
-  border: 1px solid var(--border);
-  color: var(--accent);
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background 0.15s, color 0.15s;
-}
-
-.pivotLink:hover {
-  background: var(--accent);
-  color: var(--accent-text);
-  border-color: var(--accent);
-}
 
 /* ─── Copy Button ─── */
 
@@ -1144,13 +989,6 @@
 }
 
 /* ─── Small Buttons ─── */
-
-.entityBtns {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  flex-shrink: 0;
-}
 
 .smallBtn {
   padding: var(--sp-1) 6px;
@@ -1254,7 +1092,7 @@
 }
 
 .entityCardSelected {
-  border-color: var(--accent);
+  box-shadow: inset 2px 0 0 var(--accent);
   background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 
@@ -1366,6 +1204,7 @@
 .ruleTypeBadge.ruleTypeBadge {
   font-weight: 700;
   text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .ruleTitle {
@@ -1397,7 +1236,7 @@
   background: var(--bg-primary);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   line-height: 1.5;
   color: var(--text-primary);
@@ -1413,7 +1252,7 @@
   background: var(--bg-primary);
   border: 2px solid var(--accent);
   border-radius: var(--r-md);
-  font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   line-height: 1.5;
   color: var(--text-primary);
@@ -1505,7 +1344,7 @@
   max-width: 100%;
 }
 
-.sectionAccentNotes .sectionHeader { border-left-color: #d4a843; }
+.sectionAccentNotes { --section-accent: #d4a843; }
 
 /* ─── Loading Skeletons ─── */
 
@@ -1552,16 +1391,13 @@
 /* ─── Mobile ─── */
 
 @media (max-width: 767px) {
-  .actionBtn {
+  .actionBtnPrimary,
+  .actionBtnAuto {
     min-height: 44px;
   }
 
   .sectionHeader {
     min-height: 44px;
-  }
-
-  .entityCard {
-    padding: 10px;
   }
 
   .ruleHeader {
@@ -1586,66 +1422,7 @@
 .kevTag.kevTag {
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
-}
-
-.epssTag {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  font-family: monospace;
-  padding: 1px 6px;
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--accent-intel) 15%, transparent);
-  color: var(--accent-intel);
-  flex-shrink: 0;
-}
-
-/* Attack-chain (kill-chain) strip — plan item 3.9.4 */
-.killChain {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 6px;
-  padding: var(--sp-3) 10px;
-  margin-bottom: var(--sp-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-}
-.killChainPhase {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.killChainLabel {
-  font-size: var(--fs-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--text-muted);
-  margin-right: var(--sp-1);
-}
-.killChainTechs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-}
-.killChainTech {
-  font-size: var(--fs-sm);
-  font-family: var(--font-mono, monospace);
-  padding: 1px 5px;
-  border-radius: var(--r-sm);
-  background: var(--entity-ttp-bg, rgba(219, 109, 40, 0.15));
-  color: var(--entity-ttp);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.killChainTech:hover {
-  filter: brightness(1.2);
-}
-.killChainArrow {
-  color: var(--text-muted);
-  font-size: var(--fs-base);
-  margin: 0 var(--sp-1);
+  letter-spacing: 0.05em;
 }
 
 /* Article intelligence metadata — plan items 3.9.6–3.9.9 */
@@ -1662,9 +1439,9 @@
 }
 .articleIntelType {
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.05em;
   padding: var(--sp-1) 7px;
   border-radius: var(--r-sm);
   background: var(--accent-bg);
@@ -1681,12 +1458,12 @@
 }
 
 /* ─── Observables section ─── */
-.sectionAccentObservable .sectionHeader { border-left-color: var(--entity-ioc, #d946ef); }
+.sectionAccentObservable { --section-accent: var(--entity-ioc, #d946ef); }
 
 .obsKindLabel {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 700;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -1695,7 +1472,7 @@
 
 .obsValue {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
 
@@ -1703,14 +1480,14 @@
   margin-left: auto;
   flex: none;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .obsCopyBtn {
   flex: none;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--entity-ioc, #d946ef);
   background: transparent;

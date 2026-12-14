@@ -17,7 +17,7 @@ This is an overview of how IntelFeed works, from fetching a feed to linking enti
 9. [Campaigns](#9-campaigns)
 10. [Automation Engine](#10-automation-engine)
 11. [Frontend Architecture](#11-frontend-architecture)
-12. [Dashboard and Priority Queue](#12-dashboard-and-priority-queue)
+12. [Dashboard and Priority sort](#12-dashboard-and-priority-sort)
 13. [Widgets and Dashboards](#13-widgets-and-dashboards)
 14. [Entity Profile Pages](#14-entity-profile-pages)
 15. [API Layer](#15-api-layer)
@@ -53,11 +53,10 @@ Ports are the dev stack (`docker-compose.dev.yml`). Production (`docker-compose.
 | celery-worker | — | Background tasks on the default queue (fetching, linking, scheduled enrichment syncs) |
 | celery-worker-ai | — | The `ai` queue, one task at a time. Background AI tasks run here |
 | celery-worker-enrichment | — | The `enrichment` queue, one task at a time: the enrichment dispatcher |
-| celery-beat | — | Scheduler for the 83 jobs in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) |
+| celery-beat | — | Scheduler for the 85 jobs in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) |
 | telegram-listener | — | Long-running Telegram client |
 | meilisearch | 7700 | Full-text search |
 | libretranslate | 5050 | Article translation |
-| piper | 5060 | Read-aloud speech |
 | frontend (Vite) | 3001 | The React web app |
 
 See [operations.md](operations.md) for production.
@@ -524,11 +523,11 @@ Tool pages (Workbench, Settings, Search, Automation) use `SidebarLayout` instead
 
 ---
 
-## 12. Dashboard and Priority Queue
+## 12. Dashboard and Priority sort
 
 The **Dashboard** (`/workbench/dashboard`, `frontend/src/pages/DashboardPage.tsx`) is the Workbench home page and shows what is happening now. `/workbench`, `/triage`, `/dashboards` and `/atlas` all go there. The entity browser is at `/workbench/explore`.
 
-The **Priority Queue** (`/priority-queue`) is the reader layout in `priorityMode`: the entry list sorted by score (`radar`), with each story thread grouped into a single row, and a card in the reader explaining why the article ranked (`WhyRankedCard.tsx`). The server builds the ranking (`GET /api/entries/priority-queue`, `build_priority_queue`, `backend/app/api/entries.py:1452`). It is linked from a chip under the unread count in the sidebar.
+**Priority** is a sort of the reader's main list (every feed, no folder), chosen in the list's sort menu. The list goes a day at a time, newest day first: under each day the rows that clear the priority threshold, highest score first, then that day's lower-priority rows, newest first, under the heading "Lower priority". Each story thread is a single row, ranked when its best article clears the threshold. The reader shows a card explaining why an article ranked (`WhyRankedCard.tsx`). The server assembles the list (`GET /api/entries/reading-list`, `build_reading_list`, `backend/app/api/entries.py:2035`); a day's ranked rows follow the rule and order of `GET /api/entries/priority-queue` (`build_priority_queue`, `backend/app/api/entries.py:1596`). The same endpoint serves the main list sorted by date, with stories placed by their newest article. `/priority-queue` opens the main list with the Priority sort chosen (`PriorityQueueRedirect`, `frontend/src/App.tsx:161`).
 
 **Daily summaries** are AI recaps of each day, shown on the day dividers in the entry list and shared by all users. The `generate-daily-summaries` job (daily 06:00 UTC, `backend/app/workers/daily_summary_tasks.py`) writes yesterday's summary ahead of time.
 
@@ -604,7 +603,8 @@ Every route is under `/api`. Interactive docs are served at `/docs`. [api-refere
 - `GET /api/entries`: list with filters, cursor paging.
 - `GET /api/entries/{id}`: one entry.
 - `GET /api/entries/triage`: entries ranked for triage.
-- `GET /api/entries/priority-queue`: the Priority Queue.
+- `GET /api/entries/priority-queue`: the ranked queue on its own (the CLI and agents read it).
+- `GET /api/entries/reading-list`: the reader's main list, with stories among the articles, sorted by date or by priority.
 - `POST /api/entries/intel-counts`: entity counts for up to 100 entries at once.
 
 **On-demand extraction** (intelligence router, mounted at `/api`): `POST /api/entries/{id}/extract-ttps`, and the same for `extract-cves`, `extract-threat-actors`, `extract-malware`, `extract-countries`, `extract-sectors`, `extract-mitigations`, `extract-tools` and `extract-detection-rules`.

@@ -5,6 +5,7 @@
  * - "header": anchored under the profile's ⋯ button (absolute positioning).
  * - "row": opened from a table row's ⋯ cell. Positions itself fixed against the trigger so it escapes the table's scroll clipping, and adds the actions a profile doesn't need buttons for — Open profile and Edit (the profile's inline editors gathered into one form).
  */
+import { IconDots } from "@tabler/icons-react";
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -159,7 +160,7 @@ export function EntityActionsMenu({
     };
   }, [menuOpen, isRow, closeMenu]);
 
-  // Anchor a row menu to its trigger, flipping above the row when the space below it can't hold the menu.
+  // Anchor a row menu to its trigger: below the row when the menu fits there, above it when it fits there instead, otherwise on the roomier side with the menu scrolling inside the space it gets.
   const anchorToTrigger = useCallback(() => {
     const el = triggerRef.current;
     if (!isRow || !el) return;
@@ -167,19 +168,20 @@ export function EntityActionsMenu({
     const right = Math.max(8, window.innerWidth - rect.right);
     const below = window.innerHeight - rect.bottom - 12;
     const above = rect.top - 12;
-    // Open downward unless the row sits low enough that flipping buys real room; either way the menu scrolls inside whatever space it gets.
+    // Before the menu has rendered there is nothing to measure; assume it fits below, and the layout effect re-places it once it exists.
+    const height = floatRef.current?.scrollHeight ?? 0;
+    const openUp = height > below && (height <= above || above > below);
     setAnchor(
-      below < 240 && above > below
+      openUp
         ? { bottom: window.innerHeight - rect.top + 4, right, maxHeight: above }
         : { top: rect.bottom + 4, right, maxHeight: below },
     );
   }, [isRow]);
 
+  // Re-place the menu once it (or the delete confirmation that replaces it) has rendered and can be measured.
   useLayoutEffect(() => {
-    if (defaultOpen) anchorToTrigger();
-    // Mount-only: later opens go through toggleMenu.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (menuOpen) anchorToTrigger();
+  }, [menuOpen, confirmDelete, anchorToTrigger]);
 
   const toggleMenu = () => {
     if (menuOpen) {
@@ -195,8 +197,9 @@ export function EntityActionsMenu({
     isRow && anchor
       ? {
           position: "fixed",
-          top: anchor.top,
-          bottom: anchor.bottom,
+          // "auto", not undefined: the .menu class sets its own `top`, which would otherwise pin a flipped menu below the row.
+          top: anchor.top ?? "auto",
+          bottom: anchor.bottom ?? "auto",
           right: anchor.right,
           left: "auto",
           maxHeight: anchor.maxHeight,
@@ -334,7 +337,7 @@ export function EntityActionsMenu({
             toggleMenu();
           }}
         >
-          ⋯
+          <IconDots size={14} stroke={1.75} aria-hidden />
         </button>
         {menuOpen && !confirmDelete && escapeRow(
           <div ref={floatRef} className={styles.menu} style={floatStyle}>
@@ -655,7 +658,7 @@ export function EntityRowActionsCell({
           setMounted(true);
         }}
       >
-        ⋯
+        <IconDots size={14} stroke={1.75} aria-hidden />
       </button>
     );
   }

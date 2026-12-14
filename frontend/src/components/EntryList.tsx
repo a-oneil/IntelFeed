@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { IconChevronDown, IconDots, IconFoldDown, IconFoldUp, IconX } from "@tabler/icons-react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import DOMPurify from "dompurify";
@@ -6,17 +7,20 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   useEntries,
   useEntriesCount,
-  usePriorityQueue,
+  useReadingList,
   useMarkRead,
   useMarkAllRead,
   useToggleStar,
   useToggleBookmark,
   useBulkAction,
+  usePriorityQueueCount,
+  toastMarkedRead,
+  type MarkAllReadScope,
 } from "@/hooks/useEntries";
 import { useFeeds } from "@/hooks/useFeeds";
 import { useEntryIntelBadges } from "@/hooks/useEntryIntelBadges";
 import { previewSnippet } from "@/utils/previewText";
-import { formatDate } from "@/utils/formatDate";
+import { formatAge, formatDate } from "@/utils/formatDate";
 import { groupConsecutiveEntries } from "@/utils/groupEntries";
 import { injectDayDividers, filterCollapsedDays, type DayDividerItem } from "@/utils/dayDividers";
 import { DayDividerSummary } from "@/components/DayDividerSummary";
@@ -25,31 +29,32 @@ import { MarkDayReadButton } from "@/components/MarkDayReadButton";
 import type { DailySummaryFilters } from "@/hooks/useDailySummary";
 import { dayWindowIso } from "@/hooks/useDayIntel";
 import { useUIStore, type SortOrder, type ViewMode } from "@/stores/uiStore";
-import { useReadingPrefs } from "@/hooks/useReadingPrefs";
+import { saveReadingPrefs, useReadingPrefs } from "@/hooks/useReadingPrefs";
+import { PriorityFloorControl, PriorityFloorPanel, floorLabel } from "@/components/PriorityFloorControl";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { SwipeableEntryRow } from "@/components/SwipeableEntryRow";
 import { CVEGroupRow } from "@/components/CVEGroupRow";
 import { ThreadRow } from "@/components/ThreadRow";
-import { queueItems, magazineQueueItems, type QueueItem, type MagazineItem } from "@/utils/threads";
+import { queueItems, magazineQueueItems, interleaveThreadsByDate, type QueueItem, type MagazineItem, type ThreadItem } from "@/utils/threads";
+import type { DisplayItem } from "@/utils/groupEntries";
+import { useThreadList } from "@/hooks/useThreads";
 import { MagazineThreadCard } from "@/components/MagazineThreadCard";
-import { EntryIntelBadges } from "@/components/EntryIntelBadges";
+import { EntrySignalLine, EntryStateMarks, RowDate, ScoreMark, entryHasSignalLine } from "@/components/EntryIntelLine";
 import { EntryTableView } from "@/components/EntryTableView";
 import { IntelLevelBadge } from "@/components/IntelLevelBadge";
 import type { Entry } from "@/api/types";
 import type { EntryIntelCounts } from "@/hooks/useEntryIntelBadges";
 import { FeedNameMenuButton } from "@/components/FeedNameMenuButton";
-import { Hint } from "@/components/primitives";
+import { Hint, Segmented, Select, type SegmentedOption } from "@/components/primitives";
 import { FeedTypeIcon } from "@/components/FeedTypeIcon";
 import { EntryListSkeleton, MagazineSkeleton } from "@/components/Skeleton";
 import { BulkActionsToolbar } from "@/components/BulkActionsToolbar";
 import filterStyles from "./ContentTypeFilter.module.css";
 import styles from "./EntryList.module.css";
-import { SignalChip } from "./SignalChip";
-import { ExposureChip } from "./ExposureChip";
-import { ToolbarDropdown, DropdownItem } from "@/components/ToolbarDropdown";
+import { ToolbarDropdown, DropdownItem, DropdownSubMenu } from "@/components/ToolbarDropdown";
 import { DEFAULT_TABLE_LAYOUTS } from "@/components/table/defaultLayouts";
-import { adjacentEntryId } from "@/utils/entryNavigation";
+import { adjacentEntryId, adjacentNavKey, parseNavKey, threadNavKey } from "@/utils/entryNavigation";
 import { openExternalUrl } from "@/utils/openExternal";
 import { isExternalWebUrl } from "@/utils/externalLinks";
 import { useIsVisitor } from "@/stores/authStore";
@@ -75,6 +80,12 @@ function formatDuration(seconds: number): string {
 const ENTRIES_TABLE_ID = "entries";
 /** Most fields one narrow-pane row shows before the line stops being readable. */
 const MAX_META_FIELDS = 4;
+/** Below this list width line 1 of a row stacks: source, marks and age on top, the title under them. Keep in step with the `entry-list` container query in EntryList.module.css. */
+const ROW_STACK_WIDTH = 900;
+/** A one-line row (Compact, or a brief under Focus): 8px padding above and below a 20px line, plus the border. */
+const ONE_LINE_ROW_HEIGHT = 37;
+/** The heading over the articles that follow the queue: a 12px line with 12px above and 6px below. */
+const SECTION_ROW_HEIGHT = 34;
 /** Shared empty array, so rows that don't use the fallback get a stable prop and their memo holds. */
 const NO_META_COLUMNS: string[] = [];
 
@@ -142,7 +153,7 @@ const META_COLUMNS: Record<string, MetaColumn> = {
   signal: {
     render: (e) =>
       e.priority_score != null ? (
-        <SignalChip score={e.priority_score} signals={e.top_signals ?? []} />
+        <ScoreMark score={e.priority_score} signals={e.top_signals} />
       ) : null,
   },
   pir: { render: (_e, c) => (c?.pir_matches?.length ? `${c.pir_matches.length} PIR` : null) },
@@ -189,17 +200,68 @@ function visibleMetaColumnKeys(layout?: {
   );
 }
 
-/** "Mark read" split button: the primary half marks the whole view read, the ▾ half offers the same All plus Above (everything before the selected entry, also on Shift+M). The menu renders in a portal because the toolbar clips its overflow to scroll horizontally in a narrow pane. */
+const viewIcon = (paths: ReactNode) => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {paths}
+  </svg>
+);
+
+/** The view switch, as icons. The title names each one (hover card title and accessible name); the hint says what the view looks like. */
+const VIEW_MODE_OPTIONS: SegmentedOption<ViewMode>[] = [
+  {
+    value: "magazine",
+    title: "Magazine",
+    hint: { body: "Articles as a grid of cards, with the lead image when there is one." },
+    label: viewIcon(<><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></>),
+  },
+  {
+    value: "expanded",
+    title: "Expanded",
+    hint: { body: "One row per article, with a short summary under the title." },
+    label: viewIcon(<><rect x="2.5" y="2.5" width="11" height="4.5" rx="1" /><rect x="2.5" y="9" width="11" height="4.5" rx="1" /></>),
+  },
+  {
+    value: "compact",
+    title: "Compact",
+    hint: { body: "One row per article without the summary. Fits the most on screen." },
+    label: viewIcon(<><path d="M2.5 4h11" /><path d="M2.5 8h11" /><path d="M2.5 12h11" /></>),
+  },
+  {
+    value: "table",
+    title: "Table",
+    hint: { body: "Articles as rows with sortable columns.", aside: "Choose and reorder columns from the Columns menu." },
+    label: viewIcon(<><rect x="2.5" y="2.5" width="11" height="11" rx="1" /><path d="M2.5 6h11" /><path d="M6.5 6v7.5" /></>),
+  },
+];
+
+/** "Mark read ▾" menu button: All (the whole view), Above (everything before the selected entry, also on Shift+M) or Older than today, each with how many it would mark. One click opens the menu rather than marking anything, so the button can't clear a view by accident; every option leaves an Undo toast. The menu renders in a portal because the toolbar clips its overflow to scroll horizontally in a narrow pane. */
 function MarkReadSplitButton({
   onMarkAll,
   onMarkAbove,
+  onMarkOlder,
   canMarkAbove,
+  counts,
+  onOpenChange,
 }: {
   onMarkAll: () => void;
   onMarkAbove: () => void;
+  onMarkOlder: () => void;
   canMarkAbove: boolean;
+  /** Unread entries each option would mark; undefined while loading or where there's no count. */
+  counts: { all?: number; above: number; older?: number };
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const setOpen = useCallback(
+    (next: boolean | ((o: boolean) => boolean)) => {
+      setOpenState((o) => {
+        const value = typeof next === "function" ? next(o) : next;
+        onOpenChange?.(value);
+        return value;
+      });
+    },
+    [onOpenChange],
+  );
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
@@ -237,29 +299,27 @@ function MarkReadSplitButton({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, setOpen]);
+
+  const count = (n: number | undefined) =>
+    n === undefined ? null : <span className={styles.splitMenuCount}>{n.toLocaleString()}</span>;
+  const pick = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
 
   return (
     <div className={styles.splitBtn} ref={containerRef}>
       <button
         type="button"
-        className={`${styles.toolbarBtn} ${styles.splitPrimary}`}
-        onClick={onMarkAll}
-        title="Mark every entry in this view as read"
-      >
-        Mark read
-      </button>
-      <button
-        type="button"
-        className={`${styles.toolbarBtn} ${styles.splitCaret} ${open ? styles.splitCaretOpen : ""}`}
+        className={`${styles.toolbarBtn} ${styles.menuBtn} ${open ? styles.menuBtnOpen : ""}`}
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Mark read options"
+        title="Mark entries in this view as read"
       >
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-          <path d="M2.5 3.75L5 6.25L7.5 3.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        Mark read
+        <IconChevronDown stroke={1.75} className={styles.caret} aria-hidden />
       </button>
       {open &&
         createPortal(
@@ -268,36 +328,76 @@ function MarkReadSplitButton({
               type="button"
               role="menuitem"
               className={styles.splitMenuItem}
-              onClick={() => {
-                setOpen(false);
-                onMarkAll();
-              }}
+              disabled={counts.all === 0}
+              onClick={pick(onMarkAll)}
             >
-              <span className={styles.splitMenuLabel}>All</span>
+              <span className={styles.splitMenuLabel}>All in this view</span>
+              {count(counts.all)}
             </button>
             <button
               type="button"
               role="menuitem"
               className={styles.splitMenuItem}
-              disabled={!canMarkAbove}
-              title={
-                canMarkAbove
-                  ? "Mark all entries above the current one as read (Shift+M)"
-                  : "Select an entry below the first one to use this"
-              }
-              onClick={() => {
-                setOpen(false);
-                onMarkAbove();
-              }}
+              disabled={!canMarkAbove || counts.above === 0}
+              title={canMarkAbove ? undefined : "Select an entry below the first one to use this"}
+              onClick={pick(onMarkAbove)}
             >
-              <span className={styles.splitMenuLabel}>Above</span>
+              <span className={styles.splitMenuLabel}>Above the selected entry</span>
+              {canMarkAbove && count(counts.above)}
               <span className={styles.splitMenuShortcut}>&#8679;M</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.splitMenuItem}
+              disabled={counts.older === 0}
+              onClick={pick(onMarkOlder)}
+            >
+              <span className={styles.splitMenuLabel}>Older than today</span>
+              {count(counts.older)}
             </button>
           </div>,
           document.body,
         )}
     </div>
   );
+}
+
+/** Labels for the Sort options, in menu order. */
+const SORT_LABELS: Partial<Record<SortOrder, string>> = {
+  newest: "Newest",
+  radar: "Priority",
+  oldest: "Oldest",
+  shortest: "Shortest",
+  longest: "Longest",
+  title_asc: "Title A-Z",
+  title_desc: "Title Z-A",
+};
+
+/** The right-hand end of an expanded row's signal line: author, read time or duration, plain tags. Null when the entry has none of them. */
+function entryByline(entry: Entry): ReactNode {
+  const parts: ReactNode[] = [];
+  if (entry.author) parts.push(entry.author);
+  if (entry.feed_type !== "youtube" && entry.feed_type !== "podcast" && entry.word_count) {
+    parts.push(`${Math.ceil(entry.word_count / 200)} min read`);
+  }
+  const seconds = entry.media?.[0]?.duration_seconds;
+  if (seconds) parts.push(formatDuration(seconds));
+  for (const tag of plainTagsOf(entry)) {
+    parts.push(
+      <span className={styles.tagInline}>
+        <span className={styles.tagDot} style={{ backgroundColor: tag.color }} />
+        {tag.name}
+      </span>,
+    );
+  }
+  if (parts.length === 0) return null;
+  return parts.map((part, i) => (
+    <span key={i}>
+      {i > 0 && " · "}
+      {part}
+    </span>
+  ));
 }
 
 // Memoized entry row, so a row doesn't re-render when another row's selection changes. Exported for reuse in search results.
@@ -357,7 +457,23 @@ export const EntryRow = memo(function EntryRow({
     return out;
   }, [metaColumns, entry, intelCounts]);
   const useColumnMeta = metaFields.length > 0;
-  const plainTags = plainTagsOf(entry);
+  const compact = viewMode === "compact";
+  // A compact row is one line: line 1 with the signal right after the title. A search snippet or the table's column line needs lines of its own, so those rows keep the full layout.
+  const oneLine = compact && !useColumnMeta && !searchSnippet;
+  const byline = compact ? null : entryByline(entry);
+  const hasSignal = entryHasSignalLine(entry, intelCounts);
+  const title = entry.translated_title || entry.title;
+  const marks = (
+    <EntryStateMarks
+      echo={entry.is_echo}
+      starred={entry.is_starred}
+      bookmarked={entry.is_bookmarked}
+      notes={intelCounts?.notes}
+    />
+  );
+  const snippet = searchSnippet ? (
+    <p className={styles.summary} dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(searchSnippet, { ALLOWED_TAGS: ["em", "mark", "strong", "b", "i", "span"], ALLOWED_ATTR: ["class"] }) }} />
+  ) : null;
 
   return (
     <div
@@ -365,7 +481,9 @@ export const EntryRow = memo(function EntryRow({
         undimRead || isVisitor ? styles.undimRead : ""
       } ${isSelected ? styles.selected : ""} ${isChecked ? styles.checked : ""} ${
         styles[viewMode]
-      } ${bulkMode ? styles.bulkMode : ""}`}
+      } ${compact && !oneLine ? styles.stacked : ""} ${bulkMode ? styles.bulkMode : ""}`}
+      data-reveal=""
+      data-selected={isSelected ? "true" : undefined}
       onClick={onClick}
     >
       <div
@@ -380,72 +498,71 @@ export const EntryRow = memo(function EntryRow({
           tabIndex={-1}
         />
       </div>
-      <div className={styles.entryContent}>
-        {/* The column-meta line shows source/age/etc itself, so the generic header would only repeat (or contradict) the user's Columns choice. */}
-        {!useColumnMeta && (
-          <div className={styles.entryHeader}>
-            <FeedNameMenuButton feedId={entry.feed_id} className={styles.feedNameBtn}>
-              {intelMode && (
-                <IntelLevelBadge
-                  mode={intelMode}
-                  aiAnalysis={aiAnalysis}
-                  autoExtract={autoExtract ?? false}
-                />
-              )}
-              {entry.feed_type && <FeedTypeIcon type={entry.feed_type} size={11} />}
-              {entry.feed_title}
-            </FeedNameMenuButton>
-            {entry.priority_score != null && (
-              <SignalChip score={entry.priority_score} signals={entry.top_signals ?? []} />
-            )}
-            {entry.exposure && <ExposureChip exposure={entry.exposure} />}
-            <span className={styles.date}>{formatDate(entry.published_at, "")}</span>
-          </div>
-        )}
-        <h3 className={styles.entryTitle}>{entry.translated_title || entry.title}</h3>
-        {useColumnMeta && (
-          <div className={styles.columnMeta}>
-            {metaFields.map(({ key, node }, i) => (
-              <span key={key} className={styles.columnMetaField}>
-                {i > 0 && <span className={styles.columnMetaSep}>&middot;</span>}
-                {node}
-              </span>
-            ))}
-          </div>
-        )}
-        <EntryIntelBadges counts={intelCounts} starred={entry.is_starred} bookmarked={entry.is_bookmarked} echo={entry.is_echo} tags={entry.tags} entryId={entry.id} />
-        {searchSnippet ? (
-          <p className={styles.summary} dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(searchSnippet, { ALLOWED_TAGS: ["em", "mark", "strong", "b", "i", "span"], ALLOWED_ATTR: ["class"] }) }} />
-        ) : (
-          viewMode !== "compact" && showPreview && entry.summary && (
-            <p className={styles.summary}>{previewSnippet(stripHtml(entry.summary), 200)}</p>
-          )
-        )}
-        <div className={styles.entryMeta}>
-          {entry.author && <span className={styles.author}>{entry.author}</span>}
-          {entry.feed_type !== "youtube" && entry.feed_type !== "podcast" && entry.word_count && (
-            <span className={styles.readTime}>
-              {Math.ceil(entry.word_count / 200)} min read
-            </span>
-          )}
-          {entry.media?.[0]?.duration_seconds && (
-            <span className={styles.duration}>
-              {formatDuration(entry.media[0].duration_seconds)}
-            </span>
-          )}
-          {plainTags.length > 0 && (
-            <span className={styles.tagList}>
-              {plainTags.map((tag, i) => (
-                <span key={tag.name} className={styles.tagInline}>
-                  <span className={styles.tagDot} style={{ backgroundColor: tag.color }} />
-                  {tag.name}
-                  {i < plainTags.length - 1 && <span className={styles.tagSep}>·</span>}
+      {useColumnMeta ? (
+        /* The column line shows source, age and the rest itself, so line 1's source and age would only repeat (or contradict) the user's Columns choice. */
+        <div className={styles.entryContent}>
+          <h3 className={styles.entryTitle}>{title}</h3>
+          <div className={styles.columnMetaRow}>
+            <div className={styles.columnMeta}>
+              {metaFields.map(({ key, node }, i) => (
+                <span key={key} className={styles.columnMetaField}>
+                  {i > 0 && <span className={styles.columnMetaSep}>&middot;</span>}
+                  {node}
                 </span>
               ))}
+            </div>
+            {marks}
+          </div>
+          {snippet}
+          <div className={styles.signalCell}>
+            <EntrySignalLine entry={entry} counts={intelCounts} />
+          </div>
+        </div>
+      ) : (
+        <div className={styles.entryContent}>
+          {/* Line 1, the same on every row: title, state marks, then source and age in two fixed right-hand columns. */}
+          <div className={styles.l1}>
+            <div className={styles.lead}>
+              <h3 className={styles.entryTitle}>{title}</h3>
+              {oneLine && (
+                <div className={styles.inlineSignal}>
+                  <EntrySignalLine entry={entry} counts={intelCounts} inline />
+                </div>
+              )}
+            </div>
+            <span className={styles.marksCell}>{marks}</span>
+            <span className={styles.source}>
+              <FeedNameMenuButton feedId={entry.feed_id} className={styles.feedNameBtn}>
+                {intelMode && (
+                  <IntelLevelBadge
+                    mode={intelMode}
+                    aiAnalysis={aiAnalysis}
+                    autoExtract={autoExtract ?? false}
+                  />
+                )}
+                {entry.feed_type && <FeedTypeIcon type={entry.feed_type} size={12} />}
+                <span className={styles.feedName}>{entry.feed_title}</span>
+              </FeedNameMenuButton>
             </span>
+            <span className={styles.age} title={formatDate(entry.published_at, "")}>
+              {formatAge(entry.published_at)}
+            </span>
+          </div>
+          {snippet ??
+            (!compact && showPreview && entry.summary && (
+              <p className={styles.summary}>{previewSnippet(stripHtml(entry.summary), 200)}</p>
+            ))}
+          {!oneLine && (hasSignal || byline) && (
+            <div className={styles.l3}>
+              <div className={styles.signalCell}>
+                <EntrySignalLine entry={entry} counts={intelCounts} />
+              </div>
+              {/* Author, read time and plain tags wait for hover or selection; they keep their space so nothing shifts. With no signal beside them they are the line, and always show. */}
+              {byline && <span className={`${styles.byline} ${hasSignal ? "" : styles.bylineLead}`}>{byline}</span>}
+            </div>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 });
@@ -458,6 +575,9 @@ const MagazineCard = memo(function MagazineCard({
   onClick,
   onCheck,
   intelCounts,
+  intelMode,
+  aiAnalysis,
+  autoExtract,
 }: {
   entry: Entry;
   isSelected: boolean;
@@ -466,19 +586,33 @@ const MagazineCard = memo(function MagazineCard({
   onClick: () => void;
   onCheck: (e: React.MouseEvent) => void;
   intelCounts?: EntryIntelCounts;
+  intelMode?: string;
+  aiAnalysis?: boolean;
+  autoExtract?: boolean;
 }) {
   const isVisitor = useIsVisitor();
-  const plainSummary = entry.summary ? previewSnippet(stripHtml(entry.summary), 160) : "";
-  const readTime = entry.word_count && entry.feed_type !== "youtube" && entry.feed_type !== "podcast"
-    ? `${Math.ceil(entry.word_count / 200)} min`
-    : null;
-  const duration = entry.media?.[0]?.duration_seconds
-    ? formatDuration(entry.media[0].duration_seconds)
-    : null;
+  // An image that fails to load leaves the card as a card without one, summary included.
+  const [imageFailed, setImageFailed] = useState(false);
+  const hasImage = !!entry.image_url && !imageFailed;
+  // A card with an image shows no summary; one without shows it in the space the image would take.
+  const plainSummary = useMemo(
+    () => (!hasImage && entry.summary ? previewSnippet(stripHtml(entry.summary), 420) : ""),
+    [hasImage, entry.summary],
+  );
+  const marks = (
+    <EntryStateMarks
+      echo={entry.is_echo}
+      starred={entry.is_starred}
+      bookmarked={entry.is_bookmarked}
+      notes={intelCounts?.notes}
+    />
+  );
 
   return (
     <div
       className={`${styles.magazineCard} ${entry.is_read ? styles.magazineCardRead : ""} ${isVisitor ? styles.magazineCardVisitor : ""} ${isSelected ? styles.magazineCardSelected : ""} ${isChecked ? styles.magazineCardChecked : ""} ${bulkMode ? styles.magazineBulkMode : ""}`}
+      data-reveal=""
+      data-selected={isSelected ? "true" : undefined}
       onClick={onClick}
     >
       <div
@@ -493,90 +627,112 @@ const MagazineCard = memo(function MagazineCard({
           tabIndex={-1}
         />
       </div>
-      {entry.image_url && (
+      {hasImage && (
         <div className={styles.magazineImage}>
           <img
-            src={entry.image_url}
+            src={entry.image_url!}
             alt=""
             loading="lazy"
-            onError={(e) => {
-              const parent = (e.currentTarget.parentElement as HTMLElement | null);
-              if (parent) parent.style.display = "none";
-            }}
+            onError={() => setImageFailed(true)}
           />
         </div>
       )}
       <div className={styles.magazineBody}>
         <div className={styles.magazineSource}>
-          <FeedNameMenuButton feedId={entry.feed_id}>
-            {entry.feed_type && <FeedTypeIcon type={entry.feed_type} size={11} />}
-            <span>{entry.feed_title}</span>
-          </FeedNameMenuButton>
-          {entry.priority_score != null && (
-            <SignalChip score={entry.priority_score} signals={entry.top_signals ?? []} />
-          )}
-          {entry.exposure && <ExposureChip exposure={entry.exposure} />}
-          <span className={styles.magazineDot}>&middot;</span>
-          <span>{formatDate(entry.published_at, "")}</span>
+          <span className={styles.source}>
+            <FeedNameMenuButton feedId={entry.feed_id} className={styles.feedNameBtn}>
+              {intelMode && (
+                <IntelLevelBadge
+                  mode={intelMode}
+                  aiAnalysis={aiAnalysis}
+                  autoExtract={autoExtract ?? false}
+                />
+              )}
+              {entry.feed_type && <FeedTypeIcon type={entry.feed_type} size={12} />}
+              <span className={styles.feedName}>{entry.feed_title}</span>
+            </FeedNameMenuButton>
+          </span>
+          <span className={styles.spacer} />
+          <RowDate value={entry.published_at} />
         </div>
         <h3 className={styles.magazineTitle}>{entry.translated_title || entry.title}</h3>
         {plainSummary && <p className={styles.magazineSummary}>{plainSummary}</p>}
-        <EntryIntelBadges counts={intelCounts} starred={entry.is_starred} bookmarked={entry.is_bookmarked} echo={entry.is_echo} tags={entry.tags} entryId={entry.id} />
-        <div className={styles.magazineMeta}>
-          {entry.author && <span>{entry.author}</span>}
-          {readTime && <span>{readTime} read</span>}
-          {duration && <span>{duration}</span>}
+        <div className={styles.magazineFoot}>
+          <div className={styles.magazineSignal}>
+            <EntrySignalLine entry={entry} counts={intelCounts} />
+          </div>
+          {marks}
         </div>
       </div>
     </div>
   );
 });
 
-interface EntryListProps {
-  // When set, pins the list to this sort order (e.g. the Priority Queue forces "radar") without touching the user's persisted feed sort.
-  sortOverride?: SortOrder;
-  // When true, inserts story-thread rows into the ranked list (Priority Queue only); each thread row replaces the loaded articles it groups.
-  withThreads?: boolean;
-  // Priority Queue mode: uses its own Hide Read preference (defaults on) kept separate from the main feed's, so hiding read here doesn't affect the reader.
-  priorityMode?: boolean;
+/** A heading row in the list: under the Priority sort, the one over the articles that follow the queue. */
+interface SectionItem {
+  type: "section";
+  key: string;
+  label: string;
 }
 
-export function EntryList({ sortOverride, withThreads = false, priorityMode = false }: EntryListProps = {}) {
+type ListItem = QueueItem | SectionItem;
+
+/** One stretch of the magazine grid: a day (or, with no day dividers, a run of items) with its cards and its one-line rows. */
+interface MagazineSection {
+  key: string;
+  divider: DayDividerItem | null;
+  /** Cards: every item with Focus off; with it on, stories and articles with a priority score. */
+  featured: MagazineItem[];
+  /** Focus only: articles with no priority score, as one-line rows under the cards. */
+  briefs: MagazineItem[];
+  /** Priority sort with Focus off: the day's lower-priority rows, as cards under their own heading. */
+  lower: MagazineItem[];
+}
+
+export function EntryList() {
   // Public read-only mode: no read state, no bulk actions, no AI day summaries.
   const isVisitor = useIsVisitor();
   const selectedFeedId = useUIStore((s) => s.selectedFeedId);
   const selectedCategoryId = useUIStore((s) => s.selectedCategoryId);
   const showUnreadOnly = useUIStore((s) => s.showUnreadOnly);
-  const priorityShowUnreadOnly = useUIStore((s) => s.priorityShowUnreadOnly);
   const unreadFallbackActive = useUIStore((s) => s.unreadFallbackActive);
   const setUnreadFallbackActive = useUIStore((s) => s.setUnreadFallbackActive);
-  // In Priority Queue mode, honor the queue's own Hide Read preference.
-  const hideReadPref = priorityMode ? priorityShowUnreadOnly : showUnreadOnly;
+  const virtualFolder = useUIStore((s) => s.virtualFolder);
+  // Watched, Bookmarked and Starred always list every article, read or not, so Hide read doesn't apply there.
+  const showsAllArticles =
+    virtualFolder === "watched" || virtualFolder === "bookmarked" || virtualFolder === "starred";
+  const hideReadPref = showsAllArticles ? false : showUnreadOnly;
   const effectiveShowUnreadOnly = hideReadPref && !unreadFallbackActive;
   const setSelectedEntry = useUIStore((s) => s.setSelectedEntry);
   const setSelectedThread = useUIStore((s) => s.setSelectedThread);
   const selectedEntryId = useUIStore((s) => s.selectedEntryId);
+  const storyDockEntryId = useUIStore((s) => s.storyDockEntryId);
+  const selectedThreadSlug = useUIStore((s) => s.selectedThreadSlug);
+  const readerNavKeys = useUIStore((s) => s.readerNavKeys);
   const readerOpen = useUIStore((s) => s.readerOpen);
   const viewMode = useUIStore((s) => s.viewMode);
+  const readingPrefs = useReadingPrefs();
+  const showEntryPreview = readingPrefs.show_entry_preview;
+  // The reader's own cut-off for what counts as priority, kept on their account. A visitor has no account, so their list follows the system's threshold.
+  const priorityFloor = isVisitor ? null : readingPrefs.priority_floor;
+  const commitPriorityFloor = useCallback((value: number | null) => {
+    saveReadingPrefs({ priority_floor: value }).catch(() => {});
+  }, []);
   const entryListWidth = useUIStore((s) => s.entryListWidth);
   const entryListCollapsed = useUIStore((s) => s.entryListCollapsed);
   const setViewMode = useUIStore((s) => s.setViewMode);
-  const virtualFolder = useUIStore((s) => s.virtualFolder);
-  const sortOrderPref = useUIStore((s) => s.sortOrder);
+  const sortPref = useUIStore((s) => s.sortOrder);
   const setSortOrder = useUIStore((s) => s.setSortOrder);
-  const sortOrder = sortOverride ?? sortOrderPref;
-  // The sort dropdown has no "radar" option; only the Priority Queue uses it, via sortOverride. An older persisted "radar" preference would leave the select blank and the list sorted by signal without any indication, so reset it to "newest".
-  useEffect(() => {
-    if (sortOrderPref === "radar") setSortOrder("newest");
-  }, [sortOrderPref, setSortOrder]);
+  // The order the article request uses. "radar" (the Priority sort) is not one of them: Priority is the server's ranked queue first and the rest of the articles, newest first, after it.
+  const sortOrder: SortOrder = sortPref === "radar" ? "newest" : sortPref;
   const markReadOnScroll = useUIStore((s) => s.markReadOnScroll);
   const toggleMarkReadOnScroll = useUIStore((s) => s.toggleMarkReadOnScroll);
   const toggleUnreadOnly = useUIStore((s) => s.toggleUnreadOnly);
-  const togglePriorityUnreadOnly = useUIStore((s) => s.togglePriorityUnreadOnly);
-  const toggleHideRead = priorityMode ? togglePriorityUnreadOnly : toggleUnreadOnly;
+  const toggleHideRead = toggleUnreadOnly;
+  const focusMode = useUIStore((s) => s.focusMode);
+  const toggleFocusMode = useUIStore((s) => s.toggleFocusMode);
   const setShowUnreadOnly = useUIStore((s) => s.setShowUnreadOnly);
-  const setPriorityShowUnreadOnly = useUIStore((s) => s.setPriorityShowUnreadOnly);
-  const setHideRead = priorityMode ? setPriorityShowUnreadOnly : setShowUnreadOnly;
+  const setHideRead = setShowUnreadOnly;
   const selectedEntryIds = useUIStore((s) => s.selectedEntryIds);
   const lastSelectedIndex = useUIStore((s) => s.lastSelectedIndex);
   const toggleEntrySelection = useUIStore((s) => s.toggleEntrySelection);
@@ -600,8 +756,6 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
   const [changeTypeFilter, setChangeTypeFilter] = useState("");
   // The day-divider chip currently filtering the list to its own day's articles. Local rather than persisted: it is a drill-down on one divider, not a view preference to keep.
   const [dayFocus, setDayFocus] = useState<DayFocus | null>(null);
-  // The Priority Queue is served by its own ranking endpoint, which doesn't take these filters, so its dividers show the chips as labels rather than as toggles that would do nothing.
-  const onDayFocus = priorityMode ? undefined : setDayFocus;
 
   const selectedFeed = feedsData?.items.find((s) => s.id === selectedFeedId);
   const isGitHubRepo = selectedFeed?.feed_type === "github_repo";
@@ -622,6 +776,41 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
   const tableTooNarrow = viewMode === "table" && isNarrowPane;
   const effectiveViewMode: typeof viewMode = tableTooNarrow ? "compact" : viewMode;
   const isTableView = effectiveViewMode === "table";
+  // The main list: every feed, no folder. Stories sit among its articles, and it is the one list that offers the Priority sort.
+  const mainList = !selectedFeedId && !selectedCategoryId && !virtualFolder;
+  const priorityAvailable = mainList;
+  // Priority sort: the server's ranked queue (articles and stories, grouped by day), then every other article, newest first.
+  const priorityMode = sortPref === "radar" && priorityAvailable;
+  // The queue's ranking endpoint doesn't take the day chips' filters, so its dividers show the chips as labels rather than as toggles that would do nothing.
+  const onDayFocus = priorityMode ? undefined : setDayFocus;
+  // The table's Columns / Clear filters controls portal into this toolbar slot, so the table needs no bar of its own.
+  const [tableControlsSlot, setTableControlsSlot] = useState<HTMLSpanElement | null>(null);
+
+  // The toolbar folds its controls into "⋯" one group at a time as it narrows, rather than all at once: Collapse all and sort go first, then the Hide read / Auto-read switches and the view icons. Measured from the bar itself, so it follows the reader split, the sidebar and the window alike. On phones the bar stays a scrolling strip.
+  const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null);
+  const [toolbarWidth, setToolbarWidth] = useState<number | null>(null);
+  useEffect(() => {
+    if (!toolbarEl || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => setToolbarWidth(entry.contentRect.width));
+    ro.observe(toolbarEl);
+    return () => ro.disconnect();
+  }, [toolbarEl]);
+  // The main list carries one more control (the priority cut-off), so it folds sooner.
+  const cutoffRoom = mainList && !isVisitor ? 120 : 0;
+  const TOOLBAR_FULL_WIDTH = 750 + cutoffRoom;
+  const TOOLBAR_MID_WIDTH = 570 + cutoffRoom;
+  const foldLevel: 0 | 1 | 2 =
+    isMobile || toolbarWidth == null || toolbarWidth >= TOOLBAR_FULL_WIDTH
+      ? 0
+      : toolbarWidth >= TOOLBAR_MID_WIDTH
+        ? 1
+        : 2;
+
+  // Focus has something to do in Magazine and Expanded. Compact is already one line per entry, so its switch shows but is off limits; the table has no such rows and no switch.
+  const focusApplies = effectiveViewMode === "magazine" || effectiveViewMode === "expanded";
+  const focusHint = focusApplies
+    ? "Articles and stories that clear the priority threshold keep the full row. Lower priority ones shrink to one line."
+    : "Compact already shows one line per entry.";
 
   // Fallback rows show the table's configured columns as their metadata line, so the Columns choice still applies when the table can't render. This only reads the table's persisted layout; DataTable and EntryTableView own it.
   const entriesTableLayout = useUIStore((s) => s.tables?.[ENTRIES_TABLE_ID]);
@@ -636,16 +825,10 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
       const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       return start.toISOString();
     }
-    if (virtualFolder === "last_24h") {
-      return new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-    }
-    if (virtualFolder === "this_week") {
-      return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    }
     return undefined;
   }, [virtualFolder]);
 
-  // The active chip limits the list to its own day. The later of the two `since` values wins, so the day filter never widens a folder window such as "last 24 hours".
+  // The active chip limits the list to its own day. The later of the two `since` values wins, so the day filter never widens a folder window such as "today".
   const focusWindow = useMemo(
     () => (dayFocus ? dayWindowIso(dayFocus.dayKey) : null),
     [dayFocus],
@@ -654,7 +837,7 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
   // Changing scope changes which days exist, so a chip active on a day that is no longer in the list would leave an empty pane with nothing visible to clear it.
   useEffect(() => {
     setDayFocus(null);
-  }, [selectedFeedId, selectedCategoryId, virtualFolder]);
+  }, [selectedFeedId, selectedCategoryId, virtualFolder, priorityMode]);
 
   const filters = {
     feed_id: selectedFeedId || undefined,
@@ -672,7 +855,7 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
     dedup: true,
   };
 
-  // Filter subset that defines the daily-summary cache key. Excludes time-window and sort fields (the divider's day_key captures the date) so switching between "today" / "last 24h" / "all time" doesn't invalidate the cache. Also excludes `is_read`: the summary describes the day's intel regardless of which entries the viewer has read, so the Hide Read toggle (and marking the day read) shouldn't switch to a different cache entry.
+  // Filter subset that defines the daily-summary cache key. Excludes time-window and sort fields (the divider's day_key captures the date) so switching between "today" and "all time" doesn't invalidate the cache. Also excludes `is_read`: the summary describes the day's intel regardless of which entries the viewer has read, so the Hide Read toggle (and marking the day read) shouldn't switch to a different cache entry.
   const summaryFilters: DailySummaryFilters = useMemo(
     () => ({
       feed_id: selectedFeedId || undefined,
@@ -692,19 +875,22 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
 
   // Threads marked read and cleared this session live in the UI store, so clearing one from the reader's top bar removes its row here too and returns its articles to the queue as standalone entries.
   const dismissedThreadIds = useUIStore((s) => s.dismissedThreadIds);
-  const dismissThread = useUIStore((s) => s.dismissThread);
 
-  // Priority Queue mode is served by one endpoint that ranks entries and story threads together; everywhere else uses the plain entry list. Only one of the two queries runs.
-  const priorityQuery = usePriorityQueue({
-    enabled: priorityMode,
-    unreadOnly: effectiveShowUnreadOnly,
-    withThreads,
+  // Stories sit among the main list's articles under every sort. That list comes assembled from the server (GET /entries/reading-list): stories placed, their articles withheld on every page, rows counted. A feed, category or folder is the plain article list, and so is the main list while a day chip narrows it: a chip keeps the articles that mention one entity, CVE or sector, which is a test of an article, not of a story.
+  const storyDateOrder = sortOrder === "newest" || sortOrder === "oldest" ? sortOrder : null;
+  const mergedList = mainList && !dayFocus;
+  const readingQuery = useReadingList({
+    enabled: mergedList,
+    sort: priorityMode ? "priority" : sortOrder,
+    // The table lists read articles too; its State column does the filtering.
+    unreadOnly: !isTableView && effectiveShowUnreadOnly,
     excludeThreadIds: dismissedThreadIds,
+    priorityFloor,
   });
-  const listQuery = useEntries(filters, { enabled: !priorityMode });
-  const { fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, refetch } = priorityMode
-    ? priorityQuery
-    : listQuery;
+  const listQuery = useEntries(filters, { enabled: !mergedList });
+  const pager = mergedList ? readingQuery : listQuery;
+  const { fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, refetch } = pager;
+  const listSettled = !isLoading;
 
   const markRead = useMarkRead();
   const markAllRead = useMarkAllRead();
@@ -721,12 +907,11 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
     enabled: isMobile,
   });
 
-  // Flatten pages and drop duplicate IDs (the `entries` memo below): cursor pagination can return an entry again across page boundaries (ties / null published_at), and duplicate IDs collide as React keys and as virtualizer position-cache keys, stacking two copies of the row on top of each other.
-  // Priority Queue rows, deduped by the id they carry, for the same reason. Deduping here (not separately in `entries`) keeps the rendered rows and the flat entry list indexed the same.
-  const queueRows = useMemo(() => {
-    if (!priorityMode) return [];
+  // The merged list's rows, deduped by the id they carry: pagination can return a row again across page boundaries (ties / null dates), and duplicate ids collide as React keys and as virtualizer position-cache keys, stacking two copies of a row on top of each other.
+  const serverRows = useMemo(() => {
+    if (!mergedList) return [];
     const seen = new Set<string>();
-    return (priorityQuery.data?.pages ?? [])
+    return (readingQuery.data?.pages ?? [])
       .flatMap((p) => p.items)
       .filter((row) => {
         const id = row.kind === "thread" ? row.thread?.id : row.entry?.id;
@@ -734,33 +919,84 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
         seen.add(id);
         return true;
       });
-  }, [priorityMode, priorityQuery.data]);
-
-  const entries = useMemo(() => {
-    if (priorityMode) {
-      return queueRows.flatMap((row) => (row.kind === "entry" && row.entry ? [row.entry] : []));
+  }, [mergedList, readingQuery.data]);
+  // Priority sort: which part of its day each row is in (it cleared the priority threshold, or it is lower priority), by the id its list item carries.
+  const sectionOf = useMemo(() => {
+    const map = new Map<string, "ranked" | "rest">();
+    for (const row of serverRows) {
+      const id = row.kind === "thread" ? (row.thread ? `thread-${row.thread.id}` : null) : (row.entry?.id ?? null);
+      if (id && row.section) map.set(id, row.section);
     }
+    return map;
+  }, [serverRows]);
+  const itemSection = useCallback(
+    (item: DisplayItem | ThreadItem) =>
+      sectionOf.get(item.type === "thread" ? item.key : item.type === "single" ? item.entry.id : (item.entries[0]?.id ?? "")),
+    [sectionOf],
+  );
+  // Priority sort: how many rows each day holds in each part, loaded or not (the server counts them).
+  const dayTotals = useMemo(() => {
+    const map = new Map<string, { ranked: number; lower: number; total: number }>();
+    for (const page of mergedList ? (readingQuery.data?.pages ?? []) : []) {
+      for (const d of page.days ?? []) if (d.day) map.set(d.day, d);
+    }
+    return map;
+  }, [mergedList, readingQuery.data]);
+  const queueEntries = useMemo(
+    () => serverRows.flatMap((row) => (row.kind === "entry" && row.entry ? [row.entry] : [])),
+    [serverRows],
+  );
+  const firstPage = mergedList ? readingQuery.data?.pages[0] : undefined;
+  // The system's threshold, which the cut-off follows when left on Automatic. Null when the signal engine is not surfacing: nothing has a score to cut off, so there is no control.
+  const automaticFloor = firstPage?.radar_threshold ?? null;
+  const showPriorityFloor = mergedList && !isVisitor && automaticFloor != null;
+
+  // Every article with a row of its own, in list order. Range selection and the reader's steps count in this.
+  const entries = useMemo(() => {
+    if (mergedList) return queueEntries;
+    // Drop duplicate ids, for the same reason as above.
     const raw = listQuery.data?.pages.flatMap((p) => p.items) ?? [];
     const seen = new Set<string>();
     return raw.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
-  }, [priorityMode, queueRows, listQuery.data]);
+  }, [mergedList, queueEntries, listQuery.data]);
+
+  // A story acts like an article made of many: Starred and Bookmarked list the stories this user starred or bookmarked as story rows beside the articles. (Table view lists articles only.)
+  const threadFolder =
+    !isTableView && (virtualFolder === "starred" || virtualFolder === "bookmarked");
+  const folderThreadQuery = useThreadList(
+    {
+      starred: virtualFolder === "starred" || undefined,
+      bookmarked: virtualFolder === "bookmarked" || undefined,
+    },
+    { enabled: threadFolder },
+  );
+  const folderThreads = useMemo(
+    () =>
+      threadFolder
+        ? (folderThreadQuery.data?.threads ?? []).filter((t) => !dismissedThreadIds.includes(t.id))
+        : [],
+    [threadFolder, folderThreadQuery.data, dismissedThreadIds],
+  );
+  // Rows on screen. A story is a row of its own and is not in `entries`, so a list holding only stories has zero entries but is not empty.
+  const rowCount = mergedList ? serverRows.length : entries.length + folderThreads.length;
+
+  // Re-evaluate the fallback when the user navigates to a different scope.
+  // This must be declared before the fallback effect below. When the new scope's unread result is already cached and empty, both effects run in the same commit; in the other order the fallback's `true` is overwritten by this `false`, the store value ends where it started, nothing re-renders, and the list stays blank.
+  useEffect(() => {
+    setUnreadFallbackActive(false);
+  }, [selectedFeedId, selectedCategoryId, virtualFolder, priorityMode, setUnreadFallbackActive]);
 
   // When the current view has no unread entries, fall back to showing all without overwriting the user's persisted "Hide Read" preference.
   useEffect(() => {
-    if (!isTableView && !isLoading && entries.length === 0 && hideReadPref && !unreadFallbackActive) {
+    if (!isTableView && listSettled && rowCount === 0 && hideReadPref && !unreadFallbackActive) {
       setUnreadFallbackActive(true);
     }
-  }, [isTableView, isLoading, entries.length, hideReadPref, unreadFallbackActive, setUnreadFallbackActive]);
+  }, [isTableView, listSettled, rowCount, hideReadPref, unreadFallbackActive, setUnreadFallbackActive]);
 
-  // Re-evaluate the fallback when the user navigates to a different scope.
-  useEffect(() => {
-    setUnreadFallbackActive(false);
-  }, [selectedFeedId, selectedCategoryId, virtualFolder, setUnreadFallbackActive]);
-
-  // Hide Read is on, but this scope has no unread left, so the list is showing read entries anyway. Without a banner that looks like a broken toggle: every entry is marked read, yet the list is still full.
-  // `entries.length > 0` matters: a scope with no entries at all also triggers the fallback, and "you're all caught up" over an empty list would be wrong.
+  // Hide Read is on, but this scope has no unread left, so the list is showing read entries anyway. The toggle says "(paused)" and its hint explains why, or it would look broken: every entry is marked read, yet the list is still full.
+  // `rowCount > 0` matters: a scope with no entries at all also triggers the fallback, and "you're all caught up" over an empty list would be wrong.
   const caughtUpFallback =
-    hideReadPref && unreadFallbackActive && !isTableView && !isLoading && entries.length > 0;
+    hideReadPref && unreadFallbackActive && !isTableView && listSettled && rowCount > 0;
 
   // Mobile: continuously record list scroll position so we can restore it when the reader closes (CSS display:none resets scrollTop on re-show).
   useEffect(() => {
@@ -795,35 +1031,117 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
   const expandAllDays = useUIStore((s) => s.expandAllDays);
   const mergeCollapsedDays = useUIStore((s) => s.mergeCollapsedDays);
   const collapsedDays = useMemo(() => new Set(collapsedDaysArr), [collapsedDaysArr]);
-  const displayItems = useMemo(
-    () => groupConsecutiveEntries(entries),
-    [entries],
+  // Stories sit among the articles by date when the list is date-sorted; with any other sort they lead it.
+  const threadDateOrder = storyDateOrder;
+  // The rows in list order, before day dividers: articles (consecutive CVE entries from one feed as a group) and stories. The main list's rows come placed by the server. Starred and Bookmarked place their saved stories by date here.
+  const listItems = useMemo<(DisplayItem | ThreadItem)[]>(() => {
+    if (!mergedList) return interleaveThreadsByDate(groupConsecutiveEntries(entries), folderThreads, threadDateOrder);
+    // One run of rows at a time, so a CVE group never spans the two parts of a day under the Priority sort.
+    const out: (DisplayItem | ThreadItem)[] = [];
+    let run: typeof serverRows = [];
+    let seen = 0;
+    const flush = () => {
+      for (const item of queueItems(run)) {
+        out.push(item.type === "thread" ? item : { ...item, flatIndex: item.flatIndex + seen });
+      }
+      seen += run.filter((row) => row.kind === "entry" && row.entry).length;
+      run = [];
+    };
+    for (const row of serverRows) {
+      if (run.length > 0 && run[0].section !== row.section) flush();
+      run.push(row);
+    }
+    flush();
+    return out;
+  }, [mergedList, serverRows, entries, folderThreads, threadDateOrder]);
+  // The heading over a day's lower-priority rows under the Priority sort.
+  const lowerLabel = useCallback(
+    (dayKey: string | null, loaded?: number) => {
+      const n = (dayKey ? dayTotals.get(dayKey)?.lower : undefined) ?? loaded;
+      return n != null ? `Lower priority · ${n.toLocaleString()}` : "Lower priority";
+    },
+    [dayTotals],
   );
 
-  // Day dividers only make sense when entries are date-ordered
-  const showDividers = sortOrder === "newest" || sortOrder === "oldest";
-  const { data: totalCount } = useEntriesCount(filters);
-  // Threads render collapsed by default: the row stands for the whole thread, and the user expands it to see the thread's timeline.
-  const [expandedThreads, setExpandedThreads] = useState<Set<string>>(new Set());
-  const virtualItems2D = useMemo<QueueItem[]>(() => {
-    // The queue arrives already ranked with threads already grouped; only the CVE grouping is left to do. Day dividers don't apply: it isn't date-ordered.
-    if (priorityMode) return queueItems(queueRows);
-    const withDividers = injectDayDividers(displayItems, showDividers);
-    return filterCollapsedDays(withDividers, collapsedDays);
-  }, [priorityMode, queueRows, displayItems, showDividers, collapsedDays]);
+  // Day dividers only make sense when entries are date-ordered. Watched, Bookmarked and Starred are saved collections, so they list as one run with no dividers.
+  const showDividers = !showsAllArticles && (sortOrder === "newest" || sortOrder === "oldest");
+  // The queue always arrives grouped by day.
+  const dividersShown = priorityMode || showDividers;
+  // Rows in the whole list, for the day dividers' progress. The merged list's count comes with its first page: a story is one row and the articles it holds are not counted.
+  const { data: articleCount } = useEntriesCount(filters, !mergedList);
+  const totalCount = mergedList ? (firstPage?.total ?? undefined) : articleCount;
+  const virtualItems2D = useMemo<ListItem[]>(() => {
+    // The rows arrive in order with stories already folded; what's left is the CVE grouping and the day dividers. A story files under the day of its newest article, the same day the server grouped it by.
+    const dated = filterCollapsedDays(injectDayDividers(listItems, dividersShown), collapsedDays);
+    if (!priorityMode) return dated;
+    // Priority sort: under each day, the rows that cleared the threshold, a heading, then the lower-priority rows. A day with only one kind has nothing to tell apart, so it gets no heading. The divider counts the whole day, not just what has loaded.
+    const out: ListItem[] = [];
+    let dayKey: string | null = null;
+    let hasRanked = false;
+    let headed = false;
+    for (const item of dated) {
+      if (item.type === "divider") {
+        dayKey = item.dayKey;
+        hasRanked = false;
+        headed = false;
+        const total = dayTotals.get(item.dayKey)?.total;
+        out.push(total != null ? { ...item, dayCount: total } : item);
+        continue;
+      }
+      const section = itemSection(item);
+      if (section === "ranked") hasRanked = true;
+      else if (section === "rest" && hasRanked && !headed) {
+        headed = true;
+        out.push({ type: "section", key: `lower-${dayKey ?? "undated"}`, label: lowerLabel(dayKey) });
+      }
+      out.push(item);
+    }
+    return out;
+  }, [listItems, dividersShown, collapsedDays, priorityMode, dayTotals, itemSection, lowerLabel]);
   const magazineItems = useMemo<(MagazineItem | DayDividerItem)[]>(() => {
     if (effectiveViewMode !== "magazine") return [];
     // Built from the queue rows, not from `entries`: the endpoint leaves out every article a thread groups, so a grid built from the entry list would drop a whole story (both the thread card and its articles).
-    const items: MagazineItem[] = priorityMode
-      ? magazineQueueItems(queueRows)
-      : entries.map((entry, i) => ({ type: "single" as const, entry, flatIndex: i }));
+    const items: MagazineItem[] = mergedList
+      ? magazineQueueItems(serverRows)
+      : interleaveThreadsByDate(
+          entries.map((entry, i) => ({ type: "single" as const, entry, flatIndex: i })),
+          folderThreads,
+          threadDateOrder,
+        );
     return filterCollapsedDays(
-      injectDayDividers(items, showDividers),
+      injectDayDividers(items, dividersShown),
       collapsedDays,
     );
-  }, [priorityMode, queueRows, entries, effectiveViewMode, showDividers, collapsedDays]);
+  }, [mergedList, serverRows, entries, folderThreads, threadDateOrder, effectiveViewMode, dividersShown, collapsedDays]);
 
-  // Every day key rendered by the active view, used by the collapse-all / expand-all toolbar toggle. Derived from the same item list the view renders (collapse filtering keeps the dividers) so the key set matches what's on screen. Magazine renders ungrouped singles while the list renders CVE-grouped items, and a group can span midnight, so the two views can show different day dividers; reading from the wrong one would leave some days expanded. In the Priority Queue the list has no dividers (it isn't date-ordered) while magazine would date a thread by its latest article; in practice the queue's forced "radar" sort turns dividers off in both.
+  // The magazine grid, a day at a time. With Focus on, the day's stories and scored articles are cards and its other articles are one-line rows across the grid under them. Without day dividers there is no group to gather those rows under, so the items keep their order and each run of them becomes a full-width list where it falls. With Focus off every item is a card.
+  const magazineSections = useMemo<MagazineSection[]>(() => {
+    const byDay = magazineItems.some((it) => it.type === "divider");
+    const sections: MagazineSection[] = [];
+    const open = (divider: DayDividerItem | null) => {
+      sections.push({ key: divider ? `day-${divider.dayKey}` : `run-${sections.length}`, divider, featured: [], lower: [], briefs: [] });
+    };
+    for (const item of magazineItems) {
+      if (item.type === "divider") {
+        // Priority sort: the divider counts the whole day, not just what has loaded.
+        const total = priorityMode ? dayTotals.get(item.dayKey)?.total : undefined;
+        open(total != null ? { ...item, dayCount: total } : item);
+        continue;
+      }
+      // Focus: a card means the row cleared the priority threshold, article or story alike.
+      const brief = focusMode && (item.type === "single" ? item.entry.priority_score == null : item.score == null);
+      const last = sections[sections.length - 1];
+      if (!last || (!byDay && !brief && last.briefs.length > 0)) open(null);
+      const section = sections[sections.length - 1];
+      if (brief) section.briefs.push(item);
+      // Priority sort with Focus off: the day's lower-priority rows are cards too, under their own heading.
+      else if (priorityMode && itemSection(item) === "rest") section.lower.push(item);
+      else section.featured.push(item);
+    }
+    return sections;
+  }, [magazineItems, focusMode, priorityMode, dayTotals, itemSection]);
+
+  // Every day key rendered by the active view, used by the collapse-all / expand-all toolbar toggle. Derived from the same item list the view renders (collapse filtering keeps the dividers) so the key set matches what's on screen. Magazine renders ungrouped singles while the list renders CVE-grouped items, and a group can span midnight, so the two views can show different day dividers; reading from the wrong one would leave some days expanded. In the Priority Queue both views date a thread by its newest article, matching the day the server grouped it under.
   const activeDividerItems = effectiveViewMode === "magazine" ? magazineItems : virtualItems2D;
   const allDayKeys = useMemo(
     () =>
@@ -862,8 +1180,52 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
     clearEntrySelection();
   }, [selectedFeedId, selectedCategoryId, virtualFolder, clearEntrySelection]);
 
-  // Virtual scrolling for compact/expanded views
-  const baseSize = effectiveViewMode === "compact" ? 56 : 130;
+  // Whether the list is narrower than the width at which line 1 of a row stacks (the same 900px the row's container query uses). Tracked as a boolean so dragging the pane edge re-renders the list only when it crosses the line.
+  const [listNarrow, setListNarrow] = useState(isMobile || isNarrowPane);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => setListNarrow(entry.contentRect.width <= ROW_STACK_WIDTH));
+    ro.observe(el);
+    return () => ro.disconnect();
+    // The three views each mount their own scroll element.
+  }, [effectiveViewMode, isLoading]);
+
+  // Virtual scrolling for compact/expanded views. Stories and articles share one anatomy, so one estimate covers both.
+  const compactRows = effectiveViewMode === "compact";
+  // Focus, Expanded view: an article with no priority score is a brief, drawn as a one-line (compact) row. Table-fallback rows are compact already.
+  const briefRows = focusMode && effectiveViewMode === "expanded";
+  // Focus: an article with no score to show is a brief. Under the Priority sort those are the rows after the ranked ones.
+  const isBrief = (entry: Entry) => briefRows && entry.priority_score == null;
+  // Stable between renders, so the memoized group row holds.
+  const rowMode = useCallback(
+    (entry: Entry): "compact" | "expanded" =>
+      effectiveViewMode === "compact" || (briefRows && entry.priority_score == null) ? "compact" : "expanded",
+    [effectiveViewMode, briefRows],
+  );
+  const stackedTitleLines = (title: string | null | undefined, perLine: number) =>
+    Math.min(2, Math.max(1, Math.ceil((title?.length ?? 0) / perLine)));
+  /** A one-line row. Wide, it is one fixed line whatever it carries. Narrow, it stacks: padding (16) + border + source line (18) + title (17 a line, up to two) + the signal line. */
+  const oneLineSize = (title: string | null | undefined, hasSignal: boolean) =>
+    listNarrow ? 38 + stackedTitleLines(title, 34) * 17 + (hasSignal ? 23 : 0) : ONE_LINE_ROW_HEIGHT;
+  /** A full Expanded row: padding (24) + border, line 1 (one 21px line; narrow, the source line and a title of up to two lines), the summary (two lines), the signal line. */
+  const fullSize = (title: string | null | undefined, hasSummary: boolean, hasThirdLine: boolean) =>
+    25 +
+    (listNarrow ? 21 + stackedTitleLines(title, 28) * 21 : 21) +
+    (hasSummary ? 41 : 0) +
+    (hasThirdLine ? 25 : 0);
+  const baseSize = compactRows ? oneLineSize(null, true) : fullSize(null, true, true);
+  const entrySize = (entry: Entry) => {
+    const hasSignal = entryHasSignalLine(entry, intelBadges?.[entry.id]);
+    // A table-fallback row carries the column line as well: title, columns, signal.
+    if (metaColumnKeys.length > 0) return 38 + stackedTitleLines(entry.title, 34) * 17 + (hasSignal ? 23 : 0);
+    if (compactRows || isBrief(entry)) return oneLineSize(entry.title, hasSignal);
+    return fullSize(
+      entry.title,
+      showEntryPreview && !!entry.summary,
+      hasSignal || !!entry.author || !!entry.word_count,
+    );
+  };
   const virtualizer = useVirtualizer({
     count: virtualItems2D.length,
     getScrollElement: () => scrollRef.current,
@@ -871,29 +1233,17 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
       const item = virtualItems2D[index];
       if (!item) return baseSize;
       if (item.type === "divider") return 32;
+      if (item.type === "section") return SECTION_ROW_HEIGHT;
       if (item.type === "thread") {
-        // Collapsed, the row is one line; expanded, it shows the thread's timeline (roughly one row per day of coverage rather than one per article), estimated from the article count capped at 8.
-        if (!expandedThreads.has(item.key)) return 46;
-        return 44 + Math.min(item.thread.entry_count, 8) * 62;
+        // Focus: a story under the priority threshold (no score) is a one-line row, like an unscored article.
+        return compactRows || (briefRows && item.score == null)
+          ? oneLineSize(item.thread.title, true)
+          : fullSize(item.thread.title, showEntryPreview && !!item.thread.summary, true);
       }
-      if (item.type === "single") {
-        const counts = intelBadges?.[item.entry.id];
-        const hasIntel = !!(counts?.total || counts?.rules || counts?.pir_matches?.length);
-        const intelHeight = hasIntel ? 24 : 0;
-        if (effectiveViewMode === "compact") return 56 + intelHeight;
-        // Estimate based on content: title length affects wrapping, summary adds ~40px
-        const titleLen = item.entry.title?.length ?? 0;
-        const hasSummary = !!item.entry.summary;
-        // Base: header(20) + title(20) + meta(20) + padding(24) = ~84
-        // Long titles (>80 chars) likely wrap: +20 per extra line
-        const titleLines = Math.ceil(titleLen / 80);
-        const titleHeight = titleLines * 20;
-        const summaryHeight = hasSummary ? 40 : 0;
-        return 64 + titleHeight + summaryHeight + intelHeight;
-      }
+      if (item.type === "single") return entrySize(item.entry);
       // Collapsed group row is slightly taller; expanded = bar + N entries
       if (expandedGroups.has(item.flatIndex)) {
-        return 32 + item.entries.length * baseSize;
+        return 32 + item.entries.reduce((sum, en) => sum + entrySize(en), 0);
       }
       return 120;
     },
@@ -902,15 +1252,15 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
       const item = virtualItems2D[index];
       if (!item) return index;
       if (item.type === "divider") return `divider-${item.dayKey}`;
-      if (item.type === "thread") return item.key;
+      if (item.type === "thread" || item.type === "section") return item.key;
       return item.type === "single" ? item.entry.id : `group-${item.flatIndex}`;
     },
   });
 
-  // Re-measure all items when view mode, expanded groups/threads, or divider list change
+  // Re-measure all items when view mode, Focus, expanded groups, or divider list change
   useEffect(() => {
     virtualizer.measure();
-  }, [effectiveViewMode, expandedGroups, expandedThreads, virtualItems2D.length, virtualizer]);
+  }, [effectiveViewMode, focusMode, listNarrow, expandedGroups, virtualItems2D.length, virtualizer]);
 
   // When async content (intel badges) loads, force visible elements to re-measure via the DOM. This is more reliable than measure(), which only resets estimates.
   const scrollContainerRef = scrollRef;
@@ -925,6 +1275,13 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
     });
   }, [intelBadges, virtualizer, scrollContainerRef]);
 
+
+  // Magazine loads more as it scrolls. A page can add nothing to the grid (every article on it already sits in the queue or in a story), and a short grid may not scroll at all, so also load on whenever the end of the grid is in view.
+  useEffect(() => {
+    if (effectiveViewMode !== "magazine" || !hasNextPage || isFetchingNextPage) return;
+    const el = scrollRef.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 400) fetchNextPage();
+  }, [effectiveViewMode, hasNextPage, isFetchingNextPage, fetchNextPage, rowCount]);
 
   // Infinite scroll: fetch more when nearing the end of the virtual list
   const virtualItems = virtualizer.getVirtualItems();
@@ -973,16 +1330,66 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
     if (currentIndex <= 0) return; // Nothing above if first or not found
     const aboveIds = entries.slice(0, currentIndex).filter((e) => !e.is_read).map((e) => e.id);
     if (aboveIds.length === 0) return;
-    bulkAction.mutate({ entry_ids: aboveIds, action: "read" });
+    bulkAction.mutate(
+      { entry_ids: aboveIds, action: "read" },
+      {
+        onSuccess: () =>
+          toastMarkedRead(aboveIds.length, () =>
+            bulkAction.mutateAsync({ entry_ids: aboveIds, action: "unread" }),
+          ),
+      },
+    );
   }, [entries, selectedEntryId, bulkAction]);
+
+  // What "Mark read" covers: exactly what this view lists. The Priority sort lists the same articles as Newest, in another order, so it marks the same ones.
+  const markScope: MarkAllReadScope = useMemo(
+    () => ({
+      feed_id: selectedFeedId || undefined,
+      category_id: selectedCategoryId || undefined,
+      is_starred: virtualFolder === "starred" || undefined,
+      is_bookmarked: virtualFolder === "bookmarked" || undefined,
+      watched: virtualFolder === "watched" || undefined,
+      change_type: changeTypeFilter || undefined,
+      since: filters.since || undefined,
+      before: filters.before || undefined,
+    }),
+    [selectedFeedId, selectedCategoryId, virtualFolder, changeTypeFilter, filters.since, filters.before],
+  );
+  // "Older than today" = the same scope, cut off at local midnight (or the view's own earlier end).
+  const olderScope: MarkAllReadScope = useMemo(() => {
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    const cut = midnight.toISOString();
+    return { ...markScope, before: markScope.before && markScope.before < cut ? markScope.before : cut };
+  }, [markScope]);
+
+  // Counts load only while the menu is open. dedup is off so the number matches what gets marked (duplicate copies are marked too).
+  const [markMenuOpen, setMarkMenuOpen] = useState(false);
+  const countEnabled = markMenuOpen && !isVisitor;
+  const { data: allCount } = useEntriesCount({ ...markScope, is_read: false, dedup: false }, countEnabled);
+  const { data: olderCount } = useEntriesCount({ ...olderScope, is_read: false, dedup: false }, countEnabled);
+  // Unread rows in the ranked queue, shown beside "Priority" in the sort menu. A visitor has read nothing, so the number would mean nothing.
+  const queueCount = usePriorityQueueCount(priorityFloor);
+  const priorityCountLabel = !isVisitor && queueCount > 0 ? queueCount.toLocaleString() : undefined;
+  // What the sort control shows: Priority only where it is in effect.
+  const shownSort: SortOrder = priorityMode ? "radar" : sortOrder;
+  const aboveCount = useMemo(() => {
+    if (!markMenuOpen) return 0;
+    const idx = entries.findIndex((e) => e.id === selectedEntryId);
+    return idx > 0 ? entries.slice(0, idx).filter((e) => !e.is_read).length : 0;
+  }, [markMenuOpen, entries, selectedEntryId]);
 
   // "Above" only means something with an entry selected that isn't the first.
   const canMarkAbove = !!selectedEntryId && entries.findIndex((e) => e.id === selectedEntryId) > 0;
 
-  // Build a flat navigation list from display items (for keyboard nav)
+  // The rows in the order the reader steps through them, which is the order they are listed in.
+  const stepItems = listItems;
+
+  // Build a flat navigation list of the articles (for keyboard nav)
   const navEntries = useMemo(() => {
     const result: Entry[] = [];
-    for (const item of displayItems) {
+    for (const item of stepItems) {
+      if (item.type === "thread") continue;
       if (item.type === "single") {
         result.push(item.entry);
       } else {
@@ -995,26 +1402,37 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
       }
     }
     return result;
-  }, [displayItems, expandedGroups]);
+  }, [stepItems, expandedGroups]);
 
   // Sync navigation list to store for prev/next buttons in reader
   const setEntryNavigationIds = useUIStore((s) => s.setEntryNavigationIds);
+  const setReaderNavKeys = useUIStore((s) => s.setReaderNavKeys);
   useEffect(() => {
-    const ids = navEntries.map((e) => e.id);
-    setEntryNavigationIds(ids);
-  }, [navEntries, setEntryNavigationIds]);
+    setEntryNavigationIds(navEntries.map((e) => e.id));
+    // A story is a row of its own, so the reader's ‹ › and j/k step onto it where it sits among the articles.
+    setReaderNavKeys(
+      stepItems.flatMap((item) => {
+        if (item.type === "thread") return [threadNavKey(item.thread.slug)];
+        if (item.type === "single") return [item.entry.id];
+        return expandedGroups.has(item.flatIndex) ? item.entries.map((en) => en.id) : [item.entries[0].id];
+      }),
+    );
+  }, [navEntries, stepItems, expandedGroups, setEntryNavigationIds, setReaderNavKeys]);
 
   // Keyboard navigation
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      // A <select> counts as typing too. Without it, keystrokes in any dropdown in a modal above this list reach the list: with a feed's "Poll interval" focused, j/k and the arrows navigated the list behind the dialog, s starred, m marked read and Enter opened an article.
+      // A <select> (native, or the themed Select's trigger) counts as typing too. Without it, keystrokes in any dropdown in a modal above this list reach the list: with a feed's "Poll interval" focused, j/k and the arrows navigated the list behind the dialog, s starred, m marked read and Enter opened an article.
       if (
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement ||
+        target?.closest?.("[data-select]") ||
         target?.isContentEditable
       ) return;
+      // A modified key (⌘S, Ctrl+B) belongs to the browser, not to a list shortcut.
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       // Enter on a focused external link means "follow it". Without this the shortcut below calls preventDefault() on the keypress and opens the selected entry's own URL instead; the link never fires, and neither does the external-link confirmation that guards it. Links within the app are not affected.
       if (e.key === "Enter") {
@@ -1038,8 +1456,27 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
           return false;
         });
 
-      // Step by list order, falling back to the visit history: with auto-read on, the article you just came from is already gone from a Hide Read list, so list indexes alone can't step backward.
+      const findThreadIdx = (slug: string) =>
+        virtualItems2D.findIndex((di) => di.type === "thread" && di.thread.slug === slug);
+
+      // Step through the rows as listed, stories included, so j/k land on a story row as they do on an article (and work while a story is open). For articles, fall back to the visit history: with auto-read on, the article you just came from is already gone from a Hide Read list, so list indexes alone can't step backward.
       const step = (direction: "prev" | "next") => {
+        const currentKey = selectedThreadSlug ? threadNavKey(selectedThreadSlug) : selectedEntryId;
+        const nextKey = adjacentNavKey(direction, currentKey, readerNavKeys);
+        if (nextKey) {
+          const target = parseNavKey(nextKey);
+          if (target.kind === "thread") {
+            setSelectedThread(target.slug);
+            const idx = findThreadIdx(target.slug);
+            if (idx >= 0) virtualizer.scrollToIndex(idx, { align: "auto" });
+          } else {
+            setSelectedEntry(target.id);
+            const idx = findItemIdx(target.id);
+            if (idx >= 0) virtualizer.scrollToIndex(idx, { align: "auto" });
+          }
+          return;
+        }
+        if (selectedThreadSlug) return;
         const targetId = adjacentEntryId(
           direction,
           selectedEntryId,
@@ -1052,6 +1489,9 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
         const diIdx = findItemIdx(targetId);
         if (diIdx >= 0) virtualizer.scrollToIndex(diIdx, { align: "auto" });
       };
+
+      // s / b / m act on the docked article when one is open beside a story or article (its toggles show these keys), else on the selected one.
+      const keyTarget = storyDockEntryId ?? selectedEntryId;
 
       if (e.key === "j" || e.key === "ArrowDown") {
         e.preventDefault();
@@ -1066,16 +1506,16 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
         if (current?.url) openExternalUrl(current.url, { features: "noopener" });
       } else if (e.key === "s") {
         e.preventDefault();
-        if (selectedEntryId) toggleStar.mutate(selectedEntryId);
+        if (keyTarget) toggleStar.mutate(keyTarget);
       } else if (e.key === "b") {
         e.preventDefault();
-        if (selectedEntryId) toggleBookmark.mutate(selectedEntryId);
+        if (keyTarget) toggleBookmark.mutate(keyTarget);
       } else if (e.key === "M" && e.shiftKey) {
         e.preventDefault();
         handleMarkAboveAsRead();
       } else if (e.key === "m") {
         e.preventDefault();
-        if (selectedEntryId) markRead.mutate(selectedEntryId);
+        if (keyTarget) markRead.mutate(keyTarget);
       } else if (e.key === "x") {
         // Toggle checkbox for current entry (a visitor has no bulk actions)
         e.preventDefault();
@@ -1091,6 +1531,100 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
     return () => window.removeEventListener("keydown", handler);
   });
 
+  // One cell of the magazine grid: a day divider, a story card or an article card.
+  const renderMagazineItem = (item: MagazineItem | DayDividerItem) => {
+    if (item.type === "divider") {
+      const isCollapsed = collapsedDays.has(item.dayKey);
+      return (
+        <div
+          key={`divider-${item.dayKey}`}
+          className={`${styles.dayDivider} ${styles.dayDividerMagazine}`}
+        >
+          <Hint title={isCollapsed ? "Expand day" : "Collapse day"}>
+            <button
+              type="button"
+              className={styles.dayDividerToggle}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleDayCollapsed(item.dayKey);
+              }}
+              aria-label={isCollapsed ? "Expand day" : "Collapse day"}
+              aria-expanded={!isCollapsed}
+            >
+              <span className={isCollapsed ? styles.dayDividerCaretCollapsed : styles.dayDividerCaret}><IconChevronDown size={14} stroke={1.75} aria-hidden /></span>
+            </button>
+          </Hint>
+          <span className={styles.dayDividerLabel}>{item.label}</span>
+          <span className={styles.dayDividerDot}>·</span>
+          <span className={styles.dayDividerCount}>
+            {item.dayCount}
+            <span className={styles.dayDividerCountEntries}>
+              {" "}{item.dayCount === 1 ? "entry" : "entries"}
+            </span>
+          </span>
+          {!priorityMode && totalCount != null && totalCount > 0 && item.cumulativeIndex > 0 && (
+            <>
+              <span className={styles.dayDividerDot}>·</span>
+              <span className={styles.dayDividerProgress}>
+                {item.cumulativeIndex.toLocaleString()} / {totalCount.toLocaleString()}
+              </span>
+            </>
+          )}
+          {/* Visitors: no read state to mark, no AI summary. */}
+          {!isVisitor && (<>
+          {/* Marks every article published that day, including the ones folded into its stories. Under every sort a divider covers its whole day, so the button always matches what the day lists. */}
+          <MarkDayReadButton
+            dayKey={item.dayKey}
+            dayCount={item.dayCount}
+            feedId={summaryFilters.feed_id}
+            categoryId={summaryFilters.category_id}
+          />
+          <DayDividerSummary
+            dayKey={item.dayKey}
+            dayCount={item.dayCount}
+            filters={summaryFilters}
+            label={item.label}
+          />
+          </>)}
+          <DayIntelChips
+            dayKey={item.dayKey}
+            filters={summaryFilters}
+            focus={dayFocus}
+            onFocus={onDayFocus}
+          />
+        </div>
+      );
+    }
+    if (item.type === "thread") {
+      // No expand-in-place here: the thread's timeline is a vertical list that fits a row, not a card. Clicking the card opens the story.
+      return (
+        <MagazineThreadCard
+          key={item.key}
+          thread={item.thread}
+          score={item.score}
+          isSelected={selectedThreadSlug === item.thread.slug}
+          onOpen={() => setSelectedThread(item.thread.slug)}
+        />
+      );
+    }
+    if (item.type !== "single") return null;
+    return (
+      <MagazineCard
+        key={item.entry.id}
+        entry={item.entry}
+        isSelected={selectedEntryId === item.entry.id}
+        isChecked={selectedEntryIds.has(item.entry.id)}
+        bulkMode={bulkMode}
+        onClick={() => handleEntryClick(item.entry)}
+        onCheck={(e) => handleCheckboxClick(item.flatIndex, item.entry.id, e)}
+        intelCounts={intelBadges?.[item.entry.id]}
+        intelMode={feedIntelMap[item.entry.feed_id]?.mode}
+        aiAnalysis={feedIntelMap[item.entry.feed_id]?.ai}
+        autoExtract={feedIntelMap[item.entry.feed_id]?.auto}
+      />
+    );
+  };
+
   return (
     <div className={styles.container} role="region" aria-label="Entry list">
       {bulkMode ? (
@@ -1101,198 +1635,211 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
           onClearSelection={() => { clearEntrySelection(); setBatchResult(null); }}
         />
       ) : (
-        <div className={styles.toolbar}>
+        <div className={styles.toolbar} ref={setToolbarEl}>
           <div className={styles.toolbarLeft}>
             {!isVisitor && <MarkReadSplitButton
-              onMarkAll={() => markAllRead.mutate(
-                sortOverride === "radar"
-                  ? { radar_only: true }
-                  : {
-                      feed_id: selectedFeedId || undefined,
-                      category_id: selectedCategoryId || undefined,
-                    }
-              )}
+              onMarkAll={() => markAllRead.mutate(markScope)}
               onMarkAbove={handleMarkAboveAsRead}
+              onMarkOlder={() => markAllRead.mutate(olderScope)}
               canMarkAbove={canMarkAbove}
+              counts={{
+                all: allCount,
+                above: aboveCount,
+                older: olderCount,
+              }}
+              onOpenChange={setMarkMenuOpen}
             />}
-            {!isNarrowPane && !isTableView && showDividers && allDayKeys.length > 0 && (
+            {foldLevel === 0 && !isTableView && dividersShown && allDayKeys.length > 0 && (
               <button
-                className={styles.toolbarBtn}
+                type="button"
+                className={styles.toolbarGhost}
                 onClick={toggleAllDays}
                 title={allDaysCollapsed ? "Expand all days" : "Collapse all days"}
               >
-                {allDaysCollapsed ? "Expand All" : "Collapse All"}
+                {allDaysCollapsed ? <IconFoldDown size={14} stroke={1.75} aria-hidden /> : <IconFoldUp size={14} stroke={1.75} aria-hidden />}
+                {allDaysCollapsed ? "Expand all" : "Collapse all"}
               </button>
             )}
           </div>
           <div className={styles.toolbarRight}>
-            {/* Narrow pane (reader open): the secondary controls move into a menu rather than scrolling off the edge of a strip with a hidden scrollbar, where they are hard to reach. */}
-            {isNarrowPane ? (
-              <ToolbarDropdown
-                label="More"
-                icon={
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                    <circle cx="12" cy="5" r="1" />
-                    <circle cx="12" cy="12" r="1" />
-                    <circle cx="12" cy="19" r="1" />
-                  </svg>
-                }
-              >
-                {/* "Mark above read" is on the Mark read split button at both widths, so it isn't repeated here. */}
-                {!isTableView && showDividers && allDayKeys.length > 0 && (
-                  <DropdownItem
-                    label={allDaysCollapsed ? "Expand all days" : "Collapse all days"}
-                    onClick={toggleAllDays}
-                  />
-                )}
-                {!isTableView && !isVisitor && (
-                  <DropdownItem
-                    label={
-                      caughtUpFallback
-                        ? "Hide read entries (paused: nothing unread)"
-                        : effectiveShowUnreadOnly
-                          ? "Show read entries"
-                          : "Hide read entries"
-                    }
-                    onClick={toggleHideRead}
-                  />
-                )}
-                {!isVisitor && (
-                <DropdownItem
-                  label={markReadOnScroll ? "Auto-read: on" : "Auto-read: off"}
-                  onClick={toggleMarkReadOnScroll}
-                />
-                )}
-                <div className={styles.toolbarMenuField}>
-                  <label htmlFor="entrylist-sort-narrow">Sort</label>
-                  <select
-                    id="entrylist-sort-narrow"
-                    value={sortOrder}
-                    onChange={(e) => setSortOrder(e.target.value as SortOrder)}
-                    className={styles.viewSelect}
-                    disabled={sortOverride != null}
-                  >
-                    <option value="newest">Newest</option>
-                    <option value="oldest">Oldest</option>
-                    <option value="shortest">Shortest</option>
-                    <option value="longest">Longest</option>
-                    <option value="title_asc">Title A-Z</option>
-                    <option value="title_desc">Title Z-A</option>
-                  </select>
-                </div>
-                <div className={styles.toolbarMenuField}>
-                  <label htmlFor="entrylist-view-narrow">View</label>
-                  <select
-                    id="entrylist-view-narrow"
-                    value={viewMode}
-                    onChange={(e) => setViewMode(e.target.value as ViewMode)}
-                    className={styles.viewSelect}
-                  >
-                    <option value="compact">Compact</option>
-                    <option value="expanded">Expanded</option>
-                    <option value="magazine">Magazine</option>
-                    <option value="table">Table</option>
-                  </select>
-                </div>
-                {tableTooNarrow && (
-                  <div className={styles.toolbarMenuNote}>
-                    Table view resumes when the list is wider than {TABLE_MIN_WIDTH}px.
-                  </div>
-                )}
-              </ToolbarDropdown>
-            ) : (
-              <>
-            {/* Hide Read stays hidden in table view, where the table's State column filter handles read/unread. Auto-read applies everywhere. */}
-            {!isTableView && !isVisitor && (
-              <button
-                className={`${styles.toolbarBtn} ${effectiveShowUnreadOnly ? styles.toolbarBtnActive : ""} ${caughtUpFallback ? styles.toolbarBtnPaused : ""}`}
-                onClick={toggleHideRead}
-                title={
+            {/* Hide read stays hidden in table view, where the table's State column filter handles read/unread. Auto-read applies everywhere. The dot shows the switch state: filled accent when on, grey when off, an accent ring when Hide read is on but paused. */}
+            {foldLevel < 2 && !isTableView && !isVisitor && !showsAllArticles && (
+              <Hint
+                title={caughtUpFallback ? "You’re all caught up" : "Hide read"}
+                body={
                   caughtUpFallback
-                    ? "Nothing is unread here. Hide Read is paused so the list is not empty."
-                    : undefined
+                    ? "Nothing is unread here, so Hide read is paused and every entry is showing."
+                    : "Shows only articles you haven’t read yet."
                 }
               >
-                Hide Read{caughtUpFallback ? " (paused)" : ""}
-              </button>
+                <button
+                  type="button"
+                  className={`${styles.toolbarBtn} ${styles.toggleBtn} ${effectiveShowUnreadOnly ? styles.toggleOn : ""} ${caughtUpFallback ? styles.togglePaused : ""}`}
+                  // Paused, the toggle would turn filtering back on over an empty scope and pause again; a click there means "turn Hide read off".
+                  onClick={caughtUpFallback ? () => setHideRead(false) : toggleHideRead}
+                  aria-pressed={effectiveShowUnreadOnly || caughtUpFallback}
+                >
+                  <span className={styles.toggleDot} aria-hidden="true" />
+                  Hide read{caughtUpFallback ? " (paused)" : ""}
+                </button>
+              </Hint>
             )}
-            {!isVisitor && (
+            {foldLevel < 2 && !isVisitor && (
             <Hint
               title="Auto-read"
               body="Marks articles as read when they scroll out of view."
               aside="When off, articles stay unread until you mark them."
             >
               <button
-                className={`${styles.toolbarBtn} ${markReadOnScroll ? styles.toolbarBtnActive : ""}`}
+                type="button"
+                className={`${styles.toolbarBtn} ${styles.toggleBtn} ${markReadOnScroll ? styles.toggleOn : ""}`}
                 onClick={toggleMarkReadOnScroll}
+                aria-pressed={markReadOnScroll}
               >
+                <span className={styles.toggleDot} aria-hidden="true" />
                 Auto-read
               </button>
             </Hint>
             )}
+            {/* Focus is a way of drawing the list, not a write, so visitors get it too. In Compact it has nothing to change: it stays in place, dimmed, and its hint says why. */}
+            {foldLevel < 2 && !isTableView && (
+              <Hint title="Focus" body={focusHint}>
+                <button
+                  type="button"
+                  className={`${styles.toolbarBtn} ${styles.toggleBtn} ${focusMode ? styles.toggleOn : ""} ${focusApplies ? "" : styles.toggleDisabled}`}
+                  onClick={focusApplies ? toggleFocusMode : undefined}
+                  aria-pressed={focusMode}
+                  aria-disabled={focusApplies ? undefined : true}
+                >
+                  <span className={styles.toggleDot} aria-hidden="true" />
+                  Focus
+                </button>
+              </Hint>
+            )}
+            {foldLevel < 2 && showPriorityFloor && automaticFloor != null && (
+              <PriorityFloorControl
+                value={priorityFloor}
+                automatic={automaticFloor}
+                onCommit={commitPriorityFloor}
+                buttonClassName={styles.toolbarBtn}
+              />
+            )}
+            {isTableView && <span ref={setTableControlsSlot} className={styles.tableControlsSlot} />}
+            {foldLevel === 0 && (
             <Hint
               title="Sort"
               body="How the list is ordered. Newest first by default."
-              aside={
-                sortOverride != null
-                  ? "The Priority Queue sorts by signal score, so this is fixed here."
-                  : "The Priority Queue ignores this and sorts by signal score."
-              }
+              aside={priorityAvailable ? "Priority goes a day at a time: the articles and stories that clear the priority threshold by score, then that day’s lower priority ones by date." : undefined}
             >
-              <select
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value as SortOrder)}
-                className={styles.viewSelect}
-                disabled={sortOverride != null}
-                aria-label="Sort order"
-              >
-                <option value="newest">Newest</option>
-                <option value="oldest">Oldest</option>
-                <option value="shortest">Shortest</option>
-                <option value="longest">Longest</option>
-                <option value="title_asc">Title A-Z</option>
-                <option value="title_desc">Title Z-A</option>
-              </select>
+              <span className={styles.hintAnchor}>
+                <Select
+                  variant="ghost"
+                  value={shownSort}
+                  onChange={(v) => setSortOrder(v as SortOrder)}
+                  aria-label="Sort order"
+                >
+                  <option value="newest">Newest</option>
+                  {/* The number is how many unread rows the ranked queue holds. */}
+                  {priorityAvailable && (
+                    <option value="radar" data-count={priorityCountLabel}>Priority</option>
+                  )}
+                  <option value="oldest">Oldest</option>
+                  <option value="shortest">Shortest</option>
+                  <option value="longest">Longest</option>
+                  <option value="title_asc">Title A-Z</option>
+                  <option value="title_desc">Title Z-A</option>
+                </Select>
+              </span>
             </Hint>
-            <Hint
-              title="View"
-              body="Compact, Expanded, Magazine or Table."
-              aside="Table adds sortable columns, saved layouts and bulk actions."
-              align="end"
-            >
-              <select
-                value={viewMode}
-                onChange={(e) => setViewMode(e.target.value as ViewMode)}
-                className={styles.viewSelect}
-                aria-label="View mode"
+            )}
+            {foldLevel < 2 && (
+            <Segmented<ViewMode>
+              label="View mode"
+              size="sm"
+              className={styles.viewSwitch}
+              value={viewMode}
+              onChange={setViewMode}
+              options={VIEW_MODE_OPTIONS}
+            />
+            )}
+            {foldLevel > 0 && (
+              <ToolbarDropdown
+                label="More"
+                hideChevron
+                triggerClassName={styles.moreBtn}
+                trigger={<IconDots size={14} stroke={1.75} aria-hidden />}
               >
-                <option value="compact">Compact</option>
-                <option value="expanded">Expanded</option>
-                <option value="magazine">Magazine</option>
-                <option value="table">Table</option>
-              </select>
-            </Hint>
-              </>
+                {foldLevel === 2 && (
+                  <DropdownSubMenu label={`View: ${VIEW_MODE_OPTIONS.find((o) => o.value === viewMode)?.title ?? viewMode}`}>
+                    {VIEW_MODE_OPTIONS.map((o) => (
+                      <DropdownItem
+                        key={o.value}
+                        icon={o.label}
+                        label={o.title ?? o.value}
+                        active={viewMode === o.value}
+                        onClick={() => setViewMode(o.value)}
+                      />
+                    ))}
+                  </DropdownSubMenu>
+                )}
+                {foldLevel === 2 && !isTableView && !isVisitor && !showsAllArticles && (
+                  <DropdownItem
+                    icon={<span className={`${styles.toggleDot} ${effectiveShowUnreadOnly ? styles.toggleDotOn : ""} ${caughtUpFallback ? styles.toggleDotPaused : ""}`} />}
+                    label={caughtUpFallback ? "Hide read (paused)" : "Hide read"}
+                    active={effectiveShowUnreadOnly}
+                    onClick={caughtUpFallback ? () => setHideRead(false) : toggleHideRead}
+                  />
+                )}
+                {foldLevel === 2 && !isVisitor && (
+                  <DropdownItem
+                    icon={<span className={`${styles.toggleDot} ${markReadOnScroll ? styles.toggleDotOn : ""}`} />}
+                    label="Auto-read"
+                    active={markReadOnScroll}
+                    onClick={toggleMarkReadOnScroll}
+                  />
+                )}
+                {foldLevel === 2 && !isTableView && (
+                  <DropdownItem
+                    icon={<span className={`${styles.toggleDot} ${focusMode ? styles.toggleDotOn : ""}`} />}
+                    label="Focus"
+                    active={focusMode}
+                    disabled={!focusApplies}
+                    onClick={toggleFocusMode}
+                  />
+                )}
+                {foldLevel === 2 && showPriorityFloor && automaticFloor != null && (
+                  <DropdownSubMenu label={floorLabel(priorityFloor)}>
+                    <PriorityFloorPanel value={priorityFloor} automatic={automaticFloor} onCommit={commitPriorityFloor} />
+                  </DropdownSubMenu>
+                )}
+                {!isTableView && dividersShown && allDayKeys.length > 0 && (
+                  <DropdownItem
+                    icon={allDaysCollapsed ? <IconFoldDown size={14} stroke={1.75} aria-hidden /> : <IconFoldUp size={14} stroke={1.75} aria-hidden />}
+                    label={allDaysCollapsed ? "Expand all days" : "Collapse all days"}
+                    onClick={toggleAllDays}
+                  />
+                )}
+                <DropdownSubMenu label={`Sort: ${SORT_LABELS[shownSort] ?? shownSort}`}>
+                  {(Object.keys(SORT_LABELS) as SortOrder[])
+                    .filter((key) => key !== "radar" || priorityAvailable)
+                    .map((key) => (
+                      <DropdownItem
+                        key={key}
+                        label={SORT_LABELS[key] ?? key}
+                        active={shownSort === key}
+                        shortcut={key === "radar" ? priorityCountLabel : undefined}
+                        onClick={() => setSortOrder(key)}
+                      />
+                    ))}
+                </DropdownSubMenu>
+                {tableTooNarrow && (
+                  <div className={styles.toolbarMenuNote}>
+                    Table view resumes when the list is wider than {TABLE_MIN_WIDTH}px.
+                  </div>
+                )}
+              </ToolbarDropdown>
             )}
           </div>
-        </div>
-      )}
-
-      {caughtUpFallback && !isVisitor && (
-        <div className={styles.caughtUpBanner}>
-          <svg className={styles.caughtUpIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M20 6 9 17l-5-5" />
-          </svg>
-          <span className={styles.caughtUpText}>
-            <strong>You&rsquo;re all caught up.</strong> Nothing is unread here, so
-            Hide Read is paused and every entry is showing.
-          </span>
-          <button
-            className={styles.caughtUpAction}
-            onClick={() => setHideRead(false)}
-          >
-            Turn off Hide Read
-          </button>
         </div>
       )}
 
@@ -1300,12 +1847,12 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
         <div className={styles.batchResultBanner}>
           <div className={styles.batchResultHeader}>
             <strong>{batchResult.type}</strong>
-            <button
+            <Hint title="Close"><button aria-label="Close"
               className={styles.batchResultDismiss}
               onClick={() => setBatchResult(null)}
             >
-              &times;
-            </button>
+              <IconX size={16} stroke={1.75} aria-hidden />
+            </button></Hint>
           </div>
           <pre className={styles.batchResultContent}>{batchResult.content}</pre>
         </div>
@@ -1356,15 +1903,17 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
         /* Table view — flat, sortable, filterable grid of all entries */
         <EntryTableView
           entries={entries}
-          // Priority mode: the table needs the queue rows, not the flattened entries; `entries` drops the thread rows, and the server already left out the articles those threads group.
-          queueRows={priorityMode ? queueRows : undefined}
           intelBadges={intelBadges}
+          // The main list's rows carry its stories; `entries` alone has neither a story's row nor the articles it holds.
+          queueRows={mergedList ? serverRows : undefined}
           totalCount={totalCount ?? undefined}
           hasNextPage={!!hasNextPage}
           isFetchingNextPage={isFetchingNextPage}
           fetchNextPage={fetchNextPage}
           isLoading={isLoading}
           uploadsFeed={selectedFeed?.feed_type === "manual"}
+          barSlot={tableControlsSlot}
+          barButtonClassName={styles.ghostBtn}
         />
       ) : effectiveViewMode === "magazine" ? (
         /* Magazine / card grid view */
@@ -1382,95 +1931,61 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
             </div>
           )}
           <div className={styles.magazineGrid}>
-            {magazineItems.map((item) => {
-              if (item.type === "divider") {
-                const isCollapsed = collapsedDays.has(item.dayKey);
-                return (
-                  <div
-                    key={`divider-${item.dayKey}`}
-                    className={`${styles.dayDivider} ${styles.dayDividerMagazine}`}
-                  >
-                    <button
-                      type="button"
-                      className={styles.dayDividerToggle}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleDayCollapsed(item.dayKey);
-                      }}
-                      title={isCollapsed ? "Expand day" : "Collapse day"}
-                      aria-expanded={!isCollapsed}
-                    >
-                      <span className={isCollapsed ? styles.dayDividerCaretCollapsed : styles.dayDividerCaret}>▾</span>
-                    </button>
-                    <span className={styles.dayDividerLabel}>{item.label}</span>
-                    <span className={styles.dayDividerDot}>·</span>
-                    <span className={styles.dayDividerCount}>
-                      {item.dayCount}
-                      <span className={styles.dayDividerCountEntries}>
-                        {" "}{item.dayCount === 1 ? "entry" : "entries"}
-                      </span>
-                    </span>
-                    {totalCount != null && totalCount > 0 && item.cumulativeIndex > 0 && (
-                      <>
-                        <span className={styles.dayDividerDot}>·</span>
-                        <span className={styles.dayDividerProgress}>
-                          {item.cumulativeIndex.toLocaleString()} / {totalCount.toLocaleString()}
-                        </span>
-                      </>
-                    )}
-                    {/* Visitors: no read state to mark, no AI summary. */}
-                    {!isVisitor && (<>
-                    <MarkDayReadButton
-                      dayKey={item.dayKey}
-                      dayCount={item.dayCount}
-                      feedId={summaryFilters.feed_id}
-                      categoryId={summaryFilters.category_id}
-                    />
-                    <DayDividerSummary
-                      dayKey={item.dayKey}
-                      dayCount={item.dayCount}
-                      filters={summaryFilters}
-                      label={item.label}
-                    />
-                    </>)}
-                    <DayIntelChips
-                      dayKey={item.dayKey}
-                      filters={summaryFilters}
-                      focus={dayFocus}
-                      onFocus={onDayFocus}
-                    />
+            {magazineSections.map((section) => (
+              <Fragment key={section.key}>
+                {section.divider && renderMagazineItem(section.divider)}
+                {section.featured.map(renderMagazineItem)}
+                {section.lower.length > 0 && section.featured.length > 0 && (
+                  <div className={`${styles.magazineBriefsLabel} ${styles.magazineSectionLabel}`}>
+                    {lowerLabel(section.divider?.dayKey ?? null, section.lower.length)}
                   </div>
-                );
-              }
-              if (item.type === "thread") {
-                // No expand-in-place here: the thread's timeline is a vertical list that fits a row, not a card. Clicking the card opens the story.
-                return (
-                  <MagazineThreadCard
-                    key={item.key}
-                    thread={item.thread}
-                    score={item.score}
-                    onOpen={() => setSelectedThread(item.thread.slug)}
-                  />
-                );
-              }
-              if (item.type !== "single") return null;
-              return (
-                <MagazineCard
-                  key={item.entry.id}
-                  entry={item.entry}
-                  isSelected={selectedEntryId === item.entry.id}
-                  isChecked={selectedEntryIds.has(item.entry.id)}
-                  bulkMode={bulkMode}
-                  onClick={() => handleEntryClick(item.entry)}
-                  onCheck={(e) => handleCheckboxClick(item.flatIndex, item.entry.id, e)}
-                  intelCounts={intelBadges?.[item.entry.id]}
-                />
-              );
-            })}
+                )}
+                {section.lower.map(renderMagazineItem)}
+                {section.briefs.length > 0 && (
+                  <div className={styles.magazineBriefs}>
+                    {/* The label says why these are small; with no cards above them there is nothing to tell them apart from. */}
+                    {section.divider && section.featured.length > 0 && (
+                      <div className={styles.magazineBriefsLabel}>
+                        {priorityMode
+                          ? lowerLabel(section.divider.dayKey, section.briefs.length)
+                          : `Lower priority · ${section.briefs.length}`}
+                      </div>
+                    )}
+                    <div className={styles.magazineBriefList}>
+                      {section.briefs.map((item) => item.type === "thread" ? (
+                        <ThreadRow
+                          key={item.key}
+                          thread={item.thread}
+                          score={item.score}
+                          onOpenThread={() => setSelectedThread(item.thread.slug)}
+                          isSelected={selectedThreadSlug === item.thread.slug}
+                          viewMode="compact"
+                        />
+                      ) : (
+                        <EntryRow
+                          key={item.entry.id}
+                          entry={item.entry}
+                          isSelected={selectedEntryId === item.entry.id}
+                          isChecked={selectedEntryIds.has(item.entry.id)}
+                          bulkMode={bulkMode}
+                          viewMode="compact"
+                          onClick={() => handleEntryClick(item.entry)}
+                          onCheck={(e) => handleCheckboxClick(item.flatIndex, item.entry.id, e)}
+                          intelCounts={intelBadges?.[item.entry.id]}
+                          intelMode={feedIntelMap[item.entry.feed_id]?.mode}
+                          aiAnalysis={feedIntelMap[item.entry.feed_id]?.ai}
+                          autoExtract={feedIntelMap[item.entry.feed_id]?.auto}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </Fragment>
+            ))}
           </div>
           {isFetchingNextPage && <div className={styles.loading}>Loading more...</div>}
           {/* Counted over the rendered cards, not over `entries`: a queue made entirely of story threads has no standalone entries and would otherwise show the empty message under a full grid. */}
-          {!isLoading && magazineItems.length === 0 && (
+          {listSettled && rowCount === 0 && (
             <div className={styles.empty}>No entries to display</div>
           )}
         </div>
@@ -1493,7 +2008,7 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
               const key =
                 item.type === "divider"
                   ? `divider-${item.dayKey}`
-                  : item.type === "thread"
+                  : item.type === "thread" || item.type === "section"
                     ? item.key
                     : item.type === "single"
                       ? item.entry.id
@@ -1517,18 +2032,20 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
                       const isCollapsed = collapsedDays.has(item.dayKey);
                       return (
                         <div className={styles.dayDivider}>
-                          <button
-                            type="button"
-                            className={styles.dayDividerToggle}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleDayCollapsed(item.dayKey);
-                            }}
-                            title={isCollapsed ? "Expand day" : "Collapse day"}
-                            aria-expanded={!isCollapsed}
-                          >
-                            <span className={isCollapsed ? styles.dayDividerCaretCollapsed : styles.dayDividerCaret}>▾</span>
-                          </button>
+                          <Hint title={isCollapsed ? "Expand day" : "Collapse day"}>
+                            <button
+                              type="button"
+                              className={styles.dayDividerToggle}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleDayCollapsed(item.dayKey);
+                              }}
+                              aria-label={isCollapsed ? "Expand day" : "Collapse day"}
+                              aria-expanded={!isCollapsed}
+                            >
+                              <span className={isCollapsed ? styles.dayDividerCaretCollapsed : styles.dayDividerCaret}><IconChevronDown size={14} stroke={1.75} aria-hidden /></span>
+                            </button>
+                          </Hint>
                           <span className={styles.dayDividerLabel}>{item.label}</span>
                           <span className={styles.dayDividerDot}>·</span>
                           <span className={styles.dayDividerCount}>
@@ -1537,7 +2054,7 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
                               {" "}{item.dayCount === 1 ? "entry" : "entries"}
                             </span>
                           </span>
-                          {totalCount != null && totalCount > 0 && item.cumulativeIndex > 0 && (
+                          {!priorityMode && totalCount != null && totalCount > 0 && item.cumulativeIndex > 0 && (
                             <>
                               <span className={styles.dayDividerDot}>·</span>
                               <span className={styles.dayDividerProgress}>
@@ -1569,33 +2086,23 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
                         </div>
                       );
                     })()
+                  ) : item.type === "section" ? (
+                    <div className={styles.sectionLabel}>{item.label}</div>
                   ) : item.type === "thread" ? (
-                    <ThreadRow
-                      thread={item.thread}
-                      score={item.score}
-                      expanded={expandedThreads.has(item.key)}
-                      onToggle={() => {
-                        setExpandedThreads((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(item.key)) next.delete(item.key);
-                          else next.add(item.key);
-                          return next;
-                        });
-                      }}
-                      onOpenThread={() => setSelectedThread(item.thread.slug)}
-                      onEntryClick={(id) => setSelectedEntry(id)}
-                      onMarkRead={
-                        isVisitor
-                          ? undefined
-                          : () => {
-                              const ids = item.thread.entry_ids;
-                              if (ids.length) bulkAction.mutate({ entry_ids: ids, action: "read" });
-                              dismissThread(item.thread.id);
-                            }
-                      }
-                      isMarking={bulkAction.isPending}
-                      selectedEntryId={selectedEntryId}
-                    />
+                    (() => {
+                      // Focus: a story under the priority threshold is a one-line row, with no summary.
+                      const brief = briefRows && item.score == null;
+                      return (
+                        <ThreadRow
+                          thread={item.thread}
+                          score={item.score}
+                          onOpenThread={() => setSelectedThread(item.thread.slug)}
+                          isSelected={selectedThreadSlug === item.thread.slug}
+                          viewMode={brief ? "compact" : (effectiveViewMode as "compact" | "expanded")}
+                          showSummary={!brief && effectiveViewMode === "expanded" && showEntryPreview}
+                        />
+                      );
+                    })()
                   ) : item.type === "group" ? (
                     <CVEGroupRow
                       group={item}
@@ -1612,7 +2119,8 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
                       selectedEntryIds={selectedEntryIds}
                       bulkMode={bulkMode}
                       viewMode={effectiveViewMode as "compact" | "expanded"}
-                          onEntryClick={(id) => {
+                      viewModeFor={rowMode}
+                      onEntryClick={(id) => {
                         setSelectedEntry(id);
                         setExpandedGroups((prev) => new Set(prev).add(item.flatIndex));
                       }}
@@ -1640,8 +2148,8 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
                         isSelected={selectedEntryId === item.entry.id}
                         isChecked={selectedEntryIds.has(item.entry.id)}
                         bulkMode={bulkMode}
-                        viewMode={effectiveViewMode as "compact" | "expanded"}
-                              onClick={() => handleEntryClick(item.entry)}
+                        viewMode={rowMode(item.entry)}
+                        onClick={() => handleEntryClick(item.entry)}
                         onCheck={(e) => handleCheckboxClick(item.flatIndex, item.entry.id, e)}
                           intelCounts={intelBadges?.[item.entry.id]}
                         intelMode={feedIntelMap[item.entry.feed_id]?.mode}
@@ -1656,8 +2164,8 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
                       isSelected={selectedEntryId === item.entry.id}
                       isChecked={selectedEntryIds.has(item.entry.id)}
                       bulkMode={bulkMode}
-                      viewMode={effectiveViewMode as "compact" | "expanded"}
-                          onClick={() => handleEntryClick(item.entry)}
+                      viewMode={rowMode(item.entry)}
+                      onClick={() => handleEntryClick(item.entry)}
                       onCheck={(e) => handleCheckboxClick(item.flatIndex, item.entry.id, e)}
                       intelCounts={intelBadges?.[item.entry.id]}
                       intelMode={feedIntelMap[item.entry.feed_id]?.mode}
@@ -1671,7 +2179,7 @@ export function EntryList({ sortOverride, withThreads = false, priorityMode = fa
             })}
           </div>
           {isFetchingNextPage && <div className={styles.loading}>Loading more...</div>}
-          {!isLoading && entries.length === 0 && <EmptyFolderState folder={virtualFolder} />}
+          {listSettled && rowCount === 0 && <EmptyFolderState folder={virtualFolder} />}
         </div>
       )}
 

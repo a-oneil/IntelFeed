@@ -1,17 +1,15 @@
-import { useNavigate } from "react-router-dom";
 import { useHotCorrelations, type HotCorrelationItem } from "@/hooks/useWidgetStrategicData";
-import { useIntelStore } from "@/stores/intelStore";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import { Chip } from "@/components/primitives";
 import styles from "./widgets.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   config: Record<string, unknown>;
 }
 
 export default function HotCorrelationsWidget({ config }: Props) {
-  const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
 
   const date_from = config.date_from as string | undefined;
   const date_to = config.date_to as string | undefined;
@@ -33,8 +31,7 @@ export default function HotCorrelationsWidget({ config }: Props) {
     label: string,
   ) => {
     e.stopPropagation();
-    selectEntity(type, id, label);
-    navigate("/workbench/explore");
+    openEntityPanel(type, id, label);
   };
 
   const renderRow = (item: HotCorrelationItem, idx: number) => {
@@ -66,7 +63,7 @@ export default function HotCorrelationsWidget({ config }: Props) {
           key="c"
           type="button"
           className={styles.hotCorrEntity}
-          style={{ color: "var(--entity-cve)", fontFamily: "monospace" }}
+          style={{ color: "var(--entity-cve)", fontFamily: "var(--font-mono)" }}
           onClick={(e) => handleSelect(e, "cve", item.cve_uuid, item.cve_id)}
         >
           {item.cve_id}

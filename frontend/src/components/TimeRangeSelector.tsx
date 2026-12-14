@@ -1,3 +1,4 @@
+import { IconChevronDown } from "@tabler/icons-react";
 import { useState, useRef, useEffect } from "react";
 import styles from "./TimeRangeSelector.module.css";
 
@@ -66,9 +67,7 @@ export function TimeRangeSelector({ value, onChange, customStart, customEnd, ali
     <div className={styles.wrapper} ref={ref}>
       <button className={styles.trigger} onClick={() => setOpen(!open)}>
         {label}
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <path d="M2 4l3 3 3-3" />
-        </svg>
+        <IconChevronDown size={12} stroke={2} aria-hidden />
       </button>
       {open && (
         <div className={`${styles.dropdown} ${align === "left" ? styles.dropdownLeft : ""}`}>

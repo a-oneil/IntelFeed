@@ -1,10 +1,9 @@
-import { useNavigate } from "react-router-dom";
 import { useTrendingCVEs } from "@/hooks/useWidgetData";
-import { useIntelStore } from "@/stores/intelStore";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import { Chip } from "@/components/primitives";
 import styles from "./widgets.module.css";
 import { cvssChipColors } from "@/utils/severity";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   config: Record<string, unknown>;
@@ -15,8 +14,7 @@ export default function TrendingCVEs({ config }: Props) {
   const date_from = config.date_from as string | undefined;
   const date_to = config.date_to as string | undefined;
   const { data, isLoading } = useTrendingCVEs({ limit, ...(date_from ? { date_from } : {}), ...(date_to ? { date_to } : {}) });
-  const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
 
   if (isLoading) return <WidgetListSkeleton />;
   if (!data || data.length === 0) return <div className={styles.noData}>No trending CVEs</div>;
@@ -27,7 +25,7 @@ export default function TrendingCVEs({ config }: Props) {
         <button
           key={cve.id}
           className={styles.listItemClickable}
-          onClick={() => { selectEntity("cve", cve.id, cve.cve_id); navigate("/workbench/explore"); }}
+          onClick={() => { openEntityPanel("cve", cve.id, cve.cve_id); }}
         >
           <div className={styles.listItemMain}>
             <span className={styles.cveId}>{cve.cve_id}</span>

@@ -18,7 +18,7 @@
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   cursor: pointer;
   user-select: none;
@@ -29,9 +29,9 @@
 }
 
 .sectionChevron {
-  /* Sized for the all-caps group label beside it; see the caps note in Sidebar.module.css. */
-  width: 1em;
-  height: 1em;
+  /* Sized for the all-caps group label beside it (a Tabler chevron draws in the middle half of its box); see the caps note in Sidebar.module.css. */
+  width: 1.6em;
+  height: 1.6em;
   transition: transform 0.15s ease;
   flex-shrink: 0;
 }

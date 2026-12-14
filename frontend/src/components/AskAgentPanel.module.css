@@ -20,7 +20,7 @@
   font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.04em;
   color: var(--accent);
 }
 
@@ -79,9 +79,9 @@
 
 .messageRole {
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   margin-bottom: var(--sp-1);
 }

@@ -2303,11 +2303,12 @@ TOOLS: dict[str, dict] = {
     },
     "get_priority_queue": {
         "description": (
-            "The analyst's reading queue, as the Priority Queue page shows it: unread entries that "
-            "meet the radar threshold, ranked by signal score. Articles in the same story thread are "
-            "grouped into one row, so a story covered by eleven outlets is one item, not eleven. Use "
-            "this for 'what should I read next' or 'what is important right now'. Prefer it over "
-            "get_triage_queue, which uses the older heuristic and does not group stories."
+            "The analyst's ranked reading queue, the rows the reader's Priority sort puts at the top "
+            "of each day: unread entries that meet the radar threshold, ranked by signal score. "
+            "Articles in the same story thread are grouped into one row, so a story covered by eleven "
+            "outlets is one item, not eleven. Use this for 'what should I read next' or 'what is "
+            "important right now'. Prefer it over get_triage_queue, which uses the older heuristic "
+            "and does not group stories."
         ),
         "params": {
             "limit": {
@@ -4501,9 +4502,9 @@ TOOLS: dict[str, dict] = {
             "Update an entity's profile. Supports every profile type with per-type editable fields: "
             "threat_actor (name/aliases/description/mitre_id/country/motivation), malware "
             "(name/aliases/description/malpedia_url/malware_type), cve "
-            "(description/severity/exploit_status/affected_products/exploit_availability), ttp "
-            "(technique_name/tactic/description), country (name/iso_code/aliases/region/description), "
-            "sector (aliases/description), tool "
+            "(aliases/description/severity/exploit_status/affected_products/exploit_availability), "
+            "ttp (technique_name/tactic/description), country "
+            "(name/iso_code/aliases/region/description), sector (aliases/description), tool "
             "(name/aliases/description/tool_type/malpedia_url/github_url), vendor "
             "(name/aliases/description/website/vendor_type), product "
             "(name/aliases/description/product_type/website/vendor_id), campaign "

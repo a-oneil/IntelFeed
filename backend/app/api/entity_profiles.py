@@ -13,7 +13,7 @@ import uuid
 from datetime import UTC
 
 from fastapi import APIRouter, Body, Depends, Path, Query, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -163,6 +163,15 @@ class MalwareFamilyCreate(BaseModel):
 
 class CVECreate(BaseModel):
     cve_id: str = Field(..., min_length=1, max_length=20, pattern=r"^CVE-\d{4}-\d{4,}$")
+
+    @field_validator("cve_id", mode="before")
+    @classmethod
+    def _canonical_cve_id(cls, v):
+        # Any spelling of one id ("cve-2026-1234", an en dash) is stored canonically.
+        from app.intelligence.cve_ids import canonicalize_cve_text
+
+        return canonicalize_cve_text(v.strip()) if isinstance(v, str) else v
+
     description: str | None = None
     severity: str | None = Field(default=None, pattern=r"^(CRITICAL|HIGH|MEDIUM|LOW|NONE)$")
     cvss_score: float | None = None
@@ -346,6 +355,9 @@ class MalwareFamilyUpdate(BaseModel):
 
 
 class CVEUpdate(BaseModel):
+    # Nicknames ("Log4Shell") and other advisories' ids. A removed nickname is
+    # not learned again, and entries linked only by it are unlinked.
+    aliases: list[str] | None = None
     description: str | None = None
     severity: str | None = None
     exploit_status: str | None = None
@@ -1105,13 +1117,29 @@ async def update_cve(
     if body.exploit_status is not None or body.exploit_availability is not None:
         cve.exploit_status_source = "manual"
 
+    alias_edit = None
+    if body.aliases is not None:
+        from app.intelligence.autolinker import schedule_vocabulary_refresh
+        from app.intelligence.cve_nicknames import apply_cve_alias_edit
+
+        alias_edit = await apply_cve_alias_edit(db, cve, body.aliases, can_lift_blocks=user.role == "admin")
+        if alias_edit["added"] or alias_edit["removed"]:
+            await schedule_vocabulary_refresh(db)
+
     db.add(cve)
     await db.flush()
     await db.refresh(cve)
     await invalidate_entity_cache("cve", str(cve_uuid))
+    if alias_edit and (alias_edit["added"] or alias_edit["removed"]):
+        from app.services.entity_indexer import index_single_entity
+
+        await index_single_entity("cve", cve)
+    if alias_edit and alias_edit["added"]:
+        dispatch_entity_backlink("cve", str(cve.id))
     return {
         "id": str(cve.id),
         "cve_id": cve.cve_id,
+        "aliases": cve.aliases or [],
         "description": cve.description,
         "severity": cve.severity,
         "exploit_status": cve.exploit_status,

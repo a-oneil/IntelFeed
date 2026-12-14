@@ -1,5 +1,7 @@
+import { IconChevronDown } from "@tabler/icons-react";
 import { useState, useRef, useEffect, useLayoutEffect, type ReactNode, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { Hint } from "@/components/primitives";
 import styles from "./ToolbarDropdown.module.css";
 
 interface ToolbarDropdownProps {
@@ -9,9 +11,15 @@ interface ToolbarDropdownProps {
   /** Replaces the trigger's own look, to match the buttons beside it. */
   triggerClassName?: string;
   title?: string;
+  /** Replaces the trigger's icon and visible label (the label stays as its accessible name), e.g. an avatar. */
+  trigger?: ReactNode;
+  /** Leaves out the chevron, for a bare icon trigger such as "···". */
+  hideChevron?: boolean;
+  /** Hover card for the trigger, used in place of the native `title` (an icon-only trigger needs one). */
+  hint?: { title: string; body?: string };
 }
 
-export function ToolbarDropdown({ label, icon, children, triggerClassName, title }: ToolbarDropdownProps) {
+export function ToolbarDropdown({ label, icon, children, triggerClassName, title, trigger, hideChevron, hint }: ToolbarDropdownProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -67,23 +75,37 @@ export function ToolbarDropdown({ label, icon, children, triggerClassName, title
     };
   }, [open]);
 
+  const button = (
+    <button
+      ref={triggerRef}
+      className={triggerClassName ? `${triggerClassName} ${styles.triggerCustom}` : `${styles.trigger} ${open ? styles.triggerOpen : ""}`}
+      onClick={() => setOpen(!open)}
+      title={hint ? undefined : title}
+      aria-expanded={open}
+      aria-haspopup="true"
+      aria-label={label}
+    >
+      {trigger ?? (
+        <>
+          {icon && <span className={styles.triggerIcon}>{icon}</span>}
+          <span className={styles.triggerLabel}>{label}</span>
+        </>
+      )}
+      {!hideChevron && (
+        <IconChevronDown size={10} stroke={2} className={styles.chevron} aria-hidden />
+      )}
+    </button>
+  );
+
   return (
     <div className={styles.container} ref={containerRef}>
-      <button
-        ref={triggerRef}
-        className={triggerClassName ? `${triggerClassName} ${styles.triggerCustom}` : `${styles.trigger} ${open ? styles.triggerOpen : ""}`}
-        onClick={() => setOpen(!open)}
-        title={title}
-        aria-expanded={open}
-        aria-haspopup="true"
-        aria-label={label}
-      >
-        {icon && <span className={styles.triggerIcon}>{icon}</span>}
-        <span className={styles.triggerLabel}>{label}</span>
-        <svg className={styles.chevron} width="10" height="10" viewBox="0 0 10 10" fill="none">
-          <path d="M2.5 3.75L5 6.25L7.5 3.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+      {hint ? (
+        <Hint title={hint.title} body={hint.body} align="end" disabled={open}>
+          {button}
+        </Hint>
+      ) : (
+        button
+      )}
 
       {open && createPortal(
         <div

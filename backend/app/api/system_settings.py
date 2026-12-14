@@ -154,3 +154,35 @@ async def send_test_email_endpoint(
         # its own page and the SMTP reason would never reach the admin.
         raise AppError(code="email_failed", message=str(e), status_code=400)
     return {"status": "sent", "to": to[0]}
+
+
+@router.post("/read-aloud/test")
+async def test_read_aloud_endpoint(
+    user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Speak one sentence through the saved read-aloud settings and return the MP3,
+    so a wrong key, model or voice shows up here instead of on a reader's Listen."""
+    import dataclasses
+
+    import httpx
+    from fastapi.responses import Response
+
+    from app.services import tts
+    from app.services.gemini_tts import GeminiTTSError, synthesize_mp3
+
+    cfg = await tts.load_config(db)
+    if cfg is None:
+        raise AppError(code="tts_disabled", message=tts.NOT_CONFIGURED, status_code=400)
+    # One try with a short timeout, so a slow or rate-limited API answers before
+    # the edge proxy's 100-second limit turns it into a bare 524.
+    cfg = dataclasses.replace(cfg, timeout=45.0, max_attempts=1)
+    try:
+        audio, _ = await synthesize_mp3(cfg, "This is the IntelFeed read-aloud voice.")
+    except GeminiTTSError as e:
+        # 400, not 502: an edge proxy (Cloudflare) can swap an origin 502 for
+        # its own page and Google's reason would never reach the admin.
+        raise AppError(code="tts_failed", message=str(e), status_code=400)
+    except httpx.HTTPError as e:
+        raise AppError(code="tts_failed", message=f"Could not reach the Gemini API: {e}", status_code=400)
+    return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})

@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from "react";
 import styles from "./ReaderTOC.module.css";
 
-const MIN_CHARS = 8000;
-const MIN_HEADINGS = 4;
+/** The Contents tab shows whenever the article has section headings; one heading is no jump list, so it needs two. */
+const MIN_CHARS = 0;
+const MIN_HEADINGS = 2;
 
 interface TOCEntry {
   id: string;
@@ -19,17 +20,16 @@ function slugify(text: string, seen: Set<string>): string {
   return slug;
 }
 
-/** Sticky "Contents" card for long-form articles. Renders only when the article is long enough and has enough headings to be worth a jump list; most entries are short news items, where it would only add clutter. */
-export function ReaderTOC({
-  containerRef,
-  contentLength,
-}: {
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  contentLength: number;
-}) {
+/** The article's headings as a jump list. `entries` stays empty when the article has fewer than two headings, and the reader then offers no Contents tab.
+
+    `resetKey` should change whenever the article content node may have been replaced (a new entry, or the reader leaving its loading state), so the scan re-attaches to the live node. */
+export function useReaderTOC(
+  containerRef: React.RefObject<HTMLDivElement | null>,
+  contentLength: number,
+  resetKey: string,
+) {
   const [entries, setEntries] = useState<TOCEntry[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
 
   const eligible = contentLength >= MIN_CHARS;
 
@@ -41,9 +41,8 @@ export function ReaderTOC({
     const container = containerRef.current;
     if (!container) return;
 
-    // Article HTML is injected via SafeHTML after this effect's first run, so poll briefly for headings to appear, then observe for later swaps (translation toggle, entry navigation re-rendering the same DOM node).
+    // Article HTML is injected via SafeHTML after this effect's first run, so observe for headings to appear and for later swaps (translation toggle).
     let canceled = false;
-    let observer: MutationObserver | null = null;
 
     const scan = () => {
       if (canceled) return;
@@ -62,14 +61,14 @@ export function ReaderTOC({
     };
 
     scan();
-    observer = new MutationObserver(() => scan());
+    const observer = new MutationObserver(() => scan());
     observer.observe(container, { childList: true, subtree: true });
 
     return () => {
       canceled = true;
-      observer?.disconnect();
+      observer.disconnect();
     };
-  }, [containerRef, eligible]);
+  }, [containerRef, eligible, resetKey]);
 
   // Scrollspy: highlight whichever heading is nearest the top of the viewport.
   useEffect(() => {
@@ -88,33 +87,44 @@ export function ReaderTOC({
     return () => io.disconnect();
   }, [entries]);
 
-  const handleJump = useCallback((id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, []);
+  return { entries: eligible ? entries : [], activeId };
+}
 
-  if (!eligible || entries.length === 0) return null;
+/** The contents list shown in the reader's side panel. */
+export function ReaderTOCList({
+  entries,
+  activeId,
+  onJump,
+}: {
+  entries: TOCEntry[];
+  activeId: string | null;
+  onJump?: (id: string) => void;
+}) {
+  const handleJump = useCallback(
+    (id: string) => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      onJump?.(id);
+    },
+    [onJump],
+  );
+
+  if (entries.length === 0) {
+    return <p className={styles.tocEmpty}>This article has no sections to list.</p>;
+  }
 
   return (
-    <div className={styles.toc}>
-      <button className={styles.tocHeader} onClick={() => setCollapsed((c) => !c)}>
-        <span>Contents</span>
-        <span className={styles.tocCount}>{entries.length}</span>
-        <span className={`${styles.tocChevron} ${collapsed ? styles.tocChevronCollapsed : ""}`}>▾</span>
-      </button>
-      {!collapsed && (
-        <ul className={styles.tocList}>
-          {entries.map((e) => (
-            <li key={e.id} className={styles.tocItem} style={{ paddingLeft: `${(e.level - 1) * 12}px` }}>
-              <button
-                className={`${styles.tocLink} ${activeId === e.id ? styles.tocLinkActive : ""}`}
-                onClick={() => handleJump(e.id)}
-              >
-                {e.text}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <ul className={styles.tocList}>
+      {entries.map((e) => (
+        <li key={e.id} className={styles.tocItem} style={{ paddingLeft: `${(e.level - 1) * 12}px` }}>
+          <button
+            className={`${styles.tocLink} ${activeId === e.id ? styles.tocLinkActive : ""}`}
+            onClick={() => handleJump(e.id)}
+            title={e.text}
+          >
+            {e.text}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -1,3 +1,4 @@
+import { IconArrowLeft, IconArrowRight } from "@tabler/icons-react";
 import { FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useLogin, useRegistrationStatus } from "@/hooks/useAuth";
@@ -68,7 +69,7 @@ export function LoginPage() {
               "Signing in..."
             ) : (
               <>
-                Sign In <span aria-hidden="true">→</span>
+                Sign In <IconArrowRight size={16} stroke={2} aria-hidden />
               </>
             )}
           </button>
@@ -81,7 +82,7 @@ export function LoginPage() {
         {regStatus?.public_read_only_enabled && (
           <p className={styles.link}>
             <Link to={from && from.startsWith("/") && !from.startsWith("//") ? from : "/"}>
-              <span aria-hidden="true">←</span> Keep browsing read-only
+              <IconArrowLeft size={14} stroke={2} aria-hidden /> Keep browsing read-only
             </Link>
           </p>
         )}

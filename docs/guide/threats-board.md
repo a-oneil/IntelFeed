@@ -6,7 +6,7 @@ row one suggested action, and shows how it computed the rank. This page
 explains how to read a row, why it ranks where it does, and what its button
 does.
 
-![The Threats board listing ranked threats with story and outlet counts and draft-detection-rule actions](../assets/screenshots/threats-board.png)
+![The Threats board listing ranked threats with AI summaries or lead headlines, story and outlet counts, and next-step actions](../assets/screenshots/threats-board.png)
 
 ## The controls
 
@@ -85,7 +85,7 @@ Some stories do not name an actor, malware or CVE. If one still has something
 you could act on (a technique, an observable, or a product you follow), it
 gets a row tagged as a story. Its button is **Read the story →**, which opens
 the thread in a reader beside the board. The same thread is in the
-[Priority Queue](priority-queue.md). It has no rule list, because there is
+[Priority sort](priority-queue.md). It has no rule list, because there is
 nothing to match rules against until something names it.
 
 ## The Vulnerabilities tab
@@ -108,6 +108,6 @@ Your **stack** is the set of vendors and products you follow:
 - To group a threat into an investigation, see
   [Campaigns and reports](campaigns-and-reports.md).
 - For the same kind of ranking applied to articles, see
-  [Priority Queue and watching](priority-queue.md).
+  [Priority sort and watching](priority-queue.md).
 
 Next: [Writing detection rules](detection-rules.md)

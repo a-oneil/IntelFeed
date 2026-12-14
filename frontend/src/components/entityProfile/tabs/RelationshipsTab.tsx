@@ -3,6 +3,7 @@
  *
  * The list reads as sentences grouped by verb and type ("Qilin uses · techniques"), each row naming its source (MITRE ATT&CK, a feed, AI-reviewed articles, an analyst) and how many articles it was seen in. Selecting a row opens the panel: why it's listed, the articles that state it, the reviews, and, listed separately, the articles that only mention both. CVE and CWE profiles add the links that come from reference data. Co-mentions (no relationship stated) and names that match no entity are listed below, opened on request.
  */
+import { IconChevronDown, IconChevronRight, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useIsVisitor } from "@/stores/authStore";
@@ -47,6 +48,7 @@ import {
 } from "@/utils/relationshipBrowser";
 import { sourceLabel, sourcesOf, type SourcePart } from "@/utils/relationshipSource";
 import { useOpenThread } from "@/utils/openEntry";
+import { Select } from "@/components/primitives";
 import { EvidencePanel } from "../relationships/EvidencePanel";
 import { ReferenceLinks, hasReferenceLinks } from "../relationships/ReferenceLinks";
 import { CoMentions, NotMatched, articleCount } from "../relationships/CoMentions";
@@ -626,37 +628,27 @@ export function RelationshipsTab({
           onChange={(e) => setSearch(e.target.value)}
         />
         {sourceOptions.length > 1 && (
-          <select
-            className={styles.browserSelect}
-            aria-label="Source"
-            value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value)}
-          >
+          <Select size="sm" aria-label="Source" value={sourceFilter} onChange={setSourceFilter}>
             <option value="">All sources ({asserted.length})</option>
             {sourceOptions.map(([key, o]) => (
               <option key={key} value={key}>
                 {o.label} ({o.count})
               </option>
             ))}
-          </select>
+          </Select>
         )}
         {storyFilter && (
           <button className={styles.storyFilterChip} onClick={() => setStoryFilter(null)}>
-            Story: {storyFilter.title} ✕
+            Story: {storyFilter.title} <IconX size={12} stroke={2} aria-hidden />
           </button>
         )}
         <div className={styles.relControlsRight}>
-          <select
-            className={styles.browserSelect}
-            aria-label="Time window"
-            value={windowDays}
-            onChange={(e) => setWindowDays(Number(e.target.value))}
-          >
+          <Select size="sm" aria-label="Time window" value={windowDays} onChange={(v) => setWindowDays(Number(v))}>
             <option value={0}>All time</option>
             <option value={30}>Last 30d</option>
             <option value={90}>Last 90d</option>
             <option value={365}>Last year</option>
-          </select>
+          </Select>
           <button
             className={`${styles.graphToggleBtn} ${!graphCollapsed ? styles.graphToggleBtnOn : ""}`}
             onClick={() => setGraphCollapsed((c) => !c)}
@@ -719,24 +711,26 @@ export function RelationshipsTab({
                 Link {nodes.find((n) => n.id === pendingEdge.sourceId)?.label || pendingEdge.sourceId} →{" "}
                 {nodes.find((n) => n.id === pendingEdge.targetId)?.label || pendingEdge.targetId} as
               </span>
-              <select
-                className={styles.browserSelect}
+              <Select
+                size="sm"
+                aria-label="Relationship"
                 value={pendingEdge.verb}
-                onChange={(e) => setPendingEdge({ ...pendingEdge, verb: e.target.value })}
+                onChange={(v) => setPendingEdge({ ...pendingEdge, verb: v })}
               >
                 {pendingVerbs.map((v) => (
                   <option key={v} value={v}>{v.replace(/_/g, " ")}</option>
                 ))}
-              </select>
-              <select
-                className={styles.browserSelect}
+              </Select>
+              <Select
+                size="sm"
+                aria-label="Confidence"
                 value={pendingEdge.confidence}
-                onChange={(e) => setPendingEdge({ ...pendingEdge, confidence: e.target.value })}
+                onChange={(v) => setPendingEdge({ ...pendingEdge, confidence: v })}
               >
                 <option value="possible">possible</option>
                 <option value="probable">probable</option>
                 <option value="confirmed">confirmed</option>
-              </select>
+              </Select>
               <button
                 className={`${styles.rowActionBtn} ${styles.rowActionConfirm}`}
                 onClick={() => {
@@ -785,11 +779,11 @@ export function RelationshipsTab({
           <div className={rel.footerLinks}>
             {heldCount > 0 && (
               <button className={rel.linkBtn} aria-expanded={heldOpen} onClick={() => setHeldOpen((o) => !o)}>
-                <span className="caret-glyph">{heldOpen ? "▾" : "▸"}</span> Not matched yet · {heldCount}
+                <span className="caret-glyph">{heldOpen ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span> Not matched yet · {heldCount}
               </button>
             )}
             <button className={rel.linkBtn} aria-expanded={coOpen} onClick={() => setCoOpenChoice(!coOpen)}>
-              <span className="caret-glyph">{coOpen ? "▾" : "▸"}</span> Mentioned in the same articles · {context.length}
+              <span className="caret-glyph">{coOpen ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span> Mentioned in the same articles · {context.length}
             </button>
           </div>
 

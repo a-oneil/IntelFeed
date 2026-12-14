@@ -133,8 +133,9 @@
 }
 
 .groupTitle {
+  font-family: var(--font-ui);
   margin: 0;
-  font-size: var(--fs-md);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-primary);
   text-transform: uppercase;
@@ -220,7 +221,7 @@
 
 .cardTitle {
   margin: 0;
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
@@ -279,9 +280,10 @@
 }
 
 .detailsArrow {
-  display: inline-block;
-  font-size: var(--fs-caret);
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   transition: transform 0.15s;
 }
 
@@ -311,7 +313,7 @@
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
 }
 
 .detailValue {
@@ -343,7 +345,7 @@
   border: 1px solid var(--border);
   white-space: pre-wrap;
   word-break: break-all;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 /* Footer */

@@ -96,7 +96,7 @@ There are two different causes:
   enrichment sources are off. An admin turns them on at
   **Settings → Engine → Enrichment**. NVD, EPSS and CISA KEV matter most.
 
-## The Priority Queue ranks badly for me
+## The Priority sort ranks badly for me
 
 It needs steering:
 
@@ -109,7 +109,7 @@ It needs steering:
 - **Vote** with ▲ and ▼ on queue items to teach the ranking what is useful.
 
 Give it a couple of weeks before deciding it is wrong. See
-[Priority Queue and watching](priority-queue.md).
+[Priority sort and watching](priority-queue.md).
 
 ## Images aren't loading
 

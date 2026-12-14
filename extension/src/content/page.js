@@ -100,12 +100,12 @@
       styleEl = document.createElement("style");
       styleEl.setAttribute("data-intelfeed", "");
     }
-    // The app's highlight (InlineEntityHighlighter.module.css): a dotted underline in the entity's color; solid with a faint tint on hover. 3px where the app has 2px: at a site's own text size the app's weight reads lighter.
+    // The app's highlight (InlineEntityHighlighter.module.css): a solid underline in the entity's color; a faint tint on hover. 1.5px, the same as the app.
     styleEl.textContent = [...palette]
       .map(
         ([color, slot]) =>
-          `::highlight(${baseName(slot)}) { text-decoration: underline dotted ${color} 3px; }\n` +
-          `::highlight(${hoverName(slot)}) { text-decoration: underline solid ${color} 3px; background-color: rgba(127,127,127,.15); }`,
+          `::highlight(${baseName(slot)}) { text-decoration: underline solid ${color} 1.5px; }\n` +
+          `::highlight(${hoverName(slot)}) { text-decoration: underline solid ${color} 1.5px; background-color: rgba(127,127,127,.15); }`,
       )
       .join("\n");
     if (!styleEl.isConnected) document.documentElement.append(styleEl);

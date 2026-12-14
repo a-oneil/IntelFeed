@@ -1,8 +1,11 @@
+import { IconPencil, IconPlus, IconX } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { Dashboard } from "@/api/types";
 import styles from "./DashboardTabs.module.css";
 import { confirmDialog } from "@/utils/dialog";
 
+import { Hint } from "@/components/primitives";
 interface Props {
   /** Board summaries, already ordered. Names have the storage prefix stripped. */
   boards: Array<Pick<Dashboard, "id" | "name">>;
@@ -38,6 +41,16 @@ export default function DashboardTabs({
   const [dropId, setDropId] = useState<string | null>(null);
   const createRef = useRef<HTMLInputElement>(null);
   const renameRef = useRef<HTMLInputElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // ?create=true (the "Create dashboard" command) opens the new-board name field, then the param is removed.
+  useEffect(() => {
+    if (searchParams.get("create") !== "true") return;
+    if (!readOnly) setCreating(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, readOnly]);
 
   useEffect(() => {
     if (creating) createRef.current?.focus();
@@ -171,39 +184,41 @@ export default function DashboardTabs({
             >
               <span className={styles.tabName}>{board.name}</span>
               {!locked && (
-                <button
-                  className={styles.tabAction}
-                  title="Rename dashboard"
-                  aria-label={`Rename ${board.name}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    startRename(board.id, board.name);
-                  }}
-                >
-                  ✎
-                </button>
+                <Hint title="Rename dashboard">
+                  <button
+                    className={styles.tabAction}
+                    aria-label={`Rename ${board.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      startRename(board.id, board.name);
+                    }}
+                  >
+                    <IconPencil size={14} stroke={1.75} aria-hidden />
+                  </button>
+                </Hint>
               )}
               {!locked && boards.length > 1 && (
-                <button
-                  className={`${styles.tabAction} ${styles.tabDelete}`}
-                  title="Delete dashboard"
-                  aria-label={`Delete ${board.name}`}
-                  onClick={async (e) => {
-                    e.stopPropagation();
-                    if (
-                      await confirmDialog({
-                        title: "Delete dashboard",
-                        message: `Delete dashboard "${board.name}" and its widgets?`,
-                        confirmLabel: "Delete",
-                        destructive: true,
-                      })
-                    ) {
-                      onDelete(board.id);
-                    }
-                  }}
-                >
-                  ×
-                </button>
+                <Hint title="Delete dashboard">
+                  <button
+                    className={`${styles.tabAction} ${styles.tabDelete}`}
+                    aria-label={`Delete ${board.name}`}
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      if (
+                        await confirmDialog({
+                          title: "Delete dashboard",
+                          message: `Delete dashboard "${board.name}" and its widgets?`,
+                          confirmLabel: "Delete",
+                          destructive: true,
+                        })
+                      ) {
+                        onDelete(board.id);
+                      }
+                    }}
+                  >
+                    <IconX size={14} stroke={1.75} aria-hidden />
+                  </button>
+                </Hint>
               )}
             </div>
           );
@@ -227,9 +242,11 @@ export default function DashboardTabs({
           }}
         />
       ) : readOnly ? null : (
-        <button className={styles.newTab} title="New dashboard" onClick={() => setCreating(true)}>
-          +
-        </button>
+        <Hint title="New dashboard">
+          <button className={styles.newTab} aria-label="New dashboard" onClick={() => setCreating(true)}>
+            <IconPlus size={14} stroke={2} aria-hidden />
+          </button>
+        </Hint>
       )}
     </div>
   );

@@ -76,11 +76,12 @@
 
 .chevron {
   margin-left: auto;
-  font-size: var(--fs-caret);
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   color: var(--text-muted);
   transition: transform 0.15s;
-  display: inline-flex;
 }
 
 .chevronOpen {

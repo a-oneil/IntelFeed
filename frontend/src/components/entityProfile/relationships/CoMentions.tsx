@@ -1,4 +1,5 @@
 /** Co-mentions and unmatched names — the two parts of the Relationships tab that are not relationships: entities named in the same articles (no relationship stated), and names a source gave that no entity matches. */
+import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import type { EntityType } from "@/stores/intelStore";
 import type { RelationClaims } from "@/hooks/useRelationships";
@@ -106,7 +107,7 @@ export function CoMentions({
       {reporting.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <button className={styles.linkBtn} style={{ paddingLeft: 0 }} onClick={() => setReportingOpen((o) => !o)}>
-            <span className="caret-glyph">{reportingOpen ? "▾" : "▸"}</span> {reporting.length} vendors and products
+            <span className="caret-glyph">{reportingOpen ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span> {reporting.length} vendors and products
             named across most coverage
           </button>
           {reportingOpen && (

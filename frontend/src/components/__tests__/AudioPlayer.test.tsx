@@ -18,6 +18,7 @@ vi.mock("@/stores/uiStore", () => ({
 }));
 
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { optionValues } from "@/test/select";
 
 function createQueryClient() {
   return new QueryClient({
@@ -90,8 +91,7 @@ describe("AudioPlayer", () => {
       isPlaying: false,
     });
     renderAudioPlayer();
-    // Play button shows triangle
-    expect(screen.getByText("\u25B6")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Play" })).toBeTruthy();
   });
 
   it("shows pause indicator when playing", () => {
@@ -108,7 +108,7 @@ describe("AudioPlayer", () => {
       isPlaying: true,
     });
     renderAudioPlayer();
-    expect(screen.getByText("||")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
   });
 
   it("renders playback rate selector", () => {
@@ -124,9 +124,9 @@ describe("AudioPlayer", () => {
       },
     });
     renderAudioPlayer();
-    expect(screen.getByText("1x")).toBeTruthy();
-    expect(screen.getByText("1.5x")).toBeTruthy();
-    expect(screen.getByText("2x")).toBeTruthy();
+    const rate = screen.getByRole("combobox", { name: "Playback speed" });
+    expect(rate).toHaveTextContent("1x");
+    expect(optionValues(rate)).toEqual(expect.arrayContaining(["1", "1.5", "2"]));
   });
 
   it("shows skip buttons", () => {
@@ -142,8 +142,8 @@ describe("AudioPlayer", () => {
       },
     });
     renderAudioPlayer();
-    expect(screen.getByText("-15")).toBeTruthy();
-    expect(screen.getByText("+30")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Skip back 15 seconds" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Skip forward 30 seconds" })).toBeTruthy();
   });
 
   it("shows queue badge when items in queue", () => {

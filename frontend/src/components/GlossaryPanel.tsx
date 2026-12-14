@@ -1,8 +1,10 @@
+import { IconExternalLink, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { GlossaryMatch } from "@/api/types";
 import styles from "./GlossaryPanel.module.css";
 
+import { Hint } from "@/components/primitives";
 const NIST_CSF_COLORS: Record<string, string> = {
   govern: "#6366f1",
   identify: "#3b82f6",
@@ -94,28 +96,25 @@ function TermCard({
       <div className={styles.termHeader}>
         <span className={styles.termName}>{match.term.name}</span>
         {onSearchArticles && (
+          <Hint title="Search articles with this term">
+            <button
+              className={styles.searchBtn}
+              onClick={handleSearch}
+              aria-label="Search articles with this term"
+            >
+              <IconSearch size={12} stroke={2} aria-hidden />
+            </button>
+          </Hint>
+        )}
+        <Hint title="View on glossary page">
           <button
             className={styles.searchBtn}
-            onClick={handleSearch}
-            title="Search articles with this term"
+            onClick={handleViewInGlossary}
+            aria-label="View on glossary page"
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
+            <IconExternalLink size={12} stroke={2} aria-hidden />
           </button>
-        )}
-        <button
-          className={styles.searchBtn}
-          onClick={handleViewInGlossary}
-          title="View on glossary page"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-            <polyline points="15 3 21 3 21 9" />
-            <line x1="10" y1="14" x2="21" y2="3" />
-          </svg>
-        </button>
+        </Hint>
         <span className={styles.matchCount}>{match.match_count}x</span>
       </div>
       <p className={styles.termDesc}>{match.term.description}</p>

@@ -1,3 +1,4 @@
+import { IconArrowLeft, IconExternalLink } from "@tabler/icons-react";
 import type { DetectionRule, DetectionRuleVersion, VersionDiff } from "@/api/types";
 import type { CommitTimeline } from "@/hooks/useDetectionRules";
 import { formatDateTime } from "@/utils/formatDate";
@@ -51,7 +52,7 @@ export function RuleHistoryPanel({
         <div className={bench.railLabel}>
           Compare
           <b>
-            <button type="button" className={bench.btn} onClick={onCloseCompare}>← Back to history</button>
+            <button type="button" className={bench.btn} onClick={onCloseCompare}><IconArrowLeft size={14} stroke={2} aria-hidden /> Back to history</button>
           </b>
         </div>
         <RuleCompare otherRuleId={compareRuleId} currentContent={currentContent} />
@@ -140,7 +141,7 @@ export function RuleHistoryPanel({
               </div>
               {c.url && (
                 <div className={styles.actions}>
-                  <a className={bench.btn} href={c.url} target="_blank" rel="noopener noreferrer">Open commit ↗</a>
+                  <a className={bench.btn} href={c.url} target="_blank" rel="noopener noreferrer">Open commit <IconExternalLink size={12} stroke={2} aria-hidden /></a>
                 </div>
               )}
             </div>

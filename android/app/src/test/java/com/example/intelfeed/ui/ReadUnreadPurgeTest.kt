@@ -11,15 +11,8 @@ import org.junit.Test
 
 class ReadUnreadPurgeTest {
 
-    private fun testShouldHideRead(filter: FeedFilter, feedHideRead: Boolean): Boolean {
-        val state = IntelFeedUiState(
-            selectedFilter = filter,
-            feedHideRead = feedHideRead
-        )
-        return state.selectedFilter == FeedFilter.UNREAD ||
-            state.selectedFilter == FeedFilter.PRIORITY_QUEUE ||
-            (state.feedHideRead && state.selectedFilter != FeedFilter.PRIORITY_QUEUE)
-    }
+    private fun hides(filter: FeedFilter, feedHideRead: Boolean, feedId: String? = null) =
+        IntelFeedUiState(selectedFilter = filter, feedHideRead = feedHideRead, selectedFeedId = feedId).hidesRead()
 
     private fun purgeReadEntries(entries: List<EntryItem>, shouldHide: Boolean): List<EntryItem> {
         return if (shouldHide) {
@@ -30,27 +23,30 @@ class ReadUnreadPurgeTest {
     }
 
     @Test
-    fun shouldHideReadForUnreadFilter() {
-        assertTrue(testShouldHideRead(FeedFilter.UNREAD, feedHideRead = false))
-        assertTrue(testShouldHideRead(FeedFilter.UNREAD, feedHideRead = true))
+    fun mainListHidesReadOnlyWithHideReadOn() {
+        // Unread with no feed or folder is the main list (GET /api/entries/reading-list), where "Hide read" decides, as on the web.
+        assertFalse(hides(FeedFilter.UNREAD, feedHideRead = false))
+        assertTrue(hides(FeedFilter.UNREAD, feedHideRead = true))
     }
 
     @Test
-    fun shouldHideReadForPriorityQueue() {
-        assertTrue(testShouldHideRead(FeedFilter.PRIORITY_QUEUE, feedHideRead = false))
-        assertTrue(testShouldHideRead(FeedFilter.PRIORITY_QUEUE, feedHideRead = true))
+    fun scopedUnreadIsAlwaysUnreadOnly() {
+        assertTrue(hides(FeedFilter.UNREAD, feedHideRead = false, feedId = "f1"))
     }
 
     @Test
-    fun shouldHideReadForAllFilterOnlyWhenHideReadEnabled() {
-        assertFalse(testShouldHideRead(FeedFilter.ALL, feedHideRead = false))
-        assertTrue(testShouldHideRead(FeedFilter.ALL, feedHideRead = true))
+    fun otherViewsHideReadOnlyWhenHideReadEnabled() {
+        assertFalse(hides(FeedFilter.ALL, feedHideRead = false, feedId = "f1"))
+        assertTrue(hides(FeedFilter.ALL, feedHideRead = true, feedId = "f1"))
+        assertFalse(hides(FeedFilter.STARRED, feedHideRead = false))
+        assertTrue(hides(FeedFilter.STARRED, feedHideRead = true))
     }
 
     @Test
-    fun shouldHideReadForStarredFilterOnlyWhenHideReadEnabled() {
-        assertFalse(testShouldHideRead(FeedFilter.STARRED, feedHideRead = false))
-        assertTrue(testShouldHideRead(FeedFilter.STARRED, feedHideRead = true))
+    fun onlyUnreadWithoutScopeIsTheMainList() {
+        assertTrue(IntelFeedUiState(selectedFilter = FeedFilter.UNREAD).isMainList())
+        assertFalse(IntelFeedUiState(selectedFilter = FeedFilter.UNREAD, selectedCategoryId = "c1").isMainList())
+        assertFalse(IntelFeedUiState(selectedFilter = FeedFilter.STARRED).isMainList())
     }
 
     @Test

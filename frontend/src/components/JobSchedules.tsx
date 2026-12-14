@@ -1,3 +1,4 @@
+import { IconAlertCircle, IconChevronRight, IconClock, IconEdit, IconPlayerPlay } from "@tabler/icons-react";
 import { useState, useCallback } from "react";
 import { toast } from "sonner";
 import {
@@ -8,7 +9,7 @@ import {
 } from "@/hooks/useJobSchedules";
 import type { JobSchedule, JobScheduleDef } from "@/hooks/useJobSchedules";
 import SystemSettings from "./SystemSettings";
-import { Chip } from "./primitives";
+import { Chip, Select, Hint } from "./primitives";
 import styles from "./JobSchedules.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 
@@ -52,19 +53,7 @@ export default function JobSchedules({
     <div className={styles.container}>
       {hasChanges && (
         <div className={styles.restartBanner}>
-          <svg
-            className={styles.restartIcon}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="8" x2="12" y2="12" />
-            <line x1="12" y1="16" x2="12.01" y2="16" />
-          </svg>
+          <IconAlertCircle stroke={1.75} className={styles.restartIcon} aria-hidden />
           Schedule changes take effect after restarting workers:{" "}
           <code>docker compose restart celery-beat</code>
         </div>
@@ -89,17 +78,7 @@ export default function JobSchedules({
                   {disabledCount > 0 && `, ${disabledCount} disabled`}
                 </span>
               </h3>
-              <svg
-                className={`${styles.chevron} ${expanded ? styles.chevronOpen : ""}`}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
+              <IconChevronRight stroke={1.75} className={`${styles.chevron} ${expanded ? styles.chevronOpen : ""}`} aria-hidden />
             </div>
             {expanded && (
               <div className={styles.groupBody}>
@@ -267,18 +246,7 @@ function JobRow({
         </p>
         <p className={styles.jobDesc}>{job.description}</p>
         <div className={styles.jobSchedule}>
-          <svg
-            className={styles.scheduleIcon}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
+          <IconClock stroke={1.75} className={styles.scheduleIcon} aria-hidden />
           {job.human_schedule}
           {job.is_customized && (
             <span style={{ opacity: 0.5 }}>
@@ -338,41 +306,26 @@ function JobRow({
           <span className={styles.toggleSlider} />
         </label>
 
-        <button
-          className={styles.iconBtn}
-          onClick={onEdit}
-          title="Edit schedule"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
+        <Hint title="Edit schedule">
+          <button
+            className={styles.iconBtn}
+            onClick={onEdit}
+            aria-label="Edit schedule"
           >
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-            <path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-          </svg>
-        </button>
+            <IconEdit stroke={1.75} aria-hidden />
+          </button>
+        </Hint>
 
-        <button
-          className={styles.iconBtn}
-          onClick={handleRun}
-          disabled={runJob.isPending}
-          title="Run now"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
+        <Hint title="Run now">
+          <button
+            className={styles.iconBtn}
+            onClick={handleRun}
+            disabled={runJob.isPending}
+            aria-label="Run now"
           >
-            <polygon points="5 3 19 12 5 21 5 3" />
-          </svg>
-        </button>
+            <IconPlayerPlay stroke={1.75} aria-hidden />
+          </button>
+        </Hint>
       </div>
     </div>
   );
@@ -415,16 +368,14 @@ export function ScheduleEditor({
       <div className={styles.editFields}>
         <div className={styles.editField}>
           <span className={styles.editLabel}>Type</span>
-          <select
+          <Select
             className={styles.editSelect}
             value={schedType}
-            onChange={(e) =>
-              setSchedType(e.target.value as "interval" | "crontab")
-            }
+            onChange={(v) => setSchedType(v as "interval" | "crontab")}
           >
             <option value="interval">Interval</option>
             <option value="crontab">Crontab</option>
-          </select>
+          </Select>
         </div>
 
         {schedType === "interval" ? (

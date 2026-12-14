@@ -1,4 +1,5 @@
 /** PublishingPanel — Engine › Publishing: the outbound side of the observables ledger. Shows each feed (TAXII collection, EDL blocklists, SIEM lookups) with its eligible count and when a consumer last pulled it (a feed nobody pulls is a candidate for removal), plus the publish policy settings from the settings registry. Every feed returns 404 until publishing is enabled and a token is set. */
+import { IconCheck } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -56,7 +57,7 @@ function FeedLine({ row }: { row: FeedRow }) {
           }
         }}
       >
-        {copied ? "✓" : "copy url"}
+        {copied ? <IconCheck size={14} stroke={1.75} aria-hidden /> : "copy url"}
       </button>
     </div>
   );

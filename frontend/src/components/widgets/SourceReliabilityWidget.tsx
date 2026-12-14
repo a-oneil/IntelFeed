@@ -32,10 +32,10 @@ export default function SourceReliabilityWidget({ config }: { config: Record<str
   });
 
   if (isLoading) return <WidgetListSkeleton />;
-  if (!data || data.length === 0) return <div style={{ color: "var(--text-muted)", fontSize: 13, padding: 16 }}>No source data</div>;
+  if (!data || data.length === 0) return <div style={{ color: "var(--text-muted)", fontSize: "var(--fs-md)", padding: 16 }}>No source data</div>;
 
   return (
-    <div style={{ padding: "8px 12px", fontSize: 12, overflow: "auto", height: "100%" }}>
+    <div style={{ padding: "8px 12px", fontSize: "var(--fs-base)", overflow: "auto", height: "100%" }}>
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead>
           <tr style={{ color: "var(--text-muted)", textAlign: "left", borderBottom: "1px solid var(--border)" }}>

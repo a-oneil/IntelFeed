@@ -1,4 +1,4 @@
-"""Server-side read-aloud (Piper TTS) orchestration.
+"""Server-side read-aloud (Google Gemini TTS) orchestration.
 
 On-demand + cache: the first "Listen" for a given (source, ref, content, voice)
 enqueues a Celery synthesis job and returns ``pending``; the frontend polls
@@ -17,7 +17,55 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.exceptions import AppError
 from app.models.tts_audio import TTSAudio
+from app.services.gemini_tts import GeminiTTSConfig
+from app.services.system_settings import get_setting
+
+NOT_CONFIGURED = "Server-side read-aloud is not set up. An admin adds a Gemini API key under Settings > System."
+ENGINE_STOPPED = (
+    "Read-aloud audio can't be made while the engine is stopped. An admin starts it under Settings > Engine."
+)
+
+
+async def _require_engine_running() -> None:
+    """Synthesis runs on a Celery worker, and a stopped engine stops every
+    worker taking tasks. Say so at once instead of queuing a job no worker will
+    take while the browser waits for its poll to time out."""
+    from app.services.engine_switch import is_stopped_async
+
+    if await is_stopped_async():
+        raise AppError(code="tts_engine_stopped", message=ENGINE_STOPPED, status_code=503)
+
+
+async def load_config(db: AsyncSession) -> GeminiTTSConfig | None:
+    """The instance's speech settings, or None when server read-aloud is off or
+    has no API key. Read from system settings, so an admin's change applies to
+    the next request without a restart."""
+    if not await get_setting("tts_enabled", db):
+        return None
+    api_key = (await get_setting("gemini_tts_api_key", db) or "").strip()
+    if not api_key:
+        return None
+    return GeminiTTSConfig(
+        api_key=api_key,
+        model=(await get_setting("gemini_tts_model", db) or settings.gemini_tts_model).strip(),
+        voice=(await get_setting("gemini_tts_voice", db) or settings.gemini_tts_voice).strip(),
+        style=(await get_setting("gemini_tts_style", db) or "").strip(),
+        base_url=settings.gemini_tts_base_url,
+        timeout=settings.gemini_tts_timeout_seconds,
+    )
+
+
+async def is_available(db: AsyncSession) -> bool:
+    return await load_config(db) is not None
+
+
+async def require_config(db: AsyncSession) -> GeminiTTSConfig:
+    cfg = await load_config(db)
+    if cfg is None:
+        raise AppError(code="tts_disabled", message=NOT_CONFIGURED, status_code=503)
+    return cfg
 
 
 def compute_cache_key(source: str, ref_id: str | None, text: str, voice: str) -> str:
@@ -29,6 +77,12 @@ def compute_cache_key(source: str, ref_id: str | None, text: str, voice: str) ->
     content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
     canonical = "|".join([source, ref_id or "", voice, content_hash])
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def speech_text(text: str | None) -> str:
+    """The text that is actually synthesized and hashed into the cache key:
+    trimmed, and capped at ``tts_max_text_chars``."""
+    return (text or "").strip()[: settings.tts_max_text_chars]
 
 
 def audio_path(cache_key: str) -> Path:
@@ -45,11 +99,14 @@ def _payload(row: TTSAudio) -> dict:
     }
 
 
-def _enqueue(cache_key: str, text: str, voice: str) -> None:
+def _enqueue(cache_key: str, text: str, cfg: GeminiTTSConfig) -> None:
     # Lazy import so the API process doesn't pull in the Celery app at import time.
     from app.workers.tts_tasks import synthesize_tts
 
-    synthesize_tts.delay(cache_key, text, voice)
+    # The voice settings the cache key was computed from ride along, so a
+    # settings change between enqueue and run can't file other audio under this
+    # key. The API key does not: the worker reads it itself.
+    synthesize_tts.delay(cache_key, text, cfg.voice, cfg.model, cfg.style)
 
 
 async def get_or_enqueue(
@@ -58,7 +115,6 @@ async def get_or_enqueue(
     source: str,
     ref_id: str | None,
     text: str,
-    voice: str | None = None,
     ttl_days: float | None = None,
 ) -> dict:
     """Return status for the audio, enqueuing synthesis on a cache miss.
@@ -68,14 +124,12 @@ async def get_or_enqueue(
     It's only applied when a row is (re)created, so it never *extends* audio the
     reader already cached under the default TTL.
     """
-    voice = voice or settings.piper_voice
-    text = (text or "").strip()
+    cfg = await require_config(db)
+    text = speech_text(text)
     if not text:
         return {"cache_key": None, "status": "error", "duration": None, "error": "no readable text"}
-    if len(text) > settings.tts_max_text_chars:
-        text = text[: settings.tts_max_text_chars]
 
-    key = compute_cache_key(source, ref_id, text, voice)
+    key = compute_cache_key(source, ref_id, text, cfg.voice_id)
     row = await db.get(TTSAudio, key)
 
     if row is not None:
@@ -83,6 +137,7 @@ async def get_or_enqueue(
             row.last_accessed_at = safunc.now()
             await db.commit()
             return _payload(row)
+        await _require_engine_running()
         if row.status == "pending":
             return _payload(row)
         # error, or "ready" but the file was evicted → re-synthesize.
@@ -91,11 +146,12 @@ async def get_or_enqueue(
         if ttl_days is not None:
             row.ttl_days = ttl_days
         await db.commit()
-        _enqueue(key, text, voice)
+        _enqueue(key, text, cfg)
         return _payload(row)
 
+    await _require_engine_running()
     row = TTSAudio(
-        cache_key=key, source=source, ref_id=(ref_id or None), voice=voice, status="pending", ttl_days=ttl_days
+        cache_key=key, source=source, ref_id=(ref_id or None), voice=cfg.label, status="pending", ttl_days=ttl_days
     )
     db.add(row)
     try:
@@ -107,7 +163,7 @@ async def get_or_enqueue(
         if existing is not None:
             return _payload(existing)
         raise
-    _enqueue(key, text, voice)
+    _enqueue(key, text, cfg)
     return {"cache_key": key, "status": "pending", "duration": None, "error": None}
 
 

@@ -22,3 +22,25 @@ export function adjacentEntryId(
   if (trailIdx === -1) return null;
   return trail[direction === "next" ? trailIdx + 1 : trailIdx - 1] ?? null;
 }
+
+const THREAD_KEY_PREFIX = "thread:";
+
+/** A story thread's place in `readerNavKeys`, which otherwise holds article ids. */
+export function threadNavKey(slug: string): string {
+  return THREAD_KEY_PREFIX + slug;
+}
+
+/** What a `readerNavKeys` entry points at. */
+export function parseNavKey(key: string): { kind: "entry"; id: string } | { kind: "thread"; slug: string } {
+  return key.startsWith(THREAD_KEY_PREFIX)
+    ? { kind: "thread", slug: key.slice(THREAD_KEY_PREFIX.length) }
+    : { kind: "entry", id: key };
+}
+
+/** The `readerNavKeys` neighbour of what's open (an article id or `thread:<slug>`), or null when it isn't in the list or is at that end of it. */
+export function adjacentNavKey(direction: "prev" | "next", currentKey: string | null, keys: string[]): string | null {
+  if (!currentKey) return null;
+  const idx = keys.indexOf(currentKey);
+  if (idx === -1) return null;
+  return keys[direction === "next" ? idx + 1 : idx - 1] ?? null;
+}

@@ -808,7 +808,7 @@ Table `report_templates`.
 
 ### 8. Tags, Comments & Notes
 
-**Tables:** `tags`, `entry_tags`, `comments`, `comment_mentions`, `notes`
+**Tables:** `tags`, `entry_tags`, `thread_tags`, `comments`, `comment_mentions`, `notes`
 
 #### Tag
 Table `tags`. The tag list is shared: one row per name, with a color, a chip flag and a tooltip, managed in Tag Manager. Who sees a tag on an entry is per user (see EntryTag), unless the tag is global. A tag shown as a chip (`display_as_chip`) appears in the entry's badge row instead of the meta line, with `description` as its tooltip.
@@ -830,6 +830,14 @@ Unique on `(entry_id, tag_id, user_id)` with NULLs not distinct.
 
 Read tags through `app.services.entry_tags.visible_to` and write them through `ensure_assignment`, which picks the owner from the tag's scope. In Meilisearch, global tag names are in `tags`. Personal tags are in the filter-only field `user_tags` as `"<user_id>:<name>"`; the server strips that field from results and merges it into the viewer's own `tags` facet.
 
+#### ThreadTag
+Table `thread_tags`: one tag on one story thread, with the same scope rule as `entry_tags`. Tagging a story does not tag its articles.
+- `id` (UUID primary key)
+- `thread_id` (FK `story_threads`, CASCADE), `tag_id` (FK `tags`, CASCADE)
+- `user_id` (FK, CASCADE, nullable) — the owner of a personal tag. A global tag has one row per thread with `user_id` NULL.
+
+Unique on `(thread_id, tag_id, user_id)` with NULLs not distinct. All three columns are indexed. Read through `app.services.thread_tags.visible_to` and write through `ensure_assignment` there. When the sweeper merges two threads, the folded thread's rows move to the survivor. Thread tags are not in Meilisearch.
+
 #### Comment
 Table `comments`: a comment on any object, with replies.
 - `user_id` (FK, CASCADE) — the author
@@ -841,15 +849,16 @@ Table `comments`: a comment on any object, with replies.
 Table `comment_mentions`: primary key `(comment_id, mentioned_user_id)`, both CASCADE.
 
 #### Note
-Table `notes`: a free-form note, optionally on an entry.
+Table `notes`: a free-form note, optionally on an entry or a story thread.
 - `created_by` (SET NULL), `entry_id` (FK, SET NULL; the note survives the entry)
+- `thread_id` (FK `story_threads`, SET NULL, indexed) — a note on the story itself. The note survives the thread; when the sweeper merges two threads, the note moves to the survivor.
 - `title`, `content_markdown`, `content_html`, `tags` (Text[]), `is_pinned`
 
 ---
 
 ### 9. System & Configuration
 
-**Tables:** `system_settings`, `themes`, `categories`, `intelligence_requirements`, `requirement_matches`, `glossary_terms`, `ai_providers`, `webhook_presets`, `shared_entries`, `shared_reports`, `telegram_channel_mentions`, `telegram_link_mentions`, `false_positive_records`, `tts_audio`
+**Tables:** `system_settings`, `themes`, `categories`, `intelligence_requirements`, `requirement_matches`, `glossary_terms`, `ai_providers`, `webhook_presets`, `shared_entries`, `shared_reports`, `shared_threads`, `telegram_channel_mentions`, `telegram_link_mentions`, `false_positive_records`, `tts_audio`
 
 #### SystemSettings (Singleton)
 Table `system_settings`: one row only (`id = 1`, enforced by the `singleton_row` CHECK constraint).
@@ -918,6 +927,12 @@ Table `shared_reports`: a public share link for one intel report, same shape as 
 - `is_active` (default true), `expires_at`, `created_by` (SET NULL)
 - Only TLP:CLEAR and TLP:GREEN reports resolve through a link; the marking is checked when the link is made and on every public read (`backend/app/api/shared_reports.py`).
 
+#### SharedThread
+Table `shared_threads`: a public share link for one story thread, same shape as `shared_entries`.
+- `thread_id` (FK `story_threads`, CASCADE), `token` (String 64, unique, random)
+- `is_active` (default true), `expires_at`, `created_by` (SET NULL)
+- When the sweeper merges two threads, the folded thread's links move to the survivor; when a thread is pruned, its links are deleted with it.
+
 #### TelegramChannelMention
 Table `telegram_channel_mentions`: Telegram channels mentioned across feeds, as possible new sources.
 - `handle` (unique) — the normalized channel name; `display_handle`, `canonical_url`
@@ -932,8 +947,8 @@ Table `telegram_link_mentions`: each t.me link found, behind the channel totals.
 - `url`, `link_type`, `message_id`, `invite_hash`, `discovered_at`
 
 #### TTSAudio
-Table `tts_audio`: bookkeeping for read-aloud audio made by the Piper text-to-speech service. Each row is one cached MP3 on the `tts_media` volume.
-- `cache_key` (String 64, primary key) — SHA-256 of source + ref id + text hash + voice; also the MP3 file name
+Table `tts_audio`: bookkeeping for read-aloud audio made with Google Gemini text-to-speech. Each row is one cached MP3 on the `tts_media` volume.
+- `cache_key` (String 64, primary key) — SHA-256 of source + ref id + text hash + voice (model, voice name and style); also the MP3 file name
 - `source` — `entry` or `summary`; `ref_id` — the entry id or day key; `voice`
 - `status` (default `pending`) — `pending`, `ready` or `error`
 - `duration_seconds`, `byte_size`, `error`
@@ -952,7 +967,7 @@ Table `false_positive_records`: entities an analyst marked as wrong matches, fed
 
 **Tables:** `entry_signals`, `entry_signal_feedback`, `user_signal_weights`, `user_entity_watches`, `job_runs`, `entry_pipeline_runs`, `pipeline_plans`
 
-The signal engine scores each entry so the Radar and Priority Queue can rank them. These tables also record what scheduled jobs and per-entry pipeline stages did. `prune_engine_tables` deletes `job_runs` and `entry_pipeline_runs` rows older than 30 days.
+The signal engine scores each entry so the Radar and Priority sort can rank them. These tables also record what scheduled jobs and per-entry pipeline stages did. `prune_engine_tables` deletes `job_runs` and `entry_pipeline_runs` rows older than 30 days.
 
 #### EntrySignal
 Table `entry_signals`: one scored, explained signal per (entry, signal type). Rows are upserted, never appended. Unique on `(entry_id, signal_type)`.
@@ -1010,7 +1025,7 @@ Unique on `(scope_type, scope_id)` with NULLs not distinct, so there is only one
 
 ### 11. Story Threads
 
-**Tables:** `entry_embeddings`, `story_threads`, `story_thread_entries`, `story_thread_beats`, `user_thread_states`
+**Tables:** `entry_embeddings`, `story_threads`, `story_thread_entries`, `story_thread_beats`, `story_thread_slugs`, `user_thread_states`
 
 A story thread groups every article about one unfolding story, so a story reported twenty-three times is one row rather than twenty-three. Only `app.intelligence.story_threads` (grouping) and `app.services.thread_narrative` (the written timeline) write these tables. See [story-threads.md](story-threads.md).
 
@@ -1054,7 +1069,12 @@ Table `story_thread_beats`: one update in the story. All rows are rewritten when
 
 #### UserThreadState
 Table `user_thread_states`: unique on `(user_id, thread_id)`, both CASCADE.
-- `last_opened_at` — what "N new" counts from
+- `last_opened_at` — when the analyst last opened the thread
+- `is_starred`, `is_bookmarked` (default false) — whether the analyst starred or bookmarked the story itself; its articles keep their own state in `user_entry_states`
+
+#### StoryThreadSlug
+Table `story_thread_slugs`: a slug a thread used to have, so links made under it keep resolving.
+- `slug` (String 120, primary key), `thread_id` (FK, CASCADE), `created_at`
 
 ---
 
@@ -1161,7 +1181,7 @@ Every foreign key and most filter columns have a plain btree index, declared in 
 
 | Index | Why it exists |
 |---|---|
-| `entries.priority_raw` | Radar and Priority Queue ordering |
+| `entries.priority_raw` | Radar and Priority sort ordering |
 | `entries.priority_score`, `ix_entries_published_priority (published_at, priority_score)` | score threshold filters |
 | `entries (content_hash, created_at)` | cross-feed duplicate check |
 | `user_entry_states (user_id, is_read)`, `(user_id, is_starred)`, `(user_id, is_bookmarked)` | unread, starred and bookmarked lists |

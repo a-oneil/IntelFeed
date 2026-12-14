@@ -3,7 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { ScheduleEditor } from "@/components/JobSchedules";
-import { Segmented } from "@/components/primitives";
+import { Segmented, Select } from "@/components/primitives";
 import SystemSettings from "@/components/SystemSettings";
 import {
   useEnrichmentSourceDetail,
@@ -279,10 +279,10 @@ function Limits({ x, d }: { x: EnrichmentConsoleSource; d: EnrichmentSourceDetai
           <>
             <label htmlFor="enr-mode">Runs</label>
             <span className={s.in}>
-              <select id="enr-mode" value={mode} onChange={(e) => setMode(e.target.value as "auto" | "manual")}>
+              <Select id="enr-mode" size="sm" value={mode} onChange={(v) => setMode(v as "auto" | "manual")}>
                 <option value="auto">On its own and when asked</option>
                 <option value="manual">Only when someone asks</option>
-              </select>
+              </Select>
             </span>
             {x.egress === "shares_ioc" && (
               <span className={s.hint}>Sends your indicators to {x.label}. "On its own" sends every new one in scope.</span>
@@ -430,7 +430,7 @@ function Jobs({ x, d }: { x: EnrichmentConsoleSource; d: EnrichmentSourceDetail 
                 {j.schedule}
                 {job && (
                   <button type="button" className={s.link} onClick={() => setEditing(editing === j.key ? null : j.key)}>
-                    {editing === j.key ? "Close" : "Change"}
+                    {editing === j.key ? "Done" : "Change"}
                   </button>
                 )}
                 <button

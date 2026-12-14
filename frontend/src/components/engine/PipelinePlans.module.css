@@ -73,7 +73,8 @@
 .toggleState {
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
 }
 
@@ -102,12 +103,6 @@
 .feedSelect {
   flex: 1;
   max-width: 380px;
-  padding: 5px 8px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  color: var(--text-primary);
-  font-size: var(--fs-base);
 }
 
 .addBtn {

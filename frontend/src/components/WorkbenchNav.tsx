@@ -1,3 +1,4 @@
+import { IconChevronRight } from "@tabler/icons-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useIntelStore, type WorkspaceSection } from "@/stores/intelStore";
 import { getEntityCssVar } from "@/utils/entityTheme";
@@ -57,6 +58,13 @@ export const SECTION_CONFIG: Array<{
     group: "",
     items: [
       { path: "/workbench/dashboard", label: "Dashboard", swatch: "var(--accent-blue)" },
+      {
+        path: "/workbench/notes", label: "Notes", swatch: "var(--accent-blue)",
+        hint: {
+          title: "Notes",
+          body: "Every note you can see in one list: notes on articles, on entities and on telemetry sources.",
+        },
+      },
       // Reports sits at the top level next to Dashboard because it is a primary page, not something to find inside the Intelligence group.
       {
         key: "reports", label: "Reports", swatch: "var(--accent-intel)",
@@ -155,6 +163,7 @@ export const VISITOR_HIDDEN_SECTIONS = new Set<string>([
   "telegram_mentions",
   "watchlist",
   "/workbench/threats",
+  "/workbench/notes",
 ]);
 
 /** The workbench's section nav. It renders as the app sidebar's content whenever the sidebar is in Workbench mode, so the workbench has one nav rail, one width and one collapse instead of a second rail beside the app sidebar. */
@@ -199,12 +208,7 @@ export function WorkbenchNav({ onNavigate }: { onNavigate?: () => void }) {
                   toggleSectionCollapsed[section.group](!sectionCollapsed[section.group])
                 }
               >
-                <svg
-                  className={`${styles.sectionChevron} ${!sectionCollapsed[section.group] ? styles.sectionChevronOpen : ""}`}
-                  viewBox="0 0 10 10"
-                >
-                  <path d="M2.5 1L7.5 5L2.5 9" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+                <IconChevronRight stroke={1.75} className={`${styles.sectionChevron} ${!sectionCollapsed[section.group] ? styles.sectionChevronOpen : ""}`} aria-hidden />
                 {section.group}
               </div>
             </Hint>

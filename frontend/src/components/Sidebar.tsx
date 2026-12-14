@@ -1,7 +1,8 @@
+import { IconBolt, IconChevronRight, IconFileText, IconFoldDown, IconFoldUp, IconFolderPlus, IconInbox, IconPlus, IconRefresh, IconSearch, IconShield, IconUpload, IconX } from "@tabler/icons-react";
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useCategories, useFeeds, useDeleteFeed, useRefreshFeed, useUpdateFeed, useCreateCategory, useUpdateCategory, useDeleteCategory, useReorderCategories } from "@/hooks/useFeeds";
-import { useMarkAllRead, usePriorityQueueCount, useVirtualFolderCounts } from "@/hooks/useEntries";
+import { useCategories, useFeeds, useDeleteFeed, useRefreshFeed, useUpdateFeed, useCreateCategory, useUpdateCategory, useDeleteCategory } from "@/hooks/useFeeds";
+import { useMarkAllRead, useVisitorArticleCount } from "@/hooks/useEntries";
 import { useBulkExtract, useBulkTranslate } from "@/hooks/useIntelligence";
 import { useSavedSearches, useDeleteSavedSearch, useUpdateSavedSearch } from "@/hooks/useSearch";
 import { logoutDestination, useAuthStore, useIsVisitor } from "@/stores/authStore";
@@ -10,9 +11,9 @@ import { useOpenSavedSearch } from "@/hooks/useOpenSavedSearch";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useLongPress } from "@/hooks/useLongPress";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
-import { useSidebarCustomization } from "@/hooks/useSidebarCustomization";
 import { useStaleBundle } from "@/hooks/useBuildVersion";
 import { WorkbenchNav } from "./WorkbenchNav";
+import { EngineStatusBar } from "./EngineStatusButton";
 import { IngestModal } from "./IngestModal";
 import { EditFeedModal } from "./feedModal/EditFeedModal";
 import { EditCategoryModal } from "./EditCategoryModal";
@@ -20,7 +21,7 @@ import { Tooltip } from "./Tooltip";
 import { Hint } from "./primitives";
 import { FeedTypeIcon } from "./FeedTypeIcon";
 import { deriveIntelLevel } from "./IntelLevelBadge";
-import type { Category, Feed, SidebarSectionId } from "@/api/types";
+import type { Category, Feed } from "@/api/types";
 import { BrandButton } from "./BrandButton";
 import styles from "./Sidebar.module.css";
 import { promptDialog } from "@/utils/dialog";
@@ -79,26 +80,24 @@ function formatCount(n: number): string {
   return (n / 1000000).toFixed(1) + "M";
 }
 
-/** Compact wall-clock for the "since" delta, e.g. 9:14a / 12:03p (no leading zero on hour). */
-function formatClock(ts: number): string {
-  const d = new Date(ts);
-  const m = d.getMinutes().toString().padStart(2, "0");
-  const ap = d.getHours() < 12 ? "a" : "p";
-  const h12 = d.getHours() % 12 || 12;
-  return `${h12}:${m}${ap}`;
-}
-
-/** Quick views that are about one person (follows, bookmarks, stars) — not shown to visitors. */
-const PERSONAL_QUICK_VIEWS = new Set(["watched", "bookmarked", "starred"]);
-
-/** Articles quick-view chips — the virtual folders, rendered in the uniform filter grid under the hero. */
-const QUICK_VIEWS: { folder: "last_24h" | "this_week" | "watched" | "bookmarked" | "starred"; label: string }[] = [
-  { folder: "last_24h", label: "Last 24h" },
-  { folder: "this_week", label: "This Week" },
-  { folder: "watched", label: "Watched" },
+/** The personal virtual folders, listed under "Saved". Each lists every matching article, read or not, so the rows carry no count. Visitors have none of these. */
+const QUICK_VIEWS: { folder: "watched" | "bookmarked" | "starred"; label: string }[] = [
   { folder: "bookmarked", label: "Bookmarked" },
   { folder: "starred", label: "Starred" },
+  { folder: "watched", label: "Watched" },
 ];
+
+/** Stroke icons (24-unit box) for the Saved rows. */
+const QUICK_VIEW_ICONS: Record<(typeof QUICK_VIEWS)[number]["folder"], ReactNode> = {
+  watched: (
+    <>
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  bookmarked: <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />,
+  starred: <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />,
+};
 
 export function Sidebar() {
   const { data: feedsData } = useFeeds();
@@ -119,17 +118,11 @@ export function Sidebar() {
   const selectedCategoryId = useUIStore((s) => s.selectedCategoryId);
   const virtualFolder = useUIStore((s) => s.virtualFolder);
   const setVirtualFolder = useUIStore((s) => s.setVirtualFolder);
-  const articlesSeenCount = useUIStore((s) => s.articlesSeenCount);
-  const articlesSeenAt = useUIStore((s) => s.articlesSeenAt);
-  const markArticlesSeen = useUIStore((s) => s.markArticlesSeen);
-  const folderCounts = useVirtualFolderCounts();
-  const priorityUnread = usePriorityQueueCount();
+  const visitorCount = useVisitorArticleCount(isVisitor);
 
-  const activePanel = useUIStore((s) => s.activePanel);
-  const setActivePanel = useUIStore((s) => s.setActivePanel);
   const openSavedSearch = useOpenSavedSearch();
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
-  // Add-feed dialog is app-level (rendered by GlobalModals) so the command palette can open it and a collapsed sidebar can't hide it.
+  // Add-feed dialog is app-level (rendered by GlobalModals) so ⌘K commands can open it and a collapsed sidebar can't hide it.
   const openAddFeed = useUIStore((s) => s.openAddFeed);
   const toggleSidebar = useUIStore((s) => s.toggleSidebar);
   const { data: savedSearches } = useSavedSearches();
@@ -153,7 +146,7 @@ export function Sidebar() {
     const path = location.pathname;
     if (path.startsWith("/workbench")) {
       useUIStore.setState({ sidebarMode: "workbench" });
-    } else if (path === "/" || path === "/priority-queue" || path === "/automation") {
+    } else if (path === "/" || path === "/automation") {
       useUIStore.setState({ sidebarMode: "reading" });
     }
   }, [location.pathname]);
@@ -179,20 +172,18 @@ export function Sidebar() {
     [setSidebarMode, location.pathname, navigate],
   );
 
-  const renderQuickChip = (qv: (typeof QUICK_VIEWS)[number]) => {
-    const count = folderCounts[qv.folder] ?? 0;
-    return (
-      <button
-        key={qv.folder}
-        className={`${styles.quickChip} ${location.pathname === "/" && virtualFolder === qv.folder ? styles.active : ""}`}
-        onClick={() => { setVirtualFolder(qv.folder); goHome(); closeSidebarIfMobile(); }}
-        title={qv.label}
-      >
-        <span className={`${styles.quickChipCount} ${count ? "" : styles.quickChipCountZero}`}>{formatCount(count)}</span>
-        <span className={styles.quickChipLabel}>{qv.label}</span>
-      </button>
-    );
-  };
+  const renderQuickChip = (qv: (typeof QUICK_VIEWS)[number]) => (
+    <button
+      key={qv.folder}
+      className={`${styles.navItem} ${styles.viewRow} ${location.pathname === "/" && virtualFolder === qv.folder ? styles.active : ""}`}
+      onClick={() => { setVirtualFolder(qv.folder); goHome(); closeSidebarIfMobile(); }}
+    >
+      <svg className={styles.viewIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {QUICK_VIEW_ICONS[qv.folder]}
+      </svg>
+      <span className={styles.navLabel}>{qv.label}</span>
+    </button>
+  );
 
   const [showIngestModal, setShowIngestModal] = useState(false);
   const [showNewCategory, setShowNewCategory] = useState(false);
@@ -204,16 +195,11 @@ export function Sidebar() {
   const setFeedsSectionCollapsed = useUIStore((s) => s.setFeedsSectionCollapsed);
   const savedSearchesSectionCollapsed = useUIStore((s) => s.savedSearchesSectionCollapsed);
   const setSavedSearchesSectionCollapsed = useUIStore((s) => s.setSavedSearchesSectionCollapsed);
-  const [draggedCatId, setDraggedCatId] = useState<string | null>(null);
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string> | null>(null);
-  const reorderCategories = useReorderCategories();
   const createCategory = useCreateCategory();
 
-  // Sidebar customization
-  const { sectionOrder, reorderSections } = useSidebarCustomization();
   // Only ever true for a stamped image build; see useStaleBundle.
   const { stale: bundleStale, serverVersion } = useStaleBundle();
-  const [draggedSectionId, setDraggedSectionId] = useState<SidebarSectionId | null>(null);
 
   // Default all categories to collapsed on first load
   useEffect(() => {
@@ -264,123 +250,46 @@ export function Sidebar() {
   const collapsed = collapsedCategories ?? new Set<string>();
   const allCollapsed = categories ? categories.length > 0 && collapsed.size >= categories.length : false;
 
-  const handleCategoryDrop = (targetCatId: string) => {
-    // Category order is the instance's; a visitor can't save one.
-    if (isVisitor || !draggedCatId || draggedCatId === targetCatId || !categories) return;
-    const oldIndex = categories.findIndex((c) => c.id === draggedCatId);
-    const newIndex = categories.findIndex((c) => c.id === targetCatId);
-    if (oldIndex === -1 || newIndex === -1) return;
-
-    // Build new order
-    const reordered = [...categories];
-    const [moved] = reordered.splice(oldIndex, 1);
-    reordered.splice(newIndex, 0, moved);
-
-    reorderCategories.mutate(
-      reordered.map((cat, i) => ({ id: cat.id, position: i, parent_id: cat.parent_id }))
-    );
-    setDraggedCatId(null);
-  };
-
-  // Section drag-and-drop
-  const handleSectionDrop = (targetId: SidebarSectionId) => {
-    if (isVisitor || !draggedSectionId || draggedSectionId === targetId) return;
-    const oldIndex = sectionOrder.indexOf(draggedSectionId);
-    const newIndex = sectionOrder.indexOf(targetId);
-    if (oldIndex === -1 || newIndex === -1) return;
-    const reordered = [...sectionOrder];
-    const [moved] = reordered.splice(oldIndex, 1);
-    reordered.splice(newIndex, 0, moved);
-    reorderSections(reordered);
-    setDraggedSectionId(null);
-  };
-
-  // Section registry: maps section IDs to render functions
-  const sectionRenderers: Record<SidebarSectionId, () => ReactNode> = {
-    nav: () => (
-      <div className={styles.section}>
-        <>
-            {(() => {
-            const allItemsActive = location.pathname === "/" && !selectedFeedId && !selectedCategoryId && !virtualFolder && activePanel === "entries";
-            const delta = articlesSeenAt != null && articlesSeenCount != null ? totalUnread - articlesSeenCount : 0;
-            return (<>
-            <button
-              className={`${styles.articlesHero} ${allItemsActive ? styles.active : ""}`}
-              onClick={() => { setSelectedFeed(null); setSelectedCategory(null); setVirtualFolder(null); markArticlesSeen(totalUnread); goHome(); closeSidebarIfMobile(); }}
-            >
-              <span className={styles.heroTop}>
-                {/* A visitor has read nothing, so "unread" would be everything. */}
-                <span className={styles.heroCount}>{formatCount(isVisitor ? folderCounts.last_24h ?? 0 : totalUnread)}</span>
-                {!isVisitor && delta > 0 && articlesSeenAt != null && (
-                  <span className={styles.heroDelta}>
-                    <span className={styles.heroDeltaPlus}>+{formatCount(delta)}</span> since {formatClock(articlesSeenAt)}
-                  </span>
-                )}
-              </span>
-              <span className={styles.heroLabel}>{isVisitor ? "Articles · last 24h" : "Unread articles"}</span>
-            </button>
-            <div className={styles.quickGrid} role="group" aria-label="Article filters">
-              {QUICK_VIEWS.filter((qv) => !isVisitor || !PERSONAL_QUICK_VIEWS.has(qv.folder)).map(renderQuickChip)}
-              <Hint
-                title="Priority Queue"
-                body={
-                  isVisitor
-                    ? "The newest articles re-ordered by signal score instead of by time."
-                    : "Your unread articles re-ordered by signal score instead of by time."
-                }
-                aside={
-                  isVisitor
-                    ? "Scored on source reliability and entity activity."
-                    : "Scored on source reliability, entity activity and what you have read before."
-                }
-              >
-                <button
-                  className={`${styles.quickChip} ${location.pathname === "/priority-queue" ? styles.active : ""}`}
-                  onClick={() => { navigate("/priority-queue"); closeSidebarIfMobile(); }}
-                >
-                  {/* An unread count means nothing to a visitor, who has read nothing. */}
-                  <span className={`${styles.quickChipCount} ${priorityUnread && !isVisitor ? "" : styles.quickChipCountZero}`}>{isVisitor ? "→" : formatCount(priorityUnread ?? 0)}</span>
-                  <span className={styles.quickChipLabel}>Priority Queue</span>
-                </button>
-              </Hint>
-            </div>
-            </>);
-            })()}
-            {!isVisitor && (
-            <div className={`${styles.toolStrip} ${styles.toolStripPair}`} role="group" aria-label="Tools">
+  // Reading-mode sections, rendered top to bottom in this fixed order.
+  const sectionRenderers: Record<"nav" | "saved_searches" | "feeds", () => ReactNode> = {
+    nav: () => {
+      const allItemsActive = location.pathname === "/" && !selectedFeedId && !selectedCategoryId && !virtualFolder;
+      return (
+        <div className={styles.section}>
+          {/* Grouped like the Feeds list below: lists to read, things you saved, tools. The headings use the same style as Feeds so the sidebar reads as one outline. */}
+          <div className={`${styles.sectionHeader} ${styles.plainSectionHeader}`}>Read</div>
+          <button
+            className={`${styles.navItem} ${styles.viewRow} ${allItemsActive ? styles.active : ""}`}
+            onClick={() => { setSelectedFeed(null); setSelectedCategory(null); setVirtualFolder(null); goHome(); closeSidebarIfMobile(); }}
+          >
+            <IconInbox size={15} stroke={1.75} className={styles.viewIcon} aria-hidden />
+            {/* A visitor has read nothing, so "unread" would be everything. */}
+            <span className={styles.navLabel}>{isVisitor ? "Articles · last 24h" : "Unread"}</span>
+            <span className={styles.feedCount}>{formatCount(isVisitor ? visitorCount ?? 0 : totalUnread)}</span>
+          </button>
+          {!isVisitor && (
+            <>
+              <div className={`${styles.sectionHeader} ${styles.plainSectionHeader} ${styles.viewGroupHeader}`}>Saved</div>
+              {QUICK_VIEWS.map(renderQuickChip)}
+              <div className={`${styles.sectionHeader} ${styles.plainSectionHeader} ${styles.viewGroupHeader}`}>Tools</div>
               <Hint
                 title="Automation"
                 body="Rules that act on new articles as they arrive: tag, star, summarize, add to a campaign."
                 aside="A trigger, then conditions, then actions."
               >
                 <button
-                  className={`${styles.toolBtn} ${location.pathname === "/automation" ? styles.active : ""}`}
+                  className={`${styles.navItem} ${styles.viewRow} ${location.pathname === "/automation" ? styles.active : ""}`}
                   onClick={() => { navigate("/automation"); closeSidebarIfMobile(); }}
                 >
-                  <svg className={styles.toolIcon} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                  </svg>
-                  <span className={styles.toolLabel}>Automation</span>
+                  <IconBolt size={15} stroke={1.75} className={styles.viewIcon} aria-hidden />
+                  <span className={styles.navLabel}>Automation</span>
                 </button>
               </Hint>
-              <button
-                className={`${styles.toolBtn} ${location.pathname === "/" && activePanel === "notes" ? styles.active : ""}`}
-                onClick={() => { setActivePanel("notes"); goHome(); closeSidebarIfMobile(); }}
-                title="Notes"
-              >
-                <svg className={styles.toolIcon} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="16" y1="13" x2="8" y2="13" />
-                  <line x1="16" y1="17" x2="8" y2="17" />
-                </svg>
-                <span className={styles.toolLabel}>Notes</span>
-              </button>
-            </div>
-            )}
-        </>
-      </div>
-    ),
+            </>
+          )}
+        </div>
+      );
+    },
 
     saved_searches: () => {
       if (isVisitor || !savedSearches || savedSearches.length === 0) return null;
@@ -393,13 +302,7 @@ export function Sidebar() {
               aside="Run a search, then click Save on the search bar."
             >
               <span className={styles.sectionLabel} onClick={() => setSavedSearchesSectionCollapsed(!savedSearchesSectionCollapsed)} role="button" tabIndex={0}>
-                <svg
-                  viewBox="0 0 10 10"
-                  fill="currentColor"
-                  className={savedSearchesSectionCollapsed ? styles.chevronCollapsed : styles.chevronExpanded}
-                >
-                  <path d="M2.5 1L7.5 5L2.5 9" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+                <IconChevronRight stroke={2} className={savedSearchesSectionCollapsed ? styles.chevronCollapsed : styles.chevronExpanded} aria-hidden />
                 Saved Searches
               </span>
             </Hint>
@@ -432,35 +335,32 @@ export function Sidebar() {
                   </span>
                 )}
               </button>
-              <button
-                className={styles.savedSearchReportBtn}
-                onClick={() => {
-                  useUIStore.getState().openReportWizard({
-                    sourceType: "saved_search",
-                    savedSearchId: s.id,
-                    savedSearchName: s.display_name || s.name,
-                  });
-                }}
-                title="Create AI report from this saved search"
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="16" y1="13" x2="8" y2="13" />
-                  <line x1="16" y1="17" x2="8" y2="17" />
-                </svg>
-              </button>
-              <button
+              <Hint title="Create AI report from this saved search">
+                <button
+                  className={styles.savedSearchReportBtn}
+                  onClick={() => {
+                    useUIStore.getState().openReportWizard({
+                      sourceType: "saved_search",
+                      savedSearchId: s.id,
+                      savedSearchName: s.display_name || s.name,
+                    });
+                  }}
+                  aria-label="Create AI report from this saved search"
+                >
+                  <IconFileText size={12} stroke={2} aria-hidden />
+                </button>
+              </Hint>
+              <Hint title="Delete saved search"><button
                 className={styles.savedSearchDeleteBtn}
                 onClick={() => undoableDeleteSearch({
                   label: `Saved search "${s.name}"`,
                   key: `saved-search-${s.id}`,
                   onDelete: () => deleteSavedSearch.mutate(s.id),
                 })}
-                title="Delete saved search"
+                aria-label="Delete saved search"
               >
-                &times;
-              </button>
+                <IconX size={14} stroke={1.75} aria-hidden />
+              </button></Hint>
             </div>
           ))}
         </div>
@@ -471,60 +371,49 @@ export function Sidebar() {
       <div className={styles.section}>
         <div className={styles.sectionHeader}>
           <span className={styles.sectionLabel} onClick={() => setFeedsSectionCollapsed(!feedsSectionCollapsed)} role="button" tabIndex={0}>
-            <svg
-              viewBox="0 0 10 10"
-              fill="currentColor"
-              className={feedsSectionCollapsed ? styles.chevronCollapsed : styles.chevronExpanded}
-            >
-              <path d="M2.5 1L7.5 5L2.5 9" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <IconChevronRight stroke={2} className={feedsSectionCollapsed ? styles.chevronCollapsed : styles.chevronExpanded} aria-hidden />
             Feeds
           </span>
           <div className={styles.sectionActions}>
             {!isVisitor && (
-            <button
-              className={`${styles.collapseToggleBtn} ${feedSearchActive ? styles.searchActiveBtn : ""}`}
-              onClick={() => {
-                const next = !feedSearchActive;
-                setFeedSearchActive(next);
-                if (!next) setFeedSearchQuery("");
-                if (next) setTimeout(() => feedSearchInputRef.current?.focus(), 0);
-              }}
-              title="Search feeds"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </button>
+            <Hint title="Search feeds">
+              <button
+                className={`${styles.collapseToggleBtn} ${feedSearchActive ? styles.searchActiveBtn : ""}`}
+                onClick={() => {
+                  const next = !feedSearchActive;
+                  setFeedSearchActive(next);
+                  if (!next) setFeedSearchQuery("");
+                  if (next) setTimeout(() => feedSearchInputRef.current?.focus(), 0);
+                }}
+                aria-label="Search feeds"
+              >
+                <IconSearch size={15} stroke={1.75} aria-hidden />
+              </button>
+            </Hint>
             )}
-            <button
-              className={styles.collapseToggleBtn}
-              onClick={allCollapsed ? expandAll : collapseAll}
-              title={allCollapsed ? "Expand all categories" : "Collapse all categories"}
-            >
-              {allCollapsed ? (
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                  <path d="M1 4l7 7 7-7H1z" />
-                </svg>
-              ) : (
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-                  <path d="M1 12l7-7 7 7H1z" />
-                </svg>
-              )}
-            </button>
+            <Hint title={allCollapsed ? "Expand all categories" : "Collapse all categories"}>
+              <button
+                className={styles.collapseToggleBtn}
+                onClick={allCollapsed ? expandAll : collapseAll}
+                aria-label={allCollapsed ? "Expand all categories" : "Collapse all categories"}
+              >
+                {allCollapsed ? (
+                  <IconFoldDown size={15} stroke={1.75} aria-hidden />
+                ) : (
+                  <IconFoldUp size={15} stroke={1.75} aria-hidden />
+                )}
+              </button>
+            </Hint>
             {!isVisitor && (<>
-            <button
-              className={styles.collapseToggleBtn}
-              onClick={() => setShowNewCategory((v) => !v)}
-              title="New category"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                <line x1="12" y1="11" x2="12" y2="17" />
-                <line x1="9" y1="14" x2="15" y2="14" />
-              </svg>
-            </button>
+            <Hint title="New category">
+              <button
+                className={styles.collapseToggleBtn}
+                onClick={() => setShowNewCategory((v) => !v)}
+                aria-label="New category"
+              >
+                <IconFolderPlus size={15} stroke={1.75} aria-hidden />
+              </button>
+            </Hint>
             <Hint
               title="Ingest"
               body="Upload files, paste links or text, or add a GitHub repository. Each item becomes an entry under Manual Uploads and goes through the pipeline like a feed article."
@@ -536,15 +425,13 @@ export function Sidebar() {
                 onClick={() => setShowIngestModal(true)}
                 aria-label="Ingest files, URLs or text"
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="17 8 12 3 7 8" />
-                  <line x1="12" y1="3" x2="12" y2="15" />
-                </svg>
+                <IconUpload size={15} stroke={1.75} aria-hidden />
               </button>
             </Hint>
             {/* Accent-tinted on purpose so the row's primary action (adding content) stands out from the gray icon strip. */}
-            <button className={styles.newFeedBtn} onClick={openAddFeed} title="Add feed">+</button>
+            <Hint title="Add feed">
+              <button className={styles.newFeedBtn} onClick={openAddFeed} aria-label="Add feed"><IconPlus size={14} stroke={2} aria-hidden /></button>
+            </Hint>
             </>)}
           </div>
         </div>
@@ -567,13 +454,13 @@ export function Sidebar() {
               autoFocus
             />
             {feedSearchQuery && (
-              <button
+              <Hint title="Clear search"><button
                 className={styles.feedSearchClear}
                 onClick={() => { setFeedSearchQuery(""); feedSearchInputRef.current?.focus(); }}
-                title="Clear search"
+                aria-label="Clear search"
               >
-                &times;
-              </button>
+                <IconX size={14} stroke={1.75} aria-hidden />
+              </button></Hint>
             )}
           </div>
         )}
@@ -662,9 +549,6 @@ export function Sidebar() {
                 isOnHomePage={location.pathname === "/"}
                 onSelectCategory={(id) => { setSelectedCategory(id); goHome(); closeSidebarIfMobile(); }}
                 onSelectFeed={(id) => { setSelectedFeed(id); goHome(); closeSidebarIfMobile(); }}
-                onDragStart={() => setDraggedCatId(cat.id)}
-                onDrop={() => handleCategoryDrop(cat.id)}
-                isDragging={draggedCatId === cat.id}
                 isCollapsed={collapsedCategories === null || collapsed.has(cat.id)}
                 onToggleCollapse={() => toggleCategory(cat.id)}
               />
@@ -732,18 +616,15 @@ export function Sidebar() {
             aria-describedby="mode-hint-reading"
             onClick={() => switchMode("reading")}
           >
-            <svg className={styles.modeIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
-              <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
-            </svg>
+            <IconInbox size={15} stroke={1.75} className={styles.modeIcon} aria-hidden />
             Reading
           </button>
           <div className={styles.modeHint} role="tooltip" id="mode-hint-reading">
             <strong>Reading</strong>
             <span>
               {isVisitor
-                ? "Read the news: feeds, filters and the priority queue."
-                : "Triage the news: your feeds, filters, saved searches and the priority queue."}
+                ? "Read the news: feeds and filters, by date or by priority."
+                : "Triage the news: your feeds, filters and saved searches, by date or by priority."}
             </span>
           </div>
         </div>
@@ -754,9 +635,7 @@ export function Sidebar() {
             aria-describedby="mode-hint-workbench"
             onClick={() => switchMode("workbench")}
           >
-            <svg className={styles.modeIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            </svg>
+            <IconShield size={15} stroke={1.75} className={styles.modeIcon} aria-hidden />
             Workbench
           </button>
           <div className={styles.modeHint} role="tooltip" id="mode-hint-workbench">
@@ -775,41 +654,33 @@ export function Sidebar() {
 
       {sidebarMode === "workbench" && <WorkbenchNav onNavigate={closeSidebarIfMobile} />}
 
-      {/* Dynamic sections rendered in user-defined order */}
-      {sidebarMode === "reading" && sectionOrder.map((sectionId) => {
-        const render = sectionRenderers[sectionId];
-        if (!render) return null;
-        const content = render();
-        if (!content) return null;
-        return (
-          <SectionDragWrapper
-            key={sectionId}
-            sectionId={sectionId}
-            isDragging={draggedSectionId === sectionId}
-            onDragStart={() => setDraggedSectionId(sectionId)}
-            onDrop={() => handleSectionDrop(sectionId)}
-            onDragEnd={() => setDraggedSectionId(null)}
-          >
-            {content}
-          </SectionDragWrapper>
-        );
-      })}
+      {sidebarMode === "reading" && (
+        <>
+          {sectionRenderers.nav()}
+          {sectionRenderers.saved_searches()}
+          {sectionRenderers.feeds()}
+        </>
+      )}
 
+      {/* Pinned to the bottom of the column: the engine status (admins only), then the repo link and build stamp. */}
+      <div className={styles.sidebarBottom}>
+      {!isVisitor && <EngineStatusBar onNavigate={closeSidebarIfMobile} />}
       {/* Link to the source repo. It is page chrome rather than navigation, so it stays muted until hovered and sits below both modes' sections. */}
       <div className={styles.sidebarFooter}>
-        <a
-          className={styles.repoLink}
-          href={REPO_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="IntelFeed on GitHub"
-          title="IntelFeed on GitHub"
-        >
-          <svg className={styles.repoIcon} width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.74.54 1.49 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
-          </svg>
-          <span className={styles.repoLabel}>GitHub</span>
-        </a>
+        <Hint title="IntelFeed on GitHub">
+          <a
+            className={styles.repoLink}
+            href={REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="IntelFeed on GitHub"
+          >
+            <svg className={styles.repoIcon} width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.74.54 1.49 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+            </svg>
+            <span className={styles.repoLabel}>GitHub</span>
+          </a>
+        </Hint>
         {bundleStale && (
           <button
             type="button"
@@ -817,10 +688,7 @@ export function Sidebar() {
             onClick={() => window.location.reload()}
             title={`This tab is running ${__APP_VERSION__}. The server is on ${serverVersion}. Reload to update.`}
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-              <polyline points="21 3 21 9 15 9" />
-            </svg>
+            <IconRefresh size={12} stroke={2} aria-hidden />
             Reload
           </button>
         )}
@@ -842,60 +710,10 @@ export function Sidebar() {
           </span>
         )}
       </div>
+      </div>
 
       {showIngestModal && <IngestModal onClose={() => setShowIngestModal(false)} />}
     </nav>
-  );
-}
-
-/* ===== Section drag wrapper ===== */
-
-function SectionDragWrapper({
-  sectionId,
-  isDragging,
-  onDragStart,
-  onDrop,
-  onDragEnd,
-  children,
-}: {
-  sectionId: SidebarSectionId;
-  isDragging: boolean;
-  onDragStart: () => void;
-  onDrop: () => void;
-  onDragEnd: () => void;
-  children: ReactNode;
-}) {
-  const [dragOver, setDragOver] = useState(false);
-  // Section order is saved to the account; a visitor has none.
-  const isVisitor = useIsVisitor();
-
-  return (
-    <div
-      className={`${styles.draggableSection} ${isDragging ? styles.dragging : ""} ${dragOver ? styles.dragOver : ""}`}
-      draggable={!isVisitor}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/x-sidebar-section", sectionId);
-        onDragStart();
-      }}
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes("text/x-sidebar-section")) {
-          e.preventDefault();
-          setDragOver(true);
-        }
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => {
-        if (e.dataTransfer.types.includes("text/x-sidebar-section")) {
-          e.preventDefault();
-          setDragOver(false);
-          onDrop();
-        }
-      }}
-      onDragEnd={onDragEnd}
-    >
-      {children}
-    </div>
   );
 }
 
@@ -910,9 +728,6 @@ function CategoryNode({
   isOnHomePage,
   onSelectCategory,
   onSelectFeed,
-  onDragStart,
-  onDrop,
-  isDragging,
   isCollapsed,
   onToggleCollapse,
 }: {
@@ -924,13 +739,9 @@ function CategoryNode({
   isOnHomePage: boolean;
   onSelectCategory: (id: string) => void;
   onSelectFeed: (id: string) => void;
-  onDragStart: () => void;
-  onDrop: () => void;
-  isDragging: boolean;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
 }) {
-  const [dragOver, setDragOver] = useState(false);
   const { contextMenu, setContextMenu, menuRef } = useClampedContextMenu();
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(category.name);
@@ -987,24 +798,7 @@ function CategoryNode({
   })();
 
   return (
-    <div
-      className={`${styles.category} ${isDragging ? styles.dragging : ""} ${dragOver ? styles.dragOver : ""}`}
-      draggable={!isVisitor}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        onDragStart();
-      }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragOver(true);
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragOver(false);
-        onDrop();
-      }}
-    >
+    <div>
       <button
         className={`${styles.categoryHeader} ${isOnHomePage && selectedCategoryId === category.id ? styles.active : ""}`}
         onClick={() => onSelectCategory(category.id)}
@@ -1016,15 +810,7 @@ function CategoryNode({
           role="button"
           tabIndex={-1}
         >
-          <svg
-            width="10"
-            height="10"
-            viewBox="0 0 10 10"
-            fill="currentColor"
-            className={isCollapsed ? styles.chevronCollapsed : styles.chevronExpanded}
-          >
-            <path d="M2.5 1L7.5 5L2.5 9" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <IconChevronRight stroke={2} className={isCollapsed ? styles.chevronCollapsed : styles.chevronExpanded} aria-hidden />
         </span>
         {isRenaming ? (
           <input
@@ -1262,7 +1048,7 @@ function FeedItem({
         onClick={onSelect}
         {...feedLongPressHandlers}
       >
-        {(() => {
+        {!isManual && (() => {
           const { fill, label } = deriveIntelLevel({
             mode: subscription.intel_extraction_mode || "selective",
             aiAnalysis: subscription.ai_analysis_enabled ?? true,
@@ -1441,17 +1227,13 @@ function MutedFeedsFold({
   return (
     <div className={styles.uncategorizedSection}>
       <button className={styles.mutedFoldHeader} onClick={() => setExpanded((v) => !v)}>
-        <svg
-          viewBox="0 0 10 10"
-          fill="currentColor"
-          className={expanded ? styles.chevronExpanded : styles.chevronCollapsed}
-        >
-          <path d="M2.5 1L7.5 5L2.5 9" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <span className={styles.expandIcon}>
+          <IconChevronRight stroke={2} className={expanded ? styles.chevronExpanded : styles.chevronCollapsed} aria-hidden />
+        </span>
         Muted <span className={styles.mutedFoldCount}>· {feeds.length} feeds</span>
       </button>
       {expanded && (
-        <div className={styles.mutedFoldFeeds}>
+        <div className={`${styles.categoryFeeds} ${styles.mutedFoldFeeds}`}>
           {feeds.map((sub) => (
             <FeedItem
               key={sub.id}

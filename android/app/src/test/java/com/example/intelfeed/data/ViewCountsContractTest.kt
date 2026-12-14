@@ -16,7 +16,7 @@ import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
-/** Quick-view counts and the Watched view, with the parameters the web sidebar sends. */
+/** The Reading sheet's counts and the Watched view, with the parameters the web sidebar sends. */
 class ViewCountsContractTest {
 
     private lateinit var server: MockWebServer
@@ -55,7 +55,16 @@ class ViewCountsContractTest {
     fun priorityUnreadCountShape() = runTest {
         ok("""{"unread_count": 7}""")
         assertEquals(7, api.getPriorityUnreadCount().unreadCount)
-        assertEquals("/api/entries/priority-unread-count", server.takeRequest().path)
+        val url = server.takeRequest().requestUrl!!
+        assertEquals("/api/entries/priority-unread-count", url.encodedPath)
+        assertEquals("true", url.queryParameter("ranked_only"))
+    }
+
+    @Test
+    fun priorityUnreadCountSendsTheReadersFloor() = runTest {
+        ok("""{"unread_count": 4}""")
+        api.getPriorityUnreadCount(priorityFloor = 8.5)
+        assertEquals("8.5", server.takeRequest().requestUrl!!.queryParameter("priority_floor"))
     }
 
     @Test
@@ -82,10 +91,10 @@ class ViewCountsContractTest {
 
     @Test
     fun countsMapToViews() {
-        val counts = ViewCounts(priority = 3, unread = 35, watched = 2)
-        assertEquals(3, counts.forFilter(FeedFilter.PRIORITY_QUEUE))
+        // As on the web sidebar, only Unread carries a count; Priority's goes in the sort menu.
+        val counts = ViewCounts(unread = 35, priority = 3)
         assertEquals(35, counts.forFilter(FeedFilter.UNREAD))
-        assertEquals(2, counts.forFilter(FeedFilter.WATCHED))
+        assertNull(counts.forFilter(FeedFilter.WATCHED))
         assertNull(counts.forFilter(FeedFilter.ALL))
         assertNull(counts.forFilter(FeedFilter.STARRED))
     }

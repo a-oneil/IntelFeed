@@ -1,3 +1,4 @@
+import { IconArrowLeft, IconPlus, IconX } from "@tabler/icons-react";
 import { useState, useCallback } from "react";
 import {
   useCreateAutomationRule,
@@ -8,9 +9,11 @@ import { useAITasks } from "@/hooks/useAI";
 import { emailPresetConfig, useWebhookPresets } from "@/hooks/useWebhookPresets";
 import type { AutomationRule } from "@/api/types";
 import { TagPicker } from "./TagPicker";
+import { Select } from "@/components/primitives";
 import { toTagSpecs, type TagSpec } from "@/utils/tagSpecs";
 import styles from "./AutomationRuleEditor.module.css";
 
+import { Hint } from "@/components/primitives";
 /** Coerce a stored tags config value (array or comma string) to tag specs. */
 function tagArray(config: Record<string, unknown>): TagSpec[] {
   return toTagSpecs(config.tags);
@@ -497,10 +500,10 @@ function BranchActionEditor({
       {/* Condition */}
       <div className={styles.branchSection}>
         <label className={styles.branchLabel}>IF condition:</label>
-        <select
+        <Select
           value={condType}
-          onChange={(e) =>
-            updateCondition({ type: e.target.value, config: {} })
+          onChange={(v) =>
+            updateCondition({ type: v, config: {} })
           }
           className={styles.select}
         >
@@ -509,7 +512,7 @@ function BranchActionEditor({
               {c.label}
             </option>
           ))}
-        </select>
+        </Select>
         {condFields.map((f) => (
           <div key={f.key} className={styles.itemField}>
             <label>{f.label}</label>
@@ -541,7 +544,7 @@ function BranchActionEditor({
             <div key={i} className={styles.branchSubAction}>
               <div className={styles.itemCardHeader}>
                 <span className={styles.itemLabel}>{label}</span>
-                <button className={styles.removeBtn} onClick={() => removeSubAction("then_actions", i)}>x</button>
+                <Hint title="Remove"><button aria-label="Remove" className={styles.removeBtn} onClick={() => removeSubAction("then_actions", i)}><IconX size={12} stroke={2} aria-hidden /></button></Hint>
               </div>
               {fields.map((f) => (
                 <div key={f.key} className={styles.itemField}>
@@ -566,11 +569,10 @@ function BranchActionEditor({
             </div>
           );
         })}
-        <select
+        <Select
           value=""
-          onChange={(e) => {
-            if (e.target.value) addSubAction("then_actions", e.target.value);
-            e.target.value = "";
+          onChange={(v) => {
+            if (v) addSubAction("then_actions", v);
           }}
           className={styles.select}
         >
@@ -578,7 +580,7 @@ function BranchActionEditor({
           {NON_BRANCH_ACTION_TYPES.map((a) => (
             <option key={a.value} value={a.value}>{a.label}</option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {/* Else actions */}
@@ -591,7 +593,7 @@ function BranchActionEditor({
             <div key={i} className={styles.branchSubAction}>
               <div className={styles.itemCardHeader}>
                 <span className={styles.itemLabel}>{label}</span>
-                <button className={styles.removeBtn} onClick={() => removeSubAction("else_actions", i)}>x</button>
+                <Hint title="Remove"><button aria-label="Remove" className={styles.removeBtn} onClick={() => removeSubAction("else_actions", i)}><IconX size={12} stroke={2} aria-hidden /></button></Hint>
               </div>
               {fields.map((f) => (
                 <div key={f.key} className={styles.itemField}>
@@ -616,11 +618,10 @@ function BranchActionEditor({
             </div>
           );
         })}
-        <select
+        <Select
           value=""
-          onChange={(e) => {
-            if (e.target.value) addSubAction("else_actions", e.target.value);
-            e.target.value = "";
+          onChange={(v) => {
+            if (v) addSubAction("else_actions", v);
           }}
           className={styles.select}
         >
@@ -628,7 +629,7 @@ function BranchActionEditor({
           {NON_BRANCH_ACTION_TYPES.map((a) => (
             <option key={a.value} value={a.value}>{a.label}</option>
           ))}
-        </select>
+        </Select>
       </div>
     </div>
   );
@@ -905,7 +906,7 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
     <div className={styles.container}>
       <div className={styles.header}>
         <button onClick={onClose} className={styles.backBtn}>
-          &larr; Back
+          <IconArrowLeft size={14} stroke={1.75} aria-hidden /> Back
         </button>
         <h1>{rule ? "Edit Rule" : "New Automation Rule"}</h1>
         <button
@@ -964,10 +965,10 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                 {showJsonTrigger ? "Visual" : "JSON"}
               </button>
             </div>
-            <select
+            <Select
               value={triggerType}
-              onChange={(e) => {
-                setTriggerType(e.target.value);
+              onChange={(v) => {
+                setTriggerType(v);
                 setTriggerConfig({});
               }}
               className={styles.select}
@@ -977,7 +978,7 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                   {t.label}
                 </option>
               ))}
-            </select>
+            </Select>
 
             {showJsonTrigger ? (
               <textarea
@@ -990,13 +991,13 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
               <>
                 <div className={styles.itemField}>
                   <label>Execution Mode</label>
-                  <select
+                  <Select
                     value={(triggerConfig.execution_mode as string) ?? "per_entry"}
-                    onChange={(e) => updateTriggerField("execution_mode", e.target.value)}
+                    onChange={(v) => updateTriggerField("execution_mode", v)}
                   >
                     <option value="per_entry">Per entry: actions run on each entry individually</option>
                     <option value="batch">Batch: all entries processed together (digest or briefing)</option>
-                  </select>
+                  </Select>
                   <span className={styles.hint}>
                     {(triggerConfig.execution_mode as string) === "batch"
                       ? "AI tasks receive all entries at once. Notifications send one message."
@@ -1036,9 +1037,9 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                     </div>
                     <div className={styles.itemField}>
                       <label>Lookback Window</label>
-                      <select
+                      <Select
                         value={((triggerConfig.entry_filter as Record<string, unknown>)?.since as string) ?? ""}
-                        onChange={(e) => updateEntryFilter("since", e.target.value)}
+                        onChange={(v) => updateEntryFilter("since", v)}
                         className={styles.select}
                       >
                         <option value="">No entry filter (notification only)</option>
@@ -1049,7 +1050,7 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                         <option value="-48h">Last 48 hours</option>
                         <option value="-72h">Last 3 days</option>
                         <option value="-168h">Last 7 days</option>
-                      </select>
+                      </Select>
                       <span className={styles.hint}>
                         How far back to scan for entries when the schedule fires
                       </span>
@@ -1156,9 +1157,9 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                 {triggerType === "on_cve_detected" && (
                   <div className={styles.itemField}>
                     <label>Minimum Severity</label>
-                    <select
+                    <Select
                       value={(triggerConfig.min_severity as string) ?? ""}
-                      onChange={(e) => updateTriggerField("min_severity", e.target.value)}
+                      onChange={(v) => updateTriggerField("min_severity", v)}
                       className={styles.select}
                     >
                       <option value="">Any</option>
@@ -1166,7 +1167,7 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                       <option value="medium">Medium</option>
                       <option value="high">High</option>
                       <option value="critical">Critical</option>
-                    </select>
+                    </Select>
                   </div>
                 )}
 
@@ -1280,12 +1281,12 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                       <div key={i} className={styles.itemCard}>
                         <div className={styles.itemCardHeader}>
                           <span className={styles.itemLabel}>{label}</span>
-                          <button
+                          <Hint title="Remove"><button aria-label="Remove"
                             className={styles.removeBtn}
                             onClick={() => removeCondition(i)}
                           >
-                            x
-                          </button>
+                            <IconX size={12} stroke={2} aria-hidden />
+                          </button></Hint>
                         </div>
                         {fields.map((f) => (
                           <div key={f.key} className={styles.itemField}>
@@ -1312,7 +1313,7 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                       onClick={() => addCondition(c.value)}
                       className={styles.chipBtn}
                     >
-                      + {c.label}
+                      <IconPlus size={14} stroke={2} aria-hidden /> {c.label}
                     </button>
                   ))}
                 </div>
@@ -1352,12 +1353,12 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                       <div key={i} className={styles.itemCard}>
                         <div className={styles.itemCardHeader}>
                           <span className={styles.itemLabel}>{label}</span>
-                          <button
+                          <Hint title="Remove"><button aria-label="Remove"
                             className={styles.removeBtn}
                             onClick={() => removeAction(i)}
                           >
-                            x
-                          </button>
+                            <IconX size={12} stroke={2} aria-hidden />
+                          </button></Hint>
                         </div>
                         {action.type === "branch" ? (
                           <BranchActionEditor
@@ -1388,10 +1389,10 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                                 return (
                                   <div className={styles.itemField}>
                                     <label>Load Preset</label>
-                                    <select
+                                    <Select
                                       value=""
-                                      onChange={(e) => {
-                                        const preset = applicable.find((p) => p.id === e.target.value);
+                                      onChange={(v) => {
+                                        const preset = applicable.find((p) => p.id === v);
                                         if (!preset) return;
                                         setActionItems((prev) => {
                                           const next = [...prev];
@@ -1424,7 +1425,7 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                                           {p.name}
                                         </option>
                                       ))}
-                                    </select>
+                                    </Select>
                                   </div>
                                 );
                               })()}
@@ -1432,11 +1433,11 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                             <div key={f.key} className={styles.itemField}>
                               <label>{f.label}</label>
                               {f.fieldType === "select" ? (
-                                <select
+                                <Select
                                   // An unset select shows the default the backend falls back to (its placeholder), not "Select...".
                                   value={configToDisplay(action.config, f.key) || f.placeholder}
-                                  onChange={(e) =>
-                                    updateActionConfig(i, f.key, e.target.value, action.type)
+                                  onChange={(v) =>
+                                    updateActionConfig(i, f.key, v, action.type)
                                   }
                                 >
                                   {!f.placeholder && <option value="">Select...</option>}
@@ -1445,7 +1446,7 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                                       {o.label}
                                     </option>
                                   ))}
-                                </select>
+                                </Select>
                               ) : f.key === "tags" ? (
                                 <TagPicker
                                   value={tagArray(action.config)}
@@ -1489,7 +1490,7 @@ export function AutomationRuleEditor({ rule, onClose }: Props) {
                       onClick={() => addAction(a.value)}
                       className={styles.chipBtn}
                     >
-                      + {a.label}
+                      <IconPlus size={14} stroke={2} aria-hidden /> {a.label}
                     </button>
                   ))}
                 </div>

@@ -3,6 +3,7 @@
  *
  * Articles are counted by ingest time (created_at) when the payload has it: most of what arrives between visits was published earlier (feed lag, roundups, autolinker rescans), so comparing published_at undercounts. Events are counted by kind (relationship changes, stories, everything else), and a KEV addition and new leak-site victims are listed when the caller passes them.
  */
+import { IconArrowRight } from "@tabler/icons-react";
 import { useState } from "react";
 import { useIntelStore } from "@/stores/intelStore";
 import { formatDate } from "@/utils/formatDate";
@@ -70,7 +71,7 @@ export function SinceLastVisitRibbon({
         <span key={p}>{p}</span>
       ))}
       <button className={styles.visitRibbonGo} onClick={onCatchUp}>
-        Catch up →
+        Catch up <IconArrowRight size={12} stroke={2} aria-hidden />
       </button>
       <button className={styles.visitRibbonDismiss} onClick={dismiss}>
         dismiss

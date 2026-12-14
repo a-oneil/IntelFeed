@@ -35,8 +35,7 @@
   margin-bottom: var(--sp-4);
 }
 
-.input,
-.select {
+.input {
   display: block;
   width: 100%;
   margin-top: var(--sp-2);
@@ -49,8 +48,14 @@
   box-sizing: border-box;
 }
 
+/* Dropdowns: the Select primitive draws the control; this only lays it out like the inputs. */
+.select {
+  width: 100%;
+  margin-top: var(--sp-2);
+  font-size: var(--fs-md);
+}
+
 .input:focus,
-.select:focus,
 .textarea:focus {
   outline: none;
   border-color: var(--accent);

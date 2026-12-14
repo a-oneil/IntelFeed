@@ -1,10 +1,12 @@
 /** EntityMergeSelectionModal — merge the rows checked in a workbench entity table into one profile. Uses the same request as EntityMergeIntoModal (one POST /entities/{type}/merge carrying the keeper plus every target) and differs only in where the candidates come from (an existing selection instead of a search), so it shares that modal's stylesheet. */
+import { IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useMergeEntities } from "@/hooks/useEntityProfile";
 import { getEntityPluralLabel, getEntityLabel } from "@/utils/entityTheme";
 import styles from "./EntityMergeIntoModal.module.css";
 
+import { Hint } from "@/components/primitives";
 export interface MergeSelectionEntity {
   id: string;
   name: string;
@@ -73,9 +75,9 @@ export function EntityMergeSelectionModal({
           <h3>
             Merge {entities.length} {getEntityPluralLabel(entityType).toLowerCase()}
           </h3>
-          <button className={styles.closeBtn} onClick={onClose}>
-            &times;
-          </button>
+          <Hint title="Close"><button aria-label="Close" className={styles.closeBtn} onClick={onClose}>
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
 
         <div className={styles.body}>

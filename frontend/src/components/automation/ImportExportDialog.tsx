@@ -1,9 +1,11 @@
+import { IconX } from "@tabler/icons-react";
 import { useState, useRef, useCallback } from "react";
 import { useImportAutomationRules } from "@/hooks/useAutomation";
 import { toast } from "sonner";
 import type { RuleExportPayload, RuleImportResponse } from "@/api/types";
 import styles from "./ImportExportDialog.module.css";
 
+import { Hint } from "@/components/primitives";
 interface Props {
   onClose: () => void;
 }
@@ -76,9 +78,9 @@ export function ImportExportDialog({ onClose }: Props) {
       <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header}>
           <h3>Import Automation Rules</h3>
-          <button className={styles.closeBtn} onClick={onClose}>
-            &times;
-          </button>
+          <Hint title="Close"><button aria-label="Close" className={styles.closeBtn} onClick={onClose}>
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
 
         <div className={styles.body}>

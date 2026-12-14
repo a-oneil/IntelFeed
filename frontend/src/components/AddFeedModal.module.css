@@ -15,9 +15,9 @@
 }
 
 .modal {
-  --af-text: calc(14px * var(--ui-scale, 1));
-  --af-small: calc(13px * var(--ui-scale, 1));
-  --af-tiny: calc(12px * var(--ui-scale, 1));
+  --af-text: var(--fs-md);
+  --af-small: var(--fs-base);
+  --af-tiny: var(--fs-sm);
   width: 100%;
   max-width: 640px;
   box-sizing: border-box;
@@ -34,7 +34,6 @@
 }
 
 .modal input:focus-visible,
-.modal select:focus-visible,
 .modal button:focus-visible,
 .modal summary:focus-visible {
   outline: 2px solid var(--accent);
@@ -51,7 +50,7 @@
 
 .header h2 {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   font-size: var(--fs-lg);
   font-weight: 600;
 }
@@ -97,7 +96,7 @@
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   color: var(--text-primary);
-  font-size: calc(15px * var(--ui-scale, 1));
+  font-size: var(--fs-lg);
   outline: none;
   width: 100%;
   box-sizing: border-box;
@@ -161,7 +160,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--af-tiny);
   font-weight: 600;
 }
@@ -248,7 +247,7 @@
 
 .pathsInput {
   margin-left: 26px;
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
 }
 
 /* Label + control rows */
@@ -267,6 +266,13 @@
 
 .row > .field {
   flex: 1;
+}
+
+/* The folder / interval dropdowns: the Select primitive draws the control; this only sizes it to the row. */
+.selectField {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
 }
 
 .field,
@@ -563,7 +569,8 @@
 
   .cta,
   .smallBtn,
-  .field {
+  .field,
+  .selectField {
     min-height: 44px;
   }
 

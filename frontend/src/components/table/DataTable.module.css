@@ -5,6 +5,10 @@
   min-height: 0;
 }
 
+.topBorder {
+  border-top: 1px solid var(--border);
+}
+
 /* --- Top bar: row counts, clear filters, columns menu --- */
 
 .tableBar {
@@ -157,10 +161,10 @@
   gap: var(--sp-2);
   height: 100%;
   padding: 0 var(--sp-3);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
   overflow: hidden;
   white-space: nowrap;
@@ -188,8 +192,8 @@
 }
 
 .sortArrow {
+  display: inline-flex;
   color: var(--accent);
-  font-size: var(--fs-base);
   flex-shrink: 0;
 }
 
@@ -244,17 +248,11 @@
   border-color: var(--accent);
 }
 
-.filterSelect {
-  width: 100%;
+/* The choice filter (a Select): kept as compact as the text filter beside it. Scoped by the cell so it outranks the Select's own padding. */
+.filterCell .filterSelect {
   min-width: 0;
   padding: 1px var(--sp-1);
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  color: var(--text-secondary);
-  font-size: var(--fs-sm) !important;
   min-height: 20px;
-  outline: none;
 }
 
 .hasBtn {

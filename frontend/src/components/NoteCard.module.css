@@ -27,7 +27,7 @@
 }
 
 .title {
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   font-size: var(--fs-md);
   font-weight: 700;
   color: var(--text-primary);
@@ -54,7 +54,7 @@
   white-space: nowrap;
 }
 .time {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   color: var(--text-muted);
   white-space: nowrap;
@@ -90,7 +90,7 @@
   }
 }
 .iconBtn {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   color: var(--text-secondary);
   background: var(--bg-tertiary);
@@ -109,6 +109,50 @@
 .iconBtn.danger:hover {
   color: var(--danger);
   border-color: var(--danger);
+}
+
+/* Flush: a note in the reader's side panel. Rows divided by a rule instead of boxed cards, so the panel reads as one surface. */
+.card.flush {
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  padding: var(--sp-4);
+}
+.card.flush:hover {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--bg-hover) 35%, transparent);
+}
+.flush .top {
+  margin-bottom: var(--sp-2);
+  flex-wrap: wrap;
+  row-gap: var(--sp-1);
+}
+.flush .actions {
+  gap: 2px;
+}
+.flushBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--r-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.flushBtn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.flushBtn.danger:hover {
+  color: var(--danger);
+}
+.flush .bodyClamp.clamped::after {
+  background: linear-gradient(to bottom, transparent, var(--bg-primary));
 }
 
 /* collapsible body */
@@ -132,7 +176,7 @@
 
 .expandBtn {
   margin-top: var(--sp-3);
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--accent);
@@ -149,5 +193,9 @@
 @media (max-width: 767px) {
   .iconBtn {
     min-height: 36px;
+  }
+  .flushBtn {
+    width: 36px;
+    height: 36px;
   }
 }

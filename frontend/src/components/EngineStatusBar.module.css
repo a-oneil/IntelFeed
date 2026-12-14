@@ -1,0 +1,91 @@
+/* Engine status line, full width above the sidebar's GitHub footer. Healthy is quiet: muted text with a green dot. Retrying and stopped tint the whole strip amber, errors red, and each state also has its own icon so it does not rest on colour alone. */
+.bar {
+  display: flex;
+  align-items: center;
+  /* Same gap as the GitHub link below, so the two labels start at the same x. */
+  gap: var(--sp-2);
+  width: 100%;
+  padding: 0.45rem 1rem;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.bar:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+/* A box as wide as the GitHub icon below (15px), with the state mark centred in it, so the marks and the GitHub icon share a column. */
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  flex-shrink: 0;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: var(--r-full);
+  background: var(--success);
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.warn,
+.stopped {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  border-top-color: color-mix(in srgb, var(--warning) 40%, transparent);
+}
+
+.err {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-top-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+.warn:hover,
+.stopped:hover {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 20%, transparent);
+}
+
+.err:hover {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+}
+
+.warn .detail,
+.stopped .detail,
+.err .detail {
+  color: inherit;
+  opacity: 0.85;
+}
+
+@media (max-width: 767px) {
+  .bar {
+    min-height: 44px;
+  }
+}

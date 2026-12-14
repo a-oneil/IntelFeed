@@ -12,6 +12,7 @@ import {
   useCreateVendor,
   useCreateProduct,
 } from "@/hooks/useIntelligence";
+import { Select } from "@/components/primitives";
 import styles from "./CreateEntityPanel.module.css";
 
 /**
@@ -306,12 +307,12 @@ export function CreateEntityPanel({ entryId, initialText, initialType, onClose, 
             </label>
             <label className={styles.label}>
               Severity <span className={styles.optional}>(optional)</span>
-              <select className={styles.select} value={severity} onChange={(e) => setSeverity(e.target.value)}>
+              <Select className={styles.select} value={severity} onChange={(v) => setSeverity(v)}>
                 <option value="">--</option>
                 {CVE_SEVERITIES.map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className={styles.label}>
               CVSS Score <span className={styles.optional}>(optional)</span>
@@ -319,12 +320,12 @@ export function CreateEntityPanel({ entryId, initialText, initialType, onClose, 
             </label>
             <label className={styles.label}>
               Exploit Availability <span className={styles.optional}>(optional)</span>
-              <select className={styles.select} value={exploitAvailability} onChange={(e) => setExploitAvailability(e.target.value)}>
+              <Select className={styles.select} value={exploitAvailability} onChange={(v) => setExploitAvailability(v)}>
                 <option value="">--</option>
                 {EXPLOIT_AVAILABILITY.map((ea) => (
                   <option key={ea} value={ea}>{ea.replace(/_/g, " ")}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className={styles.label}>
               Exploit Status <span className={styles.optional}>(optional)</span>
@@ -349,12 +350,12 @@ export function CreateEntityPanel({ entryId, initialText, initialType, onClose, 
             </label>
             <label className={styles.label}>
               Tactic <span className={styles.optional}>(optional)</span>
-              <select className={styles.select} value={tactic} onChange={(e) => setTactic(e.target.value)}>
+              <Select className={styles.select} value={tactic} onChange={(v) => setTactic(v)}>
                 <option value="">--</option>
                 {TACTICS.map((t) => (
                   <option key={t} value={t}>{t.replace(/-/g, " ")}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className={styles.label}>
               Description <span className={styles.optional}>(optional)</span>
@@ -379,11 +380,11 @@ export function CreateEntityPanel({ entryId, initialText, initialType, onClose, 
             </label>
             <label className={styles.label}>
               Motivation
-              <select className={styles.select} value={motivation} onChange={(e) => setMotivation(e.target.value)}>
+              <Select className={styles.select} value={motivation} onChange={(v) => setMotivation(v)}>
                 {MOTIVATIONS.map((m) => (
                   <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className={styles.label}>
               Description <span className={styles.optional}>(optional)</span>
@@ -404,11 +405,11 @@ export function CreateEntityPanel({ entryId, initialText, initialType, onClose, 
             </label>
             <label className={styles.label}>
               Type
-              <select className={styles.select} value={malwareType} onChange={(e) => setMalwareType(e.target.value)}>
+              <Select className={styles.select} value={malwareType} onChange={(v) => setMalwareType(v)}>
                 {MALWARE_TYPES.map((t) => (
                   <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className={styles.label}>
               Description <span className={styles.optional}>(optional)</span>
@@ -474,12 +475,12 @@ export function CreateEntityPanel({ entryId, initialText, initialType, onClose, 
             </label>
             <label className={styles.label}>
               Tool Type <span className={styles.optional}>(optional)</span>
-              <select className={styles.select} value={toolType} onChange={(e) => setToolType(e.target.value)}>
+              <Select className={styles.select} value={toolType} onChange={(v) => setToolType(v)}>
                 <option value="">--</option>
                 {TOOL_TYPES.map((t) => (
                   <option key={t} value={t}>{t.replace(/_/g, " ")}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className={styles.label}>
               GitHub URL <span className={styles.optional}>(optional)</span>
@@ -504,12 +505,12 @@ export function CreateEntityPanel({ entryId, initialText, initialType, onClose, 
             </label>
             <label className={styles.label}>
               Vendor Type <span className={styles.optional}>(optional)</span>
-              <select className={styles.select} value={vendorType} onChange={(e) => setVendorType(e.target.value)}>
+              <Select className={styles.select} value={vendorType} onChange={(v) => setVendorType(v)}>
                 <option value="">--</option>
                 {VENDOR_TYPES.map((t) => (
                   <option key={t} value={t}>{t.replace(/_/g, " ")}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className={styles.label}>
               Website <span className={styles.optional}>(optional)</span>
@@ -534,12 +535,12 @@ export function CreateEntityPanel({ entryId, initialText, initialType, onClose, 
             </label>
             <label className={styles.label}>
               Product Type <span className={styles.optional}>(optional)</span>
-              <select className={styles.select} value={productType} onChange={(e) => setProductType(e.target.value)}>
+              <Select className={styles.select} value={productType} onChange={(v) => setProductType(v)}>
                 <option value="">--</option>
                 {PRODUCT_TYPES.map((t) => (
                   <option key={t} value={t}>{t.replace(/_/g, " ")}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className={styles.label}>
               Website <span className={styles.optional}>(optional)</span>

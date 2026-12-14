@@ -1,10 +1,9 @@
-import { useNavigate } from "react-router-dom";
 import { useNewCVEs } from "@/hooks/useWidgetData";
-import { useIntelStore } from "@/stores/intelStore";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import { Chip } from "@/components/primitives";
 import styles from "./widgets.module.css";
 import { cvssChipColors } from "@/utils/severity";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   config: Record<string, unknown>;
@@ -13,8 +12,7 @@ interface Props {
 export default function NewCVEsWidget({ config }: Props) {
   const days = (config.days as number) || 7;
   const { data, isLoading } = useNewCVEs(days);
-  const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
 
   if (isLoading) return <WidgetListSkeleton />;
   if (!data || data.length === 0)
@@ -31,8 +29,7 @@ export default function NewCVEsWidget({ config }: Props) {
             key={cve.id}
             className={styles.listItemClickable}
             onClick={() => {
-              selectEntity("cve", cve.id, cve.cve_id);
-              navigate("/workbench/explore");
+              openEntityPanel("cve", cve.id, cve.cve_id);
             }}
           >
             <div className={styles.listItemMain}>

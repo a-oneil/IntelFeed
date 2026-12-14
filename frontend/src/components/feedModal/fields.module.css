@@ -31,8 +31,7 @@
   color: var(--text-secondary);
 }
 
-.input,
-.select {
+.input {
   width: 100%;
   box-sizing: border-box;
   min-height: var(--h-lg);
@@ -46,8 +45,11 @@
   outline: none;
 }
 
+/* Dropdowns: the Select primitive draws the control; this sizes it like the inputs beside it. */
 .select {
-  padding: 0 var(--sp-3);
+  width: 100%;
+  min-height: var(--h-lg);
+  font-size: var(--fs-md);
 }
 
 .textarea {
@@ -66,7 +68,6 @@
 }
 
 .input:focus,
-.select:focus,
 .textarea:focus {
   border-color: var(--accent);
 }
@@ -105,10 +106,10 @@
 }
 
 .sectionLabel {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-secondary);
 }
@@ -149,7 +150,7 @@
 }
 
 .statValue {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-xl);
   font-weight: 600;
   color: var(--text-primary);
@@ -157,8 +158,9 @@
 
 .statLabel {
   font-size: var(--fs-xs);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-secondary);
 }
 
@@ -204,7 +206,7 @@
   font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--error);
 }
 
@@ -314,10 +316,11 @@
 .scopeChip {
   flex-shrink: 0;
   margin-top: 2px;
-  font-family: var(--font-display);
-  font-size: var(--fs-2xs);
-  letter-spacing: 0.04em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+  font-weight: 700;
   border-radius: var(--r-full);
   padding: var(--sp-1) var(--sp-2);
   color: var(--text-secondary);
@@ -331,10 +334,11 @@
 }
 
 .writesChip {
-  font-family: var(--font-display);
-  font-size: var(--fs-2xs);
-  letter-spacing: 0.04em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+  font-weight: 700;
   border-radius: var(--r-full);
   padding: var(--sp-1) var(--sp-2);
   color: var(--warning);
@@ -352,8 +356,8 @@
 }
 
 .summaryLabel {
-  font-family: var(--font-display);
-  font-size: var(--fs-2xs);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;

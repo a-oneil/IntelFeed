@@ -1,4 +1,4 @@
-import { IconCircle, IconTarget } from "@tabler/icons-react";
+import { IconCaretDownFilled, IconCaretUpFilled, IconCircle, IconTarget } from "@tabler/icons-react";
 import { Chip, Panel } from "@/components/primitives";
 import { type GroupStat, useRansomwareStats } from "@/hooks/useRansomware";
 import { ransomwareGroupColor } from "@/utils/ransomwareColors";
@@ -45,7 +45,7 @@ function trend(pct: number, up: boolean) {
   const cls = up ? styles.up : styles.dn;
   return (
     <span className={cls}>
-      {up ? "▲" : "▼"} {Math.abs(pct)}%
+      {up ? <IconCaretUpFilled size={14} aria-hidden /> : <IconCaretDownFilled size={14} aria-hidden />} {Math.abs(pct)}%
     </span>
   );
 }
@@ -166,7 +166,7 @@ export function RansomwareLandscape({
                     <span className={styles.val}>
                       {g.victims}
                       <span className={g.trend_up ? styles.upSm : styles.dnSm}>
-                        {g.trend_up ? "▲" : "▼"}
+                        {g.trend_up ? <IconCaretUpFilled size={14} aria-hidden /> : <IconCaretDownFilled size={14} aria-hidden />}
                         {Math.abs(g.wow_trend)}%
                       </span>
                     </span>
@@ -244,7 +244,7 @@ export function RansomwareLandscape({
               <div className={styles.expo}>
                 {data.watchlist_exposure.map((e, i) => (
                   <div key={i} className={e.hit ? styles.erHit : styles.er}>
-                    <span className={styles.eico}>{e.hit ? <IconTarget size="1em" stroke={1.75} aria-hidden /> : <IconCircle size="1em" stroke={1.75} aria-hidden />}</span>
+                    <span className={styles.eico}>{e.hit ? <IconTarget size={16} stroke={1.75} aria-hidden /> : <IconCircle size={16} stroke={1.75} aria-hidden />}</span>
                     <span className={styles.et}>
                       <div className={styles.en}>{e.name}</div>
                       <div className={styles.es}>

@@ -11,8 +11,8 @@ with every AI provider inactive and prod runs on one Ollama host, so a thread
 page has to work when no model answers. AI narration improves the spine; it is
 never required for one.
 
-A spine is keyed by the hash of its member set, so a thread that gained nothing
-since the last pass costs nothing to re-narrate.
+A spine is keyed by the hash of its articles (re-reports aside), so a thread
+that gained nothing new since the last pass is not written again.
 """
 
 import hashlib
@@ -41,8 +41,36 @@ MAX_PROMPT_ENTRIES = 24
 BODY_CHARS = 400
 
 
-def member_hash(entry_ids: list[str]) -> str:
-    return hashlib.sha256("\n".join(sorted(entry_ids)).encode()).hexdigest()[:16]
+# Bumped when the way a timeline is written changes enough that timelines
+# written before it should be written again. It is part of the hash a timeline
+# is keyed by, so a bump makes every stored hash stale and the nightly pass
+# works through them, newest stories first.
+SPINE_VERSION = 2
+
+
+def member_hash(members: list[dict]) -> str:
+    """The key a timeline is stored under: the articles it was written from.
+
+    Re-reports are left out. They never reach the model, so one joining the
+    story changes nothing a timeline could say, and must not cause a rewrite.
+    ``MEMBER_HASH_SQL`` computes the same value in Postgres.
+    """
+    spine = [m for m in members if m["role"] != "echo"] or members
+    ids = sorted(str(m["entry_id"]) for m in spine)
+    return hashlib.sha256("\n".join([f"v{SPINE_VERSION}", *ids]).encode()).hexdigest()[:16]
+
+
+# ``member_hash`` as a SQL aggregate over ``story_thread_entries ste``, so the
+# nightly pass can pick the threads whose timeline is out of date without
+# loading every member list. COLLATE "C" matches Python's sort of the id text.
+MEMBER_HASH_SQL = f"""
+    left(encode(sha256(convert_to(
+        'v{SPINE_VERSION}' || E'\\n' || COALESCE(
+            string_agg(ste.entry_id::text, E'\\n' ORDER BY ste.entry_id::text COLLATE "C")
+                FILTER (WHERE ste.role <> 'echo'),
+            string_agg(ste.entry_id::text, E'\\n' ORDER BY ste.entry_id::text COLLATE "C")
+        ), 'UTF8')), 'hex'), 16)
+"""
 
 
 async def collect_members(db: AsyncSession, thread_id: uuid.UUID) -> list[dict]:
@@ -150,9 +178,49 @@ def heuristic_beats(members: list[dict]) -> list[dict]:
     return beats
 
 
+def prompt_members(members: list[dict]) -> list[dict]:
+    """The articles the model writes the timeline from, oldest first.
+
+    Echoes are left out. A story with more than ``MAX_PROMPT_ENTRIES`` other
+    articles is cut down by weight and spread, not by age: taking the oldest
+    ones would end the timeline wherever the story stood when it reached that
+    size, however long it ran after. Kept, in order: the first report, the
+    strongest article of the most recent day (so the timeline reaches the
+    present), the strongest article of each day, strongest days first, then
+    the strongest of the rest.
+    """
+    spine = [m for m in members if m["role"] != "echo"] or members
+    if len(spine) <= MAX_PROMPT_ENTRIES:
+        return spine
+
+    def weight(i: int) -> float:
+        return spine[i].get("priority_raw") or 0
+
+    by_day: dict[str, list[int]] = {}
+    for i, m in enumerate(spine):
+        by_day.setdefault(_day(m.get("published_at")), []).append(i)
+    day_best = {day: max(idxs, key=weight) for day, idxs in by_day.items()}
+
+    picked: list[int] = []
+
+    def take(i: int) -> None:
+        if i not in picked and len(picked) < MAX_PROMPT_ENTRIES:
+            picked.append(i)
+
+    take(0)
+    dated = [day for day in by_day if day != "unknown"]
+    if dated:
+        take(day_best[max(dated)])
+    for i in sorted(day_best.values(), key=weight, reverse=True):
+        take(i)
+    for i in sorted(range(len(spine)), key=weight, reverse=True):
+        take(i)
+    # Members arrive oldest first, so sorting the positions keeps that order.
+    return [spine[i] for i in sorted(picked)]
+
+
 def _prompt_entries(members: list[dict]) -> list[dict]:
-    spine_members = [m for m in members if m["role"] != "echo"] or members
-    trimmed = spine_members[:MAX_PROMPT_ENTRIES]
+    trimmed = prompt_members(members)
     return [
         {
             "index": i + 1,
@@ -168,8 +236,7 @@ def _prompt_entries(members: list[dict]) -> list[dict]:
 
 def _ai_beats(payload: dict, members: list[dict]) -> list[dict]:
     """Map the model's index-referenced beats back onto real entries."""
-    spine_members = [m for m in members if m["role"] != "echo"] or members
-    trimmed = spine_members[:MAX_PROMPT_ENTRIES]
+    trimmed = prompt_members(members)
     beats: list[dict] = []
     for position, raw in enumerate(payload.get("beats") or []):
         if not isinstance(raw, dict):
@@ -179,14 +246,23 @@ def _ai_beats(payload: dict, members: list[dict]) -> list[dict]:
             continue
         indexes = [int(i) for i in (raw.get("entry_indexes") or []) if str(i).isdigit()]
         cited = [trimmed[i - 1] for i in indexes if 1 <= i <= len(trimmed)]
-        lead = cited[0] if cited else (trimmed[position] if position < len(trimmed) else None)
+        # The strongest article a wave cites leads it, so a strong report is the one the timeline links to.
+        lead = (
+            max(cited, key=lambda m: m.get("priority_raw") or 0)
+            if cited
+            else (trimmed[position] if position < len(trimmed) else None)
+        )
+        # A wave is dated by its earliest cited article, not by its lead: the
+        # strongest report is often a write-up published days after the event.
+        cited_dates = [m["published_at"] for m in cited if m.get("published_at")]
+        occurred_at = min(cited_dates) if cited_dates else (lead.get("published_at") if lead else None)
         kind = str(raw.get("kind") or "update").strip().lower()
         if kind not in {"first_disclosure", "new_tradecraft", "peak", "update"}:
             kind = "update"
         beats.append(
             {
                 "position": position,
-                "occurred_at": lead.get("published_at") if lead else None,
+                "occurred_at": occurred_at,
                 "kind": kind,
                 "headline": headline[:500],
                 "body": (str(raw.get("body") or "").strip() or None),
@@ -196,7 +272,44 @@ def _ai_beats(payload: dict, members: list[dict]) -> list[dict]:
                 "is_ai": True,
             }
         )
+    # Entries are dated by their earliest article, which is not always the
+    # order the model listed them in. A timeline reads in date order; undated
+    # entries keep their place at the end.
+    dated = [b for b in beats if b["occurred_at"] is not None]
+    undated = [b for b in beats if b["occurred_at"] is None]
+    beats = sorted(dated, key=lambda b: b["occurred_at"]) + undated
+    for position, beat in enumerate(beats):
+        beat["position"] = position
+    _assign_uncited(beats, members)
     return beats
+
+
+def _assign_uncited(beats: list[dict], members: list[dict]) -> None:
+    """Give every article the model did not cite to the entry whose period it was published in.
+
+    The model reads at most ``MAX_PROMPT_ENTRIES`` articles and cites a few per
+    entry, so in a long story most articles would belong to no entry. An entry stands for a stretch of the story, from
+    its own date to the next entry's, and an article published in that stretch
+    is part of it. Articles from before the first entry go to the first. A
+    re-report is counted on its entry, not listed, as the day-grouped timeline
+    does. Undated articles are left out.
+    """
+    dated = [b for b in beats if b["occurred_at"] is not None]
+    if not dated:
+        return
+    cited = {entry_id for b in beats for entry_id in b["entry_ids"]}
+    for member in members:
+        published = member.get("published_at")
+        if published is None or str(member["entry_id"]) in cited:
+            continue
+        home = dated[0]
+        for beat in dated:
+            if beat["occurred_at"] <= published:
+                home = beat
+        if member["role"] == "echo":
+            home["collapsed_count"] += 1
+        else:
+            home["entry_ids"].append(str(member["entry_id"]))
 
 
 async def _write_beats(db: AsyncSession, thread_id: uuid.UUID, beats: list[dict]) -> None:
@@ -234,6 +347,9 @@ async def ensure_spine(db: AsyncSession, thread_id: uuid.UUID, allow_ai: bool = 
     ``allow_ai=False`` (the sweeper) only fills a thread that has no spine or a
     heuristic one, and never overwrites written beats with generated-by-rule
     ones. ``allow_ai=True`` (the nightly job) re-narrates anything stale.
+    Statuses: ``narrated`` (a model wrote it), ``heuristic`` (grouped by day),
+    ``failed`` (the model did not answer and the existing written timeline was
+    kept), ``cached`` and ``deferred`` (nothing to do in this pass).
     """
     row = (
         (
@@ -252,7 +368,7 @@ async def ensure_spine(db: AsyncSession, thread_id: uuid.UUID, allow_ai: bool = 
     if not members:
         return {"status": "empty"}
 
-    current_hash = member_hash([str(m["entry_id"]) for m in members])
+    current_hash = member_hash(members)
     existing = (
         (
             await db.execute(
@@ -284,6 +400,12 @@ async def ensure_spine(db: AsyncSession, thread_id: uuid.UUID, allow_ai: bool = 
     payload = await _run_spine_task(db, thread_id, row["title"], members) if allow_ai else None
     beats = _ai_beats(payload, members) if payload else []
     used_ai = bool(beats)
+    if allow_ai and not used_ai and has_ai_beats:
+        # The model did not answer, and the thread already has a written
+        # timeline. Keep it: an older written timeline beats day-grouped
+        # headlines beside a written summary. The hash is left stale, so the
+        # next nightly pass tries again.
+        return {"status": "failed"}
     if not beats:
         beats = heuristic_beats(members)
     if not beats:
@@ -319,6 +441,11 @@ async def ensure_spine(db: AsyncSession, thread_id: uuid.UUID, allow_ai: bool = 
             "t": thread_id,
         },
     )
+    if title:
+        # The address follows the written title; the old one keeps working.
+        from app.intelligence.story_threads import retitle_slug
+
+        await retitle_slug(db, thread_id, title[:500])
     await db.commit()
     return {"status": "narrated" if used_ai else "heuristic"}
 

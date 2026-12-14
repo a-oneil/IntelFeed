@@ -135,35 +135,6 @@ services:
         limits:
           memory: 2G
 
-  piper:
-    build:
-      context: ./piper
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    logging: *default-logging
-    environment:
-      - PIPER_VOICE=${PIPER_VOICE:-en_US-lessac-medium}
-    # Restartable and spikes only ~once/day — safe to sacrifice before core services.
-    oom_score_adj: 300
-    volumes:
-      - piper_voices:/voices
-    networks:
-      - backend
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:5000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 90s
-    deploy:
-      resources:
-        limits:
-          # Synthesizing a long (~13 min) daily summary peaks ~970MB under the
-          # server process (model + onnxruntime memory arena). 512M then 1G were
-          # OOM-tight; 1.5G gives margin. piper idles ~60MB, and the summary is
-          # pre-generated at ~6am (quiet hours) + cached, so this spikes ~once/day.
-          memory: 1536M
-
   api:
     build:
       context: ./backend
@@ -501,4 +472,3 @@ volumes:
   caddy_config:
   libretranslate_models:
   claude_cli:
-  piper_voices:

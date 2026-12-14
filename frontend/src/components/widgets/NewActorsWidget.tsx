@@ -1,9 +1,8 @@
-import { useNavigate } from "react-router-dom";
 import { useNewActors } from "@/hooks/useWidgetData";
-import { useIntelStore } from "@/stores/intelStore";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import { Chip } from "@/components/primitives";
 import styles from "./widgets.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   config: Record<string, unknown>;
@@ -12,8 +11,7 @@ interface Props {
 export default function NewActorsWidget({ config }: Props) {
   const days = (config.days as number) || 7;
   const { data, isLoading } = useNewActors(days);
-  const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
 
   if (isLoading) return <WidgetListSkeleton />;
   if (!data || data.length === 0) return <div className={styles.noData}>No new actors in the last {days} days</div>;
@@ -24,7 +22,7 @@ export default function NewActorsWidget({ config }: Props) {
         <button
           key={actor.id}
           className={styles.listItemClickable}
-          onClick={() => { selectEntity("threat_actor", actor.id, actor.name); navigate("/workbench/explore"); }}
+          onClick={() => { openEntityPanel("threat_actor", actor.id, actor.name); }}
         >
           <div className={styles.listItemMain}>
             <span className={styles.actorName}>{actor.name}</span>

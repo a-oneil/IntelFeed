@@ -5,29 +5,45 @@
   position: relative;
 }
 
-.articlePane {
+/* The article pane: the toolbar on top, and below it the one scroll area of the reader, so the scroll bar runs down the pane's right edge under the toolbar. */
+/* Wraps the More menu so the view-settings popover can hang under it when the reader is narrow. */
+.moreAnchor {
+  display: flex;
+  align-items: center;
+}
+
+.entryPane {
   flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
   min-width: 100px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
+.articleScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ── Toolbar ── */
 .topBar {
-  display: flex;
-  align-items: center;
-  padding: 0.375rem var(--sp-4);
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-secondary);
+  flex: none;
   position: sticky;
   top: 0;
   z-index: 10;
-  /* One scroll strip for the whole bar: Close and prev/next scroll along with the actions instead of staying pinned while only the right side scrolls. The scrollbar is hidden so it can't eat into the bar's height; the strip still scrolls with trackpad, wheel and touch. */
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 48px;
+  padding: 0 var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+  /* A safety net for very narrow readers: the bar scrolls sideways rather than wrapping or clipping. The scrollbar is hidden so it can't eat into the bar's height. */
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  min-height: 2.625rem;
 }
 
 .topBar::-webkit-scrollbar {
@@ -35,84 +51,92 @@
 }
 
 .closeBtn {
-  padding: var(--sp-2) var(--sp-3);
-  background: var(--bg-tertiary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  background: none;
   border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
   color: var(--text-secondary);
-  font-size: var(--fs-base);
+  font-size: var(--fs-md);
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .closeBtn:hover {
+  background: var(--bg-tertiary);
   color: var(--text-primary);
 }
 
-.entryNav {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  margin-left: var(--sp-3);
-  flex-shrink: 0;
+/* The reader's close X: an icon button in Close's old place at the left end of the bar. */
+.closeIconBtn {
+  margin-right: var(--sp-2);
 }
 
-.navBtn {
-  display: flex;
+.iconBtn {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--bg-tertiary);
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--r-md);
   color: var(--text-secondary);
   cursor: pointer;
-  padding: 0;
 }
 
-.navBtn:hover:not(:disabled) {
+.iconBtn:hover:not(:disabled) {
+  background: var(--bg-tertiary);
   color: var(--text-primary);
-  background: var(--bg-hover);
 }
 
-.navBtn:disabled {
+.iconBtn:disabled {
   opacity: 0.3;
   cursor: default;
 }
 
-.navPosition {
-  font-size: var(--fs-sm);
-  color: var(--text-tertiary);
-  min-width: 2.5rem;
-  text-align: center;
-  user-select: none;
+/* A toggle that is on (bookmarked, starred, unread) fills its icon in the accent colour. */
+.iconBtnOn {
+  color: var(--accent);
 }
 
-.topBarActions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  margin-left: auto;
-  padding-left: var(--sp-3);
+.iconBtnOn:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.topBarSpacer {
+  flex: 1;
+  min-width: var(--sp-3);
+}
+
+.topBarDivider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 var(--sp-2);
   flex-shrink: 0;
 }
 
 .labelBtn {
-  padding: var(--sp-2) var(--sp-3);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
   background: none;
-  border: 1px solid transparent;
+  border: none;
   border-radius: var(--r-sm);
   color: var(--text-secondary);
-  font-size: var(--fs-base);
-  font-weight: 500;
+  font-size: var(--fs-md);
+  font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  text-decoration: none;
-  font-family: inherit;
-  line-height: 1.4;
-  transition: background 0.15s, color 0.15s;
   flex-shrink: 0;
 }
 
@@ -122,113 +146,141 @@
 }
 
 .labelBtnActive {
-  color: var(--accent);
   background: var(--bg-tertiary);
+  color: var(--accent);
 }
 
-.topBarDivider {
-  width: 1px;
-  height: 18px;
-  background: var(--border);
-  margin: 0 var(--sp-2);
-  flex-shrink: 0;
-}
-
-/* When maximized, the panel covers the reader, so the collapse rail moves inside it, pinned to the edge it would otherwise sit on. */
-.sidePanelRailMaximized {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 25;
-}
-
-/* Side panel for Note/Tag/Intel */
-.sidePanel {
-  flex-shrink: 0;
-  background: var(--bg-primary);
+/* ── Tab strip: docked to the reader's right edge, full height ── */
+.tabStrip {
+  flex: none;
+  width: 64px;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-}
-
-.sidePanelMaximized {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100% !important;
-  height: 100%;
-  z-index: 20;
-  padding-left: var(--sp-5);
-}
-
-.sidePanelHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--sp-3) var(--sp-4);
-  border-bottom: 1px solid var(--border);
+  padding-top: var(--sp-1);
   background: var(--bg-secondary);
-  flex-shrink: 0;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
-.sidePanelTitle {
-  font-size: var(--fs-md);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.sidePanelTabs {
+.tabSlot {
   display: flex;
-  gap: var(--sp-1);
-  background: var(--bg-tertiary);
-  border-radius: var(--r-md);
-  padding: var(--sp-1);
+  flex-direction: column;
 }
 
-.sidePanelTab {
-  padding: 0.2rem var(--sp-4);
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: transparent;
+.tab {
+  position: relative;
+  width: 64px;
+  height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  background: none;
+  border: none;
   color: var(--text-secondary);
-  font-size: var(--fs-base);
-  font-weight: 600;
   cursor: pointer;
 }
 
-.sidePanelTab:hover {
+.tab:hover {
+  background: var(--bg-tertiary);
   color: var(--text-primary);
 }
 
-.sidePanelTabActive {
+.tabOn,
+.tabOn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.tabLabel {
+  font-size: var(--fs-xs);
+  line-height: 1;
+}
+
+.tabBadge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 6px;
   background: var(--bg-hover);
-  border-color: var(--border);
   color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 14px;
+  text-align: center;
 }
 
-.sidePanelTab_intel.sidePanelTabActive { box-shadow: inset 0 -2px 0 var(--accent-intel); }
-.sidePanelTab_ai.sidePanelTabActive { box-shadow: inset 0 -2px 0 var(--accent); }
-.sidePanelTab_notes.sidePanelTabActive { box-shadow: inset 0 -2px 0 var(--success); }
+.tabAlert {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.tabDivider {
+  height: 1px;
+  margin: 6px 12px;
+  background: var(--border);
+}
+
+/* ── Side panel: full height between the article and the tab strip ── */
+.sidePanel {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  background: var(--bg-secondary);
+}
+
+.sidePanelHeader {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 48px;
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+
+/* The side panel is expanded over the article (its Expand rail): the article pane hides but stays mounted, so Restore returns to the same place. */
+.entryPaneHidden {
+  display: none;
+}
 
 .sidePanelHeaderActions {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: 2px;
+}
+
+.sidePanelTitle {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .sidePanelClose {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border: none;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
   background: none;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
 }
 
@@ -242,37 +294,53 @@
   overflow-y: auto;
   overflow-x: hidden;
   min-height: 0;
+  background: var(--bg-primary);
 }
 
-/* Article content styles */
-.header {
-  padding: var(--sp-6) 2rem var(--sp-5);
+.pipelinePanel {
+  padding: var(--sp-2) var(--sp-3);
+}
+
+/* ── Article column ── */
+.column {
   width: 100%;
   max-width: var(--reader-col-width, 784px);
-  margin-left: auto;
-  margin-right: auto;
+  margin: 0 auto;
+  padding: 40px 2rem 80px;
 }
 
-.meta {
+.articleHeader {
+  width: 100%;
+}
+
+/* Feed · grade · date · author · read time, on one line that wraps only when it must. */
+.articleMeta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-5);
-  margin-bottom: var(--sp-4);
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
 }
 
-.feedName {
-  font-size: var(--fs-md);
-  color: var(--accent);
-  font-weight: 500;
+.metaDetail {
+  display: inline-flex;
+  align-items: center;
+}
+
+.metaDetail::before {
+  content: "·";
+  margin-right: var(--sp-2);
+  color: var(--text-muted);
 }
 
 .feedNameBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font-size: var(--fs-md);
-  color: var(--accent);
-  font-weight: 500;
+  color: var(--text-primary);
+  font-weight: 600;
   background: none;
   border: none;
   padding: 0;
@@ -281,156 +349,132 @@
 }
 
 .feedNameBtn:hover {
-  text-decoration: underline;
+  color: var(--accent);
 }
 
 .date {
   font-size: var(--fs-md);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
-.title {
-  font-size: var(--fs-2xl);
-  font-weight: 700;
-  line-height: 1.3;
-  margin-bottom: var(--sp-3);
+/* Titles read in the UI sans; monospace stays for IDs, counts and code. */
+.articleTitle {
+  margin: 12px 0 14px;
+  font-family: var(--font-ui);
+  font-size: calc(32px * var(--ui-scale, 1));
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
 }
 
-.byline {
+/* Quiet one-line notes under the title: podcast playback, echo, translation. */
+.notes {
   display: flex;
-  gap: var(--sp-5);
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 18px;
   font-size: var(--fs-md);
   color: var(--text-secondary);
 }
 
-.dupLink {
-  all: unset;
-  color: var(--accent);
-  cursor: pointer;
-}
-
-.dupLink:hover {
-  text-decoration: underline;
-}
-
-.duplicates {
-  margin: 0 auto;
-  max-width: var(--reader-col-inner, 720px);
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--bg-tertiary);
-  border-radius: var(--r-md);
-  font-size: var(--fs-md);
-  color: var(--text-secondary);
-  border-left: 3px solid var(--warning);
-}
-
-.echoOf {
-  all: unset;
-  box-sizing: border-box;
+.note {
   display: flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  width: 100%;
-  margin: var(--sp-3) auto 0;
-  max-width: var(--reader-col-inner, 720px);
-  padding: var(--sp-3) var(--sp-4);
-  background: color-mix(in srgb, #22d3ee 8%, var(--bg-tertiary));
-  border-left: 3px solid #22d3ee;
-  border-radius: var(--r-md);
-  font-size: var(--fs-md);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background 0.12s ease;
-}
-
-.echoOf:hover {
-  background: color-mix(in srgb, #22d3ee 16%, var(--bg-tertiary));
-}
-
-.echoOfIcon {
-  color: #22d3ee;
-  font-weight: 600;
-}
-
-.echoOfText {
-  flex: 1;
+  align-items: center;
+  gap: var(--sp-2);
   min-width: 0;
 }
 
-.echoOfText strong {
+.note > svg {
+  flex: none;
+}
+
+.noteLink,
+.noteAction {
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.noteLink {
   color: var(--text-primary);
-  font-weight: 600;
 }
 
-.echoOfMeta {
-  color: var(--text-tertiary, var(--text-secondary));
+.noteAction {
+  color: var(--accent);
 }
 
-.echoOfArrow {
-  color: #22d3ee;
-  opacity: 0;
-  transition: opacity 0.12s ease;
+.noteLink:hover,
+.noteAction:hover {
+  text-decoration: underline;
 }
 
-.echoOf:hover .echoOfArrow {
-  opacity: 1;
-}
-
-.ruleCardWrap {
-  padding: 0 2rem;
-  width: 100%;
-  max-width: var(--reader-col-width, 784px);
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.translationBanner {
-  display: flex;
+.playBtn {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-4);
-  margin: var(--sp-3) auto 0;
-  max-width: var(--reader-col-inner, 720px);
-  padding: 0.4rem var(--sp-4);
-  background: var(--bg-tertiary);
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  background: var(--accent);
+  border: none;
   border-radius: var(--r-md);
-  font-size: var(--fs-base);
-  color: var(--text-secondary);
-  border-left: 3px solid var(--accent);
-}
-
-.translationToggle {
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  color: var(--text-secondary);
-  padding: 0.15rem var(--sp-3);
-  font-size: var(--fs-sm);
+  color: var(--accent-text);
+  font-size: var(--fs-md);
+  font-weight: 600;
   cursor: pointer;
 }
 
-.translationToggle:hover {
-  color: var(--text-primary);
-  border-color: var(--text-secondary);
+.playBtn:hover {
+  background: var(--accent-hover);
 }
 
-.content {
-  padding: var(--sp-5) 2rem 3rem;
-  width: 100%;
-  max-width: var(--reader-col-width, 784px);
-  margin-left: auto;
-  margin-right: auto;
+.playBtn.playing {
+  background: var(--success);
+}
+
+.duration {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+/* One card: the AI summary, a divider, then the ranking row, exposure and intel chips. */
+.briefCard {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.briefCard > section {
+  padding-bottom: 0;
+}
+
+.briefDivider {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.chipsOnly {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 14px 0;
+}
+
+/* YouTube player and media gallery: full column width, just before the body. */
+.media {
+  margin-top: 20px;
 }
 
 .mediaGallery {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--sp-3);
-  padding: var(--sp-5) 2rem 0;
-  width: 100%;
-  max-width: var(--reader-col-width, 784px);
-  margin-left: auto;
-  margin-right: auto;
+  margin-top: 20px;
 }
 
 .mediaGallery > * {
@@ -461,6 +505,10 @@
 
 .mediaGallery a:hover {
   background: var(--bg-secondary);
+}
+
+.articleContent {
+  margin-top: 32px;
 }
 
 .speechActive p,
@@ -494,6 +542,7 @@
 }
 
 .articleBody {
+  font-family: var(--font-reader);
   font-size: var(--fs-lg);
   line-height: 1.7;
   color: var(--text-primary);
@@ -506,6 +555,7 @@
 .articleBody h4,
 .articleBody h5,
 .articleBody h6 {
+  font-family: var(--font-ui);
   margin-top: var(--sp-6);
   margin-bottom: var(--sp-4);
   font-weight: 600;
@@ -591,156 +641,93 @@
   color: var(--text-secondary);
 }
 
-.podcastControls {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-5);
-  padding: 0 2rem;
-  margin-bottom: var(--sp-5);
-  width: 100%;
-  max-width: var(--reader-col-width, 784px);
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.playEpisodeBtn {
-  padding: 0.625rem var(--sp-6);
-  background: var(--accent);
-  border: none;
-  border-radius: var(--r-full);
-  color: var(--accent-text);
-  font-size: var(--fs-md);
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.playEpisodeBtn:hover {
-  background: var(--accent-hover);
-}
-
-.playEpisodeBtn.playing {
-  background: var(--success);
-}
-
-.episodeDuration {
-  color: var(--text-muted);
-  font-size: var(--fs-md);
-}
-
-/* Similar entries (More like this) */
-
+/* ── Footer: more like this ── */
 .similarSection {
-  padding: var(--sp-4) 2rem var(--sp-5);
+  margin-top: 48px;
+  padding-top: 24px;
   border-top: 1px solid var(--border);
-  width: 100%;
-  max-width: var(--reader-col-width, 784px);
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.similarToggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 0.375rem var(--sp-4);
-  font-size: var(--fs-md);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.similarToggle:hover {
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
-  border-color: var(--accent);
 }
 
 .similarTitle {
-  font-size: var(--fs-md);
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin-bottom: var(--sp-3);
+  margin: 0 0 var(--sp-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  color: var(--text-muted);
 }
 
 .similarList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-
-/* The neighbor and the story it belongs to are two destinations, so they are two controls, stacked and sharing one hover surface. */
-.similarRow {
-  display: flex;
-  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .similarItem {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-3) 0.625rem;
-  border-radius: var(--r-sm);
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 0;
   background: none;
   border: none;
+  border-bottom: 1px solid var(--border);
   text-align: left;
+  font: inherit;
   cursor: pointer;
-  transition: background 0.1s;
 }
 
-.similarItem:hover {
-  background: var(--bg-tertiary);
+.similarItem:hover .similarItemTitle {
+  color: var(--accent);
 }
 
 .similarItemTitle {
+  flex: 1;
+  min-width: 0;
   font-size: var(--fs-md);
-  font-weight: 500;
   color: var(--text-primary);
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
 }
 
 .similarItemMeta {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--fs-sm);
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* Cosine similarity on embedding-backed results: muted, but the number is the reason the row is listed. */
 .similarMatch {
-  color: var(--accent-intel);
+  flex: none;
+  width: 34px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-  margin-right: 0.4rem;
 }
 
 .similarThread {
-  align-self: flex-start;
-  margin: -0.35rem 0 0 0.625rem;
-  padding: 0.1rem 0.35rem;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 0;
   background: none;
   border: none;
-  border-radius: var(--r-sm);
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--accent);
   cursor: pointer;
   text-align: left;
 }
 
 .similarThread:hover {
-  color: var(--accent-intel);
-  background: var(--bg-tertiary);
-}
-
-.similarLoading {
-  font-size: var(--fs-md);
-  color: var(--text-muted);
-  padding: var(--sp-2) 0;
+  text-decoration: underline;
 }
 
 .similarEmpty {
@@ -749,52 +736,36 @@
   padding: var(--sp-2) 0;
 }
 
-/* Mobile: full-screen reader, hide side panels */
+/* Phone: full-screen reader; the side panel is a bottom sheet and the panels sit in a toolbar menu. */
 @media (max-width: 767px) {
   .readerContainer {
     flex-direction: column;
   }
 
   .topBar {
-    overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    gap: var(--sp-2);
-    min-height: 44px;
+    gap: 0;
+    height: 48px;
+    padding: 0 var(--sp-2);
   }
 
-  .topBar::-webkit-scrollbar {
-    display: none;
+  .iconBtn {
+    width: 36px;
+    height: 40px;
   }
 
-  .topBarActions {
-    flex-shrink: 0;
-  }
-
-  .labelBtn {
-    min-height: 44px;
-    padding: 0.375rem 0.625rem;
-    flex-shrink: 0;
-    white-space: nowrap;
+  .topBarDivider {
+    margin: 0 var(--sp-1);
   }
 
   .closeBtn {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    padding: 0.375rem var(--sp-3);
-    min-height: 36px;
-    flex-shrink: 0;
-    font-size: var(--fs-base);
+    height: 36px;
+    padding: 0 var(--sp-2);
   }
 
-  .header {
-    padding: var(--sp-5) var(--sp-4) var(--sp-4);
+  .column {
+    padding: var(--sp-5) var(--sp-4);
     padding-top: calc(var(--sp-5) + var(--safe-area-top, 0px));
-  }
-
-  .content {
-    padding: var(--sp-4);
     padding-bottom: calc(2rem + var(--safe-area-bottom, 0px));
   }
 
@@ -815,6 +786,117 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  .sidePanel {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100% !important;
+    height: 60vh;
+    z-index: 95;
+    border-left: none;
+    border-top: 1px solid var(--border);
+    border-radius: var(--r-md) var(--r-md) 0 0;
+    overflow: hidden;
+  }
+
+  .sidePanelClose {
+    width: 36px;
+    height: 36px;
+  }
+
+  .articleTitle {
+    font-size: var(--fs-xl);
+  }
+
+  .similarItem {
+    flex-wrap: wrap;
+    gap: 2px 12px;
+  }
+
+  .similarItemTitle {
+    flex-basis: 100%;
+  }
+
+  .similarItemMeta {
+    max-width: none;
+    flex: 1;
+  }
+}
+
+/* ── Shared with the story reader and the share pages, which lay out their own article pane ── */
+.articlePane {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 100px;
+  display: flex;
+  flex-direction: column;
+}
+
+.topBarActions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+  padding-left: var(--sp-3);
+  flex-shrink: 0;
+}
+
+.header {
+  padding: var(--sp-6) 2rem var(--sp-5);
+  width: 100%;
+  max-width: var(--reader-col-width, 784px);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-5);
+  margin-bottom: var(--sp-4);
+}
+
+.feedName {
+  font-size: var(--fs-md);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.title {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  line-height: 1.3;
+  margin-bottom: var(--sp-3);
+}
+
+.byline {
+  display: flex;
+  gap: var(--sp-5);
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+}
+
+.content {
+  padding: var(--sp-5) 2rem 3rem;
+  width: 100%;
+  max-width: var(--reader-col-width, 784px);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (max-width: 767px) {
+  .header {
+    padding: var(--sp-5) var(--sp-4) var(--sp-4);
+    padding-top: calc(var(--sp-5) + var(--safe-area-top, 0px));
+  }
+
+  .content {
+    padding: var(--sp-4);
+    padding-bottom: calc(2rem + var(--safe-area-bottom, 0px));
+  }
+
   .meta {
     flex-wrap: wrap;
     gap: var(--sp-3);
@@ -825,41 +907,8 @@
     gap: var(--sp-3);
   }
 
-  .sidePanel {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    width: 100% !important;
-    height: 60vh;
-    z-index: 95;
-    border-top: 1px solid var(--border);
-    border-radius: var(--r-md) var(--r-md) 0 0;
-  }
-
-  .sidePanelClose {
-    width: 36px;
-    height: 36px;
-  }
-
   .title {
     font-size: var(--fs-xl);
-  }
-
-  .podcastControls {
-    padding: 0 var(--sp-4);
-  }
-
-  .duplicates {
-    margin: 0 var(--sp-4);
-  }
-
-  .ruleCardWrap {
-    padding: 0 var(--sp-4);
-  }
-
-  .similarSection {
-    padding: var(--sp-4) var(--sp-4) var(--sp-5);
   }
 }
 
@@ -867,7 +916,8 @@
 :global(.glossary-term) {
   text-decoration: underline;
   text-decoration-style: dotted;
-  text-decoration-color: var(--text-muted);
+  text-decoration-color: var(--text-primary);
+  text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
   cursor: help;
 }
@@ -878,3 +928,7 @@
   border-radius: var(--r-sm);
 }
 
+/* The panel rail's right hairline while the panel is expanded (no resize handle beside it then). */
+.railEdgeRight {
+  border-right: 1px solid var(--border);
+}

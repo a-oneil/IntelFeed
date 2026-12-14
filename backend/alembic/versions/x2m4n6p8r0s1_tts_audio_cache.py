@@ -1,4 +1,4 @@
-"""tts_audio bookkeeping table for server-side (Piper) read-aloud audio.
+"""tts_audio bookkeeping table for server-side read-aloud audio.
 
 One row per cached MP3 on the tts_media volume: disambiguates pending/ready/error
 status, carries duration for the player, and drives LRU eviction via last_accessed_at.

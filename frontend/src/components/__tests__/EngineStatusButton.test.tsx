@@ -8,7 +8,7 @@ vi.mock("@/api/client", () => ({ default: { get: (...args: unknown[]) => get(...
 let admin = true;
 vi.mock("@/stores/authStore", () => ({ useIsAdmin: () => admin }));
 
-import { EngineStatusButton } from "../EngineStatusButton";
+import { EngineStatusBar } from "../EngineStatusButton";
 
 const runs = (error = 0, retry = 0, newCounts?: { new_error: number; new_retry: number }) => ({
   success: 10,
@@ -37,13 +37,13 @@ function renderIt() {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <EngineStatusButton />
+        <EngineStatusBar />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
-describe("EngineStatusButton", () => {
+describe("EngineStatusBar", () => {
   beforeEach(() => {
     get.mockReset();
     admin = true;
@@ -52,19 +52,19 @@ describe("EngineStatusButton", () => {
   it("is green when every stage ran clean", async () => {
     mockApi(false, [{ name: "extract", runs_24h: runs() }]);
     renderIt();
-    expect(await screen.findByRole("button", { name: "Engine healthy" })).toHaveAttribute("data-level", "ok");
+    expect(await screen.findByRole("button", { name: /^Engine healthy/ })).toHaveAttribute("data-level", "ok");
   });
 
   it("is amber when stages retried", async () => {
     mockApi(false, [{ name: "extract", runs_24h: runs(0, 2) }]);
     renderIt();
-    expect(await screen.findByRole("button", { name: "Engine retrying" })).toHaveAttribute("data-level", "warn");
+    expect(await screen.findByRole("button", { name: /^Engine retrying/ })).toHaveAttribute("data-level", "warn");
   });
 
   it("is red when entries are stuck on a stage", async () => {
     mockApi(false, [{ name: "extract", runs_24h: runs(13, 2) }]);
     renderIt();
-    expect(await screen.findByRole("button", { name: "Engine errors" })).toHaveAttribute("data-level", "err");
+    expect(await screen.findByRole("button", { name: /^Engine errors/ })).toHaveAttribute("data-level", "err");
   });
 
   it("stays green with fewer than ten stuck entries", async () => {
@@ -73,7 +73,7 @@ describe("EngineStatusButton", () => {
       { name: "enrich", runs_24h: runs(4) },
     ]);
     renderIt();
-    expect(await screen.findByRole("button", { name: "Engine healthy" })).toHaveAttribute("data-level", "ok");
+    expect(await screen.findByRole("button", { name: /^Engine healthy/ })).toHaveAttribute("data-level", "ok");
   });
 
   it("turns red at ten stuck entries across stages", async () => {
@@ -82,25 +82,25 @@ describe("EngineStatusButton", () => {
       { name: "enrich", runs_24h: runs(4) },
     ]);
     renderIt();
-    expect(await screen.findByRole("button", { name: "Engine errors" })).toHaveAttribute("data-level", "err");
+    expect(await screen.findByRole("button", { name: /^Engine errors/ })).toHaveAttribute("data-level", "err");
   });
 
   it("is green after a clear while only older errors remain", async () => {
     mockApi(false, [{ name: "extract", runs_24h: runs(13, 2, { new_error: 0, new_retry: 0 }) }], "2026-11-04T09:00:00Z");
     renderIt();
-    expect(await screen.findByRole("button", { name: "Engine healthy" })).toHaveAttribute("data-level", "ok");
+    expect(await screen.findByRole("button", { name: /^Engine healthy/ })).toHaveAttribute("data-level", "ok");
   });
 
   it("turns red again when ten new errors come in after a clear", async () => {
     mockApi(false, [{ name: "extract", runs_24h: runs(23, 2, { new_error: 10, new_retry: 0 }) }], "2026-11-04T09:00:00Z");
     renderIt();
-    expect(await screen.findByRole("button", { name: "Engine errors" })).toHaveAttribute("data-level", "err");
+    expect(await screen.findByRole("button", { name: /^Engine errors/ })).toHaveAttribute("data-level", "err");
   });
 
   it("shows stopped over errors", async () => {
     mockApi(true, [{ name: "extract", runs_24h: runs(13) }]);
     renderIt();
-    expect(await screen.findByRole("button", { name: "Engine stopped" })).toHaveAttribute("data-level", "stopped");
+    expect(await screen.findByRole("button", { name: /^Engine stopped/ })).toHaveAttribute("data-level", "stopped");
   });
 
   it("renders nothing and fetches nothing for non-admins", async () => {
@@ -120,7 +120,7 @@ describe("EngineStatusButton click", () => {
     admin = true;
     mockApi(false, [{ name: "extract", runs_24h: runs() }]);
     renderIt();
-    await userEvent.click(await screen.findByRole("button", { name: "Engine healthy" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Engine healthy/ }));
     expect(useUIStore.getState().settingsNavCollapsed).toBe(true);
   });
 });

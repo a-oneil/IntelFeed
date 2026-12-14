@@ -4,7 +4,7 @@ A detection rule is a search or pattern your security tools run to spot an
 attack. This page covers drafting, editing and storing rules. Drafting with AI needs an AI provider; writing
 and storing rules by hand does not.
 
-![The Rules Library listing Sigma and Nuclei rules with severity, source, ATT&CK and telemetry columns](../assets/screenshots/detection-rules.png)
+![The Rules Library listing Elastic EQL rules with severity, source, ATT&CK and telemetry columns](../assets/screenshots/detection-rules.png)
 
 *The rule library, filterable by the telemetry you collect.*
 
@@ -33,9 +33,10 @@ To draft one yourself:
 
 - Press `a` for the AI panel. If the article names techniques or CVEs but has
   no rules, a suggestion reads "N TTPs but no detection rules". Click
-  **Gen Rules →** to draft a Sigma rule and a Splunk SPL rule, saved to the
+  **Generate rules →** to draft a Sigma rule and a Splunk SPL rule, saved to the
   library as drafts.
-- Or open the intel panel (`w`) and click **Gen Rules**.
+- Or open the **Rules** panel and click **Generate rules** (shown when the
+  article has no rules).
 - Or use a threat's button on the **Threats** board. See [The Threats board](threats-board.md).
 - Or go to **Workbench → Rules Library → Generate Rules**. Pick articles,
   formats and an **Analysis Focus** (Auto-detect, Campaign, Vulnerability,

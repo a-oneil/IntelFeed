@@ -60,6 +60,7 @@ vi.mock("@/hooks/useFocusTrap", () => ({ useFocusTrap: () => ({ current: null })
 vi.mock("@/hooks/useDebouncedValue", () => ({ useDebouncedValue: <T,>(v: T) => v }));
 
 import { AddFeedModal } from "../AddFeedModal";
+import { chooseOption, selectValue } from "@/test/select";
 
 function preview(overrides: Partial<LinkPreview>): LinkPreview {
   return {
@@ -298,14 +299,14 @@ describe("AddFeedModal", () => {
     mockPreviews["thedfirreport.com"] = { ...SITE, suggested_category_id: null };
     render(<AddFeedModal onClose={onClose} />);
     const user = await paste("youtube.com/@BlackHatOfficialYT");
-    expect(screen.getByLabelText("Folder")).toHaveValue("cat-yt");
+    expect(selectValue(screen.getByLabelText("Folder"))).toBe("cat-yt");
     expect(screen.getByText("Subscribe")).toBeEnabled();
 
     await user.clear(screen.getByLabelText("Link"));
     await user.type(screen.getByLabelText("Link"), "thedfirreport.com");
-    expect(screen.getByLabelText("Folder")).toHaveValue("");
+    expect(selectValue(screen.getByLabelText("Folder"))).toBe("");
     expect(screen.getByText("Subscribe")).toBeDisabled();
-    await user.selectOptions(screen.getByLabelText("Folder"), "cat-news");
+    chooseOption(screen.getByLabelText("Folder"), "cat-news");
     expect(screen.getByText("Subscribe")).toBeEnabled();
   });
 
@@ -314,7 +315,7 @@ describe("AddFeedModal", () => {
     render(<AddFeedModal onClose={onClose} />);
     const user = await paste("thedfirreport.com");
     await user.click(screen.getByText("More options"));
-    await user.selectOptions(screen.getByLabelText("Check"), "60");
+    chooseOption(screen.getByLabelText("Check"), "60");
     await user.type(screen.getByLabelText("Name"), "DFIR");
     await user.click(screen.getByText("Subscribe"));
     expect(mockMutateAsync).toHaveBeenCalledWith(

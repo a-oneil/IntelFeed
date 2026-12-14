@@ -1,3 +1,4 @@
+import { IconPlus, IconX } from "@tabler/icons-react";
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -239,7 +240,7 @@ export function AutomationPage() {
               Import
             </button>
             <button onClick={handleNewRule} className={styles.addBtn}>
-              + New Rule
+              <IconPlus size={14} stroke={2} aria-hidden /> New Rule
             </button>
           </>
         }
@@ -354,7 +355,7 @@ export function AutomationPage() {
                         }
                         title={`Click to remove "${label}"`}
                       >
-                        {label} &times;
+                        {label} <IconX size={12} stroke={2} aria-hidden />
                       </Chip>
                     ) : (
                       <Chip
@@ -376,7 +377,7 @@ export function AutomationPage() {
                         handleAddLabel(rule.id, rule.labels ?? [])
                       }
                     >
-                      + label
+                      <IconPlus size={12} stroke={2} aria-hidden /> label
                     </button>
                   )}
                 </div>

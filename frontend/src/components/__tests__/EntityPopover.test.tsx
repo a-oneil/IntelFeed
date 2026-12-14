@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { EntityPopover } from "../EntityPopover";
+import { useUIStore } from "@/stores/uiStore";
 import type { HighlightEntity } from "../InlineEntityHighlighter";
 
 // The popover re-clamps itself with a ResizeObserver; jsdom has none.
@@ -14,6 +15,8 @@ vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 const navigateMock = vi.fn();
 vi.mock("react-router-dom", () => ({
   useNavigate: () => navigateMock,
+  // The feed: an article opened from the popover docks beside the one being read.
+  useLocation: () => ({ pathname: "/" }),
 }));
 
 const reportMutate = vi.fn();
@@ -416,7 +419,8 @@ describe("EntityPopover — recent articles and the full description", () => {
     ];
   });
 
-  it("lists the entity's latest articles, less the one being read, and opens one", () => {
+  it("lists the entity's latest articles, less the one being read, and docks one beside it", () => {
+    useUIStore.setState({ readerOpen: true, selectedEntryId: "entry-1", selectedThreadSlug: null, storyDockEntryId: null });
     const onClose = vi.fn();
     render(
       <EntityPopover entity={vendorEntity} x={100} y={100} onClose={onClose} onNavigate={vi.fn()} entryId="entry-1" />,
@@ -425,7 +429,8 @@ describe("EntityPopover — recent articles and the full description", () => {
     expect(screen.queryByText("The article being read")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Sprocket patches its scanner"));
     expect(onClose).toHaveBeenCalled();
-    expect(navigateMock).toHaveBeenCalledWith("/?entry=entry-2");
+    expect(useUIStore.getState().storyDockEntryId).toBe("entry-2");
+    expect(useUIStore.getState().selectedEntryId).toBe("entry-1");
   });
 
   it("fetches no articles on public shared pages", () => {

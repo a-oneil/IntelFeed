@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useSetInfoRating } from "@/hooks/useEntries";
+import { Hint } from "@/components/primitives";
 import styles from "./InfoGradeChip.module.css";
 
 /** Admiralty Table B-2: how credible one report is. */
@@ -85,17 +86,23 @@ export function InfoGradeChip({ entryId, reliability, rating, ratingBy, aiRating
 
   return (
     <span className={styles.wrap} ref={wrapRef}>
-      <button
-        type="button"
-        className={`${styles.chip} ${tone(rating)}`}
-        aria-expanded={open}
-        aria-label={`Grade ${letter}${number}`}
-        title="Admiralty grade: source reliability + information credibility"
-        onClick={() => setOpen((o) => !o)}
+      <Hint
+        title="Admiralty grade"
+        body="The letter rates the source's reliability; the number rates how credible this article's information is."
+        aside="Click to see the grade or change the number."
+        disabled={open}
       >
-        {letter}
-        {number}
-      </button>
+        <button
+          type="button"
+          className={`${styles.chip} ${tone(rating)}`}
+          aria-expanded={open}
+          aria-label={`Grade ${letter}${number}`}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {letter}
+          {number}
+        </button>
+      </Hint>
       {open && (
         <div className={styles.popover} role="dialog" aria-label="Admiralty grade">
           <div className={styles.row}>

@@ -49,6 +49,7 @@
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none;
 }
 
 .menuItem:hover {

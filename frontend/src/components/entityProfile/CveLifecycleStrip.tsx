@@ -1,8 +1,10 @@
 /** CveLifecycleStrip — the CVE's timeline as a row of dots on a track under the pulse line: Disclosed → PoC public → Exploited in wild → KEV added → Remediation due. Reached stages are filled dots on a progress line (the latest reached gets a glow ring); the remediation deadline is a hollow circle at the end. Nodes are placed proportionally by date where dates exist, with a minimum gap so labels stay legible. Uses only data the profile already fetches. */
+import { useRef } from "react";
 import type { CVE, EntitySearchResult } from "@/api/types";
 import { extractNvd } from "./cveRefs";
 import { isKnownExploited } from "./entityProfileConfig";
 import styles from "./entityProfile.module.css";
+import { useLabelsFit, type LabelPlacement } from "./useLabelsFit";
 
 type StageKind = "start" | "poc" | "wild" | "kev" | "due";
 
@@ -51,14 +53,7 @@ function positions(stages: Stage[]): number[] {
   return overflow > 1 ? spread.map((f) => f / overflow) : spread;
 }
 
-export function CveLifecycleStrip({
-  entity,
-  cveDetail,
-}: {
-  entity: EntitySearchResult;
-  cveDetail?: CVE;
-}) {
-  if (!cveDetail) return null;
+function buildStages(entity: EntitySearchResult, cveDetail: CVE): Stage[] {
   const nvd = extractNvd(cveDetail.nvd_data);
   const timeline = Array.isArray(cveDetail.timeline) ? cveDetail.timeline : [];
   const timelineDate = (pattern: RegExp): string | null =>
@@ -110,10 +105,41 @@ export function CveLifecycleStrip({
     });
   }
 
+  return stages;
+}
+
+/** Label anchors on the rail, mirroring the inline styles below: the last label is right-aligned to the edge, labels past 80% grow leftward, the rest start at their dot (nudged 4px left, the CSS translate). */
+function placementsOf(fracs: number[]): LabelPlacement[] {
+  return fracs.map((f, i) => {
+    if (i === fracs.length - 1) return { align: "right", frac: 1, nudge: 0 };
+    if (f > 0.8) return { align: "right", frac: f, nudge: -24 };
+    return { align: "left", frac: f, nudge: -4 };
+  });
+}
+
+const dotColor: Record<StageKind, string> = {
+  start: "var(--text-muted)",
+  poc: "var(--warning)",
+  wild: "var(--danger)",
+  kev: "var(--danger)",
+  due: "var(--accent)",
+};
+
+export function CveLifecycleStrip({
+  entity,
+  cveDetail,
+}: {
+  entity: EntitySearchResult;
+  cveDetail?: CVE;
+}) {
+  const stages = cveDetail ? buildStages(entity, cveDetail) : [];
+  const fracs = stages.length >= 2 ? positions(stages) : [];
+  const labelsRef = useRef<HTMLDivElement>(null);
+  // When the labels would collide on the rail (narrow screens, long labels), list the stages vertically instead.
+  const fits = useLabelsFit(labelsRef, placementsOf(fracs));
+
   // A strip with one stage says nothing the Snapshot doesn't.
   if (stages.length < 2) return null;
-
-  const fracs = positions(stages);
   // Progress runs to the latest *reached* stage; the due stage never counts as reached, even when overdue.
   const reached = stages.map((s, i) => (s.kind !== "due" ? i : -1)).filter((i) => i >= 0);
   const lastReached = reached.length ? reached[reached.length - 1] : 0;
@@ -136,7 +162,7 @@ export function CveLifecycleStrip({
 
   return (
     <div className={styles.lifecycleCard}>
-      <div className={styles.lcTrack}>
+      <div className={styles.lcTrack} hidden={!fits}>
         <div className={styles.lcBaseline} />
         <div className={styles.lcProgress} style={{ width: `${fracs[lastReached] * 100}%` }} />
         {stages.map((s, i) => (
@@ -147,7 +173,7 @@ export function CveLifecycleStrip({
           />
         ))}
       </div>
-      <div className={styles.lcLabels}>
+      <div ref={labelsRef} className={`${styles.lcLabels} ${fits ? "" : styles.lcLabelsStacked}`}>
         {stages.map((s, i) => {
           const isLast = i === stages.length - 1;
           // Labels near the right edge grow leftward so they never run into the right-aligned final label.
@@ -155,14 +181,15 @@ export function CveLifecycleStrip({
           return (
             <div
               key={s.kind}
-              className={`${styles.lcLabel} ${isLast || nearEnd ? styles.lcLabelEnd : ""}`}
-              style={
-                isLast
+              className={`${styles.lcLabel} ${isLast || nearEnd ? styles.lcLabelEnd : ""} ${s.kind === "due" ? styles.lcLabelHollow : ""}`}
+              style={{
+                ...(isLast
                   ? { right: 0 }
                   : nearEnd
                     ? { right: `${(1 - fracs[i]) * 100}%`, marginRight: "24px" }
-                    : { left: `${fracs[i] * 100}%` }
-              }
+                    : { left: `${fracs[i] * 100}%` }),
+                ["--lc-dot" as string]: dotColor[s.kind],
+              }}
             >
               <div className={`${styles.lcLabelName} ${labelClass[s.kind]}`}>{s.label}</div>
               <div className={styles.lcLabelDate}>

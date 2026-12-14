@@ -36,6 +36,76 @@ from app.services.ai_eligibility import (
 
 logger = logging.getLogger(__name__)
 
+# A queue row is tried this many times, then marked failed.
+ANALYSIS_MAX_ATTEMPTS = 3
+# A row that failed because the AI provider was unreachable gets tries beyond
+# that, one per sweep and only while the provider is answering again, up to
+# this many in total. The cap stops an article the provider can never finish
+# (one that always times out) from being sent forever.
+ANALYSIS_OUTAGE_MAX_ATTEMPTS = 6
+# What an unreachable or overloaded provider looks like in a stored error:
+# gateway and server statuses, timeouts, refused or dropped connections.
+_OUTAGE_ERROR_SQL = (
+    "(50[0-9] |5[0-9][0-9] (bad gateway|gateway|service|internal)|gateway time|timed? ?out|timeout"
+    "|connect|connection|unreachable|temporar|overloaded|name or service not known|remoteprotocol)"
+)
+
+
+async def requeue_failed_analyses(
+    db: AsyncSession,
+    *,
+    since: datetime | None = None,
+    entry_id: uuid.UUID | None = None,
+    outage_only: bool = False,
+    limit: int | None = None,
+) -> int:
+    """Put failed analysis rows back in the queue. Returns how many.
+
+    A manual retry (``outage_only=False``) takes every failed row in scope and
+    gives it a fresh set of attempts. The sweep (``outage_only=True``) takes
+    only rows whose error is a provider outage and leaves their attempt count
+    alone, so each gets one more try per sweep up to
+    ``ANALYSIS_OUTAGE_MAX_ATTEMPTS``. The hourly submit picks the rows up.
+    """
+    from sqlalchemy import update
+
+    from app.models.ai_analysis import AIAnalysisRequest as Req
+
+    conds = [Req.status == "failed"]
+    if entry_id is not None:
+        conds.append(Req.entry_id == entry_id)
+    if since is not None:
+        conds.append(Req.created_at >= since)
+    if outage_only:
+        conds.append(Req.attempts < ANALYSIS_OUTAGE_MAX_ATTEMPTS)
+        conds.append(Req.error.op("~*")(_OUTAGE_ERROR_SQL))
+    ids_q = select(Req.id).where(*conds).order_by(Req.created_at.desc())
+    if limit is not None:
+        ids_q = ids_q.limit(limit)
+    values: dict = {"status": "pending", "batch_id": None, "submitted_at": None}
+    if not outage_only:
+        values["attempts"] = 0
+    result = await db.execute(update(Req).where(Req.id.in_(ids_q)).values(**values).returning(Req.id))
+    return len(result.all())
+
+
+async def requeue_outage_failures(db: AsyncSession) -> int:
+    """The sweep's half of the retry: once an analysis has completed in the
+    last two hours (the provider is back), re-queue the rows of the last week
+    that failed while it was down."""
+    from datetime import timedelta
+
+    from app.models.ai_analysis import AIAnalysisRequest as Req
+
+    now = datetime.now(UTC)
+    healthy = await db.scalar(
+        select(Req.id).where(Req.status == "completed", Req.completed_at >= now - timedelta(hours=2)).limit(1)
+    )
+    if healthy is None:
+        return 0
+    return await requeue_failed_analyses(db, since=now - timedelta(days=7), outage_only=True, limit=500)
+
+
 # Quote check for sectors ignores case, whitespace, curly quotes and dashes;
 # only the words have to match the article.
 _QUOTE_FOLD = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-"})

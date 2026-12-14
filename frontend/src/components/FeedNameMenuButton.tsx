@@ -1,3 +1,4 @@
+import { IconEdit, IconFilter } from "@tabler/icons-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -113,9 +114,7 @@ export function FeedNameMenuButton({ feedId, className, children }: FeedNameMenu
               navigate("/");
             }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-            </svg>
+            <IconFilter size={14} stroke={1.75} aria-hidden />
             Show only this feed's entries
           </button>
           {!isVisitor && (
@@ -129,10 +128,7 @@ export function FeedNameMenuButton({ feedId, className, children }: FeedNameMenu
                 setShowEdit(true);
               }}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-              </svg>
+              <IconEdit size={14} stroke={1.75} aria-hidden />
               Edit feed
             </button>
           )}

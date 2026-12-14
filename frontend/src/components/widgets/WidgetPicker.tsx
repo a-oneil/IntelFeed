@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import type { DashboardWidget } from "@/api/types";
 import WidgetRenderer, { type TimeRange } from "./WidgetRenderer";
@@ -68,7 +69,7 @@ export default function WidgetPicker({
         <div className={styles.modalHeader}>
           <h2>Add Widget</h2>
           <button onClick={onClose} className={styles.closeBtn} aria-label="Close">
-            x
+            <IconX size={14} stroke={1.75} aria-hidden />
           </button>
         </div>
 
@@ -112,7 +113,7 @@ export default function WidgetPicker({
                     <p className={styles.previewDesc}>{selected.description}</p>
                   </div>
                   <span className={styles.sizeChip}>
-                    {selected.defaultW} × {selected.defaultH}
+                    {selected.defaultW} <IconX size={12} stroke={2} aria-hidden /> {selected.defaultH}
                   </span>
                 </div>
 

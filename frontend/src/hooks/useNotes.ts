@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/api/client";
-import type { Note, PaginatedResponse } from "@/api/types";
+import type { Note, PaginatedResponse, ThreadNotesResponse } from "@/api/types";
 
-export function useNotes(params?: { entry_id?: string; is_pinned?: boolean; q?: string; limit?: number; offset?: number }) {
+export function useNotes(params?: { entry_id?: string; thread_id?: string; is_pinned?: boolean; q?: string; limit?: number; offset?: number }) {
   return useQuery({
     queryKey: ["notes", params],
     queryFn: async () => {
@@ -83,6 +83,7 @@ export function useUpdateNote() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["notes"] });
+      queryClient.invalidateQueries({ queryKey: ["thread-notes"] });
     },
   });
 }
@@ -96,7 +97,41 @@ export function useDeleteNote() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["notes"] });
       queryClient.invalidateQueries({ queryKey: ["entry-notes"] });
+      queryClient.invalidateQueries({ queryKey: ["thread-notes"] });
       queryClient.invalidateQueries({ queryKey: ["entry-intel-badges"] });
+    },
+  });
+}
+
+/** A story's notes: the caller's notes on the story itself, then their notes on any of its articles. */
+export function useThreadNotes(threadId: string | null) {
+  return useQuery({
+    queryKey: ["thread-notes", threadId],
+    queryFn: async () => {
+      const res = await api.get<ThreadNotesResponse>(`/notes/thread/${threadId}`);
+      return res.data;
+    },
+    enabled: !!threadId,
+  });
+}
+
+/** Write a note on the story itself. */
+export function useCreateThreadNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      threadId,
+      data,
+    }: {
+      threadId: string;
+      data: { title: string; content_markdown?: string; is_pinned?: boolean };
+    }) => {
+      const res = await api.post<Note>(`/notes/thread/${threadId}`, data);
+      return res.data;
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["notes"] });
+      queryClient.invalidateQueries({ queryKey: ["thread-notes", variables.threadId] });
     },
   });
 }

@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -9,6 +10,7 @@ import { useIsVisitor } from "@/stores/authStore";
 import { useUIStore } from "@/stores/uiStore";
 import styles from "./TagChips.module.css";
 
+import { Hint } from "@/components/primitives";
 /** Chips shown inline before the rest fold into `+N`. */
 export const TAG_CHIP_CAP = 3;
 
@@ -52,22 +54,23 @@ function TagChipItem({ tag, entryId, onPivot }: ChipItemProps) {
         <span className={styles.label}>{tag.name}</span>
       </Chip>
       {canRemove && (
-        <button
-          type="button"
-          className={styles.remove}
-          aria-label={`Remove "${tag.name}" from this entry`}
-          title={`Remove "${tag.name}" from this entry`}
-          disabled={remove.isPending}
-          onClick={(e) => {
-            e.stopPropagation();
-            remove.mutate(
-              { entryId: entryId!, tagId: tag.id! },
-              { onError: () => toast.error(`Couldn't remove "${tag.name}"`) },
-            );
-          }}
-        >
-          ×
-        </button>
+        <Hint title={`Remove "${tag.name}" from this entry`}>
+          <button
+            type="button"
+            className={styles.remove}
+            aria-label={`Remove "${tag.name}" from this entry`}
+            disabled={remove.isPending}
+            onClick={(e) => {
+              e.stopPropagation();
+              remove.mutate(
+                { entryId: entryId!, tagId: tag.id! },
+                { onError: () => toast.error(`Couldn't remove "${tag.name}"`) },
+              );
+            }}
+          >
+            <IconX size={12} stroke={2} aria-hidden />
+          </button>
+        </Hint>
       )}
     </span>
   );

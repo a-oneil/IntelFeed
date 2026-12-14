@@ -1,3 +1,4 @@
+import { IconCheck } from "@tabler/icons-react";
 import type { RansomwareStats } from "@/hooks/useRansomware";
 import { ransomwareGroupColor } from "@/utils/ransomwareColors";
 
@@ -124,9 +125,7 @@ function FacetGroup({
             <div key={it.value} className={on ? styles.facetOn : styles.facet} onClick={() => onToggle(it.value)} role="button" tabIndex={0}>
               <span className={styles.facetBox}>
                 {on && (
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5">
-                    <path d="m5 12 5 5L20 6" />
-                  </svg>
+                  <IconCheck size={10} stroke={2} aria-hidden />
                 )}
               </span>
               {it.color && <span className={styles.facetDot} style={{ background: it.color }} />}

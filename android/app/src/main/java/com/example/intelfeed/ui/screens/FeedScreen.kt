@@ -89,6 +89,17 @@ import com.example.intelfeed.data.model.EntryItem
 import com.example.intelfeed.data.model.FeedSource
 import com.example.intelfeed.data.repository.BulkAction
 import com.example.intelfeed.data.repository.FeedFilter
+import com.example.intelfeed.data.repository.FeedSort
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.intelfeed.ui.isMainList
+import androidx.compose.material3.Slider
+import androidx.compose.material3.RadioButton
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Schedule
 import com.example.intelfeed.theme.CyberAmber
 import com.example.intelfeed.theme.CyberBlue
 import com.example.intelfeed.theme.CyberGreen
@@ -142,11 +153,33 @@ fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel) {
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var showMarkAllDialog by remember { mutableStateOf(false) }
+    var showPriorityFloor by remember { mutableStateOf(false) }
     var showCampaignPicker by remember { mutableStateOf(false) }
     var singleEntryForCampaign by remember { mutableStateOf<String?>(null) }
     var showReadingSheet by rememberSaveable { mutableStateOf(false) }
     // The article whose long-press sheet is open.
     var actionsFor by remember { mutableStateOf<EntryItem?>(null) }
+    // Listen on a day summary: one phone voice for the list, stopped when the list leaves the screen.
+    val context = LocalContext.current
+    val daySpeaker = remember { com.example.intelfeed.ui.reader.ArticleSpeaker(context) }
+    DisposableEffect(daySpeaker) { onDispose { daySpeaker.shutdown() } }
+    val speechRate by (context.applicationContext as com.example.intelfeed.IntelFeedApplication).userPreferences.ttsSpeechRate
+        .collectAsStateWithLifecycle(initialValue = 1.0f)
+    var speakingDay by remember { mutableStateOf<String?>(null) }
+    if (!daySpeaker.isSpeaking && speakingDay != null) speakingDay = null
+    val daySpeech = DaySpeech(
+        speakingDay = speakingDay,
+        toggle = { dayKey, label, summary ->
+            if (speakingDay == dayKey && daySpeaker.isSpeaking) {
+                daySpeaker.stop()
+                speakingDay = null
+            } else {
+                daySpeaker.stop()
+                speakingDay = dayKey
+                daySpeaker.speak("day:$dayKey", "Daily summary for $label.\n\n" + com.example.intelfeed.util.MarkdownText.toPlainText(summary), speechRate = speechRate)
+            }
+        }
+    )
 
     // Page in more as the end of the list or grid comes into view.
     val nearEnd by remember(uiState.feedLayout) {
@@ -179,6 +212,13 @@ fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel) {
     }
 
     val scopeName = uiState.selectedFeedTitle ?: uiState.selectedCategoryName
+    if (showPriorityFloor) {
+        PriorityFloorDialog(
+            current = uiState.currentUser?.priorityFloor,
+            onDismiss = { showPriorityFloor = false },
+            onSave = { showPriorityFloor = false; viewModel.setPriorityFloor(it) }
+        )
+    }
     if (showMarkAllDialog) {
         AlertDialog(
             onDismissRequest = { showMarkAllDialog = false },
@@ -187,9 +227,9 @@ fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel) {
                 Text(
                     when {
                         scopeName != null -> "Every unread article in \"$scopeName\" will be marked as read."
-                        uiState.selectedFilter == FeedFilter.PRIORITY_QUEUE ->
-                            "Every article in the Priority Queue will be marked as read. Other unread articles stay unread."
-                        else -> "Every unread article in all of your feeds will be marked as read. This can't be undone."
+                        uiState.selectedFilter == FeedFilter.UNREAD ->
+                            "Every unread article in all of your feeds will be marked as read. You can undo this for 15 minutes."
+                        else -> "Every unread article in ${uiState.selectedFilter.label} will be marked as read. You can undo this for 15 minutes."
                     }
                 )
             },
@@ -198,6 +238,7 @@ fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel) {
         )
     }
 
+    CompositionLocalProvider(LocalDaySpeech provides daySpeech) {
     Scaffold(
         topBar = {
             if (uiState.isSelecting) {
@@ -216,12 +257,15 @@ fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel) {
                     isGrid = uiState.feedLayout == "grid",
                     listOptions = listOptionsFor(uiState),
                     hideRead = uiState.feedHideRead,
-                    oldestFirst = uiState.feedSort == "oldest",
+                    sort = effectiveSort(uiState),
+                    priorityCount = uiState.viewCounts.priority,
+                    priorityFloor = uiState.currentUser?.priorityFloor,
                     autoRead = uiState.feedAutoRead,
                     onOpenSheet = { showReadingSheet = true },
                     onToggleHideRead = { viewModel.setFeedHideRead(!uiState.feedHideRead) },
                     onToggleAutoRead = { viewModel.setFeedAutoRead(!uiState.feedAutoRead) },
-                    onToggleSort = { viewModel.setFeedSort(if (uiState.feedSort == "oldest") "newest" else "oldest") },
+                    onSort = { viewModel.setFeedSort(it) },
+                    onEditPriorityFloor = { showPriorityFloor = true },
                     onToggleLayout = { viewModel.toggleFeedLayout() },
                     onMarkAllRead = { showMarkAllDialog = true },
                     onScrollTop = {
@@ -401,20 +445,26 @@ fun FeedScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel) {
             }
         )
     }
+    }
 }
 
-/** Which list options apply: the ranked Priority Queue has neither; Unread is unread already. */
-private data class ListOptions(val hideRead: Boolean, val sort: Boolean)
+/** Which list options apply. The main list has Hide read and every sort, Priority included; a feed or folder's Unread view is unread already. */
+private data class ListOptions(val hideRead: Boolean, val sort: Boolean, val prioritySort: Boolean)
+
+private fun isMainList(state: IntelFeedUiState) = state.isMainList()
 
 private fun listOptionsFor(state: IntelFeedUiState): ListOptions {
     val scoped = state.selectedFeedId != null || state.selectedCategoryId != null
     return when {
-        state.selectedFilter == FeedFilter.PRIORITY_QUEUE && !scoped -> ListOptions(hideRead = false, sort = false)
-        // A scoped Priority Queue shows the scope's unread articles (see ScopeBanner).
-        state.selectedFilter == FeedFilter.PRIORITY_QUEUE || state.selectedFilter == FeedFilter.UNREAD -> ListOptions(hideRead = false, sort = true)
-        else -> ListOptions(hideRead = true, sort = true)
+        isMainList(state) -> ListOptions(hideRead = true, sort = true, prioritySort = state.priorityAvailable)
+        scoped && state.selectedFilter == FeedFilter.UNREAD -> ListOptions(hideRead = false, sort = true, prioritySort = false)
+        else -> ListOptions(hideRead = true, sort = true, prioritySort = false)
     }
 }
+
+/** The sort the list on screen is in: Priority applies to the main list only, so elsewhere it lists newest first. */
+private fun effectiveSort(state: IntelFeedUiState): String =
+    if (state.feedSort == FeedSort.PRIORITY && !listOptionsFor(state).prioritySort) FeedSort.NEWEST else state.feedSort
 
 private fun feedSubtitle(state: IntelFeedUiState): String? {
     if (state.entries.isEmpty()) return state.username?.let { "@$it" }
@@ -424,8 +474,15 @@ private fun feedSubtitle(state: IntelFeedUiState): String? {
     // The server's unread count for the whole view, when no feed or folder narrows it; otherwise what's loaded so far.
     val scoped = state.selectedFeedId != null || state.selectedCategoryId != null
     val serverUnread = if (scoped) null else state.viewCounts.forFilter(state.selectedFilter)
-    if (state.selectedFilter == FeedFilter.UNREAD && serverUnread != null) {
-        return "${NumberFormat.getIntegerInstance().format(serverUnread)} unread · all feeds"
+    if (isMainList(state) && serverUnread != null) {
+        return buildList {
+            add("${NumberFormat.getIntegerInstance().format(serverUnread)} unread")
+            when (effectiveSort(state)) {
+                FeedSort.PRIORITY -> state.viewCounts.priority?.let { add("${NumberFormat.getIntegerInstance().format(it)} priority") }
+                FeedSort.OLDEST -> add("oldest first")
+            }
+            add("all feeds")
+        }.joinToString(" · ")
     }
     val unread = serverUnread ?: articles.count { !it.isRead }
     val options = listOptionsFor(state)
@@ -434,10 +491,10 @@ private fun feedSubtitle(state: IntelFeedUiState): String? {
     return buildList {
         if (unread > 0 && !hidingRead) add("${NumberFormat.getIntegerInstance().format(unread)} unread")
         if (stories > 0) add("$stories ${if (stories == 1) "story" else "stories"}")
-        if (articles.isNotEmpty() && state.selectedFilter != FeedFilter.PRIORITY_QUEUE) {
+        if (articles.isNotEmpty()) {
             add("${articles.size}$more ${if (articles.size == 1) "article" else if (hidingRead) "unread" else "articles"}")
         }
-        if (options.sort && state.feedSort == "oldest") add("oldest first")
+        if (options.sort && effectiveSort(state) == FeedSort.OLDEST) add("oldest first")
         if (!scoped) add("all feeds")
     }.joinToString(" · ")
 }
@@ -450,12 +507,15 @@ private fun FeedTopBar(
     isGrid: Boolean,
     listOptions: ListOptions,
     hideRead: Boolean,
-    oldestFirst: Boolean,
+    sort: String,
+    priorityCount: Int?,
+    priorityFloor: Double?,
     autoRead: Boolean,
     onOpenSheet: () -> Unit,
     onToggleHideRead: () -> Unit,
     onToggleAutoRead: () -> Unit,
-    onToggleSort: () -> Unit,
+    onSort: (String) -> Unit,
+    onEditPriorityFloor: () -> Unit,
     onToggleLayout: () -> Unit,
     onMarkAllRead: () -> Unit,
     onScrollTop: () -> Unit
@@ -511,11 +571,38 @@ private fun FeedTopBar(
                     onClick = { menuOpen = false; onToggleAutoRead() }
                 )
                 if (listOptions.sort) {
-                    DropdownMenuItem(
-                        text = { Text(if (oldestFirst) "Show newest first" else "Show oldest first") },
-                        leadingIcon = { Icon(Icons.Default.SwapVert, null) },
-                        onClick = { menuOpen = false; onToggleSort() }
-                    )
+                    HorizontalDivider()
+                    // The web's sort menu: Priority (main list only, with its unread count), Newest, Oldest.
+                    val sorts = buildList {
+                        if (listOptions.prioritySort) add(FeedSort.PRIORITY to "Priority" + (priorityCount?.let { " · $it" } ?: ""))
+                        add(FeedSort.NEWEST to "Newest first")
+                        add(FeedSort.OLDEST to "Oldest first")
+                    }
+                    sorts.forEach { (value, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            leadingIcon = {
+                                Icon(
+                                    when (value) {
+                                        FeedSort.PRIORITY -> Icons.Default.Bolt
+                                        FeedSort.OLDEST -> Icons.Default.SwapVert
+                                        else -> Icons.Default.Schedule
+                                    },
+                                    null
+                                )
+                            },
+                            trailingIcon = { RadioButton(selected = sort == value, onClick = null) },
+                            onClick = { menuOpen = false; onSort(value) }
+                        )
+                    }
+                    if (listOptions.prioritySort) {
+                        DropdownMenuItem(
+                            text = { Text(if (priorityFloor == null) "Priority: Auto" else "Priority ≥ ${"%.1f".format(priorityFloor)}") },
+                            leadingIcon = { Icon(Icons.Default.Tune, null) },
+                            onClick = { menuOpen = false; onEditPriorityFloor() }
+                        )
+                    }
+                    HorizontalDivider()
                 }
                 DropdownMenuItem(
                     text = { Text(if (isGrid) "Switch to list view" else "Switch to grid view") },
@@ -600,10 +687,8 @@ private fun ScopeBanner(
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 Text(name, color = CyberBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                // The Priority Queue can't be scoped server-side; say what's shown instead.
                 Text(
                     when (filter) {
-                        FeedFilter.PRIORITY_QUEUE -> "Unread articles, newest first"
                         FeedFilter.UNREAD -> "Unread articles"
                         else -> filter.label
                     },
@@ -654,19 +739,16 @@ private fun ScopeBanner(
 @Composable
 private fun FeedEmptyState(uiState: IntelFeedUiState, onShowAllInScope: () -> Unit) {
     val scopeName = uiState.selectedFeedTitle ?: uiState.selectedCategoryName
-    // A feed or folder with the Priority Queue selected shows its unread articles (the queue can't be narrowed on the server), so "nothing clears the priority threshold" would be wrong there.
-    val filter = if (scopeName != null && uiState.selectedFilter == FeedFilter.PRIORITY_QUEUE) FeedFilter.UNREAD else uiState.selectedFilter
+    val filter = uiState.selectedFilter
     val hidingRead = uiState.feedHideRead && listOptionsFor(uiState).hideRead
     val (title, message) = if (scopeName != null && filter == FeedFilter.UNREAD) {
         "All caught up" to "No unread articles in \"$scopeName\". Pull down to check for new ones."
     } else if (hidingRead) {
         "No unread articles here" to "Everything in this view is read. Turn off \"Hide read articles\" in the ⋮ menu to see them."
     } else when (filter) {
-        FeedFilter.PRIORITY_QUEUE -> "Nothing urgent right now" to "No unread article clears the priority threshold. Pull down to check again, or browse Unread."
         FeedFilter.UNREAD -> "All caught up" to "You've read everything here. Pull down to check for new articles."
         FeedFilter.STARRED -> "No starred articles" to "Star an article to come back to it later today."
         FeedFilter.BOOKMARKED -> "No bookmarks yet" to "Bookmark articles you'll want to find again as reference."
-        FeedFilter.LAST_24H, FeedFilter.THIS_WEEK -> "Nothing new" to "No articles arrived in this window."
         FeedFilter.WATCHED -> "Nothing from your watchlist" to "Watch an actor, malware family, CVE or other entity from its profile, and articles about it collect here."
         FeedFilter.ALL -> "No articles" to "Nothing matches this view yet."
     }
@@ -691,12 +773,8 @@ private fun FeedList(
     listState: androidx.compose.foundation.lazy.LazyListState,
     onEntryActions: (EntryItem) -> Unit
 ) {
-    // Day dividers only make sense for date-ordered views; the Priority Queue is ranked.
-    val showDays = uiState.selectedFilter != FeedFilter.PRIORITY_QUEUE ||
-        uiState.selectedFeedId != null || uiState.selectedCategoryId != null
-    val rows = remember(uiState.entries, showDays) {
-        buildFeedRows(uiState.entries, showDays)
-    }
+    // Every sort is grouped by day; the Priority sort ranks within each day.
+    val rows = remember(uiState.entries) { buildFeedRows(uiState.entries, showDays = true) }
 
     // Back from the reader: show the article it ended on if it's off screen.
     val focusId = uiState.feedFocusEntryId
@@ -731,12 +809,14 @@ private fun FeedList(
             contentType = { row ->
                 when (row) {
                     is FeedRow.Day -> "day_header"
+                    is FeedRow.Lower -> "lower_header"
                     is FeedRow.Item -> if (row.entry.isThread) "story_card" else "entry_card"
                 }
             }
         ) { row ->
             when (row) {
                 is FeedRow.Day -> DayRow(row, uiState, viewModel)
+                is FeedRow.Lower -> LowerPriorityRow()
                 is FeedRow.Item -> {
                     val entry = row.entry
                     val thread = entry.thread
@@ -805,11 +885,7 @@ private fun FeedGrid(
     gridState: LazyGridState,
     onEntryActions: (EntryItem) -> Unit
 ) {
-    val showDays = uiState.selectedFilter != FeedFilter.PRIORITY_QUEUE ||
-        uiState.selectedFeedId != null || uiState.selectedCategoryId != null
-    val rows = remember(uiState.entries, showDays) {
-        buildFeedRows(uiState.entries, showDays)
-    }
+    val rows = remember(uiState.entries) { buildFeedRows(uiState.entries, showDays = true) }
 
     val focusId = uiState.feedFocusEntryId
     LaunchedEffect(focusId) {
@@ -843,18 +919,20 @@ private fun FeedGrid(
             contentType = { row ->
                 when (row) {
                     is FeedRow.Day -> "day_header"
+                    is FeedRow.Lower -> "lower_header"
                     is FeedRow.Item -> if (row.entry.isThread) "story_card" else "entry_grid_card"
                 }
             },
             span = { row ->
                 when (row) {
-                    is FeedRow.Day -> GridItemSpan(maxLineSpan)
+                    is FeedRow.Day, is FeedRow.Lower -> GridItemSpan(maxLineSpan)
                     is FeedRow.Item -> GridItemSpan(1)
                 }
             }
         ) { row ->
             when (row) {
                 is FeedRow.Day -> DayRow(row, uiState, viewModel)
+                is FeedRow.Lower -> LowerPriorityRow()
                 is FeedRow.Item -> {
                     val entry = row.entry
                     val thread = entry.thread
@@ -969,19 +1047,27 @@ private fun buildFeedRows(entries: List<EntryItem>, showDays: Boolean): List<Fee
                 while (!usedKeys.add(key)) key = "day:$dayKey#${n++}"
                 add(FeedRow.Day(DateUtils.dayLabel(entry.publishedAt), dayKey, key))
             }
+            // Under the Priority sort a day lists its ranked rows first, then the rest by date: mark where the rest starts.
+            val previous = (lastOrNull() as? FeedRow.Item)?.entry
+            if (entry.listSection == "rest" && previous?.listSection == "ranked") add(FeedRow.Lower("lower:${entry.id}"))
             add(FeedRow.Item(entry))
         }
     }.let { rows ->
         // Each divider knows how many loaded articles under it are unread (for "mark day read").
         val unreadByKey = mutableMapOf<String, Int>()
+        val countByKey = mutableMapOf<String, Int>()
         var current: String? = null
         rows.forEach { row ->
             when (row) {
                 is FeedRow.Day -> current = row.key
-                is FeedRow.Item -> if (!row.entry.isRead && !row.entry.isThread) current?.let { unreadByKey[it] = (unreadByKey[it] ?: 0) + 1 }
+                is FeedRow.Lower -> Unit
+                is FeedRow.Item -> {
+                    current?.let { countByKey[it] = (countByKey[it] ?: 0) + 1 }
+                    if (!row.entry.isRead && !row.entry.isThread) current?.let { unreadByKey[it] = (unreadByKey[it] ?: 0) + 1 }
+                }
             }
         }
-        rows.map { if (it is FeedRow.Day) it.copy(unread = unreadByKey[it.key] ?: 0) else it }
+        rows.map { if (it is FeedRow.Day) it.copy(unread = unreadByKey[it.key] ?: 0, count = countByKey[it.key] ?: 0) else it }
     }
 }
 
@@ -989,6 +1075,7 @@ private fun buildFeedRows(entries: List<EntryItem>, showDays: Boolean): List<Fee
 @Composable
 private fun DayRow(row: FeedRow.Day, uiState: IntelFeedUiState, viewModel: IntelFeedViewModel) {
     val context = LocalContext.current
+    val speech = LocalDaySpeech.current
     val key = row.dayKey
     var confirmMarkDay by remember { mutableStateOf(false) }
     if (confirmMarkDay) {
@@ -1018,6 +1105,11 @@ private fun DayRow(row: FeedRow.Day, uiState: IntelFeedUiState, viewModel: Intel
         summaryLoading = key in uiState.dailySummaryLoading,
         summaryFailed = key in uiState.dailySummaryErrors,
         onRequestSummary = { viewModel.loadDailySummary(key) },
+        listening = LocalDaySpeech.current.speakingDay == key,
+        onListen = { summary -> speech.toggle(key, DateUtils.dayDividerLabel(row.label, key), summary) },
+        // As on the web, a day with fewer than two articles gets no Summarize button.
+        onGenerateSummary = if (row.count >= 2) ({ viewModel.generateDailySummary(key) }) else null,
+        summaryGenerating = key in uiState.dailySummaryGenerating,
         serverUrl = uiState.serverUrl,
         onOpenLink = { url ->
             // Briefings link to articles as <server>/?entry=<id>: open those in the app.
@@ -1033,11 +1125,65 @@ private fun DayRow(row: FeedRow.Day, uiState: IntelFeedUiState, viewModel: Intel
 private sealed interface FeedRow {
     val key: String
 
-    data class Day(val label: String, val dayKey: String, override val key: String, val unread: Int = 0) : FeedRow
+    data class Day(val label: String, val dayKey: String, override val key: String, val unread: Int = 0, val count: Int = 0) : FeedRow
 
     data class Item(val entry: EntryItem) : FeedRow {
         override val key get() = entry.id
     }
+
+    /** Under the Priority sort: the day's lower-priority rows start here. */
+    data class Lower(override val key: String) : FeedRow
+}
+
+@Composable
+private fun LowerPriorityRow() {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+        Text("LOWER PRIORITY", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = TextMuted)
+        Spacer(Modifier.width(8.dp))
+        HorizontalDivider(Modifier.weight(1f), color = TextMuted.copy(alpha = 0.25f))
+    }
+}
+
+/**
+ * "Priority starts at": the web's priority floor. It moves where this reader's list draws the line (which rows are
+ * ranked, which carry a score) and never changes a stored score. Auto follows the server's threshold.
+ */
+@Composable
+private fun PriorityFloorDialog(current: Double?, onDismiss: () -> Unit, onSave: (Double?) -> Unit) {
+    var auto by remember { mutableStateOf(current == null) }
+    var value by remember { mutableFloatStateOf((current ?: 7.0).toFloat()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Priority starts at") },
+        text = {
+            Column {
+                Text(
+                    "Articles and stories scoring at or above this are ranked first under the Priority sort. It changes your list only, never a score. Your account keeps it, so the web follows it too.",
+                    fontSize = 13.sp,
+                    color = TextSecondary
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+                    Checkbox(checked = auto, onCheckedChange = { auto = it })
+                    Text("Auto (the server's threshold)", color = TextPrimary)
+                }
+                Text(
+                    if (auto) "Auto" else "%.1f".format(value),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (auto) TextMuted else TextPrimary,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Slider(
+                    value = value,
+                    onValueChange = { value = (Math.round(it * 2) / 2f); auto = false },
+                    valueRange = 0f..10f,
+                    steps = 19
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(if (auto) null else value.toDouble()) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 /** Swipe right to toggle read, swipe left to toggle the bookmark. The row springs back after the action instead of disappearing, so nothing leaves the list unexpectedly. */
@@ -1115,3 +1261,8 @@ private data class SwipeVisual(
     val label: String,
     val alignment: Alignment
 )
+
+/** Listen on a day summary: which day is being read aloud, and the toggle (day key, its label, the summary markdown). */
+private class DaySpeech(val speakingDay: String?, val toggle: (String, String, String) -> Unit)
+
+private val LocalDaySpeech = androidx.compose.runtime.staticCompositionLocalOf { DaySpeech(null) { _, _, _ -> } }

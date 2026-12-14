@@ -445,7 +445,8 @@ export const ENTITY_PROFILE_CONFIG: Record<EntityType, EntityProfileConfig> = {
     },
     // Severity/exploit are NVD/KEV-derived and already shown as signal badges.
     identityFields: [],
-    hasAliases: false,
+    // Nicknames ("Log4Shell") and other advisories' ids (GHSA-…). A nickname links articles that never write the CVE id.
+    hasAliases: true,
     hasDescription: true,
     nameEditable: false,
     // Exploitation/EPSS/KEV numbers live in the key facts; PoC links in the Exploit & PoC section; references in Sources. Only the structured CPE affected-products list keeps a panel of its own.

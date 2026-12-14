@@ -80,7 +80,7 @@ export const STEPS: StepDef[] = [
   },
 
   { id: "reader", chapter: "learn", label: "The reading loop" },
-  { id: "queue", chapter: "learn", label: "Priority Queue" },
+  { id: "queue", chapter: "learn", label: "Priority sort" },
   { id: "entities", chapter: "learn", label: "Entities & pivoting" },
   { id: "search", chapter: "learn", label: "Search" },
   { id: "workbench", chapter: "learn", label: "The workbench" },
@@ -133,7 +133,7 @@ export const KEY_GROUPS: { section: string; items: [string, string][] }[] = [
   {
     section: "Panels",
     items: [
-      ["⌘+K", "Command palette"],
+      ["⌘+K", "Commands (or type > in search)"],
       ["/", "Open search"],
       ["Escape", "Close panel"],
       ["?", "Show shortcuts help"],

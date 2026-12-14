@@ -101,5 +101,15 @@ data class ThreadDetail(
     val beats: List<ThreadBeat> = emptyList(),
     val members: List<ThreadMember> = emptyList(),
     @SerialName("thread_yield") val threadYield: ThreadYield? = null,
-    val nearest: List<NearestThread> = emptyList()
+    val nearest: List<NearestThread> = emptyList(),
+    @SerialName("peak_at") val peakAt: String? = null,
+    // The story's own star and bookmark. Null from a server that has neither (before 2026-12): the buttons are then hidden.
+    @SerialName("is_starred") val isStarred: Boolean? = null,
+    @SerialName("is_bookmarked") val isBookmarked: Boolean? = null
 )
+
+@Serializable
+data class ThreadStarResponse(@SerialName("is_starred") val isStarred: Boolean)
+
+@Serializable
+data class ThreadBookmarkResponse(@SerialName("is_bookmarked") val isBookmarked: Boolean)

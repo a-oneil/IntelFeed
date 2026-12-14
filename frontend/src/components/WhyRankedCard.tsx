@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { IconArrowRight, IconChevronDown, IconChevronUp, IconDiamondFilled } from "@tabler/icons-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { signalBand, SIGNAL_BAND_LABEL } from "@/utils/signalBand";
 import { RadarFeedbackButtons } from "@/components/RadarFeedbackButtons";
@@ -14,8 +15,10 @@ interface WhyRankedCardProps {
   signals: PrioritySignal[];
   exposure?: EntryExposure | null;
   personal?: EntryPersonalization | null;
-  /** When set, the header carries ▲/▼ verdict buttons that feed the ranking. */
+  /** When set, the ranking row ends with the up/down vote arrows that feed the ranking. */
   entryId?: string;
+  /** A strip under the header row, shown collapsed or open. The reader puts the article's intel chips here. */
+  chips?: ReactNode;
 }
 
 const FAMILY_LABEL: Record<string, string> = {
@@ -54,8 +57,8 @@ interface Row {
 
     A ledger rather than a chart: every row is one signal, ordered by what it contributed, and the rows sum to the header score. Each row shows the engine's rarity-weighted contribution (`weighted` in the payload), not the raw signal strength; raw strength beside a weighted total doesn't add up and can draw the smallest contributor as the longest bar.
 
-    Collapsed by default: the one line most readers see carries the score and the top reason. */
-export function WhyRankedCard({ score, raw, signals, exposure, personal, entryId }: WhyRankedCardProps) {
+    It renders as the lower half of the reader's summary card (the host draws the card): one ranking row (score, top reason, the breakdown toggle, the vote arrows), the exposure line when the article touches the watched stack, the intel chips, and the ledger when expanded. Collapsed by default. */
+export function WhyRankedCard({ score, raw, signals, exposure, personal, entryId, chips }: WhyRankedCardProps) {
   // Local, not persisted: every article starts with the one-line summary and expanding is a per-article choice. A stored preference would leave the full ledger open on every entry after one click.
   const [collapsed, setCollapsed] = useState(true);
   const [showMath, setShowMath] = useState(false);
@@ -105,48 +108,55 @@ export function WhyRankedCard({ score, raw, signals, exposure, personal, entryId
   // Rows are weighted with today's rates, while the stored sum was fixed at scoring time, so beyond display rounding the two can legitimately differ.
   const drifted = raw != null && Math.abs(ledgerTotal - raw) > 0.1;
 
+  // The exposure line repeats nothing: when exposure is already the top reason, the ranking row says it.
+  const exposureText = exposure && lead.key !== "exposure" ? (rows.find((r) => r.key === "exposure")?.text ?? null) : null;
+  const signalCount = rows.length;
+
   return (
-    <div className={`${styles.card} ${styles[`edge_${band}`]}`}>
-      <div className={styles.headerRow}>
+    <div className={styles.section}>
+      <div className={styles.rankRow}>
+        <span className={`${styles.score} ${styles[band]}`}>
+          <IconDiamondFilled size={12} aria-hidden />
+          {score.toFixed(1)}
+        </span>
+        {/* The line most readers see: it leads with the reason, not the card's own name. */}
+        <span className={styles.leadText}>{lead.text}</span>
+        <span className={styles.rankActions}>
         <Hint
           title="Why this ranked"
           body={entryId ? "The signals that set this article's rank in your queue." : "The signals that set this article's rank in the queue."}
-          aside={
-            entryId
-              ? "▲ / ▼ changes your weights only. It does not change anyone else's queue."
-              : undefined
-          }
+          aside={entryId ? "Your votes change your weights only. They do not change anyone else's queue." : undefined}
+          align="end"
         >
-        <button
-          className={styles.header}
-          onClick={() => setCollapsed(!collapsed)}
-          aria-expanded={!collapsed}
-          aria-label={collapsed ? "Why it's ranked: show the breakdown" : "Why it's ranked: hide the breakdown"}
-        >
-          <span className={`${styles.score} ${styles[band]}`}>◆ {score.toFixed(1)}</span>
-          {collapsed ? (
-            <>
-              {/* The line most readers see: it leads with the reason, not the card's own name. */}
-              <span className={styles.leadText}>{lead.text}</span>
-              {rows.length > 1 && (
-                <span className={styles.more}>+{rows.length - 1} more</span>
-              )}
-            </>
-          ) : (
-            <span className={styles.bandLabel}>· {SIGNAL_BAND_LABEL[band]} priority</span>
-          )}
-          <span className={styles.arrow}>{collapsed ? "▾" : "▴"}</span>
-        </button>
+          <button
+            className={styles.toggle}
+            onClick={() => setCollapsed(!collapsed)}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Why it's ranked: show the breakdown" : "Why it's ranked: hide the breakdown"}
+          >
+            Why ranked · {signalCount} signal{signalCount === 1 ? "" : "s"}
+            {collapsed ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronUp size={14} stroke={1.75} aria-hidden />}
+          </button>
         </Hint>
         {entryId && <RadarFeedbackButtons entryId={entryId} />}
+        </span>
       </div>
+
+      {exposureText && (
+        <div className={styles.exposure}>
+          <span className={styles.exposureLabel}>Exposure</span>
+          <span className={styles.exposureText}>{exposureText}</span>
+        </div>
+      )}
+
+      {chips && <div className={styles.chips}>{chips}</div>}
 
       {!collapsed && (
         <div className={styles.body}>
+          <div className={styles.bodyHead}>{SIGNAL_BAND_LABEL[band]} priority</div>
           <ul className={styles.ledger}>
             {rows.map((row, i) => (
               <li key={row.key} className={`${styles.row} ${row.value < 0 ? styles.rowNeg : ""}`}>
-                <span className={`${styles.rule} ${styles[`bg_${row.family}`] ?? styles.bg_other}`} />
                 <span className={styles.rowMain}>
                   <span className={`${styles.rowFam} ${styles[`fam_${row.family}`] ?? ""}`}>
                     {row.label}
@@ -189,7 +199,7 @@ export function WhyRankedCard({ score, raw, signals, exposure, personal, entryId
                   <div className={styles.mathTotalSub}>
                     <span>Stored score</span>
                     <span>
-                      {raw != null && `${raw.toFixed(2)} → `}◆ {score.toFixed(1)}
+                      {raw != null && <>{raw.toFixed(2)} <IconArrowRight size={12} stroke={2} role="img" aria-label="becomes" /> </>}<IconDiamondFilled size={10} aria-hidden /> {score.toFixed(1)}
                     </span>
                   </div>
                 </>
@@ -197,7 +207,7 @@ export function WhyRankedCard({ score, raw, signals, exposure, personal, entryId
                 <div className={styles.mathTotal}>
                   <span>Shared score</span>
                   <span>
-                    {ledgerTotal.toFixed(2)} → ◆ {score.toFixed(1)}
+                    {ledgerTotal.toFixed(2)} <IconArrowRight size={12} stroke={2} role="img" aria-label="becomes" /> <IconDiamondFilled size={10} aria-hidden /> {score.toFixed(1)}
                   </span>
                 </div>
               )}

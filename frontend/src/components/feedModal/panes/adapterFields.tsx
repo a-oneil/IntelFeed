@@ -2,6 +2,7 @@ import { useCampaigns } from "@/hooks/useCampaigns";
 import { useProducts, useThreatActors, useVendors } from "@/hooks/useIntelligence";
 import { useTelegramFeedHealth, useTelegramListenerStatus } from "@/hooks/useTelegram";
 import type { FeedForm } from "../useFeedForm";
+import { Select } from "@/components/primitives";
 import styles from "../fields.module.css";
 
 type AuthorEntityType = "" | "threat_actor" | "vendor" | "product";
@@ -248,16 +249,16 @@ function BlueskyFields({ form }: AdapterProps) {
           <label className={styles.label} htmlFor="bsky-mode">
             What to follow
           </label>
-          <select
+          <Select
             id="bsky-mode"
             className={styles.select}
             value={mode}
-            onChange={(e) => setAdapter("mode", e.target.value)}
+            onChange={(v) => setAdapter("mode", v)}
           >
             <option value="author">Author</option>
             <option value="feed">Custom feed</option>
             <option value="search">Search</option>
-          </select>
+          </Select>
         </div>
 
         {mode === "author" && (
@@ -381,17 +382,17 @@ function BlueskyFields({ form }: AdapterProps) {
           <label className={styles.label} htmlFor="bsky-author-type">
             Credit posts to
           </label>
-          <select
+          <Select
             id="bsky-author-type"
             className={styles.select}
             value={authorType}
-            onChange={(e) => setAuthor(e.target.value as AuthorEntityType, "")}
+            onChange={(v) => setAuthor(v as AuthorEntityType, "")}
           >
             <option value="">Nobody</option>
             <option value="threat_actor">Threat actor</option>
             <option value="vendor">Vendor</option>
             <option value="product">Product</option>
-          </select>
+          </Select>
           <span className={styles.hint}>
             Optional. Links every post from this account to one entity.
           </span>
@@ -401,11 +402,11 @@ function BlueskyFields({ form }: AdapterProps) {
             <label className={styles.label} htmlFor="bsky-author-id">
               Which one
             </label>
-            <select
+            <Select
               id="bsky-author-id"
               className={styles.select}
               value={authorId}
-              onChange={(e) => setAuthor(authorType, e.target.value)}
+              onChange={(v) => setAuthor(authorType, v)}
             >
               <option value="">Select…</option>
               {options?.map((o: { id: string; name: string }) => (
@@ -413,7 +414,7 @@ function BlueskyFields({ form }: AdapterProps) {
                   {o.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
       </div>
@@ -534,11 +535,11 @@ function TelegramFields({ feedId, form }: AdapterProps) {
           <label className={styles.label} htmlFor="tg-actor">
             Credit every message to
           </label>
-          <select
+          <Select
             id="tg-actor"
             className={styles.select}
             value={str(values.adapter.threat_actor_id)}
-            onChange={(e) => setAdapter("threat_actor_id", e.target.value || undefined)}
+            onChange={(v) => setAdapter("threat_actor_id", v || undefined)}
           >
             <option value="">Nobody</option>
             {actorsData?.items?.map((a: { id: string; name: string }) => (
@@ -546,7 +547,7 @@ function TelegramFields({ feedId, form }: AdapterProps) {
                 {a.name}
               </option>
             ))}
-          </select>
+          </Select>
           <span className={styles.hint}>
             Applies to messages from now on. Ones already here are left alone.
           </span>
@@ -555,11 +556,11 @@ function TelegramFields({ feedId, form }: AdapterProps) {
           <label className={styles.label} htmlFor="tg-campaign">
             Add every message to campaign
           </label>
-          <select
+          <Select
             id="tg-campaign"
             className={styles.select}
             value={str(values.adapter.campaign_id)}
-            onChange={(e) => setAdapter("campaign_id", e.target.value || undefined)}
+            onChange={(v) => setAdapter("campaign_id", v || undefined)}
           >
             <option value="">None</option>
             {campaignsData?.items?.map((c: { id: string; name: string }) => (
@@ -567,7 +568,7 @@ function TelegramFields({ feedId, form }: AdapterProps) {
                 {c.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
     </>

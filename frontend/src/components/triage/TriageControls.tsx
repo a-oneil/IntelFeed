@@ -1,8 +1,10 @@
+import { IconClock, IconPlus } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { TimeRangeSelector, type TimeRange } from "@/components/TimeRangeSelector";
 import type { TriageView } from "@/types/triageView";
 import styles from "./TriageControls.module.css";
 
+import { Hint } from "@/components/primitives";
 interface TriageControlsProps {
   view: TriageView;
   onGlobalRangeChange: (range: TimeRange, customStart?: string, customEnd?: string) => void;
@@ -16,10 +18,7 @@ export function TriageControls({ view, onGlobalRangeChange, tabs }: TriageContro
     <div className={styles.bar}>
       <div className={styles.zoneCenter}>
         <span className={styles.label}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
+          <IconClock size={12} stroke={2} aria-hidden />
           Range
         </span>
         <TimeRangeSelector
@@ -53,27 +52,29 @@ export function TriageActions({
 }: TriageActionsProps) {
   return (
     <>
-      <button
-        className={`${styles.secondaryAction} ${locked ? styles.actionOn : ""}`}
-        onClick={onToggleLocked}
-        title={locked ? "Unlock layout (allow drag + resize)" : "Lock layout (prevent drag + resize)"}
-        aria-pressed={locked}
-      >
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="11" width="18" height="11" rx="2" />
-          {locked ? (
-            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-          ) : (
-            <path d="M7 11V7a5 5 0 0 1 9.9-1" />
-          )}
-        </svg>
-        {locked ? "Locked" : "Lock"}
-      </button>
+      <Hint title={locked ? "Unlock layout (allow drag + resize)" : "Lock layout (prevent drag + resize)"}>
+        <button
+          className={`${styles.secondaryAction} ${locked ? styles.actionOn : ""}`}
+          onClick={onToggleLocked}
+          aria-label={locked ? "Unlock layout (allow drag + resize)" : "Lock layout (prevent drag + resize)"}
+          aria-pressed={locked}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" />
+            {locked ? (
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            ) : (
+              <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+            )}
+          </svg>
+          {locked ? "Locked" : "Lock"}
+        </button>
+      </Hint>
       <button className={styles.secondaryAction} onClick={onShowTemplates}>
         Templates
       </button>
       <button className={styles.primaryAction} onClick={onAddWidget}>
-        + Widget
+        <IconPlus size={14} stroke={2} aria-hidden /> Widget
       </button>
     </>
   );

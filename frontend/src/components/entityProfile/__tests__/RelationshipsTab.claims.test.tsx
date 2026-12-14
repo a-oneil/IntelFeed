@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { PivotResponse } from "@/api/types";
 import type { RelationClaims } from "@/hooks/useRelationships";
 import type { RelationshipEvidence } from "@/hooks/useHygiene";
+import { chooseOption, optionValues } from "@/test/select";
 import { RelationshipsTab } from "../tabs/RelationshipsTab";
 
 const claims: { data: RelationClaims | undefined; enabled: boolean[] } = { data: undefined, enabled: [] };
@@ -137,9 +138,9 @@ describe("RelationshipsTab", () => {
   it("narrows to one source with the Source filter, and back", () => {
     renderTab();
     const select = screen.getByRole("combobox", { name: "Source" });
-    fireEvent.change(select, { target: { value: "feed:Malpedia" } });
+    chooseOption(select, "feed:Malpedia");
     expect(rowNames()).toEqual(["7-Zip"]);
-    fireEvent.change(select, { target: { value: "" } });
+    chooseOption(select, "");
     expect(rowNames()).toHaveLength(4);
   });
 
@@ -204,8 +205,8 @@ describe("RelationshipsTab", () => {
     fireEvent.click(row("WINELOADER"));
     const panel = screen.getByRole("region", { name: "Why this relationship is listed" });
     const pick = within(panel).getByRole("combobox");
-    expect([...pick.querySelectorAll("option")].map((o) => o.value)).toEqual(["uses", "delivers", "related_to"]);
-    fireEvent.change(pick, { target: { value: "delivers" } });
+    expect(optionValues(pick)).toEqual(["uses", "delivers", "related_to"]);
+    chooseOption(pick, "delivers");
     fireEvent.click(within(panel).getByRole("button", { name: "Change" }));
     expect(update).toHaveBeenCalledWith({ id: relId("901"), relationship_type: "delivers" });
   });

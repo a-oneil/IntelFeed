@@ -14,7 +14,7 @@ vi.mock("@/hooks/useDayIntel", async (importOriginal) => {
 });
 
 const isMobileMock = vi.fn(() => false);
-vi.mock("@/hooks/useMediaQuery", () => ({ useIsMobile: () => isMobileMock() }));
+vi.mock("@/hooks/useMediaQuery", () => ({ useIsMobile: () => isMobileMock(), useHoverCards: () => true }));
 
 function makeData(over: Partial<DayIntelResult> = {}): DayIntelResult {
   return {

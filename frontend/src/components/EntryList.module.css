@@ -38,7 +38,7 @@
 
 .toolbarBtn {
   padding: 0.375rem var(--sp-4);
-  background: var(--bg-tertiary);
+  background: transparent;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   color: var(--text-secondary);
@@ -47,64 +47,13 @@
   white-space: nowrap;
 }
 
+.tableControlsSlot {
+  display: contents;
+}
+
 .toolbarBtn:hover {
   color: var(--text-primary);
   border-color: var(--text-muted);
-}
-
-.toolbarBtnActive {
-  background: var(--accent);
-  color: var(--bg-primary);
-  border-color: var(--accent);
-}
-
-/* Hide Read is on but suspended because nothing here is unread. The dashed accent outline shows "on but not applied" rather than plain off. */
-.toolbarBtnPaused {
-  border-style: dashed;
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.caughtUpBanner {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 7px var(--sp-4);
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-secondary);
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-
-.caughtUpIcon {
-  flex-shrink: 0;
-  color: var(--success);
-}
-
-.caughtUpText {
-  flex: 1;
-  min-width: 0;
-}
-
-.caughtUpText strong {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.caughtUpAction {
-  flex-shrink: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--accent);
-  font-size: var(--fs-sm);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.caughtUpAction:hover {
-  color: var(--text-primary);
 }
 
 /* Bar shown while a day-divider chip is filtering the list, with a control that always clears it, since the chip itself can be filtered off screen. */
@@ -188,24 +137,17 @@
   font-family: inherit;
 }
 
-.viewSelect {
-  padding: 0.375rem var(--sp-3);
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  color: var(--text-secondary);
-  font-size: var(--fs-md);
-  outline: none;
-}
 
 .list {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
+  /* Rows and cards size themselves to this pane, not the window: the same list is 300px wide beside an open reader and full width without one. */
+  container: entry-list / inline-size;
 }
 
-/* Entry row with checkbox */
+/* Entry row. Every row starts with the same line 1: title, state marks, then source and age in two fixed right-hand columns. An Expanded row adds the summary and the signal line under it; a Compact row (and a brief row under Focus, which is the same row) is line 1 alone, with the signal right after the title. Story rows (ThreadRow) reuse these classes. */
 .entryItem {
   display: flex;
   align-items: flex-start;
@@ -213,6 +155,11 @@
   border-bottom: 1px solid var(--border);
   cursor: pointer;
   transition: background 0.15s;
+}
+
+.entryItem.compact {
+  align-items: center;
+  padding: var(--sp-3) var(--sp-5);
 }
 
 .entryItem:hover {
@@ -230,10 +177,10 @@
   color: var(--text-primary);
 }
 
+/* An inset bar rather than a border, so selecting a row never moves its content. */
 .entryItem.selected {
   background: var(--bg-tertiary);
-  border-left: 3px solid var(--accent);
-  padding-left: calc(var(--sp-5) - 3px);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .entryItem.checked {
@@ -271,50 +218,61 @@
 .entryContent {
   flex: 1;
   min-width: 0;
-}
-
-.entryHeader {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.compact .entryContent {
+  gap: 3px;
+}
+
+/* --- Line 1 --- */
+.l1,
+.l3 {
+  display: flex;
   align-items: center;
-  gap: var(--sp-2) var(--sp-3);
-  margin-bottom: var(--sp-2);
+  gap: var(--sp-4);
   min-width: 0;
 }
 
-.feedNameBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font-size: var(--fs-base);
-  color: var(--accent);
-  font-weight: 500;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  font-family: inherit;
+.compact .l1 {
+  min-height: 20px;
+}
+
+/* The left part of line 1: the title and, on a one-line row, its signal right after the title text. */
+.lead {
+  flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.feedNameBtn:hover {
-  text-decoration: underline;
-}
-
-.date {
-  font-size: var(--fs-base);
-  color: var(--text-muted);
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
 }
 
 .entryTitle {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-heading);
   font-size: var(--fs-lg);
   font-weight: 600;
   line-height: 1.3;
-  margin-bottom: var(--sp-2);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* One line while the row is wide. The title gives way long before the signal beside it does. */
+.lead .entryTitle {
+  flex: 0 1000 auto;
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.compact .entryTitle {
+  font-size: var(--fs-md);
 }
 
 .entryItem:not(.read) .entryTitle::before {
@@ -329,21 +287,120 @@
   flex-shrink: 0;
 }
 
-.compact .entryTitle {
-  font-size: var(--fs-md);
-  margin-bottom: 0;
+/* A one-line row's signal. The cell is as wide as its content needs (see `.inline` in EntryIntelLine.module.css), up to 40% of the title area, so the full line swaps in without moving anything. */
+.inlineSignal {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
 }
 
-/* Compact rows zero the title's margin, so give whatever follows it (the intel badge row; summary/meta are hidden in compact) its own top margin. */
-.compact .entryTitle + * {
-  margin-top: var(--sp-2);
+.marksCell {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.marksCell:empty,
+.signalCell:empty,
+.inlineSignal:empty {
+  display: none;
+}
+
+/* --- Source: a row's fixed column on line 1, and the left of a card's source line. Only the feed name gives way, with an ellipsis. --- */
+.magazineSource {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  white-space: nowrap;
+  font-size: var(--fs-base);
+  color: var(--text-muted);
+}
+
+.source {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.l1 .source {
+  flex: none;
+  width: 170px;
+  box-sizing: border-box;
+}
+
+.source > svg {
+  flex: none;
+}
+
+/* The same grey in every view. */
+.feedNameBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-base);
+  color: var(--text-secondary);
+  font-weight: 500;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feedNameBtn:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+/* The badge and the type icon keep their size; only the name gives way. */
+.feedNameBtn > :not(.feedName) {
+  flex: none;
+}
+
+.feedName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* A date outside line 1 (the CVE group row's). */
+.date {
+  flex: none;
+  font-size: var(--fs-base);
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The age column on line 1; the full date is its tooltip. */
+.age {
+  flex: none;
+  width: calc(28px * var(--ui-scale));
+  text-align: right;
+  font-size: var(--fs-base);
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .summary {
+  margin: 0;
   font-size: var(--fs-md);
   color: var(--text-secondary);
   line-height: 1.4;
-  margin-bottom: var(--sp-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -357,17 +414,106 @@
   border-radius: var(--r-sm);
 }
 
-.entryMeta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-4);
-  font-size: var(--fs-base);
-  color: var(--text-muted);
+/* --- The signal line of a full row: the signal takes the room, the byline keeps to the right. --- */
+.l3 {
+  min-height: 20px;
 }
 
-.compact .summary,
-.compact .entryMeta {
-  display: none;
+.signalCell {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Author, read time and plain tags. Hidden with visibility, not display, so showing them on hover shifts nothing. */
+.byline {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 38%;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-base);
+  color: var(--text-muted);
+  visibility: hidden;
+}
+
+/* No signal beside it: the byline is the line, so it always shows. */
+.byline.bylineLead {
+  max-width: 100%;
+  margin-left: 0;
+  visibility: visible;
+}
+
+.entryItem.selected .byline,
+.entryItem:has(:focus-visible) .byline {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .entryItem:hover .byline {
+    visibility: visible;
+  }
+}
+
+/* --- Narrow list (about 300px with the reader open): line 1 stacks, the same way on every row. Source, marks and age on top, then the title on up to two lines, then a one-line row's signal. A grid, so a long feed name shortens instead of pushing the age onto a line of its own. Keep 900px in step with ROW_STACK_WIDTH in EntryList.tsx. --- */
+@container entry-list (max-width: 900px) {
+  .entryItem.compact {
+    align-items: flex-start;
+  }
+
+  .l1 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "src marks age"
+      "lead lead lead";
+    gap: 3px var(--sp-3);
+  }
+
+  .lead {
+    grid-area: lead;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+
+  .lead .entryTitle {
+    white-space: normal;
+    display: -webkit-box;
+  }
+
+  .l1 .source {
+    grid-area: src;
+    justify-self: start;
+    width: auto;
+    max-width: 100%;
+  }
+
+  .l1 .marksCell {
+    grid-area: marks;
+  }
+
+  .l1 .age {
+    grid-area: age;
+    width: auto;
+  }
+
+  .inlineSignal {
+    max-width: none;
+  }
+}
+
+/* A compact row that carries a search snippet or the table's column line has more than one line at any width. */
+.entryItem.compact.stacked {
+  align-items: flex-start;
+}
+
+/* Too narrow for a byline beside the signal. */
+@container entry-list (max-width: 520px) {
+  .byline:not(.bylineLead) {
+    display: none;
+  }
 }
 
 .loading, .empty {
@@ -400,7 +546,7 @@
 
 .emptyTeach kbd,
 .kbdHint kbd {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   padding: 1px 5px;
   border: 1px solid var(--border);
@@ -454,17 +600,6 @@
   color: var(--text-primary);
 }
 
-.author, .readTime, .duration {
-  /* inherit from entryMeta */
-}
-
-.tagList {
-  display: inline;
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
 .tagInline {
   white-space: nowrap;
 }
@@ -480,12 +615,6 @@
   top: -0.5px;
 }
 
-.tagSep {
-  margin: 0 var(--sp-2);
-  color: var(--text-muted);
-  opacity: 0.5;
-}
-
 /* ===== Magazine / Card View ===== */
 
 .magazineGrid {
@@ -499,6 +628,8 @@
 .magazineCard {
   position: relative;
   min-width: 0;
+  /* A card answers to its own width (the source-line date shortens on a narrow one), not the list's. */
+  container: entry-card / inline-size;
   display: flex;
   flex-direction: column;
   background: var(--bg-secondary);
@@ -598,43 +729,17 @@
   padding: var(--sp-4);
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: 7px;
   flex: 1;
-}
-
-.magazineSource {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  overflow: hidden;
-  white-space: nowrap;
   min-width: 0;
 }
 
-/* The feed-name button is the only piece that shrinks: it truncates with an ellipsis so the chips, separator and timestamp after it stay visible on a narrow card. */
-.magazineSource > :first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.magazineSource > :first-child span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.magazineSource > :not(:first-child) {
-  flex-shrink: 0;
-}
-
-.magazineDot {
-  flex-shrink: 0;
-}
+/* The source line itself is styled with .magazineSource above. */
 
 .magazineTitle {
+  margin: 0;
   overflow-wrap: anywhere;
+  font-family: var(--font-heading);
   font-size: var(--fs-lg);
   font-weight: 600;
   line-height: 1.3;
@@ -657,23 +762,80 @@
   flex-shrink: 0;
 }
 
+/* Only cards without an image carry a summary; it takes the space the image would. */
 .magazineSummary {
+  margin: 0;
   font-size: var(--fs-md);
   color: var(--text-secondary);
   line-height: 1.4;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 7;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.magazineMeta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-3);
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
+/* Pinned to the bottom of the card: the signal line, with the state marks at its right. */
+.magazineFoot {
+  /* Nothing in the foot may be wider than the card. */
+  max-width: 100%;
+  overflow-x: clip;
   margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  min-height: 20px;
+}
+
+.magazineSignal {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Focus: a day's articles with no priority score, as one-line rows across the whole grid under that day's cards. */
+.magazineBriefs {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.magazineBriefsLabel {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.magazineBriefList {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.magazineBriefList > :last-child {
+  border-bottom: 0;
+}
+
+/* Priority sort: the heading over the articles that follow the queue. In the grid it spans the row; in the list it is a row of its own. */
+.magazineSectionLabel {
+  grid-column: 1 / -1;
+}
+
+.sectionLabel {
+  box-sizing: border-box;
+  height: 34px;
+  padding: var(--sp-4) var(--sp-5) 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 /* ===== Pull to Refresh ===== */
@@ -734,8 +896,7 @@
     flex-shrink: 0;
   }
 
-  .toolbarBtn,
-  .viewSelect {
+  .toolbarBtn {
     flex-shrink: 0;
     white-space: nowrap;
   }
@@ -746,13 +907,6 @@
     min-height: 28px;
   }
 
-  .viewSelect {
-    /* !important to override the global input/textarea/select 16px rule in index.css that prevents iOS focus-zoom; these small toolbar dropdowns need to match the surrounding toolbar buttons. */
-    font-size: var(--fs-sm) !important;
-    padding: var(--sp-2) 0.375rem;
-    min-height: 28px;
-    min-width: 0;
-  }
 
   .entryTitle {
     word-break: break-word;
@@ -765,10 +919,6 @@
 
   .entryItem {
     padding: 0.875rem var(--sp-4);
-  }
-
-  .entryItem.selected {
-    padding-left: calc(var(--sp-4) - 3px);
   }
 
   .feedNameBtn {
@@ -812,7 +962,7 @@
   font-weight: 600;
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.04em;
   background: var(--bg-secondary);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
@@ -844,9 +994,10 @@
 
 .dayDividerCaret,
 .dayDividerCaretCollapsed {
-  font-size: var(--fs-caret);
-  line-height: 1;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   transition: transform 0.15s;
 }
 
@@ -895,7 +1046,7 @@
     padding: 6px var(--sp-4);
     gap: 6px;
     font-size: var(--fs-xs);
-    letter-spacing: 0.3px;
+    letter-spacing: 0.04em;
   }
 
   .dayDividerCount .dayDividerCountEntries {
@@ -915,24 +1066,8 @@
 }
 
 /* --- Narrow-pane toolbar menu (reader open, list squeezed) --------------- */
-.toolbarMenuField {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-4);
-}
 
-.toolbarMenuField label {
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
-  flex: none;
-  min-width: 32px;
-}
 
-.toolbarMenuField .viewSelect {
-  flex: 1;
-  min-width: 0;
-}
 
 .toolbarMenuNote {
   padding: var(--sp-2) var(--sp-4) var(--sp-3);
@@ -942,35 +1077,155 @@
   max-width: 220px;
 }
 
-/* --- "Mark read" split button (primary action + ▾ { All, Above }) -------- */
+/* --- "Mark read ▾" menu button ------------------------------------------- */
 .splitBtn {
   display: inline-flex;
-  align-items: stretch;
   flex-shrink: 0;
 }
 
-.splitPrimary {
-  border-radius: var(--r-sm) 0 0 var(--r-sm);
-  border-right-color: transparent;
-}
-
-.splitCaret svg {
-  width: var(--sz-caret);
-  height: var(--sz-caret);
-}
-
-.splitCaret {
+.menuBtn,
+.toggleBtn {
   display: inline-flex;
   align-items: center;
-  border-radius: 0 var(--r-sm) var(--r-sm) 0;
-  padding-left: var(--sp-3);
-  padding-right: var(--sp-3);
-  line-height: 1;
+  gap: var(--sp-2);
 }
 
-.splitCaretOpen {
+.menuBtnOpen {
   color: var(--text-primary);
   border-color: var(--text-muted);
+}
+
+.caret {
+  width: var(--sz-caret);
+  height: var(--sz-caret);
+  flex: none;
+}
+
+/* --- Borderless controls: Collapse all, sort ------------------------------ */
+.toolbarGhost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0.375rem var(--sp-2);
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toolbarGhost:hover {
+  color: var(--text-primary);
+}
+
+/* Borderless button matching the ghost Select (Sort), for the table bar's Columns / Clear filters controls that sit beside it. */
+.ghostBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-shrink: 0;
+  padding: 0.375rem var(--sp-2);
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--fs-md);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ghostBtn:hover {
+  color: var(--text-primary);
+}
+.ghostBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: var(--r-sm);
+}
+/* Hint needs an element that takes a ref; Select doesn't forward one. */
+.hintAnchor {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+/* --- On/off switches: Hide read, Focus, Auto-read -------------------------------- */
+.toggleDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex: none;
+  opacity: 0.6;
+}
+
+.toggleOn {
+  color: var(--text-primary);
+}
+
+.toggleOn .toggleDot {
+  background: var(--accent);
+  opacity: 1;
+}
+
+/* Focus in Compact view: in its place, but there is nothing for it to change. */
+.toggleDisabled,
+.toggleDisabled:hover {
+  opacity: 0.5;
+  color: var(--text-secondary);
+  border-color: var(--border);
+  cursor: default;
+}
+
+/* Hide read is on but suspended because nothing here is unread: an accent ring rather than a filled dot. */
+.togglePaused .toggleDot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  opacity: 1;
+}
+
+/* The same dot inside the "⋯" menu, where the switches live once the bar folds them. */
+.toggleDotOn {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.toggleDotPaused {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  opacity: 1;
+}
+
+/* --- "⋯" overflow menu ---------------------------------------------------- */
+.moreBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.375rem var(--sp-2);
+  background: none;
+  border: none;
+  border-radius: var(--r-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.moreBtn:hover,
+.moreBtn[aria-expanded="true"] {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+/* --- View switch (icons) -------------------------------------------------- */
+.viewSwitch {
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.viewSwitch button {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--sp-1) var(--sp-2);
 }
 
 .splitMenu {
@@ -1018,9 +1273,22 @@
   color: var(--text-muted);
 }
 
+.splitMenuCount {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 /* --- Narrow-pane fallback: configured columns as the row's meta line ----- */
+.columnMetaRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
 .columnMeta {
-  margin-top: var(--sp-2);
+  flex: 1 1 auto;
   font-size: var(--fs-sm);
   color: var(--text-muted);
   /* Always one line: the pane is already narrow, so overflow is truncated with an ellipsis rather than making the row taller. */

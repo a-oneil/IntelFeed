@@ -95,6 +95,13 @@
   background: var(--bg-tertiary);
 }
 
+/* Close is an X icon, centred in the same box as the other controls. */
+.closeBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* The play button is the player's primary control, so its glyph uses the larger --fs-lg size. */
 .playBtn {
   font-size: var(--fs-lg);
@@ -148,20 +155,8 @@
   gap: var(--sp-3);
 }
 
-.rateSelect {
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: var(--sp-1) var(--sp-2);
-  font-size: var(--fs-base);
-  cursor: pointer;
-  max-width: 100%;
-}
-
 .voiceSelect {
   max-width: 160px;
-  text-overflow: ellipsis;
 }
 
 .volumeSlider {

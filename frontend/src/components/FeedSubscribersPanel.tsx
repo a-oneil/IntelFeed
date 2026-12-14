@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -7,6 +8,7 @@ import {
 } from "@/hooks/useFeeds";
 import styles from "./FeedSubscribersPanel.module.css";
 
+import { Hint } from "@/components/primitives";
 /**
  * Admin control over who reads one feed: the roster, a push-to-everyone shortcut, and per-analyst add/remove.
  *
@@ -100,15 +102,15 @@ export function FeedSubscribersPanel({
             <li key={s.user_id} className={styles.item}>
               <span className={styles.name}>{s.username}</span>
               {s.is_muted && <span className={styles.mutedChip}>muted</span>}
-              <button
+              <Hint title={`Unsubscribe ${s.username}`}><button
                 className={styles.removeBtn}
                 onClick={() => removeOne(s.user_id, s.username)}
                 disabled={busy}
-                title={`Unsubscribe ${s.username}`}
+
                 aria-label={`Unsubscribe ${s.username}`}
               >
-                &times;
-              </button>
+                <IconX size={12} stroke={2} aria-hidden />
+              </button></Hint>
             </li>
           ))}
         </ul>

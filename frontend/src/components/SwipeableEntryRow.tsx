@@ -1,3 +1,4 @@
+import { IconBookmark, IconCheck, IconStar } from "@tabler/icons-react";
 import { useRef, useCallback, type ReactNode } from "react";
 import styles from "./SwipeableEntryRow.module.css";
 
@@ -78,27 +79,21 @@ export function SwipeableEntryRow({ children, onStar, onBookmark, onMarkRead }: 
           className={`${styles.actionBtn} ${styles.starBtn}`}
           onClick={() => { onStar(); close(); }}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-          </svg>
+          <IconStar stroke={1.75} aria-hidden />
           Star
         </button>
         <button
           className={`${styles.actionBtn} ${styles.bookmarkBtn}`}
           onClick={() => { onBookmark(); close(); }}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-          </svg>
+          <IconBookmark stroke={1.75} aria-hidden />
           Save
         </button>
         <button
           className={`${styles.actionBtn} ${styles.readBtn}`}
           onClick={() => { onMarkRead(); close(); }}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
+          <IconCheck stroke={1.75} aria-hidden />
           Read
         </button>
       </div>

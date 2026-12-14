@@ -1,4 +1,5 @@
 /** AIAnalysisModule — the AI tab folded into the Overview's Workspace section. Run and read are split: persisted results render as cards (AIResultsDisplay hides itself when there are none), and the task-runner list stays behind a "Run a task" toggle so an unused module takes up only one header row. There is no separate AI tab. */
+import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { useState } from "react";
 import { AIAnalysisSection } from "@/components/AIAnalysisSection";
 import { AIResultsDisplay } from "@/components/AIResultsDisplay";
@@ -20,7 +21,7 @@ export function AIAnalysisModule({ entityType, entityId }: { entityType: EntityT
         </span>
         <button className={styles.aiModuleToggle} onClick={() => setRunnerOpen((o) => !o)}>
           {runnerOpen ? "Hide tasks " : "Run a task "}
-          <span className="caret-glyph">{runnerOpen ? "▴" : "▾"}</span>
+          <span className="caret-glyph">{runnerOpen ? <IconChevronUp size={14} stroke={1.75} aria-hidden /> : <IconChevronDown size={14} stroke={1.75} aria-hidden />}</span>
         </button>
       </div>
       {runnerOpen && (

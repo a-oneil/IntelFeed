@@ -1886,7 +1886,8 @@ async def _get_triage_queue(db: AsyncSession, user_id: uuid.UUID, days: int = 7,
 @_tool(
     name="get_priority_queue",
     description=(
-        "The analyst's reading queue, as the Priority Queue page shows it: unread entries that "
+        "The analyst's ranked reading queue, the rows the reader's Priority sort puts at the top of each "
+        "day: unread entries that "
         "meet the radar threshold, ranked by signal score. Articles in the same story thread are grouped "
         "into one row, so a story covered by eleven outlets is one item, not eleven. Use this for "
         "'what should I read next' or 'what is important right now'. Prefer it over get_triage_queue, "

@@ -336,11 +336,15 @@ data class EntityRelationship(
 @Serializable
 data class EntityNote(
     val id: String,
+    // Set when listed across entities (GET /api/entity-notes/search).
+    @SerialName("entity_type") val entityType: String? = null,
+    @SerialName("entity_id") val entityId: String? = null,
+    @SerialName("entity_name") val entityName: String? = null,
     val title: String? = null,
     val content: String? = null,
     @SerialName("note_type") val noteType: String? = null,
     val username: String? = null,
-    @SerialName("created_by") val createdBy: String? = null,
+    @SerialName("user_id") val createdBy: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null
 )

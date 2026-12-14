@@ -1,3 +1,4 @@
+import { IconArrowRight, IconX } from "@tabler/icons-react";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { apiErrorInfo } from "@/api/errors";
 import type { AskAgentMessage } from "@/hooks/useAI";
@@ -5,6 +6,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import styles from "./AskAgentPanel.module.css";
 
+import { Hint } from "@/components/primitives";
 interface AskAgentPanelProps {
   entryId?: string;
   onClose: () => void;
@@ -88,9 +90,9 @@ export function AskAgentPanel({ onClose, askFn, remaining: remainingProp, onRema
               {remaining} {remaining === 1 ? "question" : "questions"} left on this link today
             </span>
           )}
-          <button className={styles.closeBtn} onClick={onClose} title="Close">
-            &times;
-          </button>
+          <Hint title="Close"><button className={styles.closeBtn} onClick={onClose} aria-label="Close">
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
       </div>
 
@@ -133,14 +135,14 @@ export function AskAgentPanel({ onClose, askFn, remaining: remainingProp, onRema
           rows={1}
           disabled={pending}
         />
-        <button
+        <Hint title="Send"><button
           className={styles.sendBtn}
           onClick={handleSubmit}
           disabled={!input.trim() || pending}
-          title="Send"
+          aria-label="Send"
         >
-          &rarr;
-        </button>
+          <IconArrowRight size={14} stroke={1.75} aria-hidden />
+        </button></Hint>
       </div>
       <div className={styles.footerNote}>
         Answers come from the IntelFeed instance's AI, not from the person who shared this link.

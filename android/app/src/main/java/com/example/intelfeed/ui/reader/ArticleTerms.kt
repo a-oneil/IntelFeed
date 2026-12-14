@@ -3,7 +3,6 @@ package com.example.intelfeed.ui.reader
 import com.example.intelfeed.data.model.EntityType
 import com.example.intelfeed.data.model.EntryIntel
 import com.example.intelfeed.data.model.GlossaryMatch
-import com.example.intelfeed.data.model.PirMatch
 import com.example.intelfeed.util.ArticleHtml.SpanKind
 import com.example.intelfeed.util.ArticleLinker.Term
 
@@ -53,9 +52,3 @@ fun glossaryTerms(matches: List<GlossaryMatch>): List<Term> =
         (listOf(term.name) + term.searchTerms).filter { it.isNotEmpty() }
             .map { Term(it, SpanKind.GLOSSARY, entityId = term.id, entityName = term.name) }
     }
-
-/** Keyword phrases to highlight: the keywords that made the article match an intelligence requirement (the web shows these as "keyword: <term>"). */
-fun keywordTerms(pirMatches: List<PirMatch>): List<Term> =
-    pirMatches.filter { it.matchType.equals("keyword", ignoreCase = true) }.mapNotNull { it.matchedOn }
-        .filter { it.isNotBlank() }
-        .map { Term(it, SpanKind.KEYWORD) }

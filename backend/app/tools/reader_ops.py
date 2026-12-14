@@ -1028,7 +1028,6 @@ async def _create_share_link(
     db: AsyncSession, user_id: uuid.UUID, entry_id: str, ttl_days: float | None = None
 ) -> dict:
     from app.api.shared import _entry_tts_text
-    from app.config import settings
 
     entry, err = await _get_entry(db, entry_id)
     if err:
@@ -1059,10 +1058,10 @@ async def _create_share_link(
 
     # Pre-generate read-aloud audio so it's ready when the share is first opened
     # (best-effort; ttl_days=1 keeps the audio share-scoped, same as the API).
-    if settings.tts_enabled:
-        try:
-            from app.services import tts
+    from app.services import tts
 
+    if await tts.is_available(db):
+        try:
             await tts.get_or_enqueue(
                 db, source="entry", ref_id=str(entry.id), text=_entry_tts_text(entry), ttl_days=1.0
             )

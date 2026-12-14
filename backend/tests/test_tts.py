@@ -1,10 +1,11 @@
-"""Tests for server-side read-aloud (Piper TTS): text normalization, cache keys,
-the prepare endpoint, and cache eviction."""
+"""Tests for server-side read-aloud (Gemini TTS): text normalization, cache keys,
+the Gemini client, the prepare endpoint, the admin settings, and cache eviction."""
 
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
+from sqlalchemy import select
 
 from app.config import settings
 from app.models.tts_audio import TTSAudio
@@ -75,11 +76,232 @@ def test_audio_path_is_sharded():
     assert p.parent.name == "ab"
 
 
-# ── prepare endpoint ────────────────────────────────────────────────
+# ── Gemini client ───────────────────────────────────────────────────
+
+
+def _cfg(**over):
+    from app.services.gemini_tts import GeminiTTSConfig
+
+    return GeminiTTSConfig(**{"api_key": "k-test", "model": "gemini-3.8-flash-lite-tts", "voice": "Charon", **over})
+
+
+def test_split_text_keeps_every_word_and_respects_the_cap():
+    from app.services.gemini_tts import split_text
+
+    text = "Para one is short.\n\n" + ("A sentence here. " * 400).strip() + "\n\n" + "x" * 250
+    chunks = split_text(text, max_chars=200)
+    assert len(chunks) > 3
+    assert all(len(c) <= 200 for c in chunks)
+    assert "".join(chunks).replace(" ", "").replace("\n", "") == text.replace(" ", "").replace("\n", "")
+    # Sentences of one paragraph are rejoined with a space, not a paragraph break.
+    assert "A sentence here. A sentence here." in chunks[1]
+
+
+def test_sanitize_drops_vocal_tag_and_overlap_markers():
+    from app.services.gemini_tts import sanitize
+
+    assert sanitize("run <script> then a | b") == "run script then a b"
+
+
+def test_voice_id_changes_with_model_voice_and_style():
+    ids = {
+        _cfg().voice_id,
+        _cfg(voice="Kore").voice_id,
+        _cfg(model="gemini-3.8-flash-tts").voice_id,
+        _cfg(style="calm").voice_id,
+    }
+    assert len(ids) == 4
+    assert "k-test" not in _cfg().voice_id  # the key is never part of a cache key
+
+
+def test_extract_pcm_reads_steps_and_unwraps_wav():
+    import base64
+    import io
+    import wave
+
+    from app.services.gemini_tts import GeminiTTSError, extract_pcm
+
+    raw = b"\x01\x00" * 10
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes(raw)
+    payload = {
+        "steps": [
+            {"content": [{"type": "text", "text": "ignored"}]},
+            {"content": [{"type": "audio", "mime_type": "audio/l16", "data": base64.b64encode(raw).decode()}]},
+            {
+                "content": [
+                    {"type": "audio", "mime_type": "audio/wav", "data": base64.b64encode(buf.getvalue()).decode()}
+                ]
+            },
+        ]
+    }
+    assert extract_pcm(payload) == raw + raw
+    with pytest.raises(GeminiTTSError):
+        extract_pcm({"steps": []})
 
 
 @pytest.mark.asyncio
-async def test_prepare_entry_enqueues_and_returns_pending(client, auth_headers, test_entry):
+async def test_synthesize_mp3_sends_the_documented_request_and_retries_429(monkeypatch):
+    import base64
+    import json
+
+    import httpx
+
+    from app.services import gemini_tts
+
+    pcm = b"\x00\x10" * 24000  # one second
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if len(seen) == 1:
+            return httpx.Response(429, headers={"retry-after": "0"}, json={"error": {"message": "slow down"}})
+        return httpx.Response(
+            200, json={"steps": [{"content": [{"type": "audio", "data": base64.b64encode(pcm).decode()}]}]}
+        )
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        gemini_tts.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)
+    )
+
+    mp3, duration = await gemini_tts.synthesize_mp3(_cfg(style="calm"), "Hello <there>.")
+
+    assert duration == 1.0
+    assert mp3[:2] in (b"\xff\xf3", b"\xff\xf2", b"\xff\xfb") or mp3[:3] == b"ID3"
+    assert len(seen) == 2  # the 429 was retried
+    req = seen[-1]
+    assert str(req.url) == "https://generativelanguage.googleapis.com/v1beta/interactions"
+    assert req.headers["x-goog-api-key"] == "k-test"
+    body = json.loads(req.content)
+    assert body["model"] == "gemini-3.8-flash-lite-tts"
+    assert body["generation_config"] == {"speech_config": [{"voice": "Charon"}]}
+    assert body["response_format"] == {"type": "audio", "mime_type": "audio/l16", "sample_rate": 24000}
+    part = body["input"][0]["content"][0]
+    assert part["text"] == "Hello there ."
+    assert part["annotations"] == [{"type": "speech_metadata", "style": "calm"}]
+
+
+@pytest.mark.asyncio
+async def test_synthesize_surfaces_googles_error_message(monkeypatch):
+    import httpx
+
+    from app.services import gemini_tts
+
+    real_client = httpx.AsyncClient
+    transport = httpx.MockTransport(lambda r: httpx.Response(400, json={"error": {"message": "API key not valid."}}))
+    monkeypatch.setattr(gemini_tts.httpx, "AsyncClient", lambda **kw: real_client(transport=transport, **kw))
+
+    with pytest.raises(gemini_tts.GeminiTTSError, match="API key not valid"):
+        await gemini_tts.synthesize_pcm(_cfg(), "Hello.")
+
+
+# ── prepare endpoint ────────────────────────────────────────────────
+
+
+@pytest.fixture
+def gemini_key(monkeypatch):
+    """Server read-aloud is configured: an API key is set for the instance."""
+    monkeypatch.setattr(settings, "gemini_tts_api_key", "k-test")
+
+
+@pytest.mark.asyncio
+async def test_prepare_without_api_key_is_503(client, auth_headers, test_entry, monkeypatch):
+    monkeypatch.setattr(settings, "gemini_tts_api_key", "")
+    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+        resp = await client.post(
+            "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
+        )
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "tts_disabled"
+    mock_delay.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_admin_sets_up_read_aloud_for_the_instance(
+    client, admin_headers, auth_headers, test_entry, monkeypatch, db_session
+):
+    from cryptography.fernet import Fernet
+
+    from app.models.system_setting import SystemSettings
+
+    db_session.add(SystemSettings(id=1, settings={}, secrets={}))
+    await db_session.flush()
+    monkeypatch.setattr(settings, "gemini_tts_api_key", "")
+    monkeypatch.setattr(settings, "encryption_key", Fernet.generate_key().decode())  # the key is stored encrypted
+
+    # Only an admin may write the settings.
+    denied = await client.patch(
+        "/api/system-settings", json={"settings": {"gemini_tts_voice": "Kore"}}, headers=auth_headers
+    )
+    assert denied.status_code == 403
+
+    resp = await client.patch(
+        "/api/system-settings",
+        json={"settings": {"gemini_tts_api_key": "k-from-admin", "gemini_tts_voice": "Kore"}},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    listed = (await client.get("/api/system-settings", headers=admin_headers)).json()["settings"]
+    assert listed["gemini_tts_api_key"]["is_secret"] is True
+    assert listed["gemini_tts_api_key"]["is_set"] is True
+    assert listed["gemini_tts_api_key"]["value"] == ""  # never sent back
+    assert listed["gemini_tts_voice"]["group"] == "read_aloud"
+
+    # A regular user's Listen now enqueues with the admin's voice; the key stays out of the task.
+    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+        resp = await client.post(
+            "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
+        )
+    assert resp.status_code == 200, resp.text
+    args = mock_delay.call_args.args
+    assert args[2:] == ("Kore", "gemini-3.8-flash-lite-tts", "")
+    assert "k-from-admin" not in map(str, args)
+
+    # Turning the feature off stops synthesis again.
+    await client.patch("/api/system-settings", json={"settings": {"tts_enabled": False}}, headers=admin_headers)
+    resp = await client.post(
+        "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
+    )
+    assert resp.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_read_aloud_test_endpoint(client, admin_headers, auth_headers, monkeypatch):
+    from app.services import gemini_tts
+
+    monkeypatch.setattr(settings, "gemini_tts_api_key", "")
+    resp = await client.post("/api/system-settings/read-aloud/test", headers=admin_headers)
+    assert resp.status_code == 400
+    assert resp.json()["error"]["code"] == "tts_disabled"
+
+    monkeypatch.setattr(settings, "gemini_tts_api_key", "k-test")
+    assert (await client.post("/api/system-settings/read-aloud/test", headers=auth_headers)).status_code == 403
+
+    async def fake(cfg, text):
+        return b"ID3fake", 1.0
+
+    monkeypatch.setattr(gemini_tts, "synthesize_mp3", fake)
+    resp = await client.post("/api/system-settings/read-aloud/test", headers=admin_headers)
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "audio/mpeg"
+    assert resp.content == b"ID3fake"
+
+    async def boom(cfg, text):
+        raise gemini_tts.GeminiTTSError("Gemini API error 400: API key not valid.")
+
+    monkeypatch.setattr(gemini_tts, "synthesize_mp3", boom)
+    resp = await client.post("/api/system-settings/read-aloud/test", headers=admin_headers)
+    assert resp.status_code == 400
+    assert "API key not valid" in resp.json()["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_prepare_entry_enqueues_and_returns_pending(client, auth_headers, test_entry, gemini_key):
     with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
         resp = await client.post(
             "/api/tts/prepare",
@@ -100,7 +322,7 @@ async def test_prepare_requires_auth(client, test_entry):
 
 
 @pytest.mark.asyncio
-async def test_prepare_unknown_entry_404(client, auth_headers):
+async def test_prepare_unknown_entry_404(client, auth_headers, gemini_key):
     import uuid
 
     with patch("app.workers.tts_tasks.synthesize_tts.delay"):
@@ -123,6 +345,44 @@ async def test_file_missing_returns_404(client, auth_headers):
 async def test_file_invalid_key_rejected(client, auth_headers):
     resp = await client.get("/api/tts/file/not-a-valid-key.mp3", headers=auth_headers)
     assert resp.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_prepare_fails_fast_while_engine_stopped_but_serves_ready_audio(
+    client, auth_headers, test_entry, gemini_key, db_session, tmp_path, monkeypatch
+):
+    from app.services import engine_switch
+
+    async def stopped(**_):
+        return True
+
+    monkeypatch.setattr(engine_switch, "is_stopped_async", stopped)
+    monkeypatch.setattr(settings, "tts_media_dir", str(tmp_path))
+
+    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+        resp = await client.post(
+            "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
+        )
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "tts_engine_stopped"
+    mock_delay.assert_not_called()
+    assert (await db_session.execute(select(TTSAudio))).scalars().first() is None  # nothing queued
+
+    # Audio made before the stop still plays.
+    from app.api.tts import _entry_speech_text
+
+    _, text = await _entry_speech_text(db_session, str(test_entry.id))
+    cfg = await tts.require_config(db_session)
+    key = tts.compute_cache_key("entry", str(test_entry.id), tts.speech_text(text), cfg.voice_id)
+    tts.audio_path(key).parent.mkdir(parents=True, exist_ok=True)
+    tts.audio_path(key).write_bytes(b"ID3")
+    db_session.add(TTSAudio(cache_key=key, source="entry", ref_id=str(test_entry.id), voice="v", status="ready"))
+    await db_session.flush()
+    resp = await client.post(
+        "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
+    )
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ready"
 
 
 # ── eviction ────────────────────────────────────────────────────────

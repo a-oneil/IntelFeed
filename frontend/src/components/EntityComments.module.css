@@ -5,10 +5,10 @@
 .header {
   padding: var(--sp-3) var(--sp-5);
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.04em;
   border-bottom: 1px solid var(--border);
   background: var(--bg-secondary);
   display: flex;

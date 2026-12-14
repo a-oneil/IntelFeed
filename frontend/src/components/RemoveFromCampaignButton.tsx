@@ -1,8 +1,10 @@
+import { IconX } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/api/client";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import styles from "./UnlinkArticleButton.module.css";
 
+import { Hint } from "@/components/primitives";
 /**
  * The row action on the campaign profile's article list.
  *
@@ -25,20 +27,22 @@ export function RemoveFromCampaignButton({ campaignId, entryId }: { campaignId: 
   });
 
   return (
-    <button
-      className={styles.unlinkBtn}
-      title="Remove from campaign"
-      onClick={(e) => {
-        e.stopPropagation();
-        undoableDelete({
-          label: "Campaign article",
-          key: `campaign-entry-${campaignId}-${entryId}`,
-          onDelete: () => remove.mutate(),
-        });
-      }}
-      disabled={remove.isPending}
-    >
-      {remove.isPending ? "..." : "✗"}
-    </button>
+    <Hint title="Remove from campaign">
+      <button
+        className={styles.unlinkBtn}
+        aria-label="Remove from campaign"
+        onClick={(e) => {
+          e.stopPropagation();
+          undoableDelete({
+            label: "Campaign article",
+            key: `campaign-entry-${campaignId}-${entryId}`,
+            onDelete: () => remove.mutate(),
+          });
+        }}
+        disabled={remove.isPending}
+      >
+        {remove.isPending ? "..." : <IconX size={14} stroke={1.75} aria-hidden />}
+      </button>
+    </Hint>
   );
 }

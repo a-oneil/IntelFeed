@@ -74,7 +74,7 @@
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: var(--fs-md);
-  font-family: monospace;
+  font-family: var(--font-mono);
   outline: none;
 }
 
@@ -109,11 +109,8 @@
   text-align: center;
 }
 
-/* Shared select/input styles */
+/* Input styles (the dropdowns are <Select>, which draws its own) */
 
-.fieldSelect,
-.opSelect,
-.valueSelect,
 .valueInput {
   padding: 5px var(--sp-3);
   border: 1px solid var(--border);
@@ -124,9 +121,6 @@
   outline: none;
 }
 
-.fieldSelect:focus,
-.opSelect:focus,
-.valueSelect:focus,
 .valueInput:focus {
   border-color: var(--accent);
 }
@@ -146,7 +140,7 @@
 .valueInput {
   min-width: 120px;
   flex: 1;
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .valueInput::placeholder {
@@ -233,7 +227,7 @@
 
 .preview {
   font-size: var(--fs-sm);
-  font-family: monospace;
+  font-family: var(--font-mono);
   color: var(--text-secondary);
   background: var(--bg-tertiary);
   padding: 3px var(--sp-3);

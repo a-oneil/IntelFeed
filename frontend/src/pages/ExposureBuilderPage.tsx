@@ -1,10 +1,11 @@
+import { IconPlus, IconX } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/api/client";
 import { PageHeader } from "@/components/primitives/PageHeader";
-import { Chip } from "@/components/primitives";
+import { Chip, Select } from "@/components/primitives";
 import {
   useIntelProfiles,
   useCreateIntelProfile,
@@ -34,12 +35,11 @@ export function ExposureBuilderPage() {
       <div className={styles.body}>
         <section className={styles.scopeRow}>
           <span className={styles.label}>Intel profile</span>
-          <select
-            className={styles.select}
+          <Select
             value={profileId ?? ""}
-            onChange={(e) => {
+            onChange={(v) => {
               setCreating(false);
-              setProfileId(e.target.value || null);
+              setProfileId(v || null);
             }}
           >
             <option value="">Choose a profile…</option>
@@ -48,9 +48,9 @@ export function ExposureBuilderPage() {
                 {p.name}
               </option>
             ))}
-          </select>
+          </Select>
           <button className={styles.ghostBtn} onClick={() => { setProfileId(null); setCreating(true); }}>
-            + New profile
+            <IconPlus size={14} stroke={2} aria-hidden /> New profile
           </button>
           {selected && (
             <span className={styles.scopeChips}>
@@ -139,17 +139,16 @@ function ProfileForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
           onChange={(e) => setName(e.target.value)}
         />
         <label className={styles.label} htmlFor="profile-window">Window</label>
-        <select
+        <Select
           id="profile-window"
-          className={styles.select}
           value={windowDays}
-          onChange={(e) => setWindowDays(Number(e.target.value))}
+          onChange={(v) => setWindowDays(Number(v))}
         >
           <option value={30}>30 days</option>
           <option value={90}>90 days</option>
           <option value={180}>180 days</option>
           <option value={365}>1 year</option>
-        </select>
+        </Select>
       </div>
 
       <div className={styles.formRow}>
@@ -162,7 +161,7 @@ function ProfileForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
               title="Remove"
               onClick={() => setCountries((prev) => prev.filter((x) => x.id !== c.id))}
             >
-              {c.name} ×
+              {c.name} <IconX size={12} stroke={2} aria-hidden />
             </button>
           ))}
         </span>

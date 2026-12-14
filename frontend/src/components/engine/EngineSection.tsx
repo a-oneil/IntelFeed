@@ -1,3 +1,4 @@
+import { IconArrowLeft } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
@@ -140,7 +141,7 @@ export function EngineSection() {
                 setEnrichKeyFor(null);
               }}
             >
-              ← Engine
+              <IconArrowLeft size={14} stroke={2} aria-hidden /> Engine
             </button>
             <h2 className={styles.viewTitle}>{BROWSE_TITLES[browse]}</h2>
           </div>

@@ -1,4 +1,5 @@
 /** EntityMergeIntoModal — search for another profile of the same type and merge it with the one currently being viewed. The user chooses which profile is kept; the other's entry links, aliases and relationships move to it and the other is deleted. */
+import { IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -10,6 +11,7 @@ import { getEntityLabel } from "@/utils/entityTheme";
 import { Chip } from "@/components/primitives/Chip";
 import styles from "./EntityMergeIntoModal.module.css";
 
+import { Hint } from "@/components/primitives";
 function mergeErrorMessage(err: unknown): string {
   const detail = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
   return detail || (err as Error)?.message || "Unknown error";
@@ -73,9 +75,9 @@ export function EntityMergeIntoModal({ entityType, keeperId, keeperName, onClose
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.modalHeader}>
           <h3>Merge {typeLabel}</h3>
-          <button className={styles.closeBtn} onClick={onClose}>
-            &times;
-          </button>
+          <Hint title="Close"><button aria-label="Close" className={styles.closeBtn} onClick={onClose}>
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
 
         <div className={styles.body}>

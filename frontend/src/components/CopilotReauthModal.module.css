@@ -65,7 +65,7 @@
   flex: 1;
   padding: 0.5rem 0.75rem;
   font-size: var(--fs-md);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--text-primary);
   background: var(--bg-primary);
   border: 1px solid var(--border);

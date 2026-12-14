@@ -1,4 +1,5 @@
 /** VendorPicker: searchable vendor selector for the Product profile. */
+import { IconPlus } from "@tabler/icons-react";
 import { useState, useRef, useEffect } from "react";
 import { useVendors } from "@/hooks/useIntelligence";
 import styles from "./entityProfile.module.css";
@@ -55,7 +56,7 @@ export function VendorPicker({
         </button>
       ) : null}
       <button type="button" className={styles.vendorPickerTrigger} onClick={() => setOpen((v) => !v)}>
-        {currentVendorId ? "Change" : "+ Add vendor"}
+        {currentVendorId ? "Change" : <><IconPlus size={14} stroke={2} aria-hidden />{" Add vendor"}</>}
       </button>
       {open && (
         <div className={styles.vendorPickerDropdown}>

@@ -1,6 +1,7 @@
 import type { FeedForm } from "../useFeedForm";
 import { AdapterFields, hasAdapterFields } from "./adapterFields";
 import { TitleFilterField } from "./TitleFilterField";
+import { Select } from "@/components/primitives";
 import styles from "../fields.module.css";
 
 /**
@@ -67,18 +68,18 @@ export function SourcePane({ feedId, form }: { feedId: string; form: FeedForm })
           <label className={styles.label} htmlFor="feed-type">
             Read as
           </label>
-          <select
+          <Select
             id="feed-type"
             className={styles.select}
             value={values.feed_type}
-            onChange={(e) => set("feed_type", e.target.value)}
+            onChange={(v) => set("feed_type", v)}
           >
             {FEED_TYPES.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
               </option>
             ))}
-          </select>
+          </Select>
           <span className={styles.hint}>
             Detected when the feed was added. Change it only if it was read wrong.
           </span>
@@ -88,18 +89,18 @@ export function SourcePane({ feedId, form }: { feedId: string; form: FeedForm })
           <label className={styles.label} htmlFor="feed-interval">
             Check for new articles
           </label>
-          <select
+          <Select
             id="feed-interval"
             className={styles.select}
             value={String(values.fetch_interval_minutes)}
-            onChange={(e) => set("fetch_interval_minutes", Number(e.target.value))}
+            onChange={(v) => set("fetch_interval_minutes", Number(v))}
           >
             {INTERVALS.map((i) => (
               <option key={i.value} value={i.value}>
                 {i.label}
               </option>
             ))}
-          </select>
+          </Select>
           <span className={styles.hint}>
             Sources that publish rarely do not need a short interval.
           </span>
@@ -109,18 +110,18 @@ export function SourcePane({ feedId, form }: { feedId: string; form: FeedForm })
           <label className={styles.label} htmlFor="feed-retention">
             Keep articles for
           </label>
-          <select
+          <Select
             id="feed-retention"
             className={styles.select}
             value={values.retention_days}
-            onChange={(e) => set("retention_days", e.target.value)}
+            onChange={(v) => set("retention_days", v)}
           >
             {RETENTIONS.map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}
               </option>
             ))}
-          </select>
+          </Select>
           <span className={styles.hint}>
             Older articles are deleted. Anything extracted from them stays.
           </span>

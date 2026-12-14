@@ -25,6 +25,7 @@ import com.example.intelfeed.data.repository.BulkAction
 import com.example.intelfeed.data.repository.DayScope
 import com.example.intelfeed.data.repository.EntryFlagUpdate
 import com.example.intelfeed.data.repository.FeedFilter
+import com.example.intelfeed.data.repository.FeedSort
 import com.example.intelfeed.data.repository.IntelFeedRepository
 import com.example.intelfeed.data.repository.ViewCounts
 import com.example.intelfeed.theme.ThemeEngine
@@ -74,6 +75,7 @@ enum class WorkbenchTab(
     THREATS("Threats"),
     REPORTS("Reports"),
     TELEMETRY_NOTES("Telemetry notes"),
+    NOTES("Notes"),
     REVIEW_QUEUE("Review queue", adminOnly = true),
     REVIEW_ENTITIES("Entities to review", adminOnly = true),
     REVIEW_RELATIONSHIPS("Unreviewed relationships", adminOnly = true),
@@ -99,7 +101,8 @@ data class IntelFeedUiState(
     val currentTab: AppTab = AppTab.FEED,
 
     // Feed
-    val selectedFilter: FeedFilter = FeedFilter.PRIORITY_QUEUE,
+    // Unread is the main list (the web's GET /api/entries/reading-list): every feed, stories among the articles.
+    val selectedFilter: FeedFilter = FeedFilter.UNREAD,
     val entries: List<EntryItem> = emptyList(),
     val feedLoading: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -110,15 +113,19 @@ data class IntelFeedUiState(
     val feedScrollToTop: Int = 0,
     val feedDensity: String = "compact",
     val feedLayout: String = "list",
-    // The web toolbar's "Hide Read" and sort, for date-ordered views (saved on the device).
-    val feedHideRead: Boolean = false,
-    val feedSort: String = "newest",
+    // The web toolbar's "Hide read" and sort (saved on the device). Sort is newest, oldest or priority; priority applies to the main list only.
+    val feedHideRead: Boolean = true,
+    val feedSort: String = FeedSort.NEWEST,
+    // False on a server without the reading list (GET /api/entries/reading-list): no Priority sort, and the main list is the plain article list.
+    val priorityAvailable: Boolean = true,
     // "Auto-read": articles scrolled past in the list are marked read (off by default).
     val feedAutoRead: Boolean = false,
     // Day dividers, keyed by local day "yyyy-MM-dd". A key present with a null value means "checked, nothing there". Cleared when the list's scope changes or on pull-to-refresh.
     val dailySummaries: Map<String, com.example.intelfeed.data.model.DailySummary?> = emptyMap(),
     val dailySummaryLoading: Set<String> = emptySet(),
     val dailySummaryErrors: Set<String> = emptySet(),
+    // Days whose summary is being written ("Summarize day").
+    val dailySummaryGenerating: Set<String> = emptySet(),
     val dayIntel: Map<String, DayIntel?> = emptyMap(),
     // A day chip's filter on the list (the web's day focus); cleared when the feed, folder or view changes.
     val dayFocus: com.example.intelfeed.data.model.DayFocus? = null,
@@ -254,7 +261,15 @@ class IntelFeedViewModel(
             repository.username.collect { user -> _uiState.update { it.copy(username = user) } }
         }
         viewModelScope.launch {
-            repository.currentUser.collect { user -> _uiState.update { it.copy(currentUser = user) } }
+            repository.currentUser.collect { user ->
+                val before = _uiState.value
+                _uiState.update { it.copy(currentUser = user) }
+                // "Priority starts at" changed (here or on the web, seen on the next profile load): the scores and the priority sort follow it.
+                if (before.isLoggedIn && before.currentUser != null && user != null && before.currentUser.priorityFloor != user.priorityFloor) {
+                    loadFeed(isRefresh = true, keepDayFocus = true)
+                    loadViewCounts(force = true)
+                }
+            }
         }
         viewModelScope.launch {
             userPreferences.recentSearches.collect { recent -> _uiState.update { it.copy(recentSearches = recent) } }
@@ -619,7 +634,7 @@ class IntelFeedViewModel(
         loadFeed(isRefresh = true, scopeChanged = true)
     }
 
-    /** Changes which articles of the open feed or folder are listed (all of them, or only unread), keeping the scope. A feed opened from the Reading sheet inherits the current view (after launch, the unread-only Priority Queue), and the chips leave the feed, so without this a feed whose articles are all read would look empty with no way to see them. */
+    /** Changes which articles of the open feed or folder are listed (all of them, or only unread), keeping the scope. A feed opened from the Reading sheet inherits the current view (after launch, Unread), and the chips leave the feed, so without this a feed whose articles are all read would look empty with no way to see them. */
     fun setScopedFilter(filter: FeedFilter) {
         if (_uiState.value.selectedFilter == filter) return
         _uiState.update { it.copy(selectedFilter = filter) }
@@ -658,6 +673,17 @@ class IntelFeedViewModel(
         viewModelScope.launch { userPreferences.setFeedSort(sort) }
     }
 
+    /** "Priority starts at": saved to the account, so the web follows it too. Null follows the server's threshold. The list reloads when the profile comes back with the new value. */
+    fun setPriorityFloor(floor: Double?) {
+        viewModelScope.launch {
+            repository.setPriorityFloor(floor)
+                .onSuccess { messenger.show(if (floor == null) "Priority follows the server's threshold" else "Priority starts at ${"%.1f".format(floor)}") }
+                .onFailure { messenger.showError("save where priority starts", it) }
+        }
+    }
+
+
+
     fun setFeedLayout(layout: String) {
         viewModelScope.launch {
             userPreferences.setFeedLayout(layout)
@@ -680,7 +706,7 @@ class IntelFeedViewModel(
         countsJob = viewModelScope.launch {
             // Saved searches carry their own unread/total counts; refresh them with the views'.
             launch { repository.getSavedSearches().onSuccess { list -> _uiState.update { it.copy(savedSearches = list) } } }
-            val counts = repository.getViewCounts()
+            val counts = repository.getViewCounts(_uiState.value.currentUser?.priorityFloor)
             countsLoadedAt = System.currentTimeMillis()
             _uiState.update { it.copy(viewCounts = counts) }
         }
@@ -721,7 +747,8 @@ class IntelFeedViewModel(
                 limit = 30,
                 hideRead = state.feedHideRead,
                 sort = state.feedSort,
-                dayFocus = state.dayFocus
+                dayFocus = state.dayFocus,
+                priorityFloor = state.currentUser?.priorityFloor
             ).fold(
                 onSuccess = { page ->
                     loadIntelCounts(page.items)
@@ -735,6 +762,7 @@ class IntelFeedViewModel(
                             hasMore = page.hasMore,
                             feedLoading = false,
                             isRefreshing = false,
+                            priorityAvailable = repository.supportsReadingList,
                             selectedIds = if (current.selectedIds.isEmpty()) emptySet() else current.selectedIds.intersect(updatedList.map { it.id }.toSet())
                         )
                     }
@@ -811,6 +839,24 @@ class IntelFeedViewModel(
         }
     }
 
+    /** "Summarize day": has the server write the day's summary with AI, for the list's current scope. */
+    fun generateDailySummary(dayKey: String) {
+        val state = _uiState.value
+        if (dayKey in state.dailySummaryGenerating) return
+        val generation = dayDataGeneration
+        val scope = currentDayScope(state)
+        _uiState.update { it.copy(dailySummaryGenerating = it.dailySummaryGenerating + dayKey) }
+        viewModelScope.launch {
+            val result = repository.generateDailySummary(dayKey, scope)
+            _uiState.update { it.copy(dailySummaryGenerating = it.dailySummaryGenerating - dayKey) }
+            if (generation != dayDataGeneration) return@launch
+            result.fold(
+                onSuccess = { summary -> _uiState.update { it.copy(dailySummaries = it.dailySummaries + (dayKey to summary)) } },
+                onFailure = { messenger.showError("summarize the day", it) }
+            )
+        }
+    }
+
     fun loadCategoriesAndFeeds() {
         feedTreeJob?.cancel()
         feedTreeJob = viewModelScope.launch {
@@ -874,9 +920,7 @@ class IntelFeedViewModel(
     }
 
     fun shouldHideRead(state: IntelFeedUiState = _uiState.value): Boolean {
-        return state.selectedFilter == FeedFilter.UNREAD ||
-            state.selectedFilter == FeedFilter.PRIORITY_QUEUE ||
-            (state.feedHideRead && state.selectedFilter != FeedFilter.PRIORITY_QUEUE)
+        return state.hidesRead()
     }
 
     /** Removes read articles from the current list if the view is unread-only or hiding read. */
@@ -927,11 +971,7 @@ class IntelFeedViewModel(
         isBookmarked = u.isBookmarked ?: isBookmarked
     )
 
-    /** Marks everything in the current feed/category scope read, or every feed when nothing is selected. */
-    /** The unscoped Priority Queue (inside a feed or folder, that view is plain unread articles). */
-    private fun IntelFeedUiState.isPriorityQueueList() =
-        selectedFilter == FeedFilter.PRIORITY_QUEUE && selectedFeedId == null && selectedCategoryId == null
-
+    /** Marks everything in the current feed/folder or view read (every feed on the main list), then offers Undo for the 15 minutes the server keeps the token. */
     fun markAllAsRead() {
         val state = _uiState.value
         _uiState.update { current -> current.copy(entries = current.entries.map { it.copy(isRead = true) }) }
@@ -939,11 +979,29 @@ class IntelFeedViewModel(
             repository.markAllRead(
                 feedId = state.selectedFeedId,
                 categoryId = state.selectedCategoryId,
-                priorityOnly = state.isPriorityQueueList()
+                filter = state.selectedFilter
             )
-                .onSuccess { messenger.show("All caught up") }
+                .onSuccess { result ->
+                    val token = result.undoToken
+                    when {
+                        result.marked == 0 -> messenger.show("All caught up")
+                        token == null -> messenger.show("Marked ${result.marked} read")
+                        else -> messenger.show("Marked ${result.marked} read", "Undo") { undoMarkAllRead(token) }
+                    }
+                }
                 .onFailure { messenger.showError("mark everything as read", it) }
             // Reload either way so the list matches the server (this also undoes the optimistic update on failure).
+            loadFeed(isRefresh = true)
+            loadCategoriesAndFeeds()
+            loadViewCounts(force = true)
+        }
+    }
+
+    private fun undoMarkAllRead(token: String) {
+        viewModelScope.launch {
+            repository.undoMarkAllRead(token)
+                .onSuccess { messenger.show("Unread again") }
+                .onFailure { messenger.showError("undo mark all read", it) }
             loadFeed(isRefresh = true)
             loadCategoriesAndFeeds()
             loadViewCounts(force = true)
@@ -1289,8 +1347,7 @@ class IntelFeedViewModel(
     fun setDayFocus(focus: com.example.intelfeed.data.model.DayFocus?) {
         val current = _uiState.value.dayFocus
         val next = if (focus != null && current?.dayKey == focus.dayKey && current.chip == focus.chip) null
-            // Match the open view's range: Last 24 hours → 24h, This week → 7 days.
-            else focus?.copy(window = defaultFocusWindow(_uiState.value.selectedFilter))
+            else focus?.copy(window = com.example.intelfeed.data.model.FocusWindow.DAY)
         applyDayFocus(next)
     }
 
@@ -1299,12 +1356,6 @@ class IntelFeedViewModel(
         val current = _uiState.value.dayFocus ?: return
         if (current.window == window) return
         applyDayFocus(current.copy(window = window))
-    }
-
-    private fun defaultFocusWindow(filter: FeedFilter) = when (filter) {
-        FeedFilter.LAST_24H -> com.example.intelfeed.data.model.FocusWindow.H24
-        FeedFilter.THIS_WEEK -> com.example.intelfeed.data.model.FocusWindow.D7
-        else -> com.example.intelfeed.data.model.FocusWindow.DAY
     }
 
     private fun applyDayFocus(next: com.example.intelfeed.data.model.DayFocus?) {
@@ -1415,3 +1466,11 @@ class IntelFeedViewModel(
         const val KEY_CATEGORY_NAME = "category_name"
     }
 }
+
+/** The list on screen is the main list (every feed, GET /api/entries/reading-list), where Hide read and the Priority sort apply. */
+internal fun IntelFeedUiState.isMainList(): Boolean =
+    selectedFilter == FeedFilter.UNREAD && selectedFeedId == null && selectedCategoryId == null && dayFocus == null
+
+/** Whether read rows leave the list: on the main list only with "Hide read" on; a feed or folder's Unread view is unread-only. */
+internal fun IntelFeedUiState.hidesRead(): Boolean =
+    if (isMainList()) feedHideRead else selectedFilter == FeedFilter.UNREAD || feedHideRead

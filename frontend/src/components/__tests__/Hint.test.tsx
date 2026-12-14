@@ -17,6 +17,14 @@ function mockMedia(matching: RegExp) {
   };
 }
 
+/** Focus the way a Tab press does. jsdom never matches `:focus-visible`, so it's stubbed on the element for the duration of the event. */
+function keyboardFocus(el: HTMLElement) {
+  const real = el.matches.bind(el);
+  const spy = vi.spyOn(el, "matches").mockImplementation((sel: string) => sel === ":focus-visible" || real(sel));
+  fireEvent.focus(el);
+  spy.mockRestore();
+}
+
 describe("Hint", () => {
   beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
   afterEach(() => vi.useRealTimers());
@@ -61,7 +69,7 @@ describe("Hint", () => {
         <button>Priority Queue</button>
       </Hint>,
     );
-    fireEvent.focus(screen.getByRole("button"));
+    keyboardFocus(screen.getByRole("button"));
     act(() => void vi.advanceTimersByTime(0));
     expect(screen.getByRole("tooltip")).toBeInTheDocument();
   });
@@ -92,6 +100,37 @@ describe("Hint", () => {
     fireEvent.mouseEnter(screen.getByRole("button"));
     act(() => void vi.advanceTimersByTime(1000));
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("stays shut when a click focuses the control — the card would land behind the menu it opened", () => {
+    render(
+      <Hint {...COPY}>
+        <button>Priority Queue</button>
+      </Hint>,
+    );
+    const btn = screen.getByRole("button");
+    fireEvent.pointerDown(btn);
+    fireEvent.focus(btn);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("stays shut after a press until the pointer leaves and hovers again", () => {
+    render(
+      <Hint {...COPY}>
+        <button>Priority Queue</button>
+      </Hint>,
+    );
+    const btn = screen.getByRole("button");
+    fireEvent.mouseEnter(btn);
+    fireEvent.pointerDown(btn);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    fireEvent.mouseLeave(btn);
+    fireEvent.mouseEnter(btn);
+    act(() => void vi.advanceTimersByTime(500));
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
   });
 
   it("closes when its control is clicked — activating it answers the question", () => {
@@ -141,7 +180,7 @@ describe("Hint", () => {
         <button>Docs</button>
       </Hint>,
     );
-    fireEvent.focus(screen.getByRole("button"));
+    keyboardFocus(screen.getByRole("button"));
     act(() => void vi.advanceTimersByTime(0));
     expect(screen.getByRole("tooltip").querySelectorAll("span")).toHaveLength(1);
   });
@@ -173,7 +212,7 @@ describe("Hint", () => {
         <button>Priority Queue</button>
       </Hint>,
     );
-    fireEvent.focus(screen.getByRole("button"));
+    keyboardFocus(screen.getByRole("button"));
     act(() => void vi.advanceTimersByTime(0));
     expect(screen.getByRole("tooltip")).toBeInTheDocument();
 

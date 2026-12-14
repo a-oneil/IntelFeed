@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
+import { chooseOption } from "@/test/select";
 
 const mockUseAIProviders = vi.fn(() => ({ data: [] as Record<string, unknown>[], isLoading: false }));
 const mockUseAITasks = vi.fn(() => ({ data: [] as Record<string, unknown>[] }));
@@ -141,19 +142,19 @@ describe("AISettings", () => {
 
   it("renders add provider button", () => {
     render(<AISettings />, { wrapper: MemoryRouter });
-    expect(screen.getByText("+ Add")).toBeDefined();
+    expect(screen.getByText("Add")).toBeDefined();
   });
 
   it("add form switches between claude and ollama fields", async () => {
     const user = userEvent.setup();
     render(<AISettings />, { wrapper: MemoryRouter });
-    await user.click(screen.getByText("+ Add"));
+    await user.click(screen.getByText("Add"));
 
     // Claude by default: API key required, no base URL field
     expect(screen.getByPlaceholderText("Anthropic API Key")).toBeDefined();
     expect(screen.queryByPlaceholderText(/Base URL/)).toBeNull();
 
-    await user.selectOptions(screen.getByRole("combobox"), "ollama");
+    chooseOption(screen.getByRole("combobox"), "ollama");
     expect(screen.getByPlaceholderText(/Base URL/)).toBeDefined();
     expect(screen.getByPlaceholderText(/Bearer token \(optional/)).toBeDefined();
   });
@@ -161,9 +162,9 @@ describe("AISettings", () => {
   it("add form shows an optional-key openai_compatible option with base URL required", async () => {
     const user = userEvent.setup();
     render(<AISettings />, { wrapper: MemoryRouter });
-    await user.click(screen.getByText("+ Add"));
+    await user.click(screen.getByText("Add"));
 
-    await user.selectOptions(screen.getByRole("combobox"), "openai_compatible");
+    chooseOption(screen.getByRole("combobox"), "openai_compatible");
     expect(screen.getByPlaceholderText(/Base URL/)).toBeDefined();
     expect(screen.getByPlaceholderText("API key (optional for local servers)")).toBeDefined();
 
@@ -250,7 +251,7 @@ describe("AISettings", () => {
 
     // Turn thinking on for qwen only, then save
     const thinkSelects = screen.getAllByRole("combobox");
-    await user.selectOptions(thinkSelects[2], "on"); // 0=all models, 1=llama, 2=qwen
+    chooseOption(thinkSelects[2], "on"); // 0=all models, 1=llama, 2=qwen
     await user.click(screen.getByText("Save"));
 
     expect(mockUpdateProviderMutate).toHaveBeenCalledWith(

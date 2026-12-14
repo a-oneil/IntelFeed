@@ -44,7 +44,7 @@
   font-size: var(--fs-base);
   font-weight: 600;
   color: var(--accent);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 .hint {

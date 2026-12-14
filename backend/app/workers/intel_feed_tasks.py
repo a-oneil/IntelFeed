@@ -178,6 +178,56 @@ async def _refresh_autolinker_vocabulary():
         logger.info("Auto-linker vocabulary refreshed: %d entries", vocab_size)
 
 
+@celery_app.task(name="app.workers.intel_feed_tasks.learn_cve_nicknames", soft_time_limit=600, time_limit=660)
+def learn_cve_nicknames():
+    """Add the vulnerability nicknames several feeds agree on ("NemesIIS" for
+    CVE-2026-142748) to their CVEs, then link the articles that use the name."""
+    start = time.monotonic()
+    try:
+        stats = run_async(_learn_cve_nicknames())
+        CELERY_TASKS_TOTAL.labels(task_name="learn_cve_nicknames", status="success").inc()
+        return stats
+    except Exception:
+        CELERY_TASKS_TOTAL.labels(task_name="learn_cve_nicknames", status="error").inc()
+        logger.exception("CVE nickname learning failed")
+        raise
+    finally:
+        CELERY_TASK_DURATION_SECONDS.labels(task_name="learn_cve_nicknames").observe(time.monotonic() - start)
+
+
+async def _learn_cve_nicknames() -> dict:
+    from sqlalchemy import select
+
+    from app.intelligence.autolinker import link_entity_to_existing_entries
+    from app.intelligence.cve_nicknames import learn_cve_nicknames as learn
+    from app.models.cve import CVE
+    from app.services.system_settings import get_setting
+
+    async with _get_worker_session() as db:
+        if not bool(await get_setting("cve_nickname_learning_enabled", db)):
+            return {"skipped": "disabled"}
+        min_feeds = max(2, int(await get_setting("cve_nickname_min_feeds", db) or 3))
+        stats = await learn(db, min_feeds=min_feeds)
+        await db.commit()
+        if not stats["promoted"]:
+            return stats
+        logger.info("Learned CVE nicknames: %s", stats["added"])
+        # New names go into every worker's vocabulary, and the articles that
+        # already used them get their link now.
+        await _refresh_autolinker_vocabulary()
+        linked = 0
+        cve_ids = {row[0] for row in stats["added"]}
+        from app.services.entity_indexer import index_single_entity
+
+        for cve in (await db.execute(select(CVE).where(CVE.cve_id.in_(cve_ids)))).scalars().all():
+            cve_uuid = cve.id
+            await index_single_entity("cve", cve)  # the name is searchable at once
+            result = await link_entity_to_existing_entries(db, "cve", cve_uuid)
+            linked += result.get("linked", 0)
+            await db.commit()
+        return {**stats, "linked": linked}
+
+
 @celery_app.task(
     bind=True,
     name="app.workers.intel_feed_tasks.autolink_entry_task",
@@ -759,7 +809,7 @@ async def _link_new_entity_to_entries(entity_type: str, entity_id: str):
 
     # Refresh autolinker vocabulary for dictionary-based entities so future
     # entries also get linked automatically
-    if entity_type in ("threat_actor", "malware", "country", "vendor", "product"):
+    if entity_type in ("threat_actor", "malware", "country", "vendor", "product", "cve"):
         await _refresh_autolinker_vocabulary()
 
     async with _get_worker_session() as db:

@@ -1,4 +1,4 @@
-import { IconSettings } from "@tabler/icons-react";
+import { IconGripVertical, IconSettings, IconX } from "@tabler/icons-react";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Responsive, WidthProvider, type Layout, type LayoutItem } from "react-grid-layout/legacy";
 import "react-grid-layout/css/styles.css";
@@ -25,7 +25,7 @@ import { TriageControls, TriageActions } from "@/components/triage/TriageControl
 import { useTriageView } from "@/hooks/useTriageView";
 import { useUIStore } from "@/stores/uiStore";
 import { scalePx } from "@/utils/uiScale";
-import { PageHeader } from "@/components/primitives";
+import { PageHeader, Hint } from "@/components/primitives";
 import styles from "./DashboardPage.module.css";
 import { useIsVisitor } from "@/stores/authStore";
 
@@ -285,7 +285,7 @@ export function DashboardPage() {
                       <div
                         className={`${styles.dragHandle} ${styles.dragArea} ${dashboardLocked ? styles.dragLocked : ""}`}
                       >
-                        {!dashboardLocked && <span className={styles.dragGrip}>&#x2630;</span>}
+                        {!dashboardLocked && <span className={styles.dragGrip}><IconGripVertical size={14} stroke={1.75} aria-hidden /></span>}
                         <span className={styles.widgetTitle}>
                           {widget.title || widget.widget_type.replace(/_/g, " ")}
                         </span>
@@ -294,18 +294,21 @@ export function DashboardPage() {
                       {!isVisitor && !dashboardLocked && (
                         <div className={styles.widgetActions}>
                           {configFields && configFields.length > 0 && (
-                            <button
-                              onClick={() =>
-                                setSettingsWidgetId((id) => (id === widget.id ? null : widget.id))
-                              }
-                              className={`${styles.removeBtn} ${styles.settingsBtn}`}
-                              title="Widget settings"
-                              aria-label="Widget settings"
-                            >
-                              <IconSettings size="1em" stroke={1.75} aria-hidden />
-                            </button>
+                            <Hint title="Widget settings">
+                              <button
+                                onClick={() =>
+                                  setSettingsWidgetId((id) => (id === widget.id ? null : widget.id))
+                                }
+                                className={`${styles.removeBtn} ${styles.settingsBtn}`}
+                                aria-label="Widget settings"
+                              >
+                                <IconSettings size={14} stroke={1.75} aria-hidden />
+                              </button>
+                            </Hint>
                           )}
-                          <button onClick={() => handleRemoveWidget(widget.id)} className={styles.removeBtn} title="Remove widget" aria-label="Remove widget">x</button>
+                          <Hint title="Remove widget">
+                            <button onClick={() => handleRemoveWidget(widget.id)} className={styles.removeBtn} aria-label="Remove widget"><IconX size={12} stroke={2} aria-hidden /></button>
+                          </Hint>
                         </div>
                       )}
                       {settingsWidgetId === widget.id && !dashboardLocked && configFields && (

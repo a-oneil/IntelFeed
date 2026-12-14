@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Business
@@ -90,7 +91,7 @@ private data class HubTile(val label: String, val icon: ImageVector, val color: 
 
 private data class HubGroup(val title: String, val tiles: List<HubTile>)
 
-/** The hub's groups, in the desktop Workbench sidebar's order: Detection, Entities (A–Z), Intelligence, then Review for admins. */
+/** The hub's groups, in the web Workbench sidebar's order: Detection (Threats last), Entities (A–Z), Intelligence, then Review for admins. */
 @Composable
 private fun hubGroups(isAdmin: Boolean): List<HubGroup> {
     val detect = ThemeEngine.domainAccentColor("detect")
@@ -100,7 +101,8 @@ private fun hubGroups(isAdmin: Boolean): List<HubGroup> {
         HubGroup(tr("DETECTION"), listOf(
             HubTile(tr("ATT&CK matrix"), Icons.Default.GridView, detect, WorkbenchTab.ATTACK_MATRIX),
             HubTile(tr("Rules library"), Icons.Default.Code, detect, WorkbenchTab.RULES),
-            HubTile(tr("Telemetry"), Icons.Default.MonitorHeart, detect, WorkbenchTab.TELEMETRY_NOTES)
+            HubTile(tr("Telemetry"), Icons.Default.MonitorHeart, detect, WorkbenchTab.TELEMETRY_NOTES),
+            HubTile(tr("Threats"), Icons.Default.Warning, detect, WorkbenchTab.THREATS)
         )),
         HubGroup(tr("ENTITIES"), listOf(
             entity(tr("Campaigns"), Icons.Default.Campaign, EntityType.CAMPAIGN, WorkbenchTab.CAMPAIGNS),
@@ -147,9 +149,9 @@ fun WorkbenchHub(
     val groups = hubGroups(isAdmin)
     val shown = if (q.isEmpty()) groups else groups.map { g -> g.copy(tiles = g.tiles.filter { it.label.contains(q, ignoreCase = true) }) }.filter { it.tiles.isNotEmpty() }
     val open: (HubTile) -> Unit = { tile -> tile.tab?.let(onOpen) ?: onRequirements() }
-    // Threats and Reports sit above the groups, as on the desktop sidebar.
+    // Notes and Reports sit above the groups, as on the web Workbench sidebar.
     val primary = listOf(
-        HubTile(tr("Threats"), Icons.Default.Warning, ThemeEngine.domainAccentColor("detect"), WorkbenchTab.THREATS),
+        HubTile(tr("Notes"), Icons.AutoMirrored.Filled.StickyNote2, ThemeEngine.domainAccentColor("intel"), WorkbenchTab.NOTES),
         HubTile(tr("Reports"), Icons.Default.Description, ThemeEngine.domainAccentColor("intel"), WorkbenchTab.REPORTS)
     ).filter { q.isEmpty() || it.label.contains(q, ignoreCase = true) }
 

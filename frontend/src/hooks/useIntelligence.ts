@@ -208,25 +208,6 @@ export function useEntryTTPs(entryId: string | undefined) {
   });
 }
 
-export interface KillChainPhase {
-  tactic: string | null;
-  label: string;
-  order: number;
-  techniques: { technique_id: string; technique_name: string; tactic: string | null; confidence: string | null }[];
-}
-
-/** Entry TTPs ordered as an attack chain (kill-chain phases) — plan item 3.9.4. */
-export function useEntryKillChain(entryId: string | undefined) {
-  return useQuery({
-    queryKey: ["entry-kill-chain", entryId],
-    queryFn: async () => {
-      const { data } = await api.get<{ phases: KillChainPhase[] }>(`/entries/${entryId}/kill-chain`);
-      return data.phases;
-    },
-    enabled: !!entryId,
-  });
-}
-
 export interface ArticleMetadata {
   report_type: string | null;
   victim_organizations: string[];

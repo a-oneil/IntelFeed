@@ -15,7 +15,7 @@
 }
 
 .cardTitle {
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
@@ -77,7 +77,8 @@
 .tileLabel {
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 
@@ -207,7 +208,7 @@
 
 .formTitle {
   margin: 0;
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-size: var(--fs-md);
   font-weight: 600;
 }
@@ -221,7 +222,7 @@
 }
 
 .field input,
-.field select {
+.field [data-select] {
   flex: none;
   width: 100%;
   box-sizing: border-box;
@@ -272,10 +273,10 @@
   text-align: left;
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   padding: 4px var(--sp-2);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .table td {
@@ -291,7 +292,6 @@
 
 .selectSm {
   min-width: 140px;
-  padding: 4px var(--sp-3);
   font-size: var(--fs-sm);
 }
 

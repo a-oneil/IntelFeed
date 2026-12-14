@@ -5,6 +5,7 @@
  *
  * A CVE also gets "CVSS by source": every source's score from the field claims, its vector from that source's context, and which one is shown.
  */
+import { IconChevronRight, IconExternalLink, IconRefresh } from "@tabler/icons-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -196,7 +197,7 @@ function ItemView({ item }: { item: EntityContextItem }) {
           <dt className={styles.key}>{item.label}</dt>
           <dd className={styles.val}>
             <a className={styles.link} href={url} target="_blank" rel="noopener noreferrer" title={url}>
-              {text} ↗
+              {text} <IconExternalLink size={14} stroke={1.75} aria-hidden />
             </a>
           </dd>
         </div>
@@ -292,9 +293,7 @@ function SourceBlock({
           aria-expanded={open}
           aria-controls={bodyId}
         >
-          <svg className={`${styles.caret} ${open ? styles.caretOpen : ""}`} viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <IconChevronRight stroke={1.75} className={`${styles.caret} ${open ? styles.caretOpen : ""}`} aria-hidden />
           <span className={styles.sourceName}>{source.label}</span>
           {!open && <span className={styles.sourceDigest}>{sourceDigest(items)}</span>}
         </button>
@@ -304,16 +303,17 @@ function SourceBlock({
           {source.stale ? <span className={styles.stale}>stale</span> : "fresh"}
         </span>
         {onRefresh && (
-          <button
-            type="button"
-            className={styles.iconBtn}
-            onClick={onRefresh}
-            disabled={busy}
-            aria-label={`Refresh ${source.label}`}
-            title={`Look this up again at ${source.label}`}
-          >
-            ↻
-          </button>
+          <Hint title={`Look this up again at ${source.label}`}>
+            <button
+              type="button"
+              className={styles.iconBtn}
+              onClick={onRefresh}
+              disabled={busy}
+              aria-label={`Refresh ${source.label}`}
+            >
+              <IconRefresh size={14} stroke={1.75} aria-hidden />
+            </button>
+          </Hint>
         )}
       </div>
       {open && (
@@ -396,9 +396,7 @@ function CvssBySource({ rows }: { rows: CvssRow[] }) {
           aria-expanded={open}
           aria-controls={bodyId}
         >
-          <svg className={`${styles.caret} ${open ? styles.caretOpen : ""}`} viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <IconChevronRight stroke={1.75} className={`${styles.caret} ${open ? styles.caretOpen : ""}`} aria-hidden />
           <span className={styles.sourceName}>CVSS by source</span>
           {!open && (
             <span className={styles.sourceDigest}>

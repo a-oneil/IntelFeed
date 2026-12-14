@@ -1,49 +1,38 @@
-.card {
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--r-md);
-  background: var(--bg-secondary);
-  margin: var(--sp-4) 0 0;
-}
-
-/* The left border shows the priority band, so the band is visible while scrolling past the card. */
-.edge_high {
-  border-left-color: var(--danger);
-}
-.edge_medium {
-  border-left-color: var(--warning);
-}
-.edge_low {
-  border-left-color: var(--text-muted);
-}
-
-.headerRow {
+/* The lower half of the reader's summary card: the host draws the card's border and background. */
+.section {
   display: flex;
-  align-items: center;
-  padding-right: var(--sp-3);
+  flex-direction: column;
 }
 
-.headerRow .header {
-  flex: 1;
-  min-width: 0;
-}
-
-.header {
+/* Score · top reason · breakdown toggle · vote arrows on one line. The reason wraps inside its own space at narrow widths, so the toggle and the arrows never drop to a line of their own. */
+.rankRow {
   display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: 10px 14px 0;
+}
+
+.rankRow > .score,
+.rankRow > .rankActions {
+  min-height: 28px;
+}
+
+/* The breakdown toggle and the vote arrows travel together at the row's end. */
+.rankActions {
+  display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  width: 100%;
-  padding: var(--sp-3) var(--sp-4);
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: inherit;
-  text-align: left;
+  gap: var(--sp-2);
+  flex: none;
+  margin-left: auto;
 }
 
 .score {
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex: none;
+  font-family: var(--font-mono);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .score.high {
@@ -56,40 +45,72 @@
   color: var(--text-secondary);
 }
 
-/* Collapsed state: the top reason, truncated rather than wrapped so the strip stays one line at any reader width. */
 .leadText {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
+  padding-top: 4px;
   font-size: var(--fs-md);
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 4px 6px;
+  background: none;
+  border: none;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-base);
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  cursor: pointer;
 }
 
-.more {
+.toggle:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.exposure {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: var(--sp-2) 14px 0;
+  font-size: var(--fs-md);
+}
+
+.exposureLabel {
   flex: none;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--warning);
 }
 
-.bandLabel {
-  flex: 1;
+.exposureText {
   min-width: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
+  color: var(--text-primary);
 }
 
-.arrow {
-  color: var(--text-muted);
-  font-size: var(--fs-caret);
-  line-height: 1;
-  flex: none;
+/* The intel chips get their own wrapping line, so however many there are they never squeeze the ranking row. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px 0;
 }
 
 .body {
-  padding: 0 0 0.6rem;
+  margin-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+
+.bodyHead {
+  padding: var(--sp-2) 14px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
 }
 
 /* ── The ledger ──────────────────────────────────────────────────────
@@ -102,17 +123,13 @@
 
 .row {
   display: grid;
-  grid-template-columns: 3px 1fr auto;
+  grid-template-columns: 1fr auto;
   align-items: stretch;
   border-top: 1px solid var(--border);
 }
 
 .rowNeg {
   opacity: 0.8;
-}
-
-.rule {
-  width: 3px;
 }
 
 .rowMain {
@@ -124,7 +141,7 @@
   display: block;
   font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   margin-bottom: 2px;
   color: var(--text-muted);
@@ -210,7 +227,7 @@
   margin: 0 var(--sp-4);
   padding: 0.6rem 0 0.2rem;
   border-top: 1px dashed var(--border);
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-family: var(--font-mono);
 }
 
 .mathHead {
@@ -274,7 +291,7 @@
   color: var(--text-muted);
 }
 
-/* ── Family accents. Referenced dynamically via `bg_${family}` / `fam_${family}`, so a static grep finds no call site for most of them. ── */
+/* ── Family accents. Referenced dynamically via `fam_${family}`, so a static grep finds no call site for most of them. ── */
 .fam_severity {
   color: var(--danger);
 }
@@ -297,28 +314,17 @@
   color: var(--danger);
 }
 
-.bg_severity {
-  background: var(--danger);
-}
-.bg_coverage {
-  background: var(--accent-intel);
-}
-.bg_interest {
-  background: var(--accent);
-}
-.bg_novelty {
-  background: var(--accent-dash);
-}
-.bg_content {
-  background: var(--accent-detect);
-}
-.bg_exposure {
-  background: var(--entity-product);
-}
-.bg_blindspot {
-  background: var(--danger);
-}
-.bg_other {
-  background: var(--text-muted);
-}
+/* Phone: the reason gets its own line under the score and the arrows, instead of a word-wide column between them. */
+@media (max-width: 767px) {
+  .rankRow {
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: var(--sp-1);
+  }
 
+  .leadText {
+    order: 3;
+    flex-basis: 100%;
+    padding-top: 0;
+  }
+}

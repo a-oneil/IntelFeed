@@ -216,7 +216,7 @@ Then on the server:
 
 ```bash
 docker compose -f docker-compose.prod.yml ps
-# every service Up; the ones with healthchecks (db, redis, meilisearch, piper, api, frontend) show "healthy"
+# every service Up; the ones with healthchecks (db, redis, meilisearch, api, frontend) show "healthy"
 
 docker compose -f docker-compose.prod.yml exec api curl -fsS http://localhost:8000/api/health
 # the API answers

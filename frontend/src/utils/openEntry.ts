@@ -11,8 +11,8 @@ import { useUIStore } from "@/stores/uiStore";
  * Everywhere else the feed reader owns the entry, so the selection goes to `uiStore` and the caller lands on a route that renders it.
  */
 
-/** Routes that render `uiStore.selectedEntryId` themselves — the feed shell (`MainLayout`, including its priority-queue and feeds mounts) and the search page. Clicking an entry there moves that surface's own selection; it must not bounce the analyst to the feed root. */
-const SELECTION_READER_PATHS = new Set(["/", "/feeds", "/priority-queue", "/search"]);
+/** Routes that render `uiStore.selectedEntryId` themselves — the feed shell (`MainLayout`, including its feeds mount) and the search page. Clicking an entry there moves that surface's own selection; it must not bounce the analyst to the feed root. */
+const SELECTION_READER_PATHS = new Set(["/", "/feeds", "/search"]);
 
 export function openEntryAt(pathname: string, entryId: string, navigate?: NavigateFunction) {
   if (pathname.startsWith("/workbench")) {
@@ -21,6 +21,35 @@ export function openEntryAt(pathname: string, entryId: string, navigate?: Naviga
   }
   useUIStore.getState().setSelectedEntry(entryId);
   if (!SELECTION_READER_PATHS.has(pathname)) navigate?.("/");
+}
+
+/** Routes whose main layout can dock a second article beside the one being read (the feed shell). The search page has a reader of its own with no dock. */
+const DOCK_READER_PATHS = new Set(["/", "/feeds"]);
+
+/**
+ * Opening an article from inside one already open (a "More like this" row, an echo, an entity's recent articles, a copilot citation).
+ *
+ * In the feed, with an article or a story open, the linked article docks on the right and the one you came from stays on the left, as a story docks its articles. Under `/workbench` it replaces the workbench's docked reader, and anywhere else it opens as `openEntryAt` would.
+ */
+export function openLinkedEntryAt(pathname: string, entryId: string, navigate?: NavigateFunction) {
+  if (pathname.startsWith("/workbench")) {
+    useIntelStore.getState().openWorkbenchReader(entryId);
+    return;
+  }
+  const ui = useUIStore.getState();
+  const readerShowing = ui.readerOpen && (!!ui.selectedEntryId || !!ui.selectedThreadSlug);
+  if (DOCK_READER_PATHS.has(pathname) && readerShowing && entryId !== ui.selectedEntryId) {
+    ui.openStoryDock(entryId);
+    return;
+  }
+  openEntryAt(pathname, entryId, navigate);
+}
+
+/** Hook form of `openLinkedEntryAt`. */
+export function useOpenLinkedEntry() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  return useCallback((entryId: string) => openLinkedEntryAt(pathname, entryId, navigate), [pathname, navigate]);
 }
 
 /** Hook form: `const openEntry = useOpenEntry()` then `openEntry(id)`. */

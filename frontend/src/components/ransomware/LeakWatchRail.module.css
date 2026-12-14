@@ -10,12 +10,13 @@
 }
 
 .railH4 {
+  font-family: var(--font-ui);
   margin: 0 0 9px;
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
-  font-weight: 700;
+  font-weight: 600;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -131,7 +132,7 @@
 }
 
 .facetCnt {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
@@ -145,7 +146,7 @@
 
 .preset,
 .presetOn {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   padding: var(--sp-2) 9px;
   border-radius: var(--r-md);

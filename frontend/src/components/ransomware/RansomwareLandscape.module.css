@@ -27,11 +27,11 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-secondary);
-  font-weight: 700;
+  font-weight: 600;
 }
 .v {
   font-size: var(--fs-2xl);
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
   margin-top: 4px;
   font-variant-numeric: tabular-nums;
@@ -135,7 +135,7 @@
   text-overflow: ellipsis;
 }
 .lblMono {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-weight: 600;
 }
 .track {
@@ -160,7 +160,7 @@
   opacity: 0.85;
 }
 .val {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
@@ -224,7 +224,7 @@
   gap: 6px;
 }
 .iso {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--text-secondary);
   border: 1px solid var(--border);
@@ -232,7 +232,7 @@
   padding: 0 4px;
 }
 .gval {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -281,7 +281,7 @@
   color: var(--text-secondary);
 }
 .badgeOk {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   font-weight: 700;
   padding: 3px 9px;
@@ -290,7 +290,7 @@
 }
 /* Filled badge: Chip supplies the fill AND a foreground derived from it (5.63:1). A flat `color: #fff` on --entity-victim (#e0555b) measures 3.74:1, under AA for this 11px bold label. The selector is doubled because font-size/weight/padding are properties Chip also sets. */
 .badgeRed.badgeRed {
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   font-weight: 700;
   padding: 3px 9px;

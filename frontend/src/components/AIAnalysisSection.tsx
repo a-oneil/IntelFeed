@@ -1,3 +1,4 @@
+import { IconCheck } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,12 +16,13 @@ import type { AITask, UserAIOverview, UserAIPolicyStatus, UserAIPromptRow } from
 import { estimateTask } from "@/utils/aiTaskEstimate";
 import { apiErrorInfo, apiErrorReason } from "@/api/errors";
 import { blockedReasonShort, fallbackFixLabel, isCapReason } from "@/utils/aiProvenance";
+import { Hint } from "@/components/primitives/Hint";
 import styles from "./AIAnalysisSection.module.css";
 
 // Tasks that need a special UI instead of a one-click run (Ask Agent chat lives in the AI panel action bar, not as a task row).
 const CHAT_TASKS = new Set(["entry_qa"]);
 
-// Single-run tasks that accept an optional "focus" to shape the output.
+// Single-run tasks that accept an optional steer (the API's "focus" field): a topic the output should lean toward.
 const FOCUSABLE_TASKS = new Set([
   "article_summary",
   "intelligence_briefing",
@@ -108,17 +110,6 @@ interface AIAnalysisSectionProps {
   onTaskComplete?: (data: RunTaskResult) => void;
 }
 
-/** Pick a glyph for the task's icon tile (by name keyword, then category). */
-function taskGlyph(task: AITask): string {
-  const n = task.name.toLowerCase();
-  if (n.includes("summary")) return "\u2261"; // ≡
-  if (n.includes("briefing") || n.includes("brief")) return "\u2630"; // ☰
-  if (n.includes("assessment") || n.includes("threat")) return "\u25EC"; // ◬
-  if (n.includes("rule") || n.includes("detection")) return "\u2317"; // ⌗
-  if (task.category === "generation") return "\u270E"; // ✎
-  return "\u2261";
-}
-
 /** Sort within a group: explicit order first (ascending), then by display name. */
 function taskSort(a: AITask, b: AITask): number {
   const ao = a.entry_action_order;
@@ -147,7 +138,7 @@ export function AIAnalysisSection({ entryId, entityType, entityId, tasks: tasksP
   const [localCompleted, setLocalCompleted] = useState<Set<string>>(new Set());
   const [errors, setErrors] = useState<Record<string, { message: string; code: string | null; reason: string | null }>>({});
   const [runningTask, setRunningTask] = useState<string | null>(null);
-  // Which task's focus field is open, and its current text.
+  // Which task's steer field is open, and its current text.
   const [focusOpen, setFocusOpen] = useState<string | null>(null);
   const [focusText, setFocusText] = useState<Record<string, string>>({});
 
@@ -246,6 +237,7 @@ export function AIAnalysisSection({ entryId, entityType, entityId, tasks: tasksP
               const refusedLabel = refused ? (isCapReason(run.reason) ? "over cap" : "needs a key") : null;
               const canFocus = FOCUSABLE_TASKS.has(task.name);
               const isFocusOpen = focusOpen === task.name;
+              const focus = focusText[task.name]?.trim() ?? "";
               const titleParts = [task.description || task.display_name];
               if (refused) {
                 titleParts.push(
@@ -276,14 +268,19 @@ export function AIAnalysisSection({ entryId, entityType, entityId, tasks: tasksP
                       disabled={runningTask === task.name || isCompleted}
                       title={titleParts.join("\n")}
                     >
-                      <span className={styles.taskIcon}>
-                        {runningTask === task.name ? <span className={styles.spinner} /> : taskGlyph(task)}
+                      <span className={styles.taskText}>
+                        <span className={styles.taskName}>{task.display_name}</span>
+                        {canFocus && focus && !isFocusOpen && (
+                          <span className={styles.taskFocus}>Steered toward: {focus}</span>
+                        )}
                       </span>
-                      <span className={styles.taskName}>
-                        {task.display_name}
-                        {isCompleted && <span className={styles.check}> &#10003;</span>}
-                      </span>
-                      {refused ? (
+                      {runningTask === task.name ? (
+                        <span className={styles.spinner} aria-label="Running" />
+                      ) : isCompleted ? (
+                        <span className={styles.check} aria-label="Done">
+                          <IconCheck size={16} stroke={2} aria-hidden />
+                        </span>
+                      ) : refused ? (
                         <span className={`${styles.hint} ${styles.hintWarn}`}>{refusedLabel}</span>
                       ) : est.unassigned && !onMyKey ? (
                         <span className={styles.hintMuted}>not set</span>
@@ -300,23 +297,31 @@ export function AIAnalysisSection({ entryId, entityType, entityId, tasks: tasksP
                         <span className={styles.hint}>{est.label}</span>
                       ) : null}
                     </button>
-                    {canFocus && (
-                      <button
-                        type="button"
-                        className={`${styles.focusToggle} ${isFocusOpen || focusText[task.name] ? styles.focusToggleActive : ""}`}
-                        onClick={() => setFocusOpen(isFocusOpen ? null : task.name)}
-                        title="Add an optional focus to steer the output"
-                        aria-label="Focus"
+                    {canFocus && !isCompleted && (
+                      <Hint
+                        title="Steer"
+                        body="Tell the AI what to emphasize, e.g. lateral movement or detection ideas. It still covers the essentials."
+                        aside="Optional. Running with a steer always makes a fresh result."
+                        place="left"
+                        align="end"
                       >
-                        &#9672;{(isFocusOpen || focusText[task.name]) ? " focus" : ""}
-                      </button>
+                        <button
+                          type="button"
+                          className={`${styles.focusBtn} ${isFocusOpen || focus ? styles.focusBtnActive : ""}`}
+                          onClick={() => setFocusOpen(isFocusOpen ? null : task.name)}
+                          aria-label="Steer"
+                          aria-pressed={isFocusOpen || !!focus}
+                        >
+                          Steer
+                        </button>
+                      </Hint>
                     )}
                   </div>
                   {canFocus && isFocusOpen && (
                     <input
                       type="text"
                       className={styles.focusInput}
-                      placeholder="Focus (optional), e.g. detection"
+                      placeholder="What should it emphasize? e.g. lateral movement"
                       value={focusText[task.name] || ""}
                       onChange={(e) =>
                         setFocusText((prev) => ({ ...prev, [task.name]: e.target.value }))

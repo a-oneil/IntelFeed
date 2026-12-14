@@ -159,8 +159,8 @@ async def visitor_thread_view(db, thread_ids) -> dict:
     thread can carry a hidden feed's headline or an AI spine written from
     hidden articles. Per thread id this returns its visible member ids
     (publication order), the earliest visible member's title, the
-    highest-ranked visible member and its scores, and the counts and dates
-    over visible members. A thread with no visible member is absent:
+    highest-ranked visible member and its scores, and the counts, dates and
+    word count over visible members. A thread with no visible member is absent:
     a visitor never sees it.
     """
     from sqlalchemy import text
@@ -182,7 +182,8 @@ async def visitor_thread_view(db, thread_ids) -> dict:
                    COUNT(*) FILTER (WHERE ste.role = 'echo') AS echo_count,
                    COUNT(*) FILTER (WHERE ste.role <> 'echo') AS beat_count,
                    MIN(e.published_at) AS first_seen,
-                   MAX(e.published_at) AS last_seen
+                   MAX(e.published_at) AS last_seen,
+                   COALESCE(SUM(e.word_count), 0) AS word_count
             FROM story_thread_entries ste
             JOIN entries e ON e.id = ste.entry_id
             JOIN feeds f ON f.id = e.feed_id

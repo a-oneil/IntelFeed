@@ -1,3 +1,4 @@
+import { IconChevronRight } from "@tabler/icons-react";
 /**
  * WeaknessesTab — how NVD classified this CVE, and how good that classification is.
  *
@@ -5,13 +6,12 @@
  *
  * Everything else is metadata on the heading line. MITRE's mapping guidance is a chip there rather than a full-width banner, because a banner reads as an alert and the guidance is a qualifier on the classification. Sibling weaknesses and an "open the profile" row are left out: the heading is already the link, and neighboring weaknesses are a question for the CWE profile, not for a reader of a single CVE.
  */
-import { Link } from "react-router-dom";
 import { Chip } from "@/components/primitives";
 import { useCVEWeaknesses, useCWEFamily } from "@/hooks/useIntelligence";
 import type { CVEWeaknessRow } from "@/api/types";
 import { AsyncStateLoading } from "@/components/AsyncState";
-import { entityProfilePath } from "../entityProfileConfig";
 import styles from "../entityProfile.module.css";
+import { EntityLink } from "@/components/sidePanel/entityOpen";
 
 /** Why MITRE's guidance matters for an assignment that isn't plain "Allowed". */
 const MAPPING_NOTES: Record<string, string> = {
@@ -45,9 +45,9 @@ function WeaknessSection({ row }: { row: CVEWeaknessRow }) {
   return (
     <div className={styles.section}>
       <div className={styles.sectionHeader}>
-        <Link className={styles.familyLink} to={entityProfilePath("cwe", row.cwe_id)}>
+        <EntityLink className={styles.familyLink} type={"cwe"} id={row.cwe_id}>
           <span className={styles.mono}>{row.cwe_ref}</span> {row.name}
-        </Link>
+        </EntityLink>
         <span
           className={styles.sectionCount}
           title={row.assigner ? `Assigned by ${row.assigner}` : undefined}
@@ -71,10 +71,14 @@ function WeaknessSection({ row }: { row: CVEWeaknessRow }) {
           <span className={styles.metaLabel}>Hierarchy</span>
           {family.lineage.map((a) => (
             <span key={a.cwe_id}>
-              <Link className={styles.familyLink} to={a.id ? entityProfilePath("cwe", a.id) : "#"} title={a.name}>
-                <span className={styles.mono}>{a.cwe_id}</span>
-              </Link>
-              <span className={styles.metaLabel}> › </span>
+              {a.id ? (
+                <EntityLink className={styles.familyLink} type="cwe" id={a.id} label={a.cwe_id} title={a.name}>
+                  <span className={styles.mono}>{a.cwe_id}</span>
+                </EntityLink>
+              ) : (
+                <span className={`${styles.familyLink} ${styles.mono}`} title={a.name}>{a.cwe_id}</span>
+              )}
+              <IconChevronRight className={styles.metaLabel} size={12} stroke={2} aria-hidden />
             </span>
           ))}
           <span className={styles.mono}>{row.cwe_ref}</span>

@@ -455,6 +455,8 @@ export interface Note {
   id: string;
   created_by: string | null;
   entry_id: string | null;
+  /** Set when the note is on a story rather than an article. */
+  thread_id?: string | null;
   title: string;
   content_markdown: string;
   content_html: string | null;
@@ -1329,11 +1331,6 @@ export interface WebhookPreset {
   created_at: string;
   updated_at: string;
 }
-
-// Sidebar customization
-
-// The sidebar's reorderable sections. A closed set: user-made groups of external links are no longer supported.
-export type SidebarSectionId = "nav" | "saved_searches" | "feeds";
 
 // Phase 6: Dashboards & Themes
 
@@ -3010,6 +3007,8 @@ export interface ThreadMember {
   similarity: number;
   duplicate_of_entry_id: string | null;
   is_read: boolean;
+  /** When the article joined the story. Absent from servers that predate the field. */
+  added_at?: string | null;
 }
 
 export interface ThreadYield {
@@ -3042,12 +3041,29 @@ export interface StoryThread {
   peak_at: string | null;
   key_entities: ThreadEntity[];
   unread_count: number;
+  /** Unread articles that are not re-reports of another: what is new to this reader. Absent from servers that predate the field. */
+  unread_beats?: number;
+  /** Words across all of the story's articles: its read time. Absent from servers that predate the field. */
+  word_count?: number;
   new_since_opened: number;
   /** Priority score of the best non-echo member, read or not — the row's rank. */
   top_score: number | null;
   top_entry_id: string | null;
+  /** The strongest unread article that is not a re-report: what is new to this reader. Null when nothing is unread; absent from servers that predate the field. */
+  top_unread?: { entry_id: string; title: string; source: string | null; score: number | null } | null;
   entry_ids: string[];
   narrated_at: string | null;
+  /** The viewer's own star on the story itself (never on its articles). Always false for a visitor. */
+  is_starred: boolean;
+  is_bookmarked: boolean;
+  /** Tags on the story itself, as this viewer sees them (same shape as an article's tags). */
+  tags: EntryTag[];
+}
+
+/** The caller's notes on a story, then their notes on the story's articles (each carries its `entry_id` and `entry_title`). */
+export interface ThreadNotesResponse {
+  story: Note[];
+  articles: Note[];
 }
 
 /** One row of the Priority Queue: a single entry, or a story thread that replaces the articles it folded. Ordered and scored by the server so the reader, the CLI and an agent all see the same queue. */
@@ -3060,12 +3076,27 @@ export interface PriorityQueueRow {
   absorbed_entry_ids: string[];
 }
 
-export interface PriorityQueueResponse {
-  items: PriorityQueueRow[];
+/** One row of the reading list (GET /entries/reading-list): an article, or a story standing for the articles it folded. */
+export interface ReadingListRow {
+  kind: "entry" | "thread";
+  /** Priority sort only: a row of the ranked queue, or an article the queue does not hold. */
+  section: "ranked" | "rest" | null;
+  /** 0–10, or null when the row has no score to show. */
+  score: number | null;
+  entry: Entry | null;
+  thread: StoryThread | null;
+  absorbed_entry_ids: string[];
+}
+
+export interface ReadingListResponse {
+  items: ReadingListRow[];
   next_cursor: string | null;
   has_more: boolean;
-  /** Score an entry must clear to enter the queue; null when not surfacing. */
   radar_threshold: number | null;
+  /** First page of every sort but priority: rows in the whole list. A story counts once; its folded articles are not counted. */
+  total: number | null;
+  /** Priority sort: for each day whose rows start on this page, how many rows each of its two parts holds in all (loaded or not). `day` is YYYY-MM-DD in the request's time zone, null for undated rows. */
+  days?: { day: string | null; ranked: number; lower: number; total: number }[] | null;
 }
 
 export interface StoryThreadDetail extends StoryThread {

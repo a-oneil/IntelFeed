@@ -3,9 +3,11 @@
  *
  * When these were private helpers inside WorkbenchPage, tables elsewhere (campaigns, glossary, watchlist) wrote their own markup for muted text, dates and counts, and drifted from the common style. Import from here instead.
  */
+import { IconExternalLink } from "@tabler/icons-react";
 import { formatDate } from "@/utils/formatDate";
 import table from "./DataTable.module.css";
 import styles from "./cells.module.css";
+import { Hint } from "@/components/primitives";
 
 /** Muted text truncated with an ellipsis; the default for secondary fields. */
 export function MetaCell({ value }: { value: string | null | undefined }) {
@@ -52,7 +54,7 @@ export function LinkCell({ href, label }: { href: string | null | undefined; lab
       title={href}
       onClick={(e) => e.stopPropagation()}
     >
-      {text} ↗
+      {text} <IconExternalLink size={14} stroke={1.75} aria-hidden />
     </a>
   );
 }
@@ -81,14 +83,16 @@ export function RowActionButton({
   disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      className={`${styles.rowAction} ${danger ? styles.rowActionDanger : ""}`}
-      onClick={onClick}
-      title={title}
-      disabled={disabled}
-    >
-      {children}
-    </button>
+    <Hint title={title}>
+      <button
+        type="button"
+        className={`${styles.rowAction} ${danger ? styles.rowActionDanger : ""}`}
+        onClick={onClick}
+        aria-label={title}
+        disabled={disabled}
+      >
+        {children}
+      </button>
+    </Hint>
   );
 }

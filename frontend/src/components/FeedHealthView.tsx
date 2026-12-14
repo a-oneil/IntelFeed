@@ -1,3 +1,4 @@
+import { IconChevronDown, IconChevronRight, IconChevronUp } from "@tabler/icons-react";
 import { useState, useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/api/client";
@@ -8,6 +9,7 @@ import { describeHealthWarning } from "@/utils/feedHealth";
 import type { FeedHealthFeed, FeedValueScore } from "@/api/types";
 import { ReliabilityBadge } from "./ReliabilityBadge";
 import { FeedSubscribersPanel } from "./FeedSubscribersPanel";
+import { Select } from "./primitives";
 import styles from "./FeedHealthView.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 
@@ -184,7 +186,7 @@ export function FeedHealthView({
     if (key !== sortKey) return <span className={styles.sortArrow}>&middot;</span>;
     return (
       <span className={styles.sortArrowActive}>
-        {sortAsc ? "\u25B2" : "\u25BC"}
+        {sortAsc ? <IconChevronUp size={14} stroke={1.75} aria-hidden /> : <IconChevronDown size={14} stroke={1.75} aria-hidden />}
       </span>
     );
   };
@@ -216,16 +218,12 @@ export function FeedHealthView({
         <>
           <div className={styles.toolbar}>
             <span className={styles.toolbarLabel}>Stale threshold:</span>
-            <select
-              value={staleDays}
-              onChange={(e) => setStaleDays(Number(e.target.value))}
-              className={styles.filterSelect}
-            >
+            <Select aria-label="Stale threshold" value={staleDays} onChange={(v) => setStaleDays(Number(v))}>
               <option value={3}>3 days</option>
               <option value={7}>7 days</option>
               <option value={14}>14 days</option>
               <option value={30}>30 days</option>
-            </select>
+            </Select>
             <span className={styles.resultCount}>
               {healthData?.summary.total ?? 0} feeds
             </span>
@@ -568,17 +566,13 @@ export function FeedHealthView({
         <>
           <div className={styles.toolbar}>
             <span className={styles.toolbarLabel}>Time window:</span>
-            <select
-              value={valueDays}
-              onChange={(e) => setValueDays(Number(e.target.value))}
-              className={styles.filterSelect}
-            >
+            <Select aria-label="Time window" value={valueDays} onChange={(v) => setValueDays(Number(v))}>
               <option value={30}>30 days</option>
               <option value={60}>60 days</option>
               <option value={90}>90 days</option>
               <option value={180}>180 days</option>
               <option value={365}>1 year</option>
-            </select>
+            </Select>
             <span className={styles.resultCount}>
               {valueData?.summary.total ?? 0} feeds scored
             </span>
@@ -613,7 +607,7 @@ export function FeedHealthView({
                       onClick={() => setShowReview(!showReview)}
                       aria-expanded={showReview}
                     >
-                      <span className={styles.reviewChevron}>{showReview ? "▾" : "▸"}</span>
+                      <span className={styles.reviewChevron}>{showReview ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span>
                       Review candidates ({valueData.review_candidates.length})
                       <span className={styles.reviewHint}>
                         zero intel value and zero PIR matches in this window

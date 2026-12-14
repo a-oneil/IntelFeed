@@ -28,25 +28,28 @@ alone (`scripts/ops/cf-origin-lockdown.sh`, see
 
 ## What visitors see
 
-The header's search box, ⌘K, Copilot, Settings and Logout become
-one **Sign in** button. The login page has a "Keep browsing read-only" link.
+Signed-in users have the header's search box, **Copilot** and an account menu
+(**Documentation**, **Keyboard shortcuts**, **Settings**, **Log out**).
+Visitors get no search box, Copilot or account menu: they keep
+**Documentation** and **Keyboard shortcuts** as icons, plus a **Sign in**
+button. The login page has a "Keep browsing read-only" link.
 Sign-in returns you to your page; logout to the public view. If the mode is turned off mid-visit, the next
 request goes to login.
 
 | Area | Visitors get | Removed for visitors |
 | --- | --- | --- |
-| Feed reader | Visible-feed articles, filters, sort, view, text size, Find in article, Open original; read-aloud where audio exists | Read/unread, star, bookmark, tags, notes, AI tab and summaries, share, export, translate, bulk actions, day summaries, Telegram images, phone swipe actions |
-| Sidebar | Last-24-hours count, Last 24h / This Week / Priority Queue, visible feeds by name in their folders | Unread counts, Watched / Bookmarked / Starred, Automation, Notes, saved searches, add feed, ingest, new category, folder reordering, right-click menus |
+| Feed reader | Visible-feed articles, filters, sort, view, Find in article, Open original; read-aloud where audio exists | Read/unread, star, bookmark, tags, notes, text size, every reader panel but Intel and Contents, summaries, share, export, translate, bulk actions, day summaries, Telegram images, phone swipe actions |
+| Sidebar | One "Articles · last 24h" row with its count, visible feeds by name in their folders | Unread counts, Bookmarked / Starred / Watched, Automation, engine status, saved searches, add feed, ingest, new category, folder reordering, right-click menus |
 | Entity lists | Tables and relationship columns | Create, export, delete, merge, row selection, TTP coverage and rule columns |
 | Entity profiles (every type) | Overview, relationships, graph, timeline, linked articles, saved assessments (analyst or AI), sources | Detection and Detection Gaps tabs, editing (values only), aliases, Watch, ⋯ menu, Ask Copilot, AI analysis, notes, next-actions rail, enrichment, Wikipedia search, ransomware victims, relationship pin/reject/unlink, drawing graph links |
 | Entity pop-ups | Card, Profile, Copy | Search, Enrich, Wrong? |
-| Intel panel | Extracted entities, entity graph, glossary, referenced URLs | Extract, Gen Rules, campaigns, Navigator, detection rules, observables, insights, PIR matches |
+| Intel panel | Extracted entities, entity graph, glossary, referenced URLs | Extract, campaigns, Navigator, detection rules, observables, insights, PIR matches |
 | Story threads | Threads with a visible article, rebuilt from visible articles | Marking opened or read |
-| Priority Queue | System-score ranking | Votes, personal ranking, unread count |
+| Priority sort | System-score ranking | Votes, personal ranking, unread count |
 | Dashboard | Built-in Triage, Intel and CVE tabs, locked, remaining widgets packed without gaps | New tabs, widgets, widget settings; DE and Ransomware Ops tabs; morning briefing, saved-search hits, watchlist pulse, AI usage, feed health, worker queue, automation logs, campaign, Telegram, playbook-drift, ransomware, rules and observables widgets; overview detection and unread tiles; marking correlations read |
 | Workbench | ATT&CK matrix (article heat only), entity lists, glossary | Reports, Rules Library, Telemetry Sources, Threats, Campaigns, Observables, Ransomware, Requirements, Telegram Mentions, Watchlist; glossary add/edit/delete |
 | Documentation | Pages and images | API reference links, docs copilot |
-| Keyboard | j/k, o, w, Escape, ? | Shortcuts that write, open a hidden panel, export, search, or open the palette or copilot; `?` help lists only what works |
+| Keyboard | j/k, o, w, Escape, ? | Shortcuts that write, open a hidden panel, export, search, or open command mode or the copilot; `?` help lists only what works |
 | Theme and layout | Local changes | Anything saved to the server |
 
 Search, settings, automation, campaigns, the threat board, rule pages and
@@ -87,7 +90,8 @@ bearer token (parsed as FastAPI's `HTTPBearer` does), whatever the route says.
 Exceptions:
 
 - login, register, refresh and logout;
-- the share page's own calls;
+- the share pages' own calls: an article link's AI tasks, Ask Agent and read-aloud, and read-aloud for
+  an article opened from a story link;
 - reviewed read-only POSTs that take ids or text and store nothing: `/api/entries/intel-counts`,
   `/api/entries/resolve-names`, `/api/intelligence/resolve-names`,
   `/api/glossary/detect` and `/api/autolink/scan` (body up to 16 KB), and
@@ -140,7 +144,7 @@ so each applies the rule itself:
   thread route) since the real slug comes from the first headline. Counts, dates, ranking and entity
   chips cover visible articles only. The stored summary and AI timeline become a
   day-by-day timeline of visible articles, built per request, never stored. Title search uses rebuilt titles; related threads are left out.
-  Same in the priority queue, similar-article results and Active Story cards.
+  Same in the ranked queue, similar-article results and Active Story cards.
 - **Search index and embeddings** (similar articles, glossary term pages and
   counts) are filtered to visible feeds.
 - **Correlation events** are limited to certain types (actor, malware and
@@ -207,7 +211,7 @@ for a person and too low to copy the site:
 | What | Per minute | Per hour |
 | --- | --- | --- |
 | Opening an article (`GET /api/entries/{id}`, the only route that returns full article text) | 20 | 150 |
-| Heavier reads: graph, pivot, timeline, analytics, map, calendar, priority queue, relationships, autolink scan, the entity-links list and the CWE catalog | 20 | 200 |
+| Heavier reads: graph, pivot, timeline, analytics, map, calendar, ranked queue, relationships, autolink scan, the entity-links list and the CWE catalog | 20 | 200 |
 | Everything else | 180 | 1,500 |
 
 Lists carrying article summaries or many links (`/api/entries`, the priority

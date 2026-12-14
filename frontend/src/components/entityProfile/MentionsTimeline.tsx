@@ -1,4 +1,5 @@
 /** MentionsTimeline — the profile's activity chart: mention counts over a selectable window (24h → all time) with correlation events plotted on the baseline. The selected window also scopes the ActivityFeed below it, so the Overview reads as one time slice. */
+import { IconArrowsMinimize, IconCaretUpFilled, IconX } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   MENTIONS_WINDOWS,
@@ -12,6 +13,7 @@ import type { TimelineEvent } from "@/api/types";
 import { EVENT_COLORS } from "./ActivityFeed";
 import styles from "./entityProfile.module.css";
 
+import { Hint } from "@/components/primitives";
 const WINDOW_LABELS: Record<MentionsWindow, string> = {
   "24h": "24H",
   "7d": "7D",
@@ -211,15 +213,7 @@ export function MentionsTimeline({
         </div>
         {onCollapse && (
           <button className={styles.pulseCtl} onClick={onCollapse} title="Collapse to the pulse line">
-            <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden>
-              <path
-                d="M9 4 L6 4 L6 1 M6 4 L9.5 0.5 M1 6 L4 6 L4 9 M4 6 L0.5 9.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-              />
-            </svg>
+            <IconArrowsMinimize size={9} stroke={2} aria-hidden />
             Collapse
           </button>
         )}
@@ -326,15 +320,19 @@ export function MentionsTimeline({
               />
             )}
             {peakIdx != null && (
-              <div
-                className={styles.chartPeakMarker}
-                style={{ left: `${x(peakIdx)}%`, top: `${y(counts[peakIdx])}%` }}
-                title={`Coverage peak: ${counts[peakIdx]} article${counts[peakIdx] === 1 ? "" : "s"}/${bucketNoun}${
+              <Hint title={`Coverage peak: ${counts[peakIdx]} article${counts[peakIdx] === 1 ? "" : "s"}/${bucketNoun}${
                   points[peakIdx].feeds > 0 ? ` across ${points[peakIdx].feeds} feeds` : ""
-                } · ${bucketLabel(points[peakIdx].date, bucket, spansYears)}`}
-              >
-                ▲
-              </div>
+                } · ${bucketLabel(points[peakIdx].date, bucket, spansYears)}`}>
+                <div
+                  className={styles.chartPeakMarker}
+                  style={{ left: `${x(peakIdx)}%`, top: `${y(counts[peakIdx])}%` }}
+                  aria-label={`Coverage peak: ${counts[peakIdx]} article${counts[peakIdx] === 1 ? "" : "s"}/${bucketNoun}${
+                    points[peakIdx].feeds > 0 ? ` across ${points[peakIdx].feeds} feeds` : ""
+                  } · ${bucketLabel(points[peakIdx].date, bucket, spansYears)}`} role="img"
+                >
+                  <IconCaretUpFilled size={14} aria-hidden />
+                </div>
+              </Hint>
             )}
             {markerClusters.map((cluster, i) => (
               <button
@@ -411,7 +409,7 @@ export function MentionsTimeline({
                     : `${markerClusters[selection.idx]?.events.length ?? 0} event${(markerClusters[selection.idx]?.events.length ?? 0) === 1 ? "" : "s"}`}
                 </span>
                 <button className={styles.bucketPanelClose} onClick={() => setSelection(null)} aria-label="Close">
-                  ×
+                  <IconX size={14} stroke={1.75} aria-hidden />
                 </button>
               </div>
               {selection.kind === "bucket" ? (
@@ -485,7 +483,7 @@ export function MentionsTimeline({
               )}
               {peakIdx != null && (
                 <span className={styles.eventLegendItem}>
-                  <span className={styles.eventLegendPeak}>▲</span>
+                  <span className={styles.eventLegendPeak}><IconCaretUpFilled size={14} aria-hidden /></span>
                   coverage peak
                 </span>
               )}

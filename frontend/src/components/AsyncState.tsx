@@ -35,7 +35,7 @@ export function AsyncStateLoading({
 export function AsyncStateError({ title, description, onRetry, retryLabel = "Retry" }: AsyncStateProps) {
   return (
     <div className={styles.state}>
-      <div className={styles.icon}><IconAlertTriangle size="1em" stroke={1.75} aria-hidden /></div>
+      <div className={styles.icon}><IconAlertTriangle size={32} stroke={1.5} aria-hidden /></div>
       <div className={styles.title}>{title}</div>
       {description && <div className={styles.desc}>{description}</div>}
       {onRetry && (

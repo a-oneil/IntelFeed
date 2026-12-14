@@ -23,9 +23,9 @@ describe("editableFieldsFor", () => {
     expect(fields.find((f) => f.key === "description")?.kind).toBe("textarea");
   });
 
-  it("skips name and aliases for types identified by an external id", () => {
+  it("skips the name for types identified by an external id, keeping a CVE's aliases (its nicknames)", () => {
     const cve = fieldsFor("cve", entity({ cve_id: "CVE-2024-1234", severity: "high" }));
-    expect(cve.map((f) => f.key)).toEqual(["severity", "exploit_availability", "description"]);
+    expect(cve.map((f) => f.key)).toEqual(["aliases", "severity", "exploit_availability", "description"]);
 
     const ttp = fieldsFor("ttp", entity({ technique_id: "T1059", tactic: "execution" }));
     expect(ttp.map((f) => f.key)).toEqual(["tactic", "description"]);

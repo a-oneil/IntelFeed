@@ -3,9 +3,9 @@ import { useNavigate } from "react-router-dom";
 import type { EntitySearchResult } from "@/api/types";
 import { useIntelStore } from "@/stores/intelStore";
 import { useUIStore } from "@/stores/uiStore";
-import { entityProfilePath } from "@/components/entityProfile/entityProfileConfig";
 import { NO_SUGGESTIONS, type SuggestionSource } from "./types";
 import { ALL_FIELDS, FIELD_HINTS, FIELD_VALUES } from "./queryFields";
+import { openEntityInPanel } from "@/components/sidePanel/entityOpen";
 
 /**
  * Helpers for entity search results.
@@ -151,7 +151,6 @@ export const useIntelSuggestions: SuggestionSource<IntelSuggestion> = (token, en
 /** The workbench's entity routing table: entity profiles by route, the special cases (rule / campaign / report / note), and entries handed to the feed reader. `pir` and any other unlisted type fall through and do nothing, which the characterization tests check. */
 export function useEntityResultNavigate() {
   const navigate = useNavigate();
-  const addToRecentPivots = useIntelStore((s) => s.addToRecentPivots);
 
   return (r: EntitySearchResult) => {
     const { type, id } = r;
@@ -186,10 +185,9 @@ export function useEntityResultNavigate() {
         navigate("/");
         return;
       }
-      useUIStore.getState().setActivePanel("notes");
       // The browser has no per-note route; setting its filter to the note title puts the clicked note at the top of the list.
       useUIStore.getState().setPendingNoteSearch(r.title || "");
-      navigate("/");
+      navigate("/workbench/notes");
       return;
     }
 
@@ -197,8 +195,8 @@ export function useEntityResultNavigate() {
     if (entityTypes.includes(type)) {
       const label = r.name || r.value || r.cve_id || r.technique_id || r.title;
       const entityType = type as import("@/stores/intelStore").EntityType;
-      addToRecentPivots({ type, id, label: label || id, timestamp: Date.now() });
-      navigate(entityProfilePath(entityType, id));
+      // The profile opens in the side panel beside the results (openEntityInPanel records the pivot).
+      openEntityInPanel(entityType, id, label || undefined);
     }
   };
 }

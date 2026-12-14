@@ -1,3 +1,4 @@
+import { IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -19,6 +20,7 @@ import styles from "./CampaignsPage.module.css";
 import workbench from "./WorkbenchPage.module.css";
 
 
+import { Hint } from "@/components/primitives";
 const CAMPAIGN_COLUMNS: ColumnDef<Campaign>[] = [
   {
     key: "name", label: "Name", width: 260, minWidth: 140, flex: true,
@@ -97,24 +99,31 @@ export function CampaignsPage() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const campaigns = campaignsData?.items || [];
+  const [tableControlsSlot, setTableControlsSlot] = useState<HTMLSpanElement | null>(null);
 
   return (
     <div className={styles.page}>
       <div className={styles.listPanel}>
-        {/* Same as every other entity table: no count in the header (DataTable's own bar reports "N loaded · M total" just below), and the shared workbench button classes rather than custom ones. */}
+        {/* Same as every other entity table: the total in the header, the table's Columns menu among the header actions (no table bar), and the shared workbench button classes. */}
         <PageHeader
           title="Campaigns"
+          count={
+            campaignsData
+              ? `${campaignsData.total.toLocaleString()} campaign${campaignsData.total === 1 ? "" : "s"}`
+              : undefined
+          }
           actions={
             <>
+              <span ref={setTableControlsSlot} className={workbench.tableControlsSlot} />
               <button
                 className={`${workbench.btn} ${workbench.btnAI}`}
                 onClick={() => setShowAutoDetect(true)}
                 title="Ask the AI to propose campaigns from recent articles"
               >
-                ✦ Discover
+                <IconSparkles size={12} stroke={2} aria-hidden /> Discover
               </button>
               <button className={`${workbench.btn} ${workbench.btnPrimary}`} onClick={() => setShowCreate(true)}>
-                + New
+                <IconPlus size={14} stroke={2} aria-hidden /> New
               </button>
             </>
           }
@@ -130,6 +139,9 @@ export function CampaignsPage() {
           isLoading={isLoading}
           totalCount={campaignsData?.total}
           noun="campaign"
+          barSlot={tableControlsSlot}
+          barButtonClassName={workbench.btn}
+          topBorder
           emptyMessage="No campaigns yet. Create one to start tracking threat campaigns."
         />
       </div>
@@ -197,7 +209,7 @@ function AutoDetectModal({
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.modalHeader}>
           <h3>Discover Campaigns</h3>
-          <button className={styles.modalClose} onClick={onClose}>&times;</button>
+          <Hint title="Close"><button aria-label="Close" className={styles.modalClose} onClick={onClose}><IconX size={16} stroke={1.75} aria-hidden /></button></Hint>
         </div>
         <div className={styles.modalBody}>
           {!hasRun && (

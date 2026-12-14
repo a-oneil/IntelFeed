@@ -18,18 +18,6 @@
   flex-wrap: wrap;
 }
 
-.headText {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.sub {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
 .controls {
   margin-left: auto;
   display: flex;
@@ -41,7 +29,7 @@
   padding: 40px 16px;
   text-align: center;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 /* Separate cards, not one joined list, with space between the rows. */
@@ -53,7 +41,6 @@
 
 .row {
   border: 1px solid var(--border);
-  border-left: 3px solid var(--text-muted);
   border-radius: var(--r-md);
   overflow: hidden;
   background: var(--board-surface);
@@ -93,7 +80,7 @@
   background: none;
   border: 0;
   padding: 0;
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
   cursor: pointer;
@@ -106,8 +93,8 @@
 
 /* colored mono label (entity type, "same story" and similar), without a border */
 .tag {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   letter-spacing: 0.03em;
 }
 
@@ -116,7 +103,7 @@
   display: flex;
   gap: 14px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -138,7 +125,7 @@
 /* story */
 .story {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--fs-md);
   color: var(--text-secondary);
   line-height: 1.55;
   max-width: 80ch;
@@ -153,9 +140,21 @@
   color: var(--text-primary);
 }
 
+/* An AI summary reads at the same weight as a quoted headline; the sparkle says who wrote it. */
+.storyBrief {
+  color: var(--text-primary);
+}
+
+.aiMark {
+  display: inline-flex;
+  margin-right: 6px;
+  vertical-align: -2px;
+  color: var(--text-secondary);
+}
+
 .storySrc {
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
@@ -168,8 +167,8 @@
 }
 
 .capText {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -180,8 +179,11 @@
 }
 
 .btn {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   padding: 4px 9px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
@@ -219,8 +221,8 @@
 .drawerLoading {
   grid-column: 1 / -1;
   padding: 14px;
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
@@ -238,15 +240,16 @@
 }
 
 .dhead {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-muted);
 }
 
 .drow {
-  font-size: 12px;
+  font-size: var(--fs-base);
   color: var(--text-secondary);
   line-height: 1.45;
   overflow: hidden;
@@ -262,7 +265,7 @@
 .drow i {
   font-family: var(--font-mono);
   font-style: normal;
-  font-size: 9.5px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -297,13 +300,13 @@
 
 .dttp {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-sm);
   color: var(--entity-ttp);
 }
 
 .dmore {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
@@ -313,8 +316,8 @@
   background: none;
   border: 0;
   padding: 0;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   color: var(--text-secondary);
   cursor: pointer;
 }
@@ -326,17 +329,18 @@
 
 /* The other names a story's row carries, styled quieter than the leading name because only one of them is the row's identity. */
 .coName {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text-secondary);
 }
 
 /* A sub-heading inside a drawer column (Precedent under the behaviors). */
 .dsubhead {
   margin-top: 8px;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-muted);
 }
 
@@ -350,8 +354,8 @@
   border: 0;
   padding: 0;
   text-align: left;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   cursor: pointer;
 }
@@ -383,7 +387,7 @@
 /* A CVE this row's articles mention (All view): shown on the row itself, never on a second line and never dropped. */
 .tagCve {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.03em;
   color: var(--entity-cve);
   border: 1px solid color-mix(in srgb, var(--entity-cve) 45%, transparent);
@@ -421,7 +425,7 @@
   border-radius: var(--r-sm);
   background: none;
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: var(--fs-base);
   text-align: left;
   cursor: pointer;
 }
@@ -436,7 +440,7 @@
 }
 
 .menuHint {
-  font-size: 11px;
+  font-size: var(--fs-sm);
   color: var(--text-secondary);
 }
 
@@ -455,12 +459,12 @@
   grid-template-columns: 84px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
   align-items: baseline;
-  font-size: 12px;
+  font-size: var(--fs-base);
 }
 
 .dRuleType {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--entity-rule, #22c55e);
 }
 
@@ -470,7 +474,7 @@
   padding: 0;
   text-align: left;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--fs-base);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -485,7 +489,7 @@
 .dRuleMeta,
 .dRuleMatch {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -513,14 +517,14 @@
   border: 0;
   padding: 0;
   text-align: left;
-  font-size: 12px;
+  font-size: var(--fs-base);
   cursor: pointer;
 }
 
 .dext {
   margin-left: 6px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   text-decoration: none;
 }

@@ -1,0 +1,14 @@
+/* The story page reuses ThreadReader's contents styles; these adapt them to links on a standalone page. */
+.reader {
+  margin: 0 auto;
+  width: 100%;
+}
+
+.link {
+  text-decoration: none;
+}
+
+/* Entities on a public page have no profile to open */
+.entity {
+  cursor: default;
+}

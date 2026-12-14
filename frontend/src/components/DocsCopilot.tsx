@@ -1,3 +1,4 @@
+import { IconSparkles } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Markdown, { type Components } from "react-markdown";
@@ -6,11 +7,12 @@ import { streamCopilotChat } from "@/hooks/useAI";
 import { useUIStore, type DocsChatMessage } from "@/stores/uiStore";
 import { ToolTraceChip } from "@/components/ToolTraceChip";
 import styles from "./DocsCopilot.module.css";
+import { Spinner } from "@/components/primitives";
 
 /** The docs landing page's chat. A deliberately smaller surface than the global copilot dock: no conversation history, slash commands, pinned context or confirmable writes — this window exists to answer "how does IntelFeed do X" from the documentation, and the backend puts it in docs mode off the `/documentation` route it sends as context. */
 const SUGGESTED_QUESTIONS = [
   "How do I add a new feed?",
-  "What does the Priority Queue rank on?",
+  "What does the Priority sort rank on?",
   "How does watching an entity work?",
   "How do I turn an article into a detection rule?",
 ];
@@ -146,7 +148,7 @@ export function DocsCopilot({ docSlug }: { docSlug?: string }) {
   return (
     <section className={styles.panel} aria-label="Ask the documentation">
       <header className={styles.header}>
-        <span className={styles.star} aria-hidden="true">✦</span>
+        <span className={styles.star} aria-hidden="true"><IconSparkles size={14} stroke={1.75} aria-hidden /></span>
         <div className={styles.headerText}>
           <h2 className={styles.headerTitle}>Ask about IntelFeed</h2>
           <p className={styles.headerSub}>
@@ -213,8 +215,13 @@ export function DocsCopilot({ docSlug }: { docSlug?: string }) {
           aria-label="Ask a question about IntelFeed"
           disabled={streaming}
         />
-        <button className={styles.send} type="submit" disabled={streaming || !input.trim()}>
-          {streaming ? "…" : "Ask"}
+        <button
+          className={styles.send}
+          type="submit"
+          disabled={streaming || !input.trim()}
+          aria-label={streaming ? "Answering" : undefined}
+        >
+          {streaming ? <Spinner size="sm" /> : "Ask"}
         </button>
       </form>
     </section>

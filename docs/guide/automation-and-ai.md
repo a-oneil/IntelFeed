@@ -14,6 +14,13 @@ Click **Automation** in the Reading sidebar, then **+ New Rule**. A rule has a
 trigger, optional conditions, and one or more actions. **Templates** starts from
 a ready-made rule, and **Import** / **Export** move rules between instances.
 
+The **Flow** / **Form** switch at the top of the page picks the editor. **Flow**
+draws the rule as connected boxes: the trigger first, then each condition,
+branch and action, added with the **+ Condition**, **+ Branch** and **+ Action**
+buttons. **Form** edits the same rule as a list of fields.
+
+![The flow editor showing a rule as connected boxes: a CVE Detected trigger, then Mark Priority, Add Tags and Send Notification actions](../assets/screenshots/automation-editor.png)
+
 **Triggers:**
 
 - New entry arrives

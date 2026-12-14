@@ -364,19 +364,6 @@ export function useDeleteCategory() {
   });
 }
 
-export function useReorderCategories() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (items: { id: string; position: number; parent_id?: string | null }[]) => {
-      const res = await api.put("/categories/reorder", { items });
-      return res.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["categories"] });
-    },
-  });
-}
-
 export function useBulkUpdateCategoryFeeds() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTts } from "../useTts";
 
 const mocks = vi.hoisted(() => ({
+  info: vi.fn(),
   post: vi.fn(),
   play: vi.fn(),
   loading: vi.fn(),
@@ -18,7 +19,7 @@ vi.mock("@/stores/authStore", () => ({
 vi.mock("@/stores/playerStore", () => ({
   usePlayerStore: (select: (state: { play: typeof mocks.play }) => unknown) => select({ play: mocks.play }),
 }));
-vi.mock("sonner", () => ({ toast: { loading: mocks.loading, dismiss: mocks.dismiss, success: mocks.success } }));
+vi.mock("sonner", () => ({ toast: { loading: mocks.loading, dismiss: mocks.dismiss, success: mocks.success, info: mocks.info } }));
 
 const args = { source: "entry" as const, id: "entry-1", track: { entryId: "entry-1", title: "Article", feedTitle: "Feed" } };
 const ready = { data: { status: "ready", cache_key: "audio-1" } };
@@ -85,10 +86,21 @@ describe("useTts cancellation", () => {
   });
 
   it("still requests browser fallback on a real preparation failure", async () => {
-    mocks.post.mockRejectedValueOnce(new Error("Piper unavailable"));
+    mocks.post.mockRejectedValueOnce(new Error("Read-aloud unavailable"));
     const { result } = renderHook(() => useTts());
     await act(async () => { expect(await result.current.start(args)).toBe(false); });
     expect(result.current.isPreparing).toBe(false);
+    expect(mocks.play).not.toHaveBeenCalled();
+    expect(mocks.info).not.toHaveBeenCalled();
+  });
+
+  it("says why when the engine is stopped, then requests browser fallback", async () => {
+    mocks.post.mockRejectedValueOnce({
+      response: { data: { error: { code: "tts_engine_stopped", message: "Engine is stopped." } } },
+    });
+    const { result } = renderHook(() => useTts());
+    await act(async () => { expect(await result.current.start(args)).toBe(false); });
+    expect(mocks.info).toHaveBeenCalledWith("Using the browser voice", expect.objectContaining({ description: "Engine is stopped." }));
     expect(mocks.play).not.toHaveBeenCalled();
   });
 });

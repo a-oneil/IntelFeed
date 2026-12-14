@@ -92,11 +92,18 @@ from app.models.sector import CampaignSector, MalwareTargetSector, Sector, Threa
 # Sharing
 from app.models.shared_entry import SharedEntry
 from app.models.shared_report import SharedReport
-from app.models.story_thread import StoryThread, StoryThreadBeat, StoryThreadEntry, UserThreadState
+from app.models.shared_thread import SharedThread
+from app.models.story_thread import (
+    StoryThread,
+    StoryThreadBeat,
+    StoryThreadEntry,
+    StoryThreadSlug,
+    UserThreadState,
+)
 
 # System
 from app.models.system_setting import SystemSettings
-from app.models.tag import EntryTag, Tag
+from app.models.tag import EntryTag, Tag, ThreadTag
 
 # Telegram mentions
 from app.models.telegram_mention import TelegramChannelMention, TelegramLinkMention
@@ -132,6 +139,7 @@ __all__ = [
     "SavedSearch",
     "Tag",
     "EntryTag",
+    "ThreadTag",
     # Phase 4
     "AIProvider",
     "AITask",
@@ -229,8 +237,10 @@ __all__ = [
     # Sharing
     "SharedEntry",
     "SharedReport",
+    "SharedThread",
     "StoryThread",
     "StoryThreadBeat",
+    "StoryThreadSlug",
     "StoryThreadEntry",
     "UserThreadState",
     # Telegram mentions

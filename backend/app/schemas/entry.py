@@ -140,6 +140,12 @@ class MarkAllReadRequest(BaseModel):
     # Priority Queue: restrict to entries clearing the radar threshold so
     # "Mark All Read" clears only the queue, not every unread entry.
     radar_only: bool = False
+    # The reader's virtual folders and filters, so "All in this view" on
+    # Starred / Bookmarked / Watched marks only what that view lists.
+    is_starred: bool | None = None
+    is_bookmarked: bool | None = None
+    watched: bool | None = None
+    change_type: str | None = None
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -150,6 +156,12 @@ class MarkAllReadRequest(BaseModel):
             }
         }
     )
+
+
+class MarkReadUndoRequest(BaseModel):
+    undo_token: str
+
+    model_config = ConfigDict(json_schema_extra={"example": {"undo_token": "<undo-token>"}})
 
 
 class BulkActionRequest(BaseModel):

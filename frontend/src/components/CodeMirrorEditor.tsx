@@ -102,7 +102,7 @@ const kqlMode: Parameters<typeof StreamLanguage.define>[0] = {
 };
 
 
-/** Prose mode (reports, analyst writing): markdown parsing plus document typography (sized and weighted headings, dimmed syntax marks, body font instead of mono), so writing a report doesn't look like editing source. */
+/** Prose mode (reports, analyst writing): markdown parsing plus document typography (sized and weighted headings, dimmed syntax marks, interface font instead of mono), so writing a report doesn't look like editing source. */
 const proseHighlight = HighlightStyle.define([
   { tag: tags.heading1, fontSize: "1.35em", fontWeight: "700", color: "var(--text-primary)" },
   { tag: tags.heading2, fontSize: "1.2em", fontWeight: "700", color: "var(--text-primary)" },
@@ -119,8 +119,8 @@ const proseHighlight = HighlightStyle.define([
 
 const proseTheme = EditorView.theme({
   ".cm-content": {
-    fontFamily: "var(--font-body)",
-    fontSize: "14px",
+    fontFamily: "var(--font-ui)",
+    fontSize: "var(--fs-md)",
     lineHeight: "1.7",
     padding: "18px 22px",
     maxWidth: "78ch",
