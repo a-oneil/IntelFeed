@@ -31,7 +31,7 @@ import { ENGINE_ICON_PATH, ENGINE_ICON_VIEWBOX } from "@/components/EngineStatus
 import { TagManager } from "@/components/TagManager";
 import SystemSettings from "@/components/SystemSettings";
 import { TestEmailRow } from "@/components/TestEmailRow";
-import { TestVoiceRow } from "@/components/TestVoiceRow";
+import { GeminiKeyLinkRow, TestVoiceRow } from "@/components/TestVoiceRow";
 import { EngineSection } from "@/components/engine/EngineSection";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import { FeedsImportPanel } from "@/components/FeedsImportPanel";
@@ -1102,7 +1102,11 @@ function SystemSection() {
 
       <SystemSettings
         filterGroups={["email", "read_aloud", "monitoring"]}
-        renderAfterKey={{ smtp_max_per_hour: () => <TestEmailRow />, gemini_tts_style: () => <TestVoiceRow /> }}
+        renderAfterKey={{
+          smtp_max_per_hour: () => <TestEmailRow />,
+          gemini_tts_api_key: () => <GeminiKeyLinkRow />,
+          gemini_tts_style: () => <TestVoiceRow />,
+        }}
       />
 
       {isAdmin && (

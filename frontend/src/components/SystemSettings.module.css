@@ -375,3 +375,9 @@
     box-shadow: none;
   }
 }
+
+/* The same control as a link (Open AI Studio). */
+a.inlineBtn {
+  display: inline-block;
+  text-decoration: none;
+}

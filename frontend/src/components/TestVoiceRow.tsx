@@ -15,6 +15,25 @@ async function errorMessage(err: unknown): Promise<string | undefined> {
   }
 }
 
+export const GEMINI_API_KEYS_URL = "https://aistudio.google.com/api-keys";
+
+/** Where an admin gets the key for the field above. Rendered inside the Read Aloud group as one more setting row. */
+export function GeminiKeyLinkRow() {
+  return (
+    <div className={styles.settingRow}>
+      <div className={styles.settingInfo}>
+        <span className={styles.settingLabel}>Get an API Key</span>
+        <span className={styles.settingHint}>Create or copy a Gemini API key in Google AI Studio</span>
+      </div>
+      <div className={styles.settingControl}>
+        <a className={styles.inlineBtn} href={GEMINI_API_KEYS_URL} target="_blank" rel="noopener noreferrer">
+          Open AI Studio
+        </a>
+      </div>
+    </div>
+  );
+}
+
 /** Speaks one sentence through the *saved* read-aloud settings, so a wrong key, model or voice shows up here instead of on a reader's Listen. Rendered inside the Read Aloud group as one more setting row. */
 export function TestVoiceRow() {
   const [busy, setBusy] = useState(false);
