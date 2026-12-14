@@ -66,7 +66,7 @@ fun VoiceSettingsDialog(
         text = {
             Column {
                 Text(
-                    text = "IntelFeed automatically selects high-definition neural voices on your device and smooths technical text for natural speech.",
+                    text = "Read aloud uses the voice chosen in Android's text-to-speech settings, and smooths technical text for speech.",
                     fontSize = 13.sp,
                     color = TextMuted,
                     lineHeight = 18.sp
@@ -113,9 +113,9 @@ fun VoiceSettingsDialog(
                         modifier = Modifier.padding(12.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("System Voice Models", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                            Text("Text-to-speech settings", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                             Text(
-                                "Install or change Google's natural studio voices in Android settings",
+                                "Choose the engine and voice, or install more voices",
                                 fontSize = 12.sp,
                                 color = TextMuted
                             )

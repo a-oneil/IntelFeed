@@ -1,6 +1,10 @@
 package com.example.intelfeed.util
 
 object SpeechText {
+    /** Whether a voice for [voiceLocale] can read text in [target]: the same language (the country may differ, as an en-GB voice reads en-US text). */
+    fun speaksLanguage(voiceLocale: java.util.Locale?, target: java.util.Locale): Boolean =
+        voiceLocale != null && voiceLocale.language.isNotEmpty() &&
+            voiceLocale.language.equals(target.language, ignoreCase = true)
 
     /** Android's TextToSpeech.getMaxSpeechInputLength() is 4000; stay under it. */
     const val MAX_CHUNK = 3_800

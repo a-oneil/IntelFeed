@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { usePlayerStore } from "@/stores/playerStore";
@@ -171,5 +171,60 @@ describe("AudioPlayer", () => {
     });
     renderAudioPlayer();
     expect(screen.getByText("1 in queue")).toBeTruthy();
+  });
+
+  describe("read-aloud still being made", () => {
+    const next = { mediaId: "podcast:next", entryId: "e2", title: "Next", feedTitle: "F", audioUrl: "/next.mp3", thumbnailUrl: null, durationSeconds: 60 };
+    const growing = {
+      mediaId: "tts:abc",
+      entryId: "e1",
+      title: "Article",
+      feedTitle: "Feed",
+      audioUrl: "/api/tts/file/abc.mp3?part=28",
+      thumbnailUrl: null,
+      durationSeconds: 28,
+      kind: "tts" as const,
+      growing: true,
+    };
+
+    beforeEach(() => {
+      vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+      vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    });
+
+    it("waits at the end of the part made so far, then carries on from there", () => {
+      usePlayerStore.setState({ currentTrack: growing, isPlaying: true, queue: [next] });
+      const { container } = renderAudioPlayer();
+      const audio = container.querySelector("audio")!;
+      expect(audio.getAttribute("src") ?? audio.src).toContain("part=28");
+
+      // The end of the first part is not the end of the track: the queue does not move on.
+      Object.defineProperty(audio, "currentTime", { configurable: true, writable: true, value: 28 });
+      fireEvent.ended(audio);
+      expect(usePlayerStore.getState().currentTrack?.mediaId).toBe("tts:abc");
+
+      act(() => {
+        usePlayerStore.getState().extendTrack("tts:abc", { audioUrl: "/api/tts/file/abc.mp3?part=270", durationSeconds: 270, growing: true });
+      });
+      expect(audio.src).toContain("part=270");
+      Object.defineProperty(audio, "duration", { configurable: true, value: 270 });
+      fireEvent.loadedMetadata(audio);
+      expect(audio.currentTime).toBe(28);
+    });
+
+    it("moves on once the finished audio has played to its end", () => {
+      usePlayerStore.setState({ currentTrack: growing, isPlaying: true, queue: [next] });
+      const { container } = renderAudioPlayer();
+      const audio = container.querySelector("audio")!;
+      act(() => {
+        usePlayerStore.getState().extendTrack("tts:abc", { audioUrl: "/api/tts/file/abc.mp3", durationSeconds: 300, growing: false });
+      });
+      // Still playing the first part: the finished file is loaded when that part ends.
+      expect(audio.src).toContain("part=28");
+      fireEvent.ended(audio);
+      expect(audio.src).not.toContain("part=");
+      fireEvent.ended(audio);
+      expect(usePlayerStore.getState().currentTrack?.mediaId).toBe("podcast:next");
+    });
   });
 });

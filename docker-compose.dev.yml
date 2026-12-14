@@ -96,6 +96,8 @@ services:
     ports:
       - "8000:8000"
     volumes:
+      # Includes ./backend/data/tts_media (read-aloud MP3s), shared with the
+      # workers through the same mount and owned by the host user, so appuser can write it.
       - ./backend:/app
       - ./docs:/app/docs:ro  # in-app documentation (app/api/documentation.py)
       # Same reason as the frontend mount: the image is stamped at build time,
@@ -113,7 +115,6 @@ services:
       - image_cache:/app/data/image_cache
       - telegram_data:/data
       - telegram_media:/app/data/telegram_media
-      - tts_media:/app/data/tts_media
       # The in-process copilot path (copilot_worker_dispatch=false) runs the
       # `claude` CLI here, with the IntelFeed MCP server as its only tools.
       - ./intelfeed-mcp:/opt/intelfeed-mcp:ro
@@ -144,7 +145,6 @@ services:
       - image_cache:/app/data/image_cache
       - telegram_data:/data
       - telegram_media:/app/data/telegram_media
-      - tts_media:/app/data/tts_media
     env_file:
       - .env
     extra_hosts:
@@ -287,4 +287,3 @@ volumes:
   telegram_data:
   telegram_media:
   libretranslate_models:
-  tts_media:

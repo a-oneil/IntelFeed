@@ -951,7 +951,7 @@ Table `tts_audio`: bookkeeping for read-aloud audio made with Google Gemini text
 - `cache_key` (String 64, primary key) — SHA-256 of source + ref id + text hash + voice (model, voice name and style); also the MP3 file name
 - `source` — `entry` or `summary`; `ref_id` — the entry id or day key; `voice`
 - `status` (default `pending`) — `pending`, `ready` or `error`
-- `duration_seconds`, `byte_size`, `error`
+- `duration_seconds`, `byte_size`, `error` — while `pending`, the two sizes say how much of the audio is made and can be played: the worker writes the MP3 in reading order to `<cache_key>.mp3.tmp` and moves it to `<cache_key>.mp3` when the last chunk is in
 - `last_accessed_at` — the eviction sweep removes the least recently used files
 - `ttl_days` (nullable) — keep the file this many days after last access. NULL uses the `tts_cache_ttl_days` setting; share links pre-generate audio with 1.0 (about a day).
 

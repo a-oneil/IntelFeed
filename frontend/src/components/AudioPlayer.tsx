@@ -82,24 +82,15 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-/** Score a voice for quality — higher is better */
-function scoreVoice(v: SpeechSynthesisVoice): number {
-  let score = 0;
-  const name = v.name.toLowerCase();
-  if (!v.localService) score -= 5;
-  if (v.lang.startsWith("en")) score += 10;
-  if (name.includes("enhanced") || name.includes("premium") || name.includes("natural")) score += 20;
-  if (name.includes("google")) score += 5;
-  if (name.includes("microsoft") && name.includes("online")) score += 3;
-  if (name.includes("samantha")) score += 8;
-  if (name.includes("whisper") || name.includes("zarvox") || name.includes("trinoids")) score -= 50;
-  return score;
-}
-
 function AudioMode() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastSavedRef = useRef<number>(0);
+  // Read-aloud still being made (track.growing): the URL on the <audio>, where to carry on after loading a longer version, whether to play once it loads, and whether playback reached the end of what exists and is waiting for more.
+  const loadedUrlRef = useRef<string | null>(null);
+  const resumeAtRef = useRef<number | null>(null);
+  const playOnLoadRef = useRef(false);
+  const waitingForMoreRef = useRef(false);
   const setSelectedEntry = useUIStore((s) => s.setSelectedEntry);
 
   const {
@@ -127,6 +118,10 @@ function AudioMode() {
     const audio = audioRef.current;
     if (!audio || !currentTrack) return;
     audio.src = currentTrack.audioUrl;
+    loadedUrlRef.current = currentTrack.audioUrl;
+    resumeAtRef.current = null;
+    playOnLoadRef.current = false;
+    waitingForMoreRef.current = false;
     audio.playbackRate = playbackRate;
     audio.volume = volume;
     if (isPlaying) {
@@ -134,10 +129,35 @@ function AudioMode() {
     }
   }, [currentTrack?.mediaId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Swap in the longer version of the same read-aloud audio and carry on from where playback is. */
+  const loadLonger = useCallback(() => {
+    const audio = audioRef.current;
+    const track = usePlayerStore.getState().currentTrack;
+    if (!audio || !track) return;
+    resumeAtRef.current = audio.currentTime;
+    playOnLoadRef.current = usePlayerStore.getState().isPlaying;
+    waitingForMoreRef.current = false;
+    loadedUrlRef.current = track.audioUrl;
+    audio.src = track.audioUrl;
+  }, []);
+
+  // A longer version arrived, or the audio was finished, while playback sat at the end of what it had.
+  useEffect(() => {
+    if (!currentTrack || currentTrack.kind !== "tts" || !waitingForMoreRef.current) return;
+    if (currentTrack.audioUrl !== loadedUrlRef.current) {
+      loadLonger();
+    } else if (!currentTrack.growing) {
+      waitingForMoreRef.current = false;
+      playNext();
+    }
+  }, [currentTrack?.audioUrl, currentTrack?.growing]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
     if (isPlaying) {
+      // At the end of what exists, play() would start over; the longer version resumes instead.
+      if (waitingForMoreRef.current) return;
       audio.play().catch(() => {});
     } else {
       audio.pause();
@@ -193,10 +213,28 @@ function AudioMode() {
 
   const handleLoadedMetadata = () => {
     const audio = audioRef.current;
-    if (audio) setDuration(audio.duration);
+    if (!audio) return;
+    setDuration(audio.duration);
+    if (resumeAtRef.current !== null) {
+      audio.currentTime = Math.min(resumeAtRef.current, audio.duration || resumeAtRef.current);
+      resumeAtRef.current = null;
+      if (playOnLoadRef.current) audio.play().catch(() => {});
+      playOnLoadRef.current = false;
+    }
   };
 
   const handleEnded = () => {
+    if (currentTrack?.kind === "tts") {
+      // The end of the part made so far, not of the audio.
+      if (currentTrack.audioUrl !== loadedUrlRef.current) {
+        loadLonger();
+        return;
+      }
+      if (currentTrack.growing) {
+        waitingForMoreRef.current = true;
+        return;
+      }
+    }
     if (currentTrack && currentTrack.kind !== "tts") {
       markComplete.mutate(currentTrack.mediaId);
     }
@@ -405,17 +443,11 @@ function SpeechMode() {
     };
   }, [isSupported]);
 
-  /** Read voices fresh from the API to avoid stale closures */
+  /** The voice the listener picked in the Voice menu, read fresh from the API to avoid stale closures. Null for "System voice": the utterance then has no voice set, and the browser speaks with the voice chosen in the operating system's settings (macOS Spoken Content, Windows Speech, Android text-to-speech). */
   const getVoice = useCallback((): SpeechSynthesisVoice | null => {
-    const available = window.speechSynthesis.getVoices();
-    if (available.length === 0) return null;
     const uri = selectedVoiceURIRef.current;
-    if (uri) {
-      const match = available.find((v) => v.voiceURI === uri);
-      if (match) return match;
-    }
-    const sorted = [...available].sort((a, b) => scoreVoice(b) - scoreVoice(a));
-    return sorted[0] || null;
+    if (!uri) return null;
+    return window.speechSynthesis.getVoices().find((v) => v.voiceURI === uri) ?? null;
   }, []);
 
   const speakParagraph = useCallback(
@@ -869,7 +901,7 @@ function SpeechMode() {
           aria-label="Voice"
           title="Voice"
         >
-          <option value="">Auto</option>
+          <option value="">System voice</option>
           {voices
             .filter((v) => v.lang.startsWith("en"))
             .map((v) => (

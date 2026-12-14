@@ -5,11 +5,16 @@ enqueues a Celery synthesis job and returns ``pending``; the frontend polls
 until ``ready`` and then plays the cached MP3 via the existing audio player.
 Subsequent requests hit the cache and return ``ready`` immediately.
 
+The worker writes the audio as it goes, so a ``pending`` status with a
+``duration`` means that many seconds can already be played: the frontend starts
+then and fetches the rest as it is made.
+
 The audio bytes live on the ``tts_media`` disk volume keyed by cache_key; the
 ``tts_audio`` table tracks status/duration and drives LRU eviction.
 """
 
 import hashlib
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import func as safunc
@@ -19,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.exceptions import AppError
 from app.models.tts_audio import TTSAudio
-from app.services.gemini_tts import GeminiTTSConfig
+from app.services.gemini_tts import QUOTA_MESSAGE, GeminiTTSConfig
 from app.services.system_settings import get_setting
 
 NOT_CONFIGURED = "Server-side read-aloud is not set up. An admin adds a Gemini API key under Settings > System."
@@ -90,6 +95,18 @@ def audio_path(cache_key: str) -> Path:
     return Path(settings.tts_media_dir) / cache_key[:2] / f"{cache_key}.mp3"
 
 
+def partial_audio_path(cache_key: str) -> Path:
+    """Where the MP3 grows while it is being made. The ``.tmp`` name means the
+    nightly eviction sweep removes one an interrupted task left behind."""
+    path = audio_path(cache_key)
+    return path.with_name(path.name + ".tmp")
+
+
+# After the key's quota runs out, a Listen within this long answers with that
+# error at once instead of sending Google another request it will refuse.
+QUOTA_RETRY_AFTER = timedelta(minutes=15)
+
+
 def _payload(row: TTSAudio) -> dict:
     return {
         "cache_key": row.cache_key,
@@ -116,6 +133,7 @@ async def get_or_enqueue(
     ref_id: str | None,
     text: str,
     ttl_days: float | None = None,
+    retry_failed: bool = True,
 ) -> dict:
     """Return status for the audio, enqueuing synthesis on a cache miss.
 
@@ -123,6 +141,10 @@ async def get_or_enqueue(
     row — e.g. share pre-generation passes ``1.0`` so the audio lapses after ~24h.
     It's only applied when a row is (re)created, so it never *extends* audio the
     reader already cached under the default TTL.
+
+    ``retry_failed=False`` (a client polling for audio it already asked for)
+    reports a failed try instead of starting another, so a poll never sends
+    Google a request.
     """
     cfg = await require_config(db)
     text = speech_text(text)
@@ -140,9 +162,22 @@ async def get_or_enqueue(
         await _require_engine_running()
         if row.status == "pending":
             return _payload(row)
+        if row.status == "error" and not retry_failed:
+            return _payload(row)
+        if (
+            row.status == "error"
+            and (row.error or "").startswith(QUOTA_MESSAGE)
+            and row.last_accessed_at is not None
+            and datetime.now(UTC) - row.last_accessed_at < QUOTA_RETRY_AFTER
+        ):
+            return _payload(row)
         # error, or "ready" but the file was evicted → re-synthesize.
         row.status = "pending"
         row.error = None
+        row.byte_size = None
+        row.duration_seconds = None
+        # Also when this try started, for the quota wait above.
+        row.last_accessed_at = safunc.now()
         if ttl_days is not None:
             row.ttl_days = ttl_days
         await db.commit()

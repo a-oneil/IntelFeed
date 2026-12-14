@@ -200,6 +200,114 @@ async def test_synthesize_surfaces_googles_error_message(monkeypatch):
         await gemini_tts.synthesize_pcm(_cfg(), "Hello.")
 
 
+def test_split_text_first_chunk_is_short_for_a_quick_start():
+    from app.services.gemini_tts import split_text
+
+    text = ("First paragraph sentence. " * 40).strip() + "\n\n" + ("Second paragraph sentence. " * 300).strip()
+    chunks = split_text(text, max_chars=2000, first_max_chars=300)
+    assert len(chunks[0]) <= 300
+    assert all(len(c) <= 2000 for c in chunks[1:])
+    # Later chunks are still filled up to the normal cap, so the request count barely grows.
+    assert len(chunks[1]) > 1500
+    assert "".join(chunks).replace(" ", "").replace("\n", "") == text.replace(" ", "").replace("\n", "")
+    # Without first_max_chars the split is unchanged.
+    assert split_text(text, max_chars=2000) == split_text(text, max_chars=2000, first_max_chars=None)
+
+
+def _audio_response(pcm: bytes):
+    import base64
+
+    import httpx
+
+    item = {"type": "audio", "data": base64.b64encode(pcm).decode()}
+    return httpx.Response(200, json={"steps": [{"content": [item]}]})
+
+
+@pytest.mark.asyncio
+async def test_daily_quota_fails_at_once_without_retrying(monkeypatch):
+    import httpx
+
+    from app.services import gemini_tts
+
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        message = (
+            "Rate limit exceeded for model gemini-3.8-flash-lite-tts (limit: 10 requests per day on Free Tier). "
+            "Please retry in 12h10m54s or upgrade your tier."
+        )
+        return httpx.Response(429, json={"error": {"message": message}})
+
+    async def no_sleep(_):
+        raise AssertionError("a quota error must not be retried")
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        gemini_tts.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)
+    )
+    monkeypatch.setattr(gemini_tts.asyncio, "sleep", no_sleep)
+
+    with pytest.raises(gemini_tts.GeminiQuotaError) as exc:
+        await gemini_tts.synthesize_pcm(_cfg(), "Hello.")
+    assert len(seen) == 1
+    assert str(exc.value).startswith(gemini_tts.QUOTA_MESSAGE)
+    assert "10 requests per day" in str(exc.value)
+
+
+def test_retry_wait_reads_header_then_message():
+    import httpx
+
+    from app.services.gemini_tts import retry_wait
+
+    assert retry_wait(httpx.Response(429, headers={"retry-after": "7"}), 0) == 7.0
+    assert retry_wait(httpx.Response(429, json={"error": {"message": "Please retry in 1h2m3s."}}), 0) == 3723.0
+    assert retry_wait(httpx.Response(429, json={"error": {"message": "Please retry in 4.5s."}}), 0) == 4.5
+    assert retry_wait(httpx.Response(503, json={"error": {"message": "busy"}}), 2) == 8.0
+
+
+@pytest.mark.asyncio
+async def test_progressive_hands_back_chunks_in_reading_order(monkeypatch):
+    import asyncio
+    import json
+
+    import httpx
+
+    from app.services import gemini_tts
+
+    # Each chunk's audio is one sample whose value is the chunk's index; the first
+    # chunk answers last, and order must still be kept.
+    async def handler(request: httpx.Request) -> httpx.Response:
+        text = json.loads(request.content)["input"][0]["content"][0]["text"]
+        index = int(text.split()[0].removeprefix("w"))
+        await asyncio.sleep(0.05 if index == 0 else 0)
+        return _audio_response(index.to_bytes(2, "little"))
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        gemini_tts.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)
+    )
+    # Five paragraphs, each nearly a whole chunk, so each is its own request.
+    text = "\n\n".join(f"w{i} " + "pad " * 800 for i in range(5))
+    got: list[int] = []
+
+    async def on_audio(pcm: bytes) -> None:
+        got.append(int.from_bytes(pcm, "little"))
+
+    await gemini_tts.synthesize_progressive(_cfg(), text, on_audio, first_max_chars=None)
+    assert got == [0, 1, 2, 3, 4]
+
+
+def test_encoding_chunk_by_chunk_matches_one_pass():
+    from app.services.gemini_tts import encode_mp3, mp3_encoder
+
+    pcm = bytes((i * 37) % 256 for i in range(24000 * 2 * 3))  # three seconds
+    encoder = mp3_encoder()
+    streamed = b"".join(bytes(encoder.encode(pcm[i : i + 24000 * 2])) for i in range(0, len(pcm), 24000 * 2))
+    assert len(streamed) > 0  # whole frames come out before the stream is flushed
+    assert streamed + bytes(encoder.flush()) == encode_mp3(pcm)
+
+
 # ── prepare endpoint ────────────────────────────────────────────────
 
 
@@ -339,6 +447,75 @@ async def test_file_missing_returns_404(client, auth_headers):
     key = "0" * 64
     resp = await client.get(f"/api/tts/file/{key}.mp3", headers=auth_headers)
     assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_file_serves_the_part_made_so_far_then_the_finished_file(
+    client, auth_headers, db_session, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(settings, "tts_media_dir", str(tmp_path))
+    key = "c" * 64
+    db_session.add(TTSAudio(cache_key=key, source="entry", ref_id="x", voice="v", status="pending", byte_size=4))
+    await db_session.commit()
+    partial = tts.partial_audio_path(key)
+    partial.parent.mkdir(parents=True)
+    partial.write_bytes(b"ABCDEFGH")  # the worker has written more than it has recorded
+
+    resp = await client.get(f"/api/tts/file/{key}.mp3", headers=auth_headers)
+    assert resp.status_code == 200
+    assert resp.content == b"ABCD"
+    assert resp.headers["cache-control"] == "no-store"
+
+    partial.replace(tts.audio_path(key))
+    resp = await client.get(f"/api/tts/file/{key}.mp3", headers=auth_headers)
+    assert resp.content == b"ABCDEFGH"
+    assert "max-age" in resp.headers["cache-control"]
+
+
+@pytest.mark.asyncio
+async def test_poll_reports_a_failed_try_instead_of_retrying(client, auth_headers, test_entry, gemini_key, db_session):
+    body = {"source": "entry", "id": str(test_entry.id)}
+    with patch("app.workers.tts_tasks.synthesize_tts.delay"):
+        first = (await client.post("/api/tts/prepare", json=body, headers=auth_headers)).json()
+    key = first["cache_key"]
+    row = await db_session.get(TTSAudio, key)
+    row.status, row.error = "error", "Gemini API error 500: boom"
+    await db_session.commit()
+
+    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+        polled = (
+            await client.post("/api/tts/prepare", json=body, params={"poll": "true"}, headers=auth_headers)
+        ).json()
+        assert polled["status"] == "error"
+        mock_delay.assert_not_called()
+        # A new Listen does try again.
+        again = (await client.post("/api/tts/prepare", json=body, headers=auth_headers)).json()
+        assert again["status"] == "pending"
+        mock_delay.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_quota_error_is_not_retried_for_a_while(client, auth_headers, test_entry, gemini_key, db_session):
+    from app.services.gemini_tts import QUOTA_MESSAGE
+
+    body = {"source": "entry", "id": str(test_entry.id)}
+    with patch("app.workers.tts_tasks.synthesize_tts.delay"):
+        key = (await client.post("/api/tts/prepare", json=body, headers=auth_headers)).json()["cache_key"]
+    row = await db_session.get(TTSAudio, key)
+    row.status, row.error = "error", f"{QUOTA_MESSAGE} Google says: 10 requests per day."
+    row.last_accessed_at = datetime.now(UTC) - timedelta(minutes=5)
+    await db_session.commit()
+
+    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+        resp = (await client.post("/api/tts/prepare", json=body, headers=auth_headers)).json()
+        assert resp["status"] == "error" and resp["error"].startswith(QUOTA_MESSAGE)
+        mock_delay.assert_not_called()
+
+        row.last_accessed_at = datetime.now(UTC) - tts.QUOTA_RETRY_AFTER - timedelta(minutes=1)
+        await db_session.commit()
+        resp = (await client.post("/api/tts/prepare", json=body, headers=auth_headers)).json()
+        assert resp["status"] == "pending"
+        mock_delay.assert_called_once()
 
 
 @pytest.mark.asyncio

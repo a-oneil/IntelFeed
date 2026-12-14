@@ -69,5 +69,19 @@ class SpeechTextTest {
         val output = SpeechText.cleanForSpeech(input)
         assertEquals("Threat Report.\n\nWarning: Attackers used spearphishing to drop malware.", output)
     }
-}
 
+    @Test
+    fun theChosenVoiceReadsItsOwnLanguageInAnyCountry() {
+        val target = java.util.Locale.forLanguageTag("en")
+        assertTrue(SpeechText.speaksLanguage(java.util.Locale.forLanguageTag("en-US"), target))
+        assertTrue(SpeechText.speaksLanguage(java.util.Locale.forLanguageTag("en-GB"), java.util.Locale.forLanguageTag("en-US")))
+    }
+
+    @Test
+    fun anotherLanguageOrNoVoiceIsNotAMatch() {
+        val german = java.util.Locale.forLanguageTag("de-DE")
+        org.junit.Assert.assertFalse(SpeechText.speaksLanguage(java.util.Locale.forLanguageTag("en-US"), german))
+        org.junit.Assert.assertFalse(SpeechText.speaksLanguage(null, german))
+        org.junit.Assert.assertFalse(SpeechText.speaksLanguage(java.util.Locale.ROOT, german))
+    }
+}
