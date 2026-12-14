@@ -51,7 +51,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--sp-2);
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
@@ -59,9 +59,9 @@
   min-width: 0;
 }
 
-/* Dense workbench panels want the monospace display face; settings and dashboard card headings want the body face at a larger size. */
+/* Settings and dashboard card headings: the interface font at a larger size. */
 .title_heading {
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-size: var(--fs-lg);
   font-weight: 600;
 }
@@ -74,7 +74,7 @@
 }
 
 .count {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--fs-xs);
   color: var(--text-muted);

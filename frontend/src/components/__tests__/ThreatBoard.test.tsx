@@ -171,12 +171,14 @@ describe("ThreatBoard briefing rows", () => {
     ).toBeInTheDocument();
     // The template phrasing the brief replaced never appears.
     expect(screen.queryByText(/no new tradecraft/)).not.toBeInTheDocument();
+    // Only the AI brief carries the sparkle that says AI wrote it; the quoted headline doesn't.
+    expect(screen.getAllByRole("img", { name: "AI summary" })).toHaveLength(1);
   });
 
   it("derives the action label from the counts", () => {
     renderBoard();
-    expect(screen.getByRole("button", { name: "Review 1 rule →" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Extend 14 rules →" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review 1 rule" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Extend 14 rules" })).toBeInTheDocument();
   });
 
   it("expands a row into the workspace-backed drawer on click", () => {
@@ -395,7 +397,7 @@ describe("ThreatBoard with story threads", () => {
       screen.getByText("3 updates, still developing")
     ).toBeInTheDocument();
     expect(screen.queryByText(/nothing matches/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Read the story →" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Read the story" })).toBeInTheDocument();
   });
 
   it("opens a story row's own drawer instead of fetching a workspace", () => {

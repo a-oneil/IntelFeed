@@ -1,4 +1,6 @@
+import { IconDownload } from "@tabler/icons-react";
 import { useMemo } from "react";
+import { useReadingPrefs } from "@/hooks/useReadingPrefs";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
@@ -10,7 +12,6 @@ import { ReportDocument } from "@/components/report/ReportDocument";
 import { Chip } from "@/components/primitives/Chip";
 import { TLP_COLORS } from "@/utils/colorSchemes";
 import { formatDateTime } from "@/utils/formatDate";
-import { useUIStore } from "@/stores/uiStore";
 import type { SharedReport } from "@/api/types";
 import readerStyles from "@/components/EntryReader.module.css";
 import sharedStyles from "./SharedEntryPage.module.css";
@@ -53,11 +54,7 @@ async function downloadExport(token: string, title: string, format: string, ext:
 }
 
 const DownloadIcon = (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <polyline points="7 10 12 15 17 10" />
-    <line x1="12" y1="15" x2="12" y2="3" />
-  </svg>
+  <IconDownload size={14} stroke={1.75} aria-hidden />
 );
 
 /** Public, read-only view of a shared intel report. No auth. It has the same IntelFeed top bar as a shared article, then renders the report as a document. */
@@ -65,7 +62,7 @@ export function SharedReportPage() {
   const { token } = useParams<{ token: string }>();
   const { data: report, isLoading, error } = useSharedReport(token);
   // Use the reader's column width, so a shared report and a shared article are the same width on the same screen.
-  const readerMaxWidth = useUIStore((s) => s.readerMaxWidth);
+  const { reader_max_width: readerMaxWidth } = useReadingPrefs();
   const articlePaneStyle = useMemo<React.CSSProperties>(() => ({
     ["--reader-col-width" as string]: readerMaxWidth === 0 ? "none" : `${readerMaxWidth + 64}px`,
     ["--reader-col-inner" as string]: readerMaxWidth === 0 ? "none" : `${readerMaxWidth}px`,

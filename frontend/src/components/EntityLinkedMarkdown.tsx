@@ -18,7 +18,7 @@ import { remarkSoftBreaks } from "@/utils/remarkSoftBreaks";
 import { ENTITY_COLOR_MAP } from "@/utils/entityTheme";
 import { EntityPopover } from "@/components/EntityPopover";
 import type { HighlightEntity } from "@/components/InlineEntityHighlighter";
-import { useIntelStore, type EntityType } from "@/stores/intelStore";
+import type { EntityType } from "@/stores/intelStore";
 import {
   actorMeta,
   malwareMeta,
@@ -42,6 +42,7 @@ import type {
   TTP,
 } from "@/api/types";
 import styles from "./EntityLinkedMarkdown.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   text: string;
@@ -139,7 +140,7 @@ export function EntityLinkedMarkdown({
   readOnly = false,
 }: Props) {
   const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
   const { data: scanned } = useEntityScan(text, enabled && !givenMatches);
   const matches = givenMatches ?? scanned;
 
@@ -228,8 +229,10 @@ export function EntityLinkedMarkdown({
                   return;
                 }
                 if (href) {
+                  // A plain click opens the profile in a side panel; modified clicks fall through to the real href (the full page).
                   e.preventDefault();
-                  navigate(href);
+                  const id = href.split("?")[0].split("/").pop() ?? "";
+                  openEntityPanel(entityType, id, entityByHref.get(href)?.name || entityByHref.get(href)?.value);
                 }
               }}
             >
@@ -258,7 +261,7 @@ export function EntityLinkedMarkdown({
         );
       },
     }),
-    [navigate, openPopoverFor, readOnly],
+    [navigate, openPopoverFor, readOnly, openEntityPanel, entityByHref],
   );
 
   return (
@@ -276,8 +279,7 @@ export function EntityLinkedMarkdown({
             const { entity } = popover;
             setPopover(null);
             if (readOnly) return;
-            selectEntity(entity.type as EntityType, entity.id, entity.value);
-            navigate("/workbench/explore");
+            openEntityPanel(entity.type as EntityType, entity.id, entity.value);
           }}
           readOnly={readOnly}
         />

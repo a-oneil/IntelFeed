@@ -21,7 +21,8 @@ asks one question per entry — *does this continue a story we already have?*
             ``thread_seed_similarity``, from ``thread_min_sources`` distinct
             outlets, is a new story. Two articles from one outlet is not.
     echo    a joining article that is ``thread_duplicate_similarity`` close to an
-            earlier member and introduces no entity the thread lacks is a
+            earlier member, published within ``ECHO_MAX_DAYS`` of it, and names
+            no actor, malware or CVE that member and the thread lack is a
             re-report. It is kept, attributed to the article it echoes, and
             folded under that article.
 
@@ -74,6 +75,20 @@ THREAD_FANOUT = 5
 # the cap the outlet contributes nothing further, in any role.
 SAME_SOURCE_LIMIT = 3
 
+# In a large story the limit is a share of the story instead, so a long story's
+# busiest outlet can keep joining it (a two-week story of 47 articles from 25
+# outlets can have five from one outlet). An outlet may hold this share of a
+# thread's articles, and never fewer than ``SAME_SOURCE_LIMIT``. A small thread is still bounded at three, which is
+# what stops an errata series: a thread of one outlet's bulletins never gets
+# large enough for the share to exceed it.
+SAME_SOURCE_SHARE = 0.15
+
+
+def source_limit(entry_count: int) -> int:
+    """Most articles one outlet may have in a thread of this size."""
+    return max(SAME_SOURCE_LIMIT, int(entry_count * SAME_SOURCE_SHARE))
+
+
 # The join test is deliberately two-sided. Nearest-member alone is single-link
 # clustering, which chains: A resembles B, B resembles C, and the thread walks
 # away from its own subject one hop at a time. Requiring the article to also sit
@@ -124,6 +139,36 @@ ROUNDUP_MIN_OVERLAP = 0.25
 # the members are entity-dense and no single entity reaches this share of them,
 # they are installments of a format rather than coverage of one event.
 ROUNDUP_SEED_SHARE = 0.4
+
+# A digest names far more things than any one story does, and shares only a few
+# of them with the thread its lead item resembles: Risky Bulletin names 41
+# entities and shares 5 with the story it was filed under. The roundup test
+# above cannot see that, because it divides by the smaller side and a thread
+# keeps only 12 key entities. So an article this entity-dense must share this
+# share of *its own* entities with the thread. 7% of threaded articles name 15
+# or more entities, and most of those are long technical reports about one
+# subject, which clear the share easily.
+DIGEST_MIN_ENTITIES = 15
+DIGEST_MIN_OVERLAP = 0.15
+
+# Digests that say so in the headline. They never join or seed a thread: the
+# embedding covers the title and the opening of the body, which for a digest is
+# its lead item only, so it lands in whichever story that item belongs to.
+DIGEST_TITLE_RE = (
+    r"(week in review|weekly (recap|roundup|round-up|update|summary|bulletin|digest|wrap)|this week in"
+    r"|\mroundup\M|round-up|newsletter|risky bulletin|month in review|daily (recap|brief|digest)"
+    r"|\mdigest\M|top stories|news wrap)"
+)
+
+# A re-report repeats an article within days. The same similarity weeks later
+# is a new article about the same subject: two Chrome zero-day releases a month
+# apart sit at 0.99 cosine.
+ECHO_MAX_DAYS = 3
+
+# Entity types that say which event an article is about. A product, a tool or a
+# technique is shared by unrelated stories; an actor, a malware family or a CVE
+# rarely is.
+STRONG_IDENTITY_TYPES = ("threat_actor", "malware", "cve")
 
 # Publisher advisory rows. AusCERT files one "package: CVSS (Max): 7.5" bulletin
 # per package and Red Hat one RHSA-YYYY:NNNNN erratum per build — 16% of a
@@ -179,7 +224,11 @@ async def _unique_slug(db: AsyncSession, base: str) -> str:
     taken = set(
         (
             await db.execute(
-                text("SELECT slug FROM story_threads WHERE slug = :s OR slug LIKE :p"),
+                # Addresses stories used to have are taken too: they still open those stories.
+                text(
+                    "SELECT slug FROM story_threads WHERE slug = :s OR slug LIKE :p "
+                    "UNION SELECT slug FROM story_thread_slugs WHERE slug = :s OR slug LIKE :p"
+                ),
                 {"s": slug, "p": f"{slug}-%"},
             )
         )
@@ -195,28 +244,83 @@ async def _unique_slug(db: AsyncSession, base: str) -> str:
     return f"{slug}-{uuid.uuid4().hex[:6]}"
 
 
+async def retitle_slug(db: AsyncSession, thread_id: uuid.UUID, title: str) -> str | None:
+    """Make the thread's address follow its title. Returns the new slug, or None when it already fits.
+
+    A thread is addressed by the slug made from its opening headline until a
+    title is written for it. The old slug goes to ``story_thread_slugs`` so a
+    link made under it still opens the thread, and the Threats board's
+    decision on the story (keyed by slug) moves with it.
+    """
+    old = (await db.execute(text("SELECT slug FROM story_threads WHERE id = :t"), {"t": thread_id})).scalar()
+    base = slugify(title)
+    # The suffixes _unique_slug adds (a number, or six hex characters as a last resort) still fit.
+    if old is None or old == base or re.fullmatch(re.escape(base) + r"-(\d+|[0-9a-f]{6})", old):
+        return None
+    # A title that came back to one the thread had before takes that address again.
+    await db.execute(
+        text("DELETE FROM story_thread_slugs WHERE thread_id = :t AND slug = :s"), {"t": thread_id, "s": base}
+    )
+    new = await _unique_slug(db, title)
+    await db.execute(
+        text(
+            "INSERT INTO story_thread_slugs (slug, thread_id) VALUES (:s, :t) "
+            "ON CONFLICT (slug) DO UPDATE SET thread_id = EXCLUDED.thread_id"
+        ),
+        {"s": old, "t": thread_id},
+    )
+    await db.execute(text("UPDATE story_threads SET slug = :s WHERE id = :t"), {"s": new, "t": thread_id})
+    await db.execute(
+        text(
+            """
+            UPDATE threat_board_state SET entity_key = :new
+            WHERE entity_type = 'story' AND entity_key = :old
+              AND NOT EXISTS (
+                  SELECT 1 FROM threat_board_state x WHERE x.entity_type = 'story' AND x.entity_key = :new
+              )
+            """
+        ),
+        {"new": new, "old": old},
+    )
+    return new
+
+
 async def ambient_entities(
     db: AsyncSession,
     cutoff: datetime,
     max_share: float = AMBIENT_ENTITY_SHARE,
     min_window: int = AMBIENT_MIN_WINDOW,
+    min_body: int = 0,
 ) -> set:
-    """Entities too common in the window to mean anything as a shared identity."""
-    total = (
-        await db.execute(
-            text(
-                """
-                SELECT COUNT(*) FROM entries e
-                JOIN entry_embeddings ee ON ee.entry_id = e.id
-                WHERE e.published_at >= :cutoff
-                """
-            ),
-            {"cutoff": cutoff},
+    """Entities too common in the window to mean anything as a shared identity.
+
+    Both sides of the share are counted over the articles a pass can thread
+    (``min_body`` long, not a bulletin row). Template rows are most of a
+    window, so counting them too would set the ceiling far too high.
+    """
+    # The eligible articles are found once and the junction counts run over
+    # their ids, so each article's text is read once, not once per linked entity.
+    ids = list(
+        (
+            await db.execute(
+                text(
+                    """
+                    SELECT e.id FROM entries e
+                    JOIN entry_embeddings ee ON ee.entry_id = e.id
+                    WHERE e.published_at >= :cutoff
+                      AND length(COALESCE(e.content_text, e.summary, '')) >= :min_body
+                      AND e.title !~* :bulletin_re
+                    """
+                ),
+                {"cutoff": cutoff, "min_body": min_body, "bulletin_re": BULLETIN_TITLE_RE},
+            )
         )
-    ).scalar() or 0
-    if total < min_window:
+        .scalars()
+        .all()
+    )
+    if len(ids) < min_window:
         return set()
-    ceiling = max(3, int(total * max_share))
+    ceiling = max(3, int(len(ids) * max_share))
     ambient: set[tuple[str, str]] = set()
     for etype, table, column in IDENTITY_JUNCTIONS:
         rows = await db.execute(
@@ -224,13 +328,12 @@ async def ambient_entities(
                 f"""
                 SELECT j.{column} AS entity_id, COUNT(*) AS n
                 FROM {table} j
-                JOIN entries e ON e.id = j.entry_id
-                WHERE e.published_at >= :cutoff
+                WHERE j.entry_id = ANY(:ids)
                 GROUP BY 1
                 HAVING COUNT(*) > :ceiling
                 """
             ),
-            {"cutoff": cutoff, "ceiling": ceiling},
+            {"ids": ids, "ceiling": ceiling},
         )
         for entity_id, _ in rows.all():
             ambient.add((etype, str(entity_id)))
@@ -294,6 +397,7 @@ async def _candidate_entries(
               AND e.published_at >= :cutoff
               AND length(COALESCE(e.content_text, e.summary, '')) >= :min_body
               AND e.title !~* :bulletin_re
+              AND e.title !~* :digest_re
               AND (
                     ee.threaded_checked_at IS NULL
                     -- Still inside its own gap window: the story it belongs to
@@ -313,6 +417,7 @@ async def _candidate_entries(
             "min_body": min_body,
             "gap_days": gap_days,
             "bulletin_re": BULLETIN_TITLE_RE,
+            "digest_re": DIGEST_TITLE_RE,
         },
     )
     return [dict(r) for r in rows.mappings().all()]
@@ -324,6 +429,7 @@ async def _nearest_threads(
     dormant_cutoff: datetime,
     gap_cutoff: datetime,
     source_key: str,
+    span_cutoff: datetime,
 ) -> list[dict]:
     """Open threads nearest this entry, with the two facts the join rules need.
 
@@ -345,6 +451,9 @@ async def _nearest_threads(
               AND t.status = 'open'
               AND (t.last_seen IS NULL OR t.last_seen >= :dormant_cutoff)
               AND (t.last_seen IS NULL OR t.last_seen >= :gap_cutoff)
+              -- A story has a length. Past it, more coverage of the subject
+              -- starts a new story.
+              AND (t.first_seen IS NULL OR t.first_seen >= :span_cutoff)
             ORDER BY t.centroid <=> ee.embedding
             LIMIT :fanout
             """
@@ -354,6 +463,7 @@ async def _nearest_threads(
             "dormant_cutoff": dormant_cutoff,
             "gap_cutoff": gap_cutoff,
             "source_key": source_key,
+            "span_cutoff": span_cutoff,
             "fanout": THREAD_FANOUT,
         },
     )
@@ -386,6 +496,7 @@ async def _nearest_unthreaded(
               AND e.published_at <= :ceiling
               AND length(COALESCE(e.content_text, e.summary, '')) >= :min_body
               AND e.title !~* :bulletin_re
+              AND e.title !~* :digest_re
             ORDER BY ee.embedding <=> anchor.embedding
             LIMIT :fanout
             """
@@ -397,6 +508,7 @@ async def _nearest_unthreaded(
             "fanout": SEED_FANOUT,
             "min_body": min_body,
             "bulletin_re": BULLETIN_TITLE_RE,
+            "digest_re": DIGEST_TITLE_RE,
         },
     )
     return [dict(r) for r in rows.mappings().all()]
@@ -417,7 +529,8 @@ async def _closest_member(db: AsyncSession, thread_id: uuid.UUID, entry_id: uuid
         text(
             """
             WITH anchor AS (SELECT embedding FROM entry_embeddings WHERE entry_id = :entry_id)
-            SELECT ste.entry_id, 1 - (ee.embedding <=> anchor.embedding) AS similarity
+            SELECT ste.entry_id, 1 - (ee.embedding <=> anchor.embedding) AS similarity,
+                   (SELECT e.published_at FROM entries e WHERE e.id = ste.entry_id) AS published_at
             FROM story_thread_entries ste
             JOIN entry_embeddings ee ON ee.entry_id = ste.entry_id
             CROSS JOIN anchor
@@ -582,6 +695,60 @@ def _is_roundup_join(entry_ents: set, thread_ents: set) -> bool:
     return shared / min(len(entry_ents), len(thread_ents)) < ROUNDUP_MIN_OVERLAP
 
 
+def _is_digest_join(entry_ents: set, thread_ents: set) -> bool:
+    """True when an entity-dense article shares too little of itself with the thread.
+
+    Measured against the article's own entities, not the smaller side: see
+    ``DIGEST_MIN_ENTITIES``.
+    """
+    if len(entry_ents) < DIGEST_MIN_ENTITIES:
+        return False
+    return len(entry_ents & thread_ents) / len(entry_ents) < DIGEST_MIN_OVERLAP
+
+
+def _of_types(ents: set, types: tuple[str, ...]) -> set:
+    return {e for e in ents if e[0] in types}
+
+
+def _different_vulnerability(entry_ents: set, thread_ents: set) -> bool:
+    """Both sides name CVEs and none in common, with no actor or malware shared.
+
+    Two vulnerability stories about one product read alike (separate Chrome
+    releases sit at 0.99 cosine) and share the product, so similarity and the
+    shared-entity bar both pass. The CVE is what tells them apart.
+    """
+    entry_cves = _of_types(entry_ents, ("cve",))
+    thread_cves = _of_types(thread_ents, ("cve",))
+    if not entry_cves or not thread_cves or entry_cves & thread_cves:
+        return False
+    return not (_of_types(entry_ents, ("threat_actor", "malware")) & thread_ents)
+
+
+def _is_echo(
+    similarity: float,
+    dup_sim: float,
+    entry_ents: set,
+    original_ents: set,
+    thread_ents: set,
+    entry_published: datetime | None,
+    original_published: datetime | None,
+) -> bool:
+    """A re-report: near-identical to an earlier article, days apart at most, naming no new actor, malware or CVE.
+
+    Judged against the article it repeats, not the thread's key entities: in a
+    big story almost every article names something outside those. Products,
+    tools and techniques are left out of "new": the extractor finds a different handful
+    of them in two copies of the same report.
+    """
+    if similarity < dup_sim:
+        return False
+    if entry_published and original_published:
+        if abs(entry_published - original_published) > timedelta(days=ECHO_MAX_DAYS):
+            return False
+    known = original_ents | thread_ents
+    return not _of_types(entry_ents - known, STRONG_IDENTITY_TYPES)
+
+
 def _is_roundup_seed(member_entities: list[set]) -> bool:
     """The same test across a candidate seed set, before a thread exists.
 
@@ -684,19 +851,32 @@ async def merge_overlapping(
     threshold = _knob("thread_merge_similarity", 0.90)
     shared_threshold = _knob("thread_merge_similarity_shared_entity", 0.85)
     gap_days = int(_knob("thread_gap_days", 7))
+    span_days = int(_knob("thread_max_span_days", 30))
     if ambient is None:
         window_days = int(_knob("thread_window_days", 21))
-        ambient = await ambient_entities(db, datetime.now(UTC) - timedelta(days=window_days))
+        ambient = await ambient_entities(
+            db,
+            datetime.now(UTC) - timedelta(days=window_days),
+            min_body=int(_knob("thread_min_body_chars", 400)),
+        )
     ambient_keys = sorted(f"{etype}:{eid}" for etype, eid in ambient)
     merged = 0
+    # Pairs the centroid test offered and the checks below refused. Without
+    # this the query would offer the same closest pair every round.
+    refused: list[str] = []
 
-    for _ in range(rounds):
+    # A refused pair does not use up a round, within reason.
+    for _ in range(rounds * 8):
+        if merged >= rounds:
+            break
         pair = (
             (
                 await db.execute(
                     text(
                         """
-                    SELECT a.id AS keep_id, b.id AS drop_id
+                    SELECT a.id AS keep_id, b.id AS drop_id,
+                           a.key_entities AS keep_entities, b.key_entities AS drop_entities,
+                           a.entry_count AS keep_count, b.entry_count AS drop_count
                     FROM story_threads a
                     JOIN story_threads b
                       ON a.id <> b.id
@@ -717,6 +897,10 @@ async def merge_overlapping(
                          THEN CAST(:shared_threshold AS float) ELSE CAST(:threshold AS float) END
                      AND b.first_seen <= a.last_seen + make_interval(days => :gap_days)
                      AND a.first_seen <= b.last_seen + make_interval(days => :gap_days)
+                     -- The merged story must fit inside one story's length.
+                     AND GREATEST(a.last_seen, b.last_seen) - LEAST(a.first_seen, b.first_seen)
+                         <= make_interval(days => :span_days)
+                     AND (a.id::text || ':' || b.id::text) <> ALL(CAST(:refused AS text[]))
                     ORDER BY a.centroid <=> b.centroid
                     LIMIT 1
                     """
@@ -729,6 +913,8 @@ async def merge_overlapping(
                         "min_shared": MERGE_SHARED_ENTITIES,
                         "ambient": ambient_keys,
                         "gap_days": gap_days,
+                        "span_days": span_days,
+                        "refused": refused,
                     },
                 )
             )
@@ -739,9 +925,50 @@ async def merge_overlapping(
             break
 
         keep_id, drop_id = pair["keep_id"], pair["drop_id"]
+        if _merge_refused(pair, ambient):
+            refused.append(f"{keep_id}:{drop_id}")
+            continue
         await db.execute(
             text("UPDATE story_thread_entries SET thread_id = :keep WHERE thread_id = :drop"),
             {"keep": keep_id, "drop": drop_id},
+        )
+        await _carry_reader_state(db, keep_id, drop_id)
+        # The folded thread's address, and any it had before, now open the survivor.
+        await db.execute(
+            text("UPDATE story_thread_slugs SET thread_id = :keep WHERE thread_id = :drop"),
+            {"keep": keep_id, "drop": drop_id},
+        )
+        await db.execute(
+            text(
+                "INSERT INTO story_thread_slugs (slug, thread_id) "
+                "SELECT slug, :keep FROM story_threads WHERE id = :drop ON CONFLICT (slug) DO NOTHING"
+            ),
+            {"keep": keep_id, "drop": drop_id},
+        )
+        # The Threats board decision (keyed by slug) follows the story too. When
+        # both halves have one, the survivor's stands and the other is removed.
+        await db.execute(
+            text(
+                """
+                UPDATE threat_board_state b SET entity_key = k.slug
+                FROM story_threads k, story_threads d
+                WHERE k.id = :keep AND d.id = :drop
+                  AND b.entity_type = 'story' AND b.entity_key = d.slug
+                  AND NOT EXISTS (
+                      SELECT 1 FROM threat_board_state x WHERE x.entity_type = 'story' AND x.entity_key = k.slug
+                  )
+                """
+            ),
+            {"keep": keep_id, "drop": drop_id},
+        )
+        await db.execute(
+            text(
+                """
+                DELETE FROM threat_board_state
+                WHERE entity_type = 'story' AND entity_key = (SELECT slug FROM story_threads WHERE id = :drop)
+                """
+            ),
+            {"drop": drop_id},
         )
         await db.execute(text("DELETE FROM story_threads WHERE id = :drop"), {"drop": drop_id})
         # One story, one opening article: whichever of the two came first.
@@ -779,6 +1006,144 @@ async def merge_overlapping(
         merged += 1
 
     return merged
+
+
+async def promote_stronger_echoes(db: AsyncSession) -> list[uuid.UUID]:
+    """Swap a re-report with the article it repeats when the re-report scores higher.
+
+    Whichever of two near-identical articles arrives first is the listed one
+    and the other is folded under it. A folded article is left out of the
+    story's score and out of the timeline writer's input, so when the later
+    copy is the stronger report (a 9.3 folded under a 6.8) the story is ranked
+    and written from the weaker one. Scores are set after an article joins,
+    which is why this runs on every pass and not at join time.
+
+    The opening article is never folded: it is the answer to "who reported
+    first". Returns the threads changed.
+    """
+    rows = (
+        (
+            await db.execute(
+                text(
+                    """
+                    SELECT DISTINCT ON (o.id) s.thread_id, s.entry_id AS strong, o.entry_id AS weak
+                    FROM story_thread_entries s
+                    JOIN story_thread_entries o
+                      ON o.entry_id = s.duplicate_of_entry_id AND o.thread_id = s.thread_id
+                    JOIN story_threads t ON t.id = s.thread_id AND t.status = 'open'
+                    JOIN entries se ON se.id = s.entry_id
+                    JOIN entries oe ON oe.id = o.entry_id
+                    WHERE s.role = 'echo' AND o.role = 'beat'
+                      AND COALESCE(se.priority_raw, 0) > COALESCE(oe.priority_raw, 0)
+                    ORDER BY o.id, se.priority_raw DESC, s.entry_id
+                    """
+                )
+            )
+        )
+        .mappings()
+        .all()
+    )
+    for row in rows:
+        params = {"t": row["thread_id"], "strong": row["strong"], "weak": row["weak"]}
+        # Other re-reports of the weaker article now repeat the stronger one.
+        await db.execute(
+            text(
+                "UPDATE story_thread_entries SET duplicate_of_entry_id = :strong "
+                "WHERE thread_id = :t AND duplicate_of_entry_id = :weak AND entry_id <> :strong"
+            ),
+            params,
+        )
+        await db.execute(
+            text(
+                "UPDATE story_thread_entries SET role = 'beat', duplicate_of_entry_id = NULL "
+                "WHERE thread_id = :t AND entry_id = :strong"
+            ),
+            params,
+        )
+        await db.execute(
+            text(
+                "UPDATE story_thread_entries SET role = 'echo', duplicate_of_entry_id = :strong "
+                "WHERE thread_id = :t AND entry_id = :weak"
+            ),
+            params,
+        )
+    return list({row["thread_id"] for row in rows})
+
+
+def _key_entity_set(key_entities, ambient: set) -> set:
+    return {(e.get("entity_type"), e.get("entity_id")) for e in (key_entities or [])} - ambient
+
+
+def _merge_refused(pair, ambient: set) -> bool:
+    """The checks an article faces when it joins, applied to a whole thread being folded in.
+
+    Close centroids alone say two threads are about the same *kind* of thing
+    (many stories about one tool, or weekly KEV additions), not the same story.
+
+    Refused when the two threads are entity-dense and barely overlap (two
+    catalogs), when they name different CVEs and share no actor or malware
+    (two vulnerabilities in one product), or when the survivor is a large
+    story and both name actors, malware or CVEs but none in common.
+
+    The per-outlet limit is not applied here. A thread that exists was started
+    by at least two outlets, so folding it in is not one publisher's series
+    chaining, and refusing on outlet counts would leave real stories split in two.
+    """
+    keep_ents = _key_entity_set(pair["keep_entities"], ambient)
+    drop_ents = _key_entity_set(pair["drop_entities"], ambient)
+    if _is_roundup_join(drop_ents, keep_ents) or _different_vulnerability(drop_ents, keep_ents):
+        return True
+    if int(pair["keep_count"] or 0) >= ENTITY_REQUIRED_ABOVE:
+        keep_strong = _of_types(keep_ents, STRONG_IDENTITY_TYPES)
+        drop_strong = _of_types(drop_ents, STRONG_IDENTITY_TYPES)
+        # A folded thread that names none (a wave of entity-less follow-ups)
+        # has nothing to disagree with.
+        if keep_strong and drop_strong and not (keep_strong & drop_strong):
+            return True
+    return False
+
+
+async def _carry_reader_state(db: AsyncSession, keep_id: uuid.UUID, drop_id: uuid.UUID) -> None:
+    """Move what analysts put on a folded thread onto the survivor.
+
+    Stars and bookmarks are OR'd with any the analyst already has on the
+    survivor, and the earlier of the two opened stamps is kept, so the "N new"
+    count covers everything the analyst has not seen in either half. Tags move
+    unless the survivor already carries the same assignment. Notes follow the
+    story. Without this the delete below would cascade the states and tags
+    away and leave the notes pointing at nothing. Public share links move
+    too, so a link someone already sent keeps opening the story.
+    """
+    params = {"keep": keep_id, "drop": drop_id}
+    await db.execute(
+        text(
+            """
+            INSERT INTO user_thread_states (id, user_id, thread_id, last_opened_at, is_starred, is_bookmarked)
+            SELECT gen_random_uuid(), user_id, :keep, last_opened_at, is_starred, is_bookmarked
+            FROM user_thread_states WHERE thread_id = :drop
+            ON CONFLICT (user_id, thread_id) DO UPDATE SET
+                is_starred = user_thread_states.is_starred OR EXCLUDED.is_starred,
+                is_bookmarked = user_thread_states.is_bookmarked OR EXCLUDED.is_bookmarked,
+                last_opened_at = CASE
+                    WHEN user_thread_states.last_opened_at IS NULL OR EXCLUDED.last_opened_at IS NULL THEN NULL
+                    ELSE LEAST(user_thread_states.last_opened_at, EXCLUDED.last_opened_at)
+                END
+            """
+        ),
+        params,
+    )
+    await db.execute(
+        text(
+            """
+            INSERT INTO thread_tags (id, thread_id, tag_id, user_id)
+            SELECT gen_random_uuid(), :keep, tag_id, user_id FROM thread_tags WHERE thread_id = :drop
+            ON CONFLICT ON CONSTRAINT uq_thread_tags_thread_tag_user DO NOTHING
+            """
+        ),
+        params,
+    )
+    await db.execute(text("UPDATE notes SET thread_id = :keep WHERE thread_id = :drop"), params)
+    await db.execute(text("UPDATE shared_threads SET thread_id = :keep WHERE thread_id = :drop"), params)
 
 
 async def prune_threads(db: AsyncSession, since: datetime, limit: int = 200) -> dict:
@@ -853,6 +1218,7 @@ async def assign_entries(db: AsyncSession, limit: int = 500, new_only: bool = Fa
     min_entries = int(_knob("thread_min_entries", 3))
     min_sources = int(_knob("thread_min_sources", 2))
     gap_days = int(_knob("thread_gap_days", 7))
+    span_days = int(_knob("thread_max_span_days", 30))
     min_body = int(_knob("thread_min_body_chars", 400))
 
     now = datetime.now(UTC)
@@ -866,7 +1232,7 @@ async def assign_entries(db: AsyncSession, limit: int = 500, new_only: bool = Fa
 
     touched: set[uuid.UUID] = set()
     claimed_in_pass: set[uuid.UUID] = set()
-    ambient = await ambient_entities(db, cutoff)
+    ambient = await ambient_entities(db, cutoff, min_body=min_body)
     entity_map = {
         entry_id: ents - ambient for entry_id, ents in (await entry_entities(db, [c["id"] for c in candidates])).items()
     }
@@ -884,34 +1250,58 @@ async def assign_entries(db: AsyncSession, limit: int = 500, new_only: bool = Fa
         # A story is bursty. An article three weeks after the thread's last one
         # is a new story about an old subject, not the same story continuing.
         gap_cutoff = (entry["published_at"] or now) - timedelta(days=gap_days)
+        span_cutoff = (entry["published_at"] or now) - timedelta(days=span_days)
 
-        for thread in await _nearest_threads(db, entry, dormant_cutoff, gap_cutoff, entry_source):
-            thread_ents = {
-                (e.get("entity_type"), e.get("entity_id")) for e in (thread.get("key_entities") or [])
-            } - ambient
-            shares_entity = bool(entry_ents & thread_ents)
-            # Past this size a thread has accumulated enough vocabulary to look
-            # similar to every article in its field, so similarity alone is not
-            # enough: from here on a joining article must share an entity.
-            if not shares_entity and int(thread["entry_count"] or 0) >= ENTITY_REQUIRED_ABOVE:
-                continue
+        for thread in await _nearest_threads(db, entry, dormant_cutoff, gap_cutoff, entry_source, span_cutoff):
+            thread_ents = _key_entity_set(thread.get("key_entities"), ambient)
+            shared = entry_ents & thread_ents
             # Entity-dense on both sides but barely overlapping: a catalog,
             # not a continuation.
             if _is_roundup_join(entry_ents, thread_ents):
                 continue
+            # A digest: names a great deal and shares little of it.
+            if _is_digest_join(entry_ents, thread_ents):
+                continue
+            # Another vulnerability in the same product.
+            if _different_vulnerability(entry_ents, thread_ents):
+                continue
             # One outlet's own back catalog. Past the cap it contributes
             # nothing further, not even as an echo: an echo exemption let six
             # unrelated Red Hat errata chain into one story.
-            if int(thread["same_source_members"] or 0) >= SAME_SOURCE_LIMIT:
+            if int(thread["same_source_members"] or 0) >= source_limit(int(thread["entry_count"] or 0)):
+                continue
+            centroid_similarity = float(thread["similarity"] or 0)
+            # Past this size a thread has accumulated enough vocabulary to look
+            # similar to every article in its field, and its key entities are
+            # mostly the field's tools and products. From here on only a shared
+            # actor, malware family or CVE earns the lower bar; anything else
+            # has to be near-identical to an article already in the story.
+            if int(thread["entry_count"] or 0) >= ENTITY_REQUIRED_ABOVE:
+                evidence = bool(_of_types(shared, STRONG_IDENTITY_TYPES))
+            else:
+                evidence = bool(shared)
+            required = join_sim if evidence else join_sim_no_entity
+            # The centroid test first: it needs no query, and it turns away
+            # most candidates before the closest-article lookup.
+            if centroid_similarity < required - CENTROID_MARGIN:
                 continue
             closest = await _closest_member(db, thread["id"], entry["id"])
             similarity = float(closest["similarity"] or 0) if closest else 0.0
-            centroid_similarity = float(thread["similarity"] or 0)
-            required = join_sim if shares_entity else join_sim_no_entity
-            if similarity < required or centroid_similarity < required - CENTROID_MARGIN:
+            if similarity < required:
                 continue
 
-            is_echo = similarity >= dup_sim and not (entry_ents - thread_ents)
+            is_echo = False
+            if similarity >= dup_sim:
+                original_ents = (await entry_entities(db, [closest["entry_id"]])).get(closest["entry_id"], set())
+                is_echo = _is_echo(
+                    similarity,
+                    dup_sim,
+                    entry_ents,
+                    original_ents - ambient,
+                    thread_ents,
+                    entry["published_at"],
+                    closest["published_at"],
+                )
 
             role, duplicate_of = ("echo", closest["entry_id"]) if is_echo else ("beat", None)
 
@@ -930,9 +1320,19 @@ async def assign_entries(db: AsyncSession, limit: int = 500, new_only: bool = Fa
         seed_floor = anchor_at - timedelta(days=gap_days)
         seed_ceiling = anchor_at + timedelta(days=gap_days)
         nearby = await _nearest_unthreaded(db, entry["id"], max(cutoff, seed_floor), seed_ceiling, min_body)
+        close = [n for n in nearby if n["id"] not in claimed_in_pass and float(n["similarity"] or 0) >= seed_sim]
+        if len(close) + 1 < min_entries:
+            # Too few neighbors to start a story, whatever they name.
+            stats["unthreaded"] += 1
+            continue
+        member_ents = {
+            entry_id: ents - ambient for entry_id, ents in (await entry_entities(db, [n["id"] for n in close])).items()
+        }
         neighbors = _cap_by_source(
             entry,
-            [n for n in nearby if n["id"] not in claimed_in_pass and float(n["similarity"] or 0) >= seed_sim],
+            # A neighbor about a different vulnerability is a different story,
+            # however alike the two read.
+            [n for n in close if not _different_vulnerability(member_ents.get(n["id"], set()), entry_ents)],
         )
         members = [entry, *neighbors]
         source_counts = Counter(_source_key(m.get("url"), m.get("feed_id")) for m in members)
@@ -944,10 +1344,6 @@ async def assign_entries(db: AsyncSession, limit: int = 500, new_only: bool = Fa
             stats["unthreaded"] += 1
             continue
 
-        member_ents = {
-            entry_id: ents - ambient
-            for entry_id, ents in (await entry_entities(db, [n["id"] for n in neighbors])).items()
-        }
         # Entity-dense, entity-disjoint: installments of a format rather than
         # coverage of one event.
         if _is_roundup_seed([entry_ents, *(member_ents.get(n["id"], set()) for n in neighbors)]):
@@ -959,7 +1355,15 @@ async def assign_entries(db: AsyncSession, limit: int = 500, new_only: bool = Fa
         claimed_in_pass.add(entry["id"])
         for neighbor in neighbors:
             similarity = float(neighbor["similarity"] or 0)
-            is_echo = similarity >= dup_sim and not (member_ents.get(neighbor["id"], set()) - entry_ents)
+            is_echo = _is_echo(
+                similarity,
+                dup_sim,
+                member_ents.get(neighbor["id"], set()),
+                entry_ents,
+                set(),
+                neighbor["published_at"],
+                entry["published_at"],
+            )
             await _add_member(
                 db,
                 thread_id,
@@ -981,6 +1385,11 @@ async def assign_entries(db: AsyncSession, limit: int = 500, new_only: bool = Fa
         stats["seeded"] += 1
 
     stats["merged"] = await merge_overlapping(db, touched=touched, ambient=ambient)
+
+    # Rescored since they joined: a re-report that now outscores its original takes its place.
+    promoted = await promote_stronger_echoes(db)
+    touched.update(promoted)
+    stats["promoted"] = len(promoted)
 
     # Every candidate has now been looked at, threaded or not. Without this the
     # next pass re-offers the same articles and never reaches the rest of the
@@ -1140,27 +1549,56 @@ async def list_threads(
     status: str = "open",
     limit: int = 40,
     q: str | None = None,
+    starred: bool | None = None,
+    bookmarked: bool | None = None,
+    tag_id: uuid.UUID | None = None,
 ) -> list[dict]:
     """Threads for the reading surfaces, most recently active first.
+
+    ``word_count`` is the sum of the members' word counts: the story's read
+    time, which the read-time sorts place it by.
 
     ``top_score`` is the priority score of the best non-echo member, read or
     not, so reading an article never changes the story's score. ``top_raw`` is
     that member's raw signal sum, which the queue ranks by, and ``top_entry_id``
-    is that member. ``unread_count`` counts every unread member including
-    echoes, since those are the rows the thread folds; ``unread_beats`` counts
+    is that member. ``top_unread_*`` describe the strongest unread non-echo
+    member in a feed the reader can see (id, title, outlet, score): the article
+    a row names as what is new. ``unread_count`` counts every unread member including
+    echoes, since those are the rows the thread folds, but only members in feeds
+    the reader can see; ``unread_beats`` counts
     the unread non-echo ones, which decide whether the thread gets a queue row.
 
     ``q`` filters on title, for the pickers that need to *find* a named story
     rather than read the most recent ones — following one onto a campaign, say.
+
+    ``starred``, ``bookmarked`` and ``tag_id`` keep only the threads this
+    reader starred, bookmarked or tagged (a tag counts when the reader can see
+    it: a global tag's shared row or their own personal one). A visitor has
+    none of those, so any of them returns nothing. Every row carries the
+    reader's ``is_starred`` / ``is_bookmarked`` flags and the thread's
+    ``tags`` as the reader sees them.
     """
     from app.core.public_access import viewer_is_anonymous
 
     visitor = viewer_is_anonymous()
+    if visitor and (starred is not None or bookmarked is not None or tag_id is not None):
+        return []
     needle = q.strip().lower() if visitor and q and q.strip() else None
     if visitor:
         # Filtering drops threads, so read past the page; the title match
         # happens after the rebuild.
         q, limit, page = None, max(limit * 3, 120), limit
+    # Unread counts cover only members in feeds this reader can see. A member
+    # from a feed they don't follow is never shown to them and can't be marked
+    # read (mark-all-read is scoped to the same feeds), so counting it would
+    # keep the story unread forever. A visitor's rows are rebuilt from visible
+    # members below, so they need no filter here.
+    feed_ids: list[uuid.UUID] | None = None
+    if not visitor:
+        from app.services.feed_visibility import subscriptions_enabled, visible_feed_ids_query
+
+        feed_query = visible_feed_ids_query(user_id, enabled=await subscriptions_enabled(db), include_muted=True)
+        feed_ids = [row[0] for row in (await db.execute(feed_query)).all()]
     rows = await db.execute(
         text(
             """
@@ -1168,8 +1606,11 @@ async def list_threads(
                    t.echo_count, t.first_seen, t.last_seen, t.peak_at, t.key_entities,
                    t.narrated_at,
                    uts.last_opened_at,
+                   COALESCE(uts.is_starred, false) AS is_starred,
+                   COALESCE(uts.is_bookmarked, false) AS is_bookmarked,
                    m.unread_count, m.unread_beats, m.top_score, m.top_raw, m.top_entry_id,
-                   m.new_since_opened, m.entry_ids
+                   m.top_unread_entry_id, m.top_unread_title, m.top_unread_source, m.top_unread_score,
+                   m.new_since_opened, m.entry_ids, m.word_count
             FROM (
                 SELECT id, slug, title, summary, status, entry_count, source_count,
                        echo_count, first_seen, last_seen, peak_at, key_entities,
@@ -1177,26 +1618,72 @@ async def list_threads(
                 FROM story_threads
                 WHERE (:status = 'any' OR status = :status)
                   AND (CAST(:q AS text) IS NULL OR title ILIKE CAST(:q AS text))
+                  AND (
+                      CAST(:starred AS boolean) IS NULL
+                      OR COALESCE((
+                          SELECT s.is_starred FROM user_thread_states s
+                          WHERE s.thread_id = story_threads.id AND s.user_id = :user_id
+                      ), false) = CAST(:starred AS boolean)
+                  )
+                  AND (
+                      CAST(:bookmarked AS boolean) IS NULL
+                      OR COALESCE((
+                          SELECT s.is_bookmarked FROM user_thread_states s
+                          WHERE s.thread_id = story_threads.id AND s.user_id = :user_id
+                      ), false) = CAST(:bookmarked AS boolean)
+                  )
+                  AND (
+                      CAST(:tag_id AS uuid) IS NULL
+                      OR EXISTS (
+                          SELECT 1 FROM thread_tags tt
+                          JOIN tags g ON g.id = tt.tag_id
+                          WHERE tt.thread_id = story_threads.id
+                            AND tt.tag_id = CAST(:tag_id AS uuid)
+                            AND (tt.user_id = :user_id OR (tt.user_id IS NULL AND g.is_global))
+                      )
+                  )
                 ORDER BY last_seen DESC NULLS LAST
                 LIMIT :limit
             ) t
             LEFT JOIN user_thread_states uts ON uts.thread_id = t.id AND uts.user_id = :user_id
             JOIN LATERAL (
-                SELECT COUNT(*) FILTER (WHERE ues.is_read IS NOT TRUE) AS unread_count,
+                SELECT COUNT(*) FILTER (WHERE ues.is_read IS NOT TRUE AND v.visible) AS unread_count,
                        COUNT(*) FILTER (
-                           WHERE ues.is_read IS NOT TRUE AND ste.role <> 'echo'
+                           WHERE ues.is_read IS NOT TRUE AND v.visible AND ste.role <> 'echo'
                        ) AS unread_beats,
                        MAX(e.priority_score) FILTER (WHERE ste.role <> 'echo') AS top_score,
                        MAX(e.priority_raw) FILTER (WHERE ste.role <> 'echo') AS top_raw,
                        (ARRAY_AGG(e.id ORDER BY e.priority_raw DESC NULLS LAST)
                         FILTER (WHERE ste.role <> 'echo'))[1] AS top_entry_id,
+                       (ARRAY_AGG(e.id
+                                  ORDER BY e.priority_raw DESC NULLS LAST, e.published_at DESC NULLS LAST)
+                        FILTER (WHERE ues.is_read IS NOT TRUE AND v.visible AND ste.role <> 'echo'))[1]
+                           AS top_unread_entry_id,
+                       (ARRAY_AGG(e.title
+                                  ORDER BY e.priority_raw DESC NULLS LAST, e.published_at DESC NULLS LAST)
+                        FILTER (WHERE ues.is_read IS NOT TRUE AND v.visible AND ste.role <> 'echo'))[1]
+                           AS top_unread_title,
+                       (ARRAY_AGG(ste.source_key
+                                  ORDER BY e.priority_raw DESC NULLS LAST, e.published_at DESC NULLS LAST)
+                        FILTER (WHERE ues.is_read IS NOT TRUE AND v.visible AND ste.role <> 'echo'))[1]
+                           AS top_unread_source,
+                       (ARRAY_AGG(e.priority_score
+                                  ORDER BY e.priority_raw DESC NULLS LAST, e.published_at DESC NULLS LAST)
+                        FILTER (WHERE ues.is_read IS NOT TRUE AND v.visible AND ste.role <> 'echo'))[1]
+                           AS top_unread_score,
                        COUNT(*) FILTER (
                            WHERE uts.last_opened_at IS NULL OR ste.added_at > uts.last_opened_at
                        ) AS new_since_opened,
-                       ARRAY_AGG(e.id) AS entry_ids
+                       ARRAY_AGG(e.id) AS entry_ids,
+                       COALESCE(SUM(e.word_count), 0) AS word_count
                 FROM story_thread_entries ste
                 JOIN entries e ON e.id = ste.entry_id
                 LEFT JOIN user_entry_states ues ON ues.entry_id = e.id AND ues.user_id = :user_id
+                CROSS JOIN LATERAL (
+                    SELECT (
+                        CAST(:feed_ids AS uuid[]) IS NULL OR e.feed_id = ANY(CAST(:feed_ids AS uuid[]))
+                    ) AS visible
+                ) v
                 WHERE ste.thread_id = t.id
             ) m ON true
             ORDER BY t.last_seen DESC NULLS LAST
@@ -1206,10 +1693,20 @@ async def list_threads(
             "user_id": user_id,
             "status": status,
             "limit": limit,
+            "feed_ids": feed_ids,
             "q": f"%{q.strip()}%" if q and q.strip() else None,
+            "starred": starred,
+            "bookmarked": bookmarked,
+            "tag_id": tag_id,
         },
     )
     out = [dict(r) for r in rows.mappings().all()]
+    if not visitor:
+        from app.services.thread_tags import load_thread_tags
+
+        tags = await load_thread_tags(db, [r["id"] for r in out], user_id)
+        for r in out:
+            r["tags"] = tags.get(r["id"], [])
     if visitor:
         out = await visitor_thread_rows(db, out)
         if needle:
@@ -1273,6 +1770,7 @@ async def visitor_thread_rows(db: AsyncSession, rows: list[dict]) -> list[dict]:
                 "echo_count": seen["echo_count"],
                 "first_seen": seen["first_seen"],
                 "last_seen": seen["last_seen"],
+                "word_count": seen["word_count"],
                 "peak_at": None,
                 "key_entities": [
                     chip
@@ -1282,6 +1780,8 @@ async def visitor_thread_rows(db: AsyncSession, rows: list[dict]) -> list[dict]:
                 "unread_count": visible,
                 "unread_beats": seen["beat_count"],
                 "new_since_opened": 0,
+                # A visitor has no read state, so no article is "the new one".
+                "top_unread_entry_id": None,
             }
         )
     return shaped
@@ -1295,21 +1795,34 @@ def _as_uuid(value) -> uuid.UUID | None:
 
 
 async def get_thread(db: AsyncSession, slug: str, user_id: uuid.UUID) -> dict | None:
-    """One thread by its slug, or by the alias visitors see (``t-<id hex>``)."""
+    """One thread by its slug, a slug it used to have, or the alias visitors see (``t-<id hex>``)."""
     alias = _VISITOR_SLUG.match(slug)
     rows = await db.execute(
         text(
             """
-            SELECT t.*, uts.last_opened_at
+            SELECT t.*, uts.last_opened_at,
+                   COALESCE(uts.is_starred, false) AS is_starred,
+                   COALESCE(uts.is_bookmarked, false) AS is_bookmarked
             FROM story_threads t
             LEFT JOIN user_thread_states uts ON uts.thread_id = t.id AND uts.user_id = :user_id
             WHERE t.slug = :slug OR t.id = CAST(:thread_id AS uuid)
+               -- An address the story had before a retitle or a merge.
+               OR t.id = (SELECT s.thread_id FROM story_thread_slugs s WHERE s.slug = :slug)
+            ORDER BY (t.slug = :slug) DESC
+            LIMIT 1
             """
         ),
         {"slug": slug, "user_id": user_id, "thread_id": str(uuid.UUID(alias.group(1))) if alias else None},
     )
     row = rows.mappings().first()
-    return dict(row) if row else None
+    if not row:
+        return None
+    out = dict(row)
+    if user_id is not None:
+        from app.services.thread_tags import load_thread_tags
+
+        out["tags"] = (await load_thread_tags(db, [out["id"]], user_id)).get(out["id"], [])
+    return out
 
 
 async def thread_members(db: AsyncSession, thread_id: uuid.UUID, user_id: uuid.UUID) -> list[dict]:
@@ -1318,7 +1831,7 @@ async def thread_members(db: AsyncSession, thread_id: uuid.UUID, user_id: uuid.U
             """
             SELECT ste.entry_id, ste.role, ste.similarity, ste.duplicate_of_entry_id, ste.source_key,
                    ste.added_at,
-                   e.title, e.url, e.published_at, e.priority_score, e.priority_raw,
+                   e.title, e.url, e.published_at, e.priority_score, e.priority_raw, e.feed_id,
                    COALESCE(f.title, '') AS feed_title,
                    COALESCE(ues.is_read, false) AS is_read
             FROM story_thread_entries ste
@@ -1471,3 +1984,71 @@ async def mark_opened(db: AsyncSession, thread_id: uuid.UUID, user_id: uuid.UUID
         {"id": uuid.uuid4(), "user_id": user_id, "thread_id": thread_id},
     )
     await db.commit()
+
+
+_TOGGLE_FLAGS = frozenset({"is_starred", "is_bookmarked"})
+
+
+async def toggle_flag(db: AsyncSession, thread_id: uuid.UUID, user_id: uuid.UUID, flag: str) -> bool:
+    """Flip this analyst's star or bookmark on the thread itself. Returns the new value.
+
+    The flag lives on the story, not on its members: starring a story stars
+    none of its articles.
+    """
+    if flag not in _TOGGLE_FLAGS:
+        raise ValueError(f"unknown thread flag {flag!r}")
+    result = await db.execute(
+        text(  # noqa: S608 — flag is checked against _TOGGLE_FLAGS above
+            f"""
+            INSERT INTO user_thread_states (id, user_id, thread_id, {flag})
+            VALUES (:id, :user_id, :thread_id, true)
+            ON CONFLICT (user_id, thread_id) DO UPDATE SET {flag} = NOT user_thread_states.{flag}
+            RETURNING {flag}
+            """
+        ),
+        {"id": uuid.uuid4(), "user_id": user_id, "thread_id": thread_id},
+    )
+    value = bool(result.scalar_one())
+    await db.commit()
+    return value
+
+
+async def thread_entities(db: AsyncSession, entry_ids: list[uuid.UUID]) -> list[dict]:
+    """Every entity linked to any of these member articles, with how many mention it.
+
+    Covers every entity type with an entry junction (``ENTITY_CONFIG``), not
+    only the identity types the sweeper clusters on. Sorted by member count,
+    then label. Entities are loaded through the ORM, so for a visitor the
+    visitor filter drops any they may not see; the caller passes only the
+    members the reader may see.
+    """
+    from sqlalchemy import func, select
+
+    from app.intelligence.correlation import ENTITY_CONFIG, _entity_label
+
+    if not entry_ids:
+        return []
+    out: list[dict] = []
+    for etype, (model, junction, fk_col) in ENTITY_CONFIG.items():
+        counts = dict(
+            (
+                await db.execute(
+                    select(fk_col, func.count(func.distinct(junction.entry_id)))
+                    .where(junction.entry_id.in_(entry_ids))
+                    .group_by(fk_col)
+                )
+            ).all()
+        )
+        if not counts:
+            continue
+        for entity in (await db.execute(select(model).where(model.id.in_(list(counts))))).scalars():
+            out.append(
+                {
+                    "entity_type": etype,
+                    "entity_id": str(entity.id),
+                    "label": _entity_label(etype, entity),
+                    "count": int(counts[entity.id]),
+                }
+            )
+    out.sort(key=lambda e: (-e["count"], e["label"].lower()))
+    return out

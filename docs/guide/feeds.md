@@ -165,9 +165,9 @@ once a month in:
 ## Duplicates
 
 IntelFeed compares the title and the start of the text, so copies of one story
-become one entry. The Priority Queue ranks
+become one entry. The Priority sort ranks
 an article that many feeds copy word for word **lower**, because more copies
-doesn't mean more important. See [Priority Queue and watching](priority-queue.md).
+doesn't mean more important. See [Priority sort and watching](priority-queue.md).
 
 ## Telegram setup
 

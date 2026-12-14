@@ -4,6 +4,7 @@ import api from "@/api/client";
 import type { Theme } from "@/api/types";
 import { useAuthStore } from "@/stores/authStore";
 import { contrastText, luminance, parseHex } from "@/utils/contrast";
+import { stepperIcon } from "@/utils/numberStepper";
 import { markSvg } from "@/utils/brandMark";
 
 export function useThemes() {
@@ -151,6 +152,14 @@ export function applyTheme(theme: Theme, source?: ThemeSource) {
 
   // The same applies to --danger: it is theme-managed and is used as a fill by delete/confirm buttons, where white text gives only 3.35:1 contrast on the default #f85149. --accent-text can't be used there because it is derived from the accent, not from this fill, so --danger gets its own derived foreground.
   vars["danger-fg"] = contrastText(vars["danger"] ?? "#f85149");
+
+  // Native controls (number spinners, date pickers) follow color-scheme, so derive it from the page background; index.css reads it as --color-scheme.
+  const bgRgb = parseHex(vars["bg-primary"] ?? "");
+  vars["color-scheme"] = bgRgb && luminance(...bgRgb) > 0.179 ? "light" : "dark";
+
+  // The number-input chevrons are a background image, which can't read a CSS variable for its stroke, so redraw them in this theme's text colors.
+  vars["number-stepper-icon"] = stepperIcon(vars["text-secondary"] ?? "#8b949e");
+  vars["number-stepper-icon-hover"] = stepperIcon(vars["text-primary"] ?? "#e6edf3");
 
   for (const [key, value] of Object.entries(vars)) {
     root.style.setProperty(`--${key}`, value);

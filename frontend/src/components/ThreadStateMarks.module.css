@@ -1,0 +1,20 @@
+/* Same icons, size and colours as an article's state marks (EntryIntelLine.module.css). */
+.marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+.mark {
+  display: inline-flex;
+  color: var(--c);
+}
+
+.starred {
+  --c: var(--warning);
+}
+
+.bookmarked {
+  --c: var(--accent-intel);
+}

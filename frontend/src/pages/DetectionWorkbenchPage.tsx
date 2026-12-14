@@ -1,4 +1,4 @@
-import { IconAffiliate, IconFileDescription, IconFingerprint, IconShieldCode } from "@tabler/icons-react";
+import { IconAffiliate, IconAlertTriangle, IconFileDescription, IconFingerprint, IconLink, IconShieldCode, IconX } from "@tabler/icons-react";
 import { useState, useCallback, useEffect } from "react";
 import type {
   DetectionSummaryRequest,
@@ -7,12 +7,13 @@ import type {
   DetectionIndicator,
   GeneratedRule,
 } from "@/api/types";
-import { Panel } from "@/components/primitives";
+import { Panel, Select } from "@/components/primitives";
 import { useDetectionSummary, useEntitySearch } from "@/hooks/useCorrelation";
 import { useUIStore } from "@/stores/uiStore";
 import { formatDate } from "@/utils/formatDate";
 import styles from "./DetectionWorkbenchPage.module.css";
 
+import { Hint } from "@/components/primitives";
 const RULE_FORMAT_OPTIONS = [
   { value: "sigma", label: "SIGMA" },
   { value: "splunk_spl", label: "Splunk SPL" },
@@ -327,13 +328,13 @@ export function DetectionWorkbenchPage() {
               {selectedEntries.map((entry) => (
                 <div key={entry.id} className={styles.selectedEntry}>
                   <span className={styles.selectedEntryTitle}>{entry.title}</span>
-                  <button
+                  <Hint title="Remove entry"><button
                     className={styles.removeEntryBtn}
                     onClick={() => handleRemoveEntry(entry.id)}
-                    title="Remove entry"
+                    aria-label="Remove entry"
                   >
-                    &times;
-                  </button>
+                    <IconX size={12} stroke={2} aria-hidden />
+                  </button></Hint>
                 </div>
               ))}
             </div>
@@ -364,18 +365,18 @@ export function DetectionWorkbenchPage() {
 
         <div className={styles.field}>
           <label htmlFor="focus-select">Analysis Focus</label>
-          <select
+          <Select
             id="focus-select"
             className={styles.select}
             value={focus}
-            onChange={(e) => setFocus(e.target.value)}
+            onChange={setFocus}
           >
             {FOCUS_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className={styles.configActions}>
@@ -479,7 +480,7 @@ export function DetectionWorkbenchPage() {
 
       {!result && !detectionSummary.isPending && !detectionSummary.isError && (
         <div className={styles.emptyResults}>
-          <div className={styles.emptyIcon}><IconShieldCode size="1em" stroke={1.75} aria-hidden /></div>
+          <div className={styles.emptyIcon}><IconShieldCode size={32} stroke={1.5} aria-hidden /></div>
           <p>
             Search and select entries above, configure rule formats, then click
             "Generate Analysis" to begin.
@@ -498,7 +499,7 @@ function ExecutiveSummarySection({ summary }: { summary: string }) {
       titleVariant="heading"
       title={
         <>
-          <span className={styles.sectionIcon}><IconFileDescription size="1em" stroke={1.75} aria-hidden /></span>
+          <span className={styles.sectionIcon}><IconFileDescription size={16} stroke={1.75} aria-hidden /></span>
           Executive Summary
         </>
       }
@@ -518,7 +519,7 @@ function AttackChainSection({ steps }: { steps: AttackChainStep[] }) {
       titleVariant="heading"
       title={
         <>
-          <span className={styles.sectionIcon}>&#x26D3;</span>
+          <span className={styles.sectionIcon}><IconLink size={16} stroke={1.75} aria-hidden /></span>
           Attack Chain
         </>
       }
@@ -584,7 +585,7 @@ function IndicatorsSection({
   return (
     <div className={styles.sectionCard}>
       <div className={styles.sectionHeader}>
-        <span className={styles.sectionIcon}><IconFingerprint size="1em" stroke={1.75} aria-hidden /></span>
+        <span className={styles.sectionIcon}><IconFingerprint size={16} stroke={1.75} aria-hidden /></span>
         <span className={styles.sectionTitle}>Indicators</span>
       </div>
       <div className={styles.tabNav}>
@@ -657,7 +658,7 @@ function GeneratedRulesSection({
       titleVariant="heading"
       title={
         <>
-          <span className={styles.sectionIcon}><IconShieldCode size="1em" stroke={1.75} aria-hidden /></span>
+          <span className={styles.sectionIcon}><IconShieldCode size={16} stroke={1.75} aria-hidden /></span>
           Generated Rules ({rules.length})
         </>
       }
@@ -723,7 +724,7 @@ function RelatedIntelligenceSection({
       titleVariant="heading"
       title={
         <>
-          <span className={styles.sectionIcon}><IconAffiliate size="1em" stroke={1.75} aria-hidden /></span>
+          <span className={styles.sectionIcon}><IconAffiliate size={16} stroke={1.75} aria-hidden /></span>
           Related Intelligence
         </>
       }
@@ -789,7 +790,7 @@ function GapsSection({ gaps }: { gaps: string[] }) {
       titleVariant="heading"
       title={
         <>
-          <span className={styles.sectionIcon}>&#x26A0;</span>
+          <span className={styles.sectionIcon}><IconAlertTriangle size={16} stroke={1.75} aria-hidden /></span>
           Gaps & Recommendations
         </>
       }
@@ -797,7 +798,7 @@ function GapsSection({ gaps }: { gaps: string[] }) {
       <ul className={styles.gapsList}>
         {gaps.map((gap, idx) => (
           <li key={idx} className={styles.gapItem}>
-            <span className={styles.gapIcon}>&#x26A0;</span>
+            <span className={styles.gapIcon}><IconAlertTriangle size={14} stroke={1.75} aria-hidden /></span>
             <span>{gap}</span>
           </li>
         ))}

@@ -305,7 +305,8 @@ export function SearchPage() {
 
       {readerOpen && !isMobile && (
         <RailToggle
-          side="both"
+          // With the list open, the resize handle just before this already draws the line on its left; a second one beside it reads as a double border.
+          side={entryListCollapsed ? "both" : "left"}
           collapsed={entryListCollapsed}
           onToggle={() => setEntryListCollapsed(!entryListCollapsed)}
           label="results"

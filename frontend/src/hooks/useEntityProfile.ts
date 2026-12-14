@@ -61,7 +61,7 @@ export function useUpdateMalwareFamily() {
 export function useUpdateCVE() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, ...body }: { id: string; description?: string; severity?: string; exploit_status?: string; affected_products?: unknown[]; exploit_availability?: string }) => {
+    mutationFn: async ({ id, ...body }: { id: string; aliases?: string[]; description?: string; severity?: string; exploit_status?: string; affected_products?: unknown[]; exploit_availability?: string }) => {
       const { data } = await api.put(`/entities/cves/${id}`, body);
       return data;
     },

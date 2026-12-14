@@ -1,3 +1,4 @@
+import { IconPlus } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useIntelStore } from "@/stores/intelStore";
@@ -172,7 +173,7 @@ export function RuleContextRail({
             {onDataSourcesChange && (
               <div className={bench.cardFoot}>
                 <button type="button" className={bench.btn} onClick={() => setEditingSources((v) => !v)}>
-                  {editingSources ? "Done" : dataSources.length ? "Edit sources" : "+ Add source"}
+                  {editingSources ? "Done" : dataSources.length ? "Edit sources" : <><IconPlus size={14} stroke={2} aria-hidden />{" Add source"}</>}
                 </button>
                 {coverage !== null && (
                   <span

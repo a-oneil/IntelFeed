@@ -1,3 +1,4 @@
+import { IconExternalLink, IconFileText, IconHome, IconList, IconSettings } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
@@ -25,11 +26,7 @@ const GUIDE_SECTION = "Guide";
 
 function ExternalIcon() {
   return (
-    <svg className={styles.externalIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-      <polyline points="15 3 21 3 21 9" />
-      <line x1="10" y1="14" x2="21" y2="3" />
-    </svg>
+    <IconExternalLink stroke={1.75} className={styles.externalIcon} aria-hidden />
   );
 }
 
@@ -126,12 +123,7 @@ function DocsLanding({ index }: { index: { pages: DocumentationPageSummary[] } |
       {!isVisitor && (<>
       <div className={styles.apiRow}>
         <a href="/docs" target="_blank" rel="noopener noreferrer" className={styles.apiCard}>
-          <svg className={styles.apiIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="16" y1="13" x2="8" y2="13" />
-            <line x1="16" y1="17" x2="8" y2="17" />
-          </svg>
+          <IconFileText stroke={1.75} className={styles.apiIcon} aria-hidden />
           <span className={styles.apiText}>
             <strong>API reference</strong>
             <em>Swagger UI: every endpoint, callable in the browser</em>
@@ -139,14 +131,7 @@ function DocsLanding({ index }: { index: { pages: DocumentationPageSummary[] } |
           <ExternalIcon />
         </a>
         <a href="/redoc" target="_blank" rel="noopener noreferrer" className={styles.apiCard}>
-          <svg className={styles.apiIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <line x1="8" y1="6" x2="21" y2="6" />
-            <line x1="8" y1="12" x2="21" y2="12" />
-            <line x1="8" y1="18" x2="21" y2="18" />
-            <line x1="3" y1="6" x2="3.01" y2="6" />
-            <line x1="3" y1="12" x2="3.01" y2="12" />
-            <line x1="3" y1="18" x2="3.01" y2="18" />
-          </svg>
+          <IconList stroke={1.75} className={styles.apiIcon} aria-hidden />
           <span className={styles.apiText}>
             <strong>API reference (ReDoc)</strong>
             <em>The same API as a readable, searchable document</em>
@@ -289,10 +274,7 @@ export default function DocumentationPage() {
           to="/documentation"
           className={`${styles.homeLink} ${isLanding ? styles.navLinkActive : ""}`}
         >
-          <svg className={styles.footerIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-            <polyline points="9 22 9 12 15 12 15 22" />
-          </svg>
+          <IconHome stroke={1.75} className={styles.footerIcon} aria-hidden />
           <span>Documentation home</span>
         </Link>
         {indexLoading && <p className={styles.muted}>Loading contents…</p>}
@@ -319,10 +301,7 @@ export default function DocumentationPage() {
       {!isVisitorPage && (
       <div className={styles.sidebarFooter}>
         <Link to="/settings" className={styles.footerLink}>
-          <svg className={styles.footerIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
+          <IconSettings stroke={1.75} className={styles.footerIcon} aria-hidden />
           <span>Settings</span>
         </Link>
       </div>

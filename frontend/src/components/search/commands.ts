@@ -14,10 +14,12 @@ import {
   IconFileExport,
   IconFileImport,
   IconFlag,
+  IconFileAnalytics,
   IconHeartbeat,
   IconKeyboard,
   IconLayoutDashboard,
   IconLayoutGrid,
+  IconLayoutDashboardFilled,
   IconLink,
   IconListNumbers,
   IconListSearch,
@@ -25,6 +27,7 @@ import {
   IconLogs,
   IconMicroscope,
   IconNews,
+  IconNote,
   IconPalette,
   IconRadar,
   IconReport,
@@ -40,6 +43,7 @@ import {
   IconTags,
   IconTerminal2,
   IconUserCircle,
+  IconKey,
   IconUsers,
   IconVocabulary,
 } from "@tabler/icons-react";
@@ -47,9 +51,9 @@ import type { EntityType } from "@/utils/entityTheme";
 import type { WorkspaceSection } from "@/stores/intelStore";
 
 /**
- * The app's command list: everything the ⌘K palette can navigate to or do.
+ * The app's command list: everything command mode in the header search field (`>` or ⌘K) can navigate to or do.
  *
- * The palette is a *command* launcher only: it never queries the server. Entity and entry lookup lives on the /search route (reachable from here via the "Search" command), so this list is everything the palette can offer and has to stay in step with the routes in `App.tsx`, the workbench rail in `WorkbenchNav.SECTION_CONFIG`, and the settings rail in `SettingsPage.NAV_GROUPS`.
+ * Command mode is a *command* launcher only: it never queries the server. Entity and entry lookup lives on the /search route (reachable from here via the "Search" command), so this list is everything command mode can offer and has to stay in step with the routes in `App.tsx`, the workbench rail in `WorkbenchNav.SECTION_CONFIG`, and the settings rail in `SettingsPage.NAV_GROUPS`.
  *
  * Everything in this file is pure data or a pure function: how a command is *performed* (navigate / open a modal / switch workbench section) stays with whichever surface renders it.
  */
@@ -69,7 +73,7 @@ export interface QuickAction {
   special?: SpecialAction;
   /** Hidden from non-admins, since the destination would reject them anyway. */
   adminOnly?: boolean;
-  /** Keyboard shortcut shown on the right of the row, so the palette also teaches the shortcuts. */
+  /** Keyboard shortcut shown on the right of the row, so the command list also teaches the shortcuts. */
   shortcut?: string;
 }
 
@@ -113,13 +117,18 @@ export const QUICK_ACTIONS: QuickAction[] = [
   { label: "Create campaign", icon: IconFlag, path: "/campaigns?create=true", category: "create", keywords: ["new", "campaign", "track", "add"] },
   { label: "Create automation rule", icon: IconBolt, path: "/automation?create=true", category: "create", keywords: ["new", "automation", "automate", "trigger", "add"] },
   { label: "Create report", icon: IconReport, path: "/workbench/report/new", category: "create", keywords: ["new", "report", "export", "build", "brief"] },
+  { label: "Create exposure report", icon: IconFileAnalytics, path: "/workbench/report/exposure", category: "create", keywords: ["new", "exposure", "report", "intel profile", "surface", "customer", "portfolio"] },
+  { label: "Create note", icon: IconNote, path: "/workbench/notes?create=true", category: "create", keywords: ["new", "note", "write", "jot", "memo", "add"] },
+  { label: "Create intelligence requirement", icon: IconClipboardList, path: explore("requirements") + "&create=true", category: "create", workbenchSection: "requirements", keywords: ["new", "requirement", "pir", "question", "add"] },
+  { label: "Create dashboard", icon: IconLayoutDashboardFilled, path: "/workbench/dashboard?create=true", category: "create", keywords: ["new", "dashboard", "board", "tab", "add"] },
 
   // --- Go to (top-level routes) --------------------------------------------
   { label: "Search", icon: IconSearch, path: "/search", category: "navigate", shortcut: "/", keywords: ["search", "find", "lookup", "query", "entities", "entries", "articles"] },
   { label: "Feed reader", icon: IconNews, path: "/", category: "navigate", keywords: ["home", "reader", "entries", "articles", "inbox", "unread"] },
   { label: "All feeds", icon: IconRss, path: "/feeds", category: "navigate", keywords: ["feed", "sources", "subscriptions"] },
-  { label: "Priority queue", icon: IconListNumbers, path: "/priority-queue", category: "navigate", keywords: ["priority", "queue", "radar", "ranked", "signal", "triage"] },
+  { label: "Sort the list by priority", icon: IconListNumbers, path: "/priority-queue", category: "navigate", keywords: ["priority", "queue", "radar", "ranked", "signal", "triage"] },
   { label: "Dashboard", icon: IconLayoutDashboard, path: "/workbench/dashboard", category: "navigate", keywords: ["dashboard", "board", "widgets", "overview", "triage", "charts"] },
+  { label: "Notes", icon: IconNote, path: "/workbench/notes", category: "navigate", keywords: ["notes", "annotations", "writing", "memo", "pinned"] },
   { label: "Intelligence workbench", icon: IconMicroscope, path: "/workbench/explore", category: "navigate", keywords: ["intel", "intelligence", "analysis", "entities", "workbench"] },
   { label: "Automation rules", icon: IconBolt, path: "/automation", category: "navigate", keywords: ["automation", "rules", "schedule", "trigger", "action"] },
   { label: "Documentation", icon: IconBooks, path: "/documentation", category: "navigate", keywords: ["docs", "documentation", "handbook", "guide", "manual", "readme"] },
@@ -142,6 +151,8 @@ export const QUICK_ACTIONS: QuickAction[] = [
   { label: "Countries", entityType: "country", path: explore("countries"), category: "workbench", workbenchSection: "countries", keywords: ["country", "nation", "geo", "attribution"] },
   { label: "Sectors", entityType: "sector", path: explore("sectors"), category: "workbench", workbenchSection: "sectors", keywords: ["sector", "industry", "vertical", "victimology", "targeting"] },
   { label: "Campaigns", entityType: "campaign", path: "/campaigns", category: "workbench", keywords: ["campaign", "tracking", "operation"] },
+  { label: "Observables", entityType: "observable", path: explore("observables"), category: "workbench", workbenchSection: "observables", keywords: ["ioc", "iocs", "indicator", "hash", "ip", "domain", "url", "observable"] },
+  { label: "Weaknesses (CWEs)", entityType: "cwe", path: explore("cwes"), category: "workbench", workbenchSection: "cwes", keywords: ["cwe", "weakness", "bug class", "vulnerability type"] },
   { label: "Mitigations", entityType: "mitigation", path: explore("mitigations"), category: "workbench", workbenchSection: "mitigations", keywords: ["mitigation", "control", "defense", "countermeasure"] },
   { label: "Watchlist", icon: IconStar, path: explore("watchlist"), category: "workbench", workbenchSection: "watchlist", keywords: ["watchlist", "watched", "tracking", "alerts"] },
   { label: "Ransomware tracker", icon: IconLockExclamation, path: explore("ransomware"), category: "workbench", workbenchSection: "ransomware", keywords: ["ransomware", "victims", "leak site", "extortion"] },
@@ -154,6 +165,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
   // Engine deep links use the older ?tab= / ?section= form, which EngineSection maps onto the console's current views (it also accepts ?view=).
   { label: "Account settings", icon: IconUserCircle, path: "/settings?section=account", category: "manage", keywords: ["account", "profile", "password", "email", "api key", "token"] },
   { label: "Appearance & themes", icon: IconPalette, path: "/settings?section=appearance", category: "manage", keywords: ["theme", "appearance", "dark", "light", "colors", "font", "look"] },
+  { label: "My AI", icon: IconKey, path: "/settings?section=myai", category: "manage", keywords: ["ai", "api key", "personal key", "own key", "openrouter", "ollama", "spend", "cap"] },
   { label: "Reading preferences", icon: IconBook, path: "/settings?section=reading", category: "manage", keywords: ["reading", "reader", "translate", "tts", "read aloud", "speech", "density"] },
   { label: "Manage tags", icon: IconTags, path: "/settings?section=tags", category: "manage", keywords: ["tag", "tags", "label", "rename", "merge", "recolor"] },
   { label: "Feeds & export (OPML)", icon: IconFileExport, path: "/settings?section=feeds", category: "manage", adminOnly: true, keywords: ["opml", "export", "backup", "subscriptions", "categories"] },

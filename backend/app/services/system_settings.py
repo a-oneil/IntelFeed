@@ -19,6 +19,7 @@ SECRET_KEYS = frozenset(
         "registration_invite_code",
         "observables_publish_token",
         "smtp_password",
+        "gemini_tts_api_key",
     }
 )
 
@@ -42,6 +43,8 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "autolinker_ambiguous_name_max_length": int,
     "autolinker_ambiguous_max_occurrences": int,
     "autolink_pending_tier_enabled": bool,
+    "cve_nickname_learning_enabled": bool,
+    "cve_nickname_min_feeds": int,
     "observables_decay_enabled": bool,
     "observables_candidate_max": int,
     "observables_ai_capture_mode": str,
@@ -119,6 +122,12 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "ingest_max_file_mb": int,
     "ingest_max_batch_items": int,
     "ingest_zip_max_members": int,
+    # Read aloud (gemini_tts_api_key is a secret)
+    "tts_enabled": bool,
+    "gemini_tts_api_key": str,
+    "gemini_tts_model": str,
+    "gemini_tts_voice": str,
+    "gemini_tts_style": str,
     # Translation
     "translation_default_target": str,
     # Embeddings & Story Threads
@@ -130,6 +139,7 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "thread_window_days": int,
     "thread_dormancy_days": int,
     "thread_gap_days": int,
+    "thread_max_span_days": int,
     "thread_min_body_chars": int,
     "thread_join_similarity": float,
     "thread_join_similarity_no_entity": float,
@@ -306,6 +316,20 @@ SETTING_METADATA: dict[str, dict] = {
             "article's one-pass AI analysis decides. The match is linked when the analysis names the entity and "
             "rejected when it does not. The adjudicator then checks both decisions."
         ),
+        "group": "intelligence",
+    },
+    "cve_nickname_learning_enabled": {
+        "label": "Learn Vulnerability Nicknames",
+        "description": (
+            "Add a vulnerability's nickname (e.g. Log4Shell) to its CVE once enough feeds have written the name "
+            "next to the id. Articles that use only the name then link to the CVE. Off stops new names being "
+            "added; names already added keep matching."
+        ),
+        "group": "intelligence",
+    },
+    "cve_nickname_min_feeds": {
+        "label": "Nickname Minimum Feeds",
+        "description": "How many different feeds must tie a nickname to a CVE id before it is added (minimum 2)",
         "group": "intelligence",
     },
     "observables_decay_enabled": {
@@ -784,8 +808,9 @@ SETTING_METADATA: dict[str, dict] = {
     "radar_personalization_enabled": {
         "label": "Personalized Radar",
         "description": (
-            "Let each analyst's own Radar votes re-rank their Priority Queue. Weights are fitted nightly per user "
-            "and applied at read time on top of the shared score. The stored score stays global, and any analyst "
+            "Let each analyst's own Radar votes re-rank the articles they see under the Priority sort. "
+            "Weights are fitted nightly per user and applied at read time on top of the shared score. "
+            "The stored score stays global, and any analyst "
             "can switch back to the shared ranking from their Radar panel."
         ),
         "group": "intelligence",
@@ -1314,6 +1339,47 @@ SETTING_METADATA: dict[str, dict] = {
         ),
         "group": "feeds",
     },
+    "tts_enabled": {
+        "label": "Server Read-Aloud",
+        "description": (
+            "Make read-aloud audio on the server with Google Gemini text-to-speech. Needs the API key below. "
+            "When off or without a key, readers use their browser's own voice."
+        ),
+        "group": "read_aloud",
+    },
+    "gemini_tts_api_key": {
+        "label": "Gemini API Key",
+        "description": (
+            "Google AI Studio API key used for speech generation. Article text is sent to Google when someone "
+            "listens, and Google bills the key per character."
+        ),
+        "group": "read_aloud",
+    },
+    "gemini_tts_model": {
+        "label": "Speech Model",
+        "description": (
+            "gemini-3.8-flash-lite-tts is fast and cheap and suits read-aloud. gemini-3.8-flash-tts sounds "
+            "better and costs more."
+        ),
+        "group": "read_aloud",
+        "options": ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"],
+    },
+    "gemini_tts_voice": {
+        "label": "Voice",
+        "description": (
+            "A Gemini prebuilt voice name (Charon, Kore, Puck, Sulafat, Iapetus, ...) or a custom voice id "
+            "(voice_...) from Google AI Studio. Changing it re-generates audio on the next listen."
+        ),
+        "group": "read_aloud",
+    },
+    "gemini_tts_style": {
+        "label": "Delivery Style",
+        "description": (
+            'Optional short direction for how the voice reads, such as "calm, measured newsreader". '
+            "Leave empty for the voice's natural delivery."
+        ),
+        "group": "read_aloud",
+    },
     "translation_default_target": {
         "label": "Default Translation Target",
         "description": "Language code translated into when a feed does not set its own target (e.g. en)",
@@ -1365,6 +1431,14 @@ SETTING_METADATA: dict[str, dict] = {
     "thread_gap_days": {
         "label": "Thread Gap (days)",
         "description": "Maximum quiet days between an article and the last article of the thread it joins",
+        "group": "threads",
+    },
+    "thread_max_span_days": {
+        "label": "Longest Thread (days)",
+        "description": (
+            "Most days a thread can run from its first article to its last. Later articles on the subject "
+            "start a new thread, and two threads are not merged into one longer than this"
+        ),
         "group": "threads",
     },
     "thread_min_body_chars": {
@@ -1472,6 +1546,7 @@ GROUP_LABELS: dict[str, str] = {
     "enrichment": "Enrichment",
     "retention": "Retention & Eviction",
     "translation": "Translation",
+    "read_aloud": "Read Aloud",
     "content": "Content Generation",
     "threads": "Story Threads",
     "plans": "Pipeline Plans",
@@ -1499,6 +1574,8 @@ _ENGINE_SECTION_GROUPS: dict[str, str] = {
     "autolinker_ambiguous_name_max_length": "autolink",
     "autolinker_ambiguous_max_occurrences": "autolink",
     "autolink_pending_tier_enabled": "autolink",
+    "cve_nickname_learning_enabled": "autolink",
+    "cve_nickname_min_feeds": "autolink",
     # Observables stage
     "observables_decay_enabled": "observables",
     "observables_candidate_max": "observables",
@@ -1569,6 +1646,7 @@ _ENGINE_SECTION_GROUPS: dict[str, str] = {
     "thread_window_days": "threads",
     "thread_dormancy_days": "threads",
     "thread_gap_days": "threads",
+    "thread_max_span_days": "threads",
     "thread_min_body_chars": "threads",
     "thread_join_similarity": "threads",
     "thread_join_similarity_no_entity": "threads",

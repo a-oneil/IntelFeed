@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Select } from "@/components/primitives";
 import type { WidgetConfigField } from "./registry";
 import styles from "./WidgetSettingsPopover.module.css";
 
@@ -72,18 +73,19 @@ export default function WidgetSettingsPopover({ fields, config, onSave, onClose 
             />
           )}
           {field.type === "select" && (
-            <select
+            <Select
               id={`wcfg-${field.key}`}
-              className={styles.input}
+              size="sm"
+              fullWidth
               value={(draft[field.key] as string) ?? ""}
-              onChange={(e) => setField(field.key, e.target.value)}
+              onChange={(v) => setField(field.key, v)}
             >
               {(field.options ?? []).map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
           {field.type === "boolean" && (
             <label className={styles.checkboxRow}>

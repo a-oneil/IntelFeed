@@ -65,14 +65,11 @@
   /* The summary block lives _inside_ the day divider but wraps onto its own row. The divider's flex container hosts the header row and this panel side by side, but flex-basis:100% pushes the panel to its own line and lets it occupy the full width. order: 3 keeps it last — below the meta/action row (order 0) and the intel chip strip (order 2). */
   flex-basis: 100%;
   order: 3;
-  margin: 6px 0 4px;
-  padding: 8px 10px 10px;
-  background: color-mix(in srgb, var(--accent) 5%, var(--bg-tertiary));
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
-  border-radius: var(--r-md);
-  font-size: var(--fs-base);
+  /* No box of its own: the summary reads as the lower half of the day divider, sharing its background and left edge. */
+  margin: var(--sp-1) 0 var(--sp-2);
+  font-size: var(--fs-md);
   font-weight: 400;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--text-primary);
   text-transform: none;
   letter-spacing: 0;
@@ -80,129 +77,325 @@
   overflow: visible;
   /* The parent .dayDivider sets user-select: none so the date/count chips can't be selected. The AI summary is real prose users want to copy, so re-enable selection here. */
   user-select: text;
+  /* The entity column moves under the text when the list pane is narrow (three-panel layout, phones). */
+  container-type: inline-size;
 }
 
-.panelHeader {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.panelLabel {
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-.linkBtn {
+.panelMeta {
+  padding: var(--sp-2) 0;
   font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.headerBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--fs-base);
   font-weight: 500;
-  color: var(--text-muted);
-  background: transparent;
-  border: none;
-  padding: 0;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
   cursor: pointer;
   text-transform: none;
   letter-spacing: 0;
 }
 
-.linkBtn:hover:not(:disabled) {
-  color: var(--text-primary);
-  text-decoration: underline;
+.headerBtn svg {
+  width: 14px;
+  height: 14px;
 }
 
-.linkBtn:disabled {
+.headerBtn:hover:not(:disabled) {
+  border-color: var(--text-secondary);
+}
+
+.headerBtn[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.headerBtn:disabled {
   opacity: 0.6;
   cursor: progress;
 }
 
+.columns {
+  display: flex;
+  gap: var(--sp-6);
+  padding: var(--sp-3) 0 var(--sp-2);
+}
+
+/* The text takes all the width beside the entity column, so a long summary stays short vertically. */
 .body {
+  order: 2;
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Same size as the entry-card summaries below the divider. */
+  font-size: var(--fs-md);
+  line-height: 1.5;
   color: var(--text-primary);
 }
 
 .body p,
 .body ul,
 .body ol {
-  margin: 0 0 6px;
+  margin: 0 0 12px;
 }
 
 .body ul,
 .body ol {
-  padding-left: 18px;
+  padding-left: 20px;
 }
 
 .body li {
-  margin-bottom: 2px;
+  margin-bottom: 8px;
 }
 
 .body strong {
   color: var(--text-primary);
 }
 
-/* The model sometimes inserts `---` as a section separator between TL;DR / Key Developments / etc. We already render section breaks via styled h2s, so the markdown hr is redundant — and when collapsed it appears as a dangling rule below the TL;DR paragraph. */
+/* The model sometimes inserts `---` as a section separator between TL;DR / Key Developments / etc. Sections are already marked by headings, so the markdown hr is redundant — and when collapsed it appears as a dangling rule below the TL;DR paragraph. */
 .body hr {
   display: none;
 }
 
 .body h2 {
-  font-size: var(--fs-base);
-  font-weight: 700;
+  margin: 28px 0 6px;
+  font-family: inherit;
+  padding-bottom: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--accent);
-  margin: 12px 0 6px;
-  padding-bottom: 3px;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: 80px;
 }
 
 .body h2:first-child {
   margin-top: 0;
 }
 
-/* Section divider line only makes sense when multiple sections are visible (i.e. expanded view). When collapsed, only the TL;DR section renders so the underline would be a dangling rule with nothing below it. */
-.bodyExpanded h2 {
-  border-bottom: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+.body h3 {
+  margin: 20px 0 6px;
+  font-family: inherit;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
 }
 
-.body h3 {
-  font-size: var(--fs-base);
-  font-weight: 600;
-  color: var(--text-primary);
-  margin: 8px 0 4px;
+.body h2 + h3 {
+  margin-top: 10px;
 }
 
 .articleLink {
   color: var(--accent);
   text-decoration: none;
-  border-bottom: 1px dotted color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 .articleLink:hover {
-  border-bottom-style: solid;
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .entityLink {
-  /* border-bottom-color is set inline per-entity-type so one class supports every color in ENTITY_COLOR_MAP. Dotted (solid reads too busy) but 2px so it's clearly visible; entity-colored to match the entry-body highlight. */
+  /* text-decoration-color is set inline per entity type. Only the first mention of each entity is linked (see INLINE_LINK_OPTIONS), so a thin solid underline is enough to find it. */
   color: inherit;
-  text-decoration: none;
-  border-bottom: 2px dotted currentColor;
-  padding-bottom: 1px;
-  transition: background 0.12s, border-bottom-style 0.12s;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  border-radius: var(--r-sm);
+  transition: background 0.12s;
 }
 
 .entityLink:hover {
-  border-bottom-style: solid;
   background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  border-radius: var(--r-sm);
 }
 
-.entityLink:focus-visible {
+.entityLink:focus-visible,
+.railItem:focus-visible,
+.railSection:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: var(--r-sm);
+}
+
+/* "In this summary": entities grouped by type, then section links. Left of the text on wide lists. */
+.rail {
+  order: 1;
+  flex: 0 0 260px;
+  min-width: 0;
+  padding-right: var(--sp-5);
+  border-right: 1px solid var(--border);
+  font-size: var(--fs-md);
+}
+
+.railTitle {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.railHint {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.railGroup {
+  margin-top: var(--sp-4);
+}
+
+.railGroupLabel {
+  margin-bottom: 4px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+
+.railItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 0;
+  font: inherit;
+  color: var(--text-primary);
+  text-align: left;
+  text-decoration: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.railItem:hover .railName {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.railDot {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.railName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.railKev {
+  flex-shrink: 0;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: 15px;
+  color: var(--entity-cve, #ef4444);
+  border: 1px solid color-mix(in srgb, var(--entity-cve, #ef4444) 50%, transparent);
+  border-radius: var(--r-sm);
+}
+
+.railCount {
+  margin-left: auto;
+  padding-left: 6px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+/* Close, Listen and the ⋯ menu head the column, above the section links. */
+.railActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--sp-5);
+}
+
+.railActions .headerBtn {
+  padding: 0 8px;
+}
+
+/* Section links come next, above the entities. */
+.railSections {
+  margin-bottom: var(--sp-5);
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.rail > .railSections:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.railSection {
+  display: block;
+  width: 100%;
+  padding: 3px 0;
+  font: inherit;
+  color: var(--text-secondary);
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.railSection:hover {
+  color: var(--text-primary);
+}
+
+.panelFooter {
+  display: flex;
+  padding: var(--sp-2) 0 var(--sp-2);
+}
+
+.footerBtn {
+  min-height: 32px;
+  padding: 6px 14px;
+  line-height: 1.3;
+  font-size: var(--fs-base);
+  font-weight: 500;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.footerBtn:hover {
+  border-color: var(--text-secondary);
+}
+
+@container (max-width: 680px) {
+  .columns {
+    flex-direction: column;
+    gap: var(--sp-5);
+  }
+
+  .rail {
+    order: 3;
+    flex: none;
+    padding: var(--sp-4) 0 0;
+    border-right: none;
+    border-top: 1px solid var(--border);
+  }
 }
 
 .error {
@@ -229,24 +422,8 @@
     display: none;
   }
 
-  .panel {
-    padding: 10px 12px 12px;
-    font-size: var(--fs-md);
-    line-height: 1.5;
+  .headerBtn,
+  .footerBtn {
+    min-height: 36px;
   }
-
-  .panelHeader {
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 8px;
-  }
-
-  .linkBtn {
-    font-size: var(--fs-base);
-    padding: 4px 0;
-    min-height: 28px;
-    display: inline-flex;
-    align-items: center;
-  }
-
 }

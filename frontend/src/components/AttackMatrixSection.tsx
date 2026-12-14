@@ -1,3 +1,4 @@
+import { IconChevronRight, IconFoldDown, IconFoldUp } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAttackMatrix } from "@/hooks/useAttackMatrix";
@@ -8,7 +9,7 @@ import {
   type MatrixLayerMode,
   type MatrixTechnique,
 } from "@/utils/attackMatrix";
-import { PageHeader, Segmented } from "@/components/primitives";
+import { PageHeader, Segmented, type SegmentedOption, Hint } from "@/components/primitives";
 import { useIsVisitor } from "@/stores/authStore";
 import styles from "./AttackMatrixSection.module.css";
 
@@ -26,10 +27,10 @@ const WINDOWS: Array<{ value: string; label: string; days: number | null }> = [
   { value: "all", label: "All", days: null },
 ];
 
-const MODES: Array<{ value: MatrixLayerMode; label: string; title: string }> = [
-  { value: "heat", label: "Feed heat", title: "Color by article frequency in your feeds" },
-  { value: "coverage", label: "Coverage", title: "Color by detection rule coverage" },
-  { value: "combined", label: "Both", title: "Heat by frequency, edge by coverage" },
+const MODES: SegmentedOption<MatrixLayerMode>[] = [
+  { value: "heat", label: "Feed heat", title: "Feed heat", hint: { body: "Cell color shows how often your feeds mention the technique." } },
+  { value: "coverage", label: "Coverage", title: "Coverage", hint: { body: "Cell color shows whether a detection rule covers the technique." } },
+  { value: "combined", label: "Both", title: "Both", hint: { body: "Cell color shows how often it is mentioned; the left edge shows rule coverage." } },
 ];
 
 const COVERAGE_LABELS: Record<MatrixTechnique["coverage"], string> = {
@@ -116,7 +117,6 @@ export function AttackMatrixSection() {
     }
     if (mode === "coverage") {
       style.background = `color-mix(in srgb, ${COVERAGE_VARS[tech.coverage]} 16%, transparent)`;
-      style.borderLeft = `3px solid ${COVERAGE_VARS[tech.coverage]}`;
     }
     if (mode === "combined") {
       style.borderLeft = `3px solid ${COVERAGE_VARS[tech.coverage]}`;
@@ -141,19 +141,18 @@ export function AttackMatrixSection() {
             <span className={styles.cellId}>{tech.technique_id}</span>
             {displayCount > 0 && <span className={styles.cellCount}>{displayCount}</span>}
             {subs.length > 0 && (
-              <button
-                className={styles.expandBtn}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleExpanded(tech.technique_id);
-                }}
-                aria-label={isExpanded ? "Collapse sub-techniques" : "Expand sub-techniques"}
-                title={`${subs.length} sub-technique${subs.length === 1 ? "" : "s"}`}
-              >
-                <svg viewBox="0 0 10 10" className={isExpanded ? styles.chevronOpen : styles.chevron}>
-                  <path d="M2.5 1L7.5 5L2.5 9" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
+              <Hint title={`${subs.length} sub-technique${subs.length === 1 ? "" : "s"}`}>
+                <button
+                  className={styles.expandBtn}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleExpanded(tech.technique_id);
+                  }}
+                  aria-label={isExpanded ? "Collapse sub-techniques" : "Expand sub-techniques"}
+                >
+                  <IconChevronRight stroke={1.75} className={isExpanded ? styles.chevronOpen : styles.chevron} aria-hidden />
+                </button>
+              </Hint>
             )}
           </div>
           <span className={styles.cellName}>{tech.name}</span>
@@ -174,6 +173,7 @@ export function AttackMatrixSection() {
               onClick={() => setExpanded(allExpanded ? new Set() : new Set(expandableIds))}
               disabled={expandableIds.size === 0}
             >
+              {allExpanded ? <IconFoldUp size={14} stroke={1.75} aria-hidden /> : <IconFoldDown size={14} stroke={1.75} aria-hidden />}
               {allExpanded ? "Collapse subs" : "Expand subs"}
             </button>
             {!isVisitor && (

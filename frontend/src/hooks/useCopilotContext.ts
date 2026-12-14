@@ -7,7 +7,7 @@ import type { CopilotContext } from "@/hooks/useAI";
 /** Route slugs are the canonical entity_type since the 2026-08 vocabulary unification, so no translation table is needed. */
 
 /** Extracts an entity slug + id from a workbench-style pathname. Handles routes like `/workbench/threat_actor/<id>` and `/intelligence/malware/<id>`. Returns null for the campaign slug (handled separately as campaign_id) and non-entity paths. */
-function parseEntityFromPath(pathname: string): { slug: string; id: string } | null {
+export function parseEntityFromPath(pathname: string): { slug: string; id: string } | null {
   const match = pathname.match(
     /\/(actor|threat_actor|malware|cve|ttp|country|sector|tool|mitigation|vendor|product)\/([^/?#]+)/,
   );
@@ -15,7 +15,7 @@ function parseEntityFromPath(pathname: string): { slug: string; id: string } | n
   return { slug: match[1], id: decodeURIComponent(match[2]) };
 }
 
-function parseCampaignFromPath(pathname: string): string | null {
+export function parseCampaignFromPath(pathname: string): string | null {
   const match = pathname.match(/\/campaign\/([^/?#]+)/);
   return match ? decodeURIComponent(match[1]) : null;
 }

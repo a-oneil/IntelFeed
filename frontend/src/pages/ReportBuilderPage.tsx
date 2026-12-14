@@ -1,3 +1,4 @@
+import { IconChevronDown, IconChevronRight, IconPlus, IconX } from "@tabler/icons-react";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
@@ -27,7 +28,7 @@ import SimpleTagEditor from "@/components/SimpleTagEditor";
 import { formatDateTime as formatDate } from "@/utils/formatDate";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { Breadcrumb } from "@/components/Breadcrumb";
-import { Chip } from "@/components/primitives";
+import { Chip, Select, Hint } from "@/components/primitives";
 import { TLP_COLORS } from "@/utils/colorSchemes";
 import styles from "./ReportBuilderPage.module.css";
 
@@ -679,17 +680,18 @@ export function ReportBuilderPage() {
               className={styles.tlpDot}
               style={{ background: TLP_COLORS[tlpMarking] }}
             />
-            <select
+            <Select
+              size="sm"
               className={styles.tlpSelect}
               value={tlpMarking}
-              onChange={(e) => setTlpMarking(e.target.value)}
+              onChange={setTlpMarking}
             >
               {TLP_OPTIONS.map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 
@@ -702,7 +704,7 @@ export function ReportBuilderPage() {
             aria-expanded={templatePickerOpen}
           >
             <span className={`caret-glyph ${styles.templateExpanderChevron}`}>
-              {templatePickerOpen ? "▾" : "▸"}
+              {templatePickerOpen ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}
             </span>
             <span className={styles.templateSelectorTitle}>Template</span>
             {(() => {
@@ -768,7 +770,7 @@ export function ReportBuilderPage() {
                 onClick={() => handleInsertSnippet(s.snippet)}
                 type="button"
               >
-                + {s.label}
+                <IconPlus size={14} stroke={2} aria-hidden /> {s.label}
               </button>
             ))}
           </div>
@@ -868,11 +870,12 @@ export function ReportBuilderPage() {
             className={styles.tlpDot}
             style={{ background: TLP_COLORS[tlpMarking] }}
           />
-          <select
+          <Select
+            size="sm"
             className={styles.tlpSelect}
             value={tlpMarking}
-            onChange={(e) => {
-              setTlpMarking(e.target.value);
+            onChange={(v) => {
+              setTlpMarking(v);
               setHasChanges(true);
             }}
           >
@@ -881,7 +884,7 @@ export function ReportBuilderPage() {
                 {t}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <div className={styles.headerMetaItem}>
           Version: v{report.version}
@@ -1019,7 +1022,7 @@ export function ReportBuilderPage() {
                       onClick={() => handleInsertSnippet(s.snippet)}
                       type="button"
                     >
-                      + {s.label}
+                      <IconPlus size={14} stroke={2} aria-hidden /> {s.label}
                     </button>
                   ))}
                 </div>
@@ -1154,14 +1157,16 @@ export function ReportBuilderPage() {
               <label className={styles.metaLabel}>
                 Linked Entries ({entryIds.length})
               </label>
-              <button
-                className={styles.addBtn}
-                onClick={() => setShowAddEntry(!showAddEntry)}
-                type="button"
-                title="Add entry"
-              >
-                +
-              </button>
+              <Hint title="Add entry">
+                <button
+                  className={styles.addBtn}
+                  onClick={() => setShowAddEntry(!showAddEntry)}
+                  type="button"
+                  aria-label="Add entry"
+                >
+                  <IconPlus size={14} stroke={2} aria-hidden />
+                </button>
+              </Hint>
             </div>
             {showAddEntry && (
               <div className={styles.addPopover} ref={addEntryRef}>
@@ -1205,13 +1210,13 @@ export function ReportBuilderPage() {
                     >
                       {entryNameMap[eid]?.title || `${eid.slice(0, 8)}...`}
                     </span>
-                    <button
+                    <Hint title="Remove"><button aria-label="Remove"
                       className={styles.linkedItemRemove}
                       onClick={() => removeEntryId(eid)}
                       type="button"
                     >
-                      x
-                    </button>
+                      <IconX size={12} stroke={2} aria-hidden />
+                    </button></Hint>
                   </div>
                 ))}
               </div>
@@ -1241,13 +1246,13 @@ export function ReportBuilderPage() {
                       <span className={styles.linkedItemLabel} title={entityNameMap[eid] || eid}>
                         {entityNameMap[eid] || `${eid.slice(0, 8)}...`}
                       </span>
-                      <button
+                      <Hint title="Remove"><button aria-label="Remove"
                         className={styles.linkedItemRemove}
                         onClick={() => removeEntityId(entityType, eid)}
                         type="button"
                       >
-                        x
-                      </button>
+                        <IconX size={12} stroke={2} aria-hidden />
+                      </button></Hint>
                     </div>
                   ))
                 )}
@@ -1363,7 +1368,7 @@ export function ReportBuilderPage() {
               onClick={() => setShowVersions(!showVersions)}
             >
               Version History ({versions?.length ?? 0})
-              <span>{showVersions ? "\u25BE" : "\u25B8"}</span>
+              <span>{showVersions ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span>
             </button>
             {showVersions && (
               <div className={styles.versionList}>

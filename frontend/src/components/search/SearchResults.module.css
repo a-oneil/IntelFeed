@@ -109,8 +109,7 @@
   color: var(--text-muted);
 }
 
-.toolbarBtn,
-.select {
+.toolbarBtn {
   font-family: inherit;
   font-size: var(--fs-sm);
   padding: 4px var(--sp-3);
@@ -121,8 +120,7 @@
   cursor: pointer;
 }
 
-.toolbarBtn:hover,
-.select:hover {
+.toolbarBtn:hover {
   color: var(--text-primary);
   border-color: var(--text-muted);
 }
@@ -168,8 +166,8 @@
 
 .sectionTitle {
   font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.09em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -206,7 +204,6 @@
   padding: var(--sp-4);
   background: var(--bg-secondary);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
   border-radius: var(--r-md);
   flex-wrap: wrap;
 }
@@ -227,7 +224,7 @@
 }
 
 .featuredName {
-  font-family: var(--font-mono);
+  font-family: var(--font-heading);
   font-size: var(--fs-lg);
   font-weight: 700;
   color: var(--text-primary);
@@ -310,9 +307,9 @@
 }
 
 .badge {
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   border-radius: 3px;
   padding: 2px 6px;
@@ -326,7 +323,7 @@
 }
 
 .rowName {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-md);
   font-weight: 500;
   flex: none;
@@ -366,7 +363,7 @@
 .matchTagDirect {
   font-style: normal;
   font-weight: 700;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--accent);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
@@ -395,6 +392,8 @@
 .entryList {
   display: flex;
   flex-direction: column;
+  /* The article rows (EntryRow) lay themselves out by this container's width. */
+  container: entry-list / inline-size;
 }
 
 .pagination {
@@ -461,7 +460,7 @@
 }
 
 .placeholderTitle {
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   font-size: var(--fs-xl);
   font-weight: 700;
   color: var(--text-primary);
@@ -491,8 +490,8 @@
 
 .savedHeader {
   font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.09em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
 }

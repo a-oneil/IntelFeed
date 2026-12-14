@@ -14,6 +14,8 @@ and "Siemens" do not. No AI, no DB calls in the scorer itself.
 
 import re
 
+from app.intelligence.cve_ids import canonicalize_cve_text
+
 # Keyword categories (lowercase). Each category has a weight.
 VULNERABILITY_KEYWORDS = frozenset(
     {
@@ -241,7 +243,7 @@ def score_relevance(title: str, summary: str | None, content_text: str | None) -
             score += category_score
 
     # Structured pattern bonuses
-    if _CVE_PATTERN.search(combined):
+    if _CVE_PATTERN.search(canonicalize_cve_text(combined)):
         score += 0.4
     if _TTP_PATTERN.search(combined):
         score += 0.3

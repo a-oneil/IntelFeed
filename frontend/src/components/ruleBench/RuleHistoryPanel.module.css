@@ -48,7 +48,7 @@
 }
 
 .upstreamTag {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   color: var(--accent-detect);
 }

@@ -11,6 +11,7 @@ from sqlalchemy import String, cast, func, or_, select, type_coerce
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.intelligence.cve import risk_tier_for
+from app.intelligence.cve_nicknames import display_aliases
 from app.intelligence.relationship_matrix import (
     hidden_relationship_confidences,
     is_allowed_relationship,
@@ -674,6 +675,8 @@ def _serialize_entity(entity_type: str, entity) -> dict:
         base.update(
             {
                 "cve_id": getattr(entity, "cve_id", None),
+                # Nicknames ("Log4Shell") first, other advisories' ids after.
+                "aliases": display_aliases(getattr(entity, "aliases", None)),
                 "cvss_score": float(entity.cvss_score) if getattr(entity, "cvss_score", None) else None,
                 "severity": getattr(entity, "severity", None),
                 "description": getattr(entity, "description", None),
@@ -2019,12 +2022,23 @@ async def search_all_entities(
     if _should_search("cve"):
         cve_result = await db.execute(
             select(CVE)
-            .where(or_(CVE.cve_id.ilike(q, escape="\\"), CVE.description.ilike(q, escape="\\")))
+            .where(
+                or_(
+                    CVE.cve_id.ilike(q, escape="\\"),
+                    func.array_to_string(CVE.aliases, " ").ilike(q, escape="\\"),
+                    CVE.description.ilike(q, escape="\\"),
+                )
+            )
             .limit(per_type_limit)
         )
         for cve in cve_result.scalars().all():
             item = _serialize_entity("cve", cve)
-            item["match_field"] = "cve_id" if ql in (cve.cve_id or "").lower() else "description"
+            if ql in (cve.cve_id or "").lower():
+                item["match_field"] = "cve_id"
+            elif any(ql in (a or "").lower() for a in cve.aliases or []):
+                item["match_field"] = "alias"
+            else:
+                item["match_field"] = "description"
             results.append(item)
 
     # Weaknesses — search catalog id, name, alternate terms and description.

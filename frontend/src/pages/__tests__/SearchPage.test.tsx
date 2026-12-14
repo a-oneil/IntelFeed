@@ -29,6 +29,7 @@ vi.mock("@/hooks/useMediaQuery", () => ({
   useIsMobile: () => false,
   useIsTablet: () => false,
   useMediaQuery: () => false,
+  useHoverCards: () => true,
 }));
 
 // The reader and the entry row pull in many data hooks unrelated to search; stub them at the component boundary.

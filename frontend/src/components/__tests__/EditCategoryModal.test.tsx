@@ -15,6 +15,7 @@ vi.mock("@/hooks/useFocusTrap", () => ({ useFocusTrap: () => ({ current: null })
 vi.mock("@/utils/dialog", () => ({ confirmDialog: (...a: unknown[]) => mockConfirm(...a) }));
 
 import { EditCategoryModal, describeDefaults } from "../EditCategoryModal";
+import { chooseOption } from "@/test/select";
 
 function makeCategory(overrides: Partial<Category> = {}): Category {
   return {
@@ -65,7 +66,7 @@ describe("EditCategoryModal", () => {
     const user = userEvent.setup();
     render(<EditCategoryModal category={makeCategory()} feeds={feeds} onClose={vi.fn()} />);
 
-    await user.selectOptions(screen.getByLabelText(/AI/, { selector: "select" }), "off");
+    chooseOption(screen.getByLabelText(/AI/, { selector: "[data-select]" }), "off");
     await user.click(screen.getByRole("button", { name: "Apply to 2" }));
 
     await waitFor(() => expect(mockBulk).toHaveBeenCalled());
@@ -80,8 +81,8 @@ describe("EditCategoryModal", () => {
     const user = userEvent.setup();
     render(<EditCategoryModal category={makeCategory()} feeds={feeds} onClose={vi.fn()} />);
 
-    await user.selectOptions(screen.getByLabelText(/AI/, { selector: "select" }), "off");
-    await user.selectOptions(screen.getByLabelText("Check for new articles"), "60");
+    chooseOption(screen.getByLabelText(/AI/, { selector: "[data-select]" }), "off");
+    chooseOption(screen.getByLabelText("Check for new articles"), "60");
     await user.click(screen.getByLabelText(/Apply to the 2 feeds here now/));
     await user.click(screen.getByLabelText(/Save the pipeline settings as this category/));
     await user.click(screen.getByRole("button", { name: "Save default" }));

@@ -6,6 +6,7 @@ import { getEntityColor } from "@/utils/entityTheme";
 import { formatDate } from "@/utils/formatDate";
 import { verbKeyOf, verbSentence, verbsForStored, type RelRow } from "@/utils/relationshipBrowser";
 import { reasonOf, sourceLabel, statusOf, type SourcePart } from "@/utils/relationshipSource";
+import { Select } from "@/components/primitives";
 import styles from "./relationships.module.css";
 
 const PREVIEW = 4;
@@ -232,13 +233,13 @@ export function EvidencePanel({
         <div className={styles.actions} style={{ marginTop: 8 }}>
           <label className={styles.verbPick}>
             Change “{verb.replace(/_/g, " ")}” to
-            <select className={styles.select} value={newVerb} onChange={(e) => setNewVerb(e.target.value)}>
+            <Select size="sm" className={styles.select} value={newVerb} onChange={setNewVerb}>
               {verbs.map((v) => (
                 <option key={v} value={v}>
                   {v.replace(/_/g, " ")}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <button className={styles.btn} disabled={newVerb === verb} onClick={() => onChangeVerb(relId!, newVerb)}>
             Change

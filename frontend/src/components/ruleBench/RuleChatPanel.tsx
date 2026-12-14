@@ -1,9 +1,11 @@
+import { IconX } from "@tabler/icons-react";
 import { useEffect, useRef } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ChatMessage } from "@/hooks/useDetectionRules";
 import styles from "./RuleChatPanel.module.css";
 
+import { Hint } from "@/components/primitives";
 /** Code fences are the only part of an answer that can go back into the rule. */
 function extractCodeBlocks(content: string): string[] {
   const blocks: string[] = [];
@@ -54,7 +56,7 @@ export function RuleChatPanel({
               <button type="button" className={styles.chatClearBtn} onClick={onClear}>Clear</button>
             )}
             {!embedded && (
-              <button type="button" className={styles.chatClose} onClick={onClose} aria-label="Close assistant">&times;</button>
+              <Hint title="Close assistant"><button type="button" className={styles.chatClose} onClick={onClose} aria-label="Close assistant"><IconX size={16} stroke={1.75} aria-hidden /></button></Hint>
             )}
           </div>
         </div>

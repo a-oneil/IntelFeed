@@ -69,3 +69,34 @@ class EntryTag(Base):
     # Relationships
     tag = relationship("Tag", back_populates="entry_tags")
     entry = relationship("Entry", back_populates="entry_tags")
+
+
+class ThreadTag(Base):
+    """One tag on one story thread, under the same scope rule as `EntryTag`.
+
+    A global tag has one row per thread with `user_id` NULL; a personal tag
+    has one row per (thread, user). Read through
+    `app.services.thread_tags.visible_to`; write through `ensure_assignment`
+    there. The thread sweeper moves a merged thread's rows onto the survivor.
+    """
+
+    __tablename__ = "thread_tags"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
+    )
+    thread_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("story_threads.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    tag_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tags.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "thread_id", "tag_id", "user_id", name="uq_thread_tags_thread_tag_user", postgresql_nulls_not_distinct=True
+        ),
+    )

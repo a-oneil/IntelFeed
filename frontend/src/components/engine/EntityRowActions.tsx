@@ -2,6 +2,7 @@
 
 Rendered as a fixed-position popover so the table's scroll container does not clip it. Every change invalidates the review (hygiene), extraction, engine, entity-link and relationship caches, and the proposals about a deleted entity are cleared server-side. */
 
+import { IconChevronDown, IconChevronRight, IconDots } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import { getEntityLabel } from "@/utils/entityTheme";
 
 import styles from "./EntityRowActions.module.css";
 
+import { Hint } from "@/components/primitives";
 // entity_type → REST slug of the per-type profile endpoints.
 const SLUGS: Record<string, string> = {
   threat_actor: "threat-actors",
@@ -235,19 +237,20 @@ export function EntityRowActions({
 
   return (
     <>
-      <button
-        ref={btnRef}
-        type="button"
-        className={styles.trigger}
-        title={`Manage ${name}`}
-        aria-label={`Manage ${name}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        disabled={disabled}
-        onClick={toggle}
-      >
-        ⋯
-      </button>
+      <Hint title={`Manage ${name}`}>
+        <button
+          ref={btnRef}
+          type="button"
+          className={styles.trigger}
+          aria-label={`Manage ${name}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={toggle}
+        >
+          <IconDots size={14} stroke={1.75} aria-hidden />
+        </button>
+      </Hint>
       {open && pos && (
         <div ref={menuRef} className={styles.menu} style={{ top: pos.top, left: pos.left }} role="menu">
           {canMerge && (
@@ -267,7 +270,7 @@ export function EntityRowActions({
           )}
           {canConvert && (
             <button type="button" className={styles.item} aria-expanded={convertOpen} onClick={() => setConvertOpen((o) => !o)}>
-              Convert type <span className="caret-glyph">{convertOpen ? "▾" : "▸"}</span>
+              Convert type <span className="caret-glyph">{convertOpen ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span>
             </button>
           )}
           {convertOpen && (

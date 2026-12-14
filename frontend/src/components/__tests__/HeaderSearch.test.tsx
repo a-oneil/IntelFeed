@@ -91,31 +91,32 @@ describe("HeaderSearch scope placeholder", () => {
   it("names both halves when the scope is everything", () => {
     useUIStore.setState({ searchScope: "everything" });
     renderSearch();
-    expect(screen.getByPlaceholderText(/entries & intelligence/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/entries & intel/i)).toBeInTheDocument();
   });
 
   it("names only articles when the scope is feeds", () => {
-    // A field reading "entries & intelligence" under an `in: feeds` chip describes a search the user is not running.
+    // A field reading "entries & intel" under an `in: feeds` chip describes a search the user is not running.
     useUIStore.setState({ searchScope: "feeds" });
     renderSearch();
     const input = screen.getByPlaceholderText(/^Search /i);
-    expect(input.getAttribute("placeholder")).toMatch(/entries/i);
-    expect(input.getAttribute("placeholder")).not.toMatch(/intelligence/i);
+    expect(input.getAttribute("placeholder")).toMatch(/articles/i);
+    expect(input.getAttribute("placeholder")).not.toMatch(/intel/i);
   });
 
   it("names only entities when the scope is workbench", () => {
     useUIStore.setState({ searchScope: "workbench" });
     renderSearch();
     const input = screen.getByPlaceholderText(/^Search /i);
-    expect(input.getAttribute("placeholder")).toMatch(/intelligence/i);
-    expect(input.getAttribute("placeholder")).not.toMatch(/^Search entries/i);
+    expect(input.getAttribute("placeholder")).toMatch(/actors/i);
+    expect(input.getAttribute("placeholder")).not.toMatch(/entries|articles/i);
   });
 
-  it("keeps the slash hint in every scope", () => {
+  it("does not advertise command mode in any scope", () => {
+    // `>` is a hidden power feature, like VS Code's command palette; the placeholder only describes the search.
     for (const scope of ["everything", "workbench", "feeds"] as const) {
       useUIStore.setState({ searchScope: scope });
       const { unmount } = renderSearch();
-      expect(screen.getByPlaceholderText(/\( \/ \)/)).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/^Search /i).getAttribute("placeholder")).not.toMatch(/>|command/i);
       unmount();
     }
   });

@@ -3,6 +3,7 @@
  * The same list appears in two places, both backed by hooks/useHuntPacks: the entity profile's Hunts row (`HuntRowBody`, drafted from everything reported on the entity; the row line carries Draft more / Draft again through `HuntDraftLinks`) and the Threats board drawer (`HuntPackPanel`, drafted from the board's time window).
  * A pack is a starting point for a hunt that is run in the SIEM and recorded in the ATHF workspace; IntelFeed tracks nothing past the draft.
  */
+import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -15,6 +16,7 @@ import {
 } from "@/hooks/useHuntPacks";
 import { queryLanguageShort } from "@/utils/queryLanguage";
 import styles from "./HuntPackPanel.module.css";
+import { Spinner } from "@/components/primitives";
 
 export function huntApiMessage(err: unknown, fallback: string): string {
   const data = (err as { response?: { data?: { error?: { message?: string }; message?: string; detail?: string } } })
@@ -129,7 +131,7 @@ function HuntLine({
       <div className={styles.line}>
         <button type="button" className={styles.lineToggle} onClick={onToggle} aria-expanded={open}>
           <span className={styles.caret} aria-hidden="true">
-            {open ? "▾" : "▸"}
+            {open ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}
           </span>
           <span className={styles.hid}>{h.id}</span>
           <span className={styles.title}>{h.title}</span>
@@ -255,7 +257,12 @@ function HuntStatus({
 }) {
   const { data, isLoading, drafting, run } = draftState;
   const elapsed = useElapsed(data?.status === "drafting" ? data.started_at : null);
-  if (isLoading) return <div className={styles.muted}>…</div>;
+  if (isLoading)
+    return (
+      <div className={styles.muted} role="status" aria-label="Loading">
+        <Spinner size="sm" />
+      </div>
+    );
   if (drafting) {
     return (
       <div className={styles.muted}>

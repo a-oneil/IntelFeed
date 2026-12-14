@@ -27,8 +27,8 @@
 }
 
 .title {
-  /* Body font at --fs-lg, overriding `index.css`, which puts h1 in the mono display font; mixing the two made neighboring workbench routes look like different apps. */
-  font-family: var(--font-body);
+  /* Page titles use the interface font, so neighboring workbench routes read as one app; card and panel titles use the heading font. */
+  font-family: var(--font-ui);
   font-size: var(--fs-lg);
   font-weight: 600;
   letter-spacing: -0.02em;

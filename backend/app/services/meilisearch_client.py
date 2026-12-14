@@ -864,7 +864,7 @@ def rebuild_index() -> bool:
 
 ENTITY_INDEXES = {
     "entities_cve": {
-        "searchable": ["cve_id", "description", "severity"],
+        "searchable": ["cve_id", "aliases", "description", "severity"],
         "filterable": ["severity", "first_seen_at"],
         "sortable": ["first_seen_at", "cve_id"],
     },

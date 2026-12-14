@@ -111,7 +111,7 @@ describe("OnboardingWizard", () => {
   it("resumes at the saved step", async () => {
     settings = { onboarding_step: "queue" };
     render(<OnboardingWizard />);
-    await waitFor(() => expect(screen.getByRole("heading", { name: "The Priority Queue" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "The Priority sort" })).toBeInTheDocument());
   });
 
   it("disables Back on the first step", () => {
@@ -130,14 +130,14 @@ describe("OnboardingWizard", () => {
     const user = userEvent.setup();
     const { rerender } = render(<OnboardingWizard />);
 
-    await user.click(screen.getByRole("button", { name: "Priority Queue" }));
-    expect(screen.getByRole("heading", { name: /Priority Queue/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Priority sort" }));
+    expect(screen.getByRole("heading", { name: /Priority sort/ })).toBeInTheDocument();
 
     // Setup completes out of band; four steps vanish from the flow.
     status = READY;
     rerender(<OnboardingWizard />);
 
-    expect(screen.getByRole("heading", { name: /Priority Queue/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Priority sort/ })).toBeInTheDocument();
   });
 
   it.each([

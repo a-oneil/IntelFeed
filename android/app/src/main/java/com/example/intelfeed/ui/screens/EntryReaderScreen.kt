@@ -135,7 +135,6 @@ import com.example.intelfeed.ui.reader.ReaderFontSize
 import com.example.intelfeed.ui.reader.ReaderUiState
 import com.example.intelfeed.ui.reader.ArticleSpeaker
 import com.example.intelfeed.ui.reader.entityTerms
-import com.example.intelfeed.ui.reader.keywordTerms
 import com.example.intelfeed.util.ArticleLinker
 import com.example.intelfeed.ui.reader.ReaderPages
 import com.example.intelfeed.ui.reader.ReaderViewModel
@@ -628,12 +627,11 @@ private fun ReaderBody(
         }
     }
 
-    // Entity names (and requirement keywords) marked in the text, computed off the main thread once the linked intelligence has loaded; until then the plain text shows.
-    val terms = remember(state.glossary, state.intel, state.highlightEntities, state.pirMatches) {
-        // The web marks glossary terms first, then entity names outside them (the "Highlight entities" setting only turns entities off); requirement keywords go last.
+    // Glossary terms and entity names marked in the text, as the web reader marks them, computed off the main thread once the linked intelligence has loaded; until then the plain text shows.
+    val terms = remember(state.glossary, state.intel, state.highlightEntities) {
+        // The web marks glossary terms first, then entity names outside them (the "Highlight entities" setting only turns entities off).
         glossaryTerms(state.glossary) +
-            (if (state.highlightEntities) state.intel?.let(::entityTerms).orEmpty() else emptyList()) +
-            keywordTerms(state.pirMatches)
+            (if (state.highlightEntities) state.intel?.let(::entityTerms).orEmpty() else emptyList())
     }
     val cachedLinked = remember(blocks, terms) {
         val base = blocks
@@ -796,6 +794,12 @@ private fun ReaderBody(
                 color = CyberBlue,
                 leadingIcon = Icons.Default.Translate
             )
+        }
+
+        // The web reader's summary card: the AI summary under a small label naming the model and its age.
+        state.aiSummary?.let { summary ->
+            Spacer(Modifier.height(14.dp))
+            AiSummaryCard(summary)
         }
 
         // The requirements it matches and its first entities; the rest are in the "In this article" sheet.
@@ -1195,4 +1199,31 @@ private fun countOccurrences(text: String, query: String): Int {
         index = text.indexOf(query, index + query.length, ignoreCase = true)
     }
     return count
+}
+
+@Composable
+private fun AiSummaryCard(summary: com.example.intelfeed.data.model.ArticleSummary) {
+    Surface(
+        color = SlateDark800,
+        shape = RoundedCornerShape(10.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, SlateDark700),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Text(
+                listOfNotNull(
+                    "AI SUMMARY",
+                    summary.model ?: "entry analysis",
+                    DateUtils.formatRelativeTime(summary.createdAt).takeIf { it.isNotBlank() }
+                ).joinToString(" · "),
+                fontSize = 11.sp,
+                letterSpacing = 0.6.sp,
+                color = TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(summary.text, fontSize = 15.sp, color = TextPrimary, lineHeight = 22.sp)
+        }
+    }
 }

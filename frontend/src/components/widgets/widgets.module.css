@@ -34,10 +34,11 @@
 }
 
 .statLabel {
-  font-size: var(--fs-md);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .statTrend {
@@ -258,7 +259,7 @@
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 /* Chip overrides. Both selectors are doubled so they beat Chip's own single-class `.chip` / `.md` rules whichever order the two stylesheets load in. */
@@ -419,10 +420,11 @@
 }
 
 .coverageLabel {
-  font-size: var(--fs-md);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .coverageBar {
@@ -529,7 +531,8 @@
   font-size: var(--fs-sm);
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 /* Automation Logs Widget */
@@ -567,7 +570,8 @@
   font-size: var(--fs-xs);
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .automationRuleName {
@@ -639,7 +643,7 @@
   color: var(--text-muted);
   text-transform: uppercase;
   font-size: var(--fs-xs);
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   padding: 4px 6px;
   border-bottom: 1px solid var(--border);
 }
@@ -682,7 +686,7 @@
 }
 
 .queueName {
-  font-family: monospace;
+  font-family: var(--font-ui);
 }
 
 .queueCount {
@@ -728,7 +732,8 @@
   font-size: var(--fs-xs);
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 /* Saved search hits */
@@ -868,7 +873,8 @@
   font-size: var(--fs-xs);
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .recapTrend {
@@ -1065,7 +1071,7 @@
 
 .kpiDelta {
   font-size: var(--fs-sm);
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   margin-top: 1px;
 }
 
@@ -1115,7 +1121,7 @@
 
 .entityTileDelta {
   font-size: var(--fs-xs);
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
 }
 
 .entityDot {
@@ -1183,7 +1189,7 @@
 
 .boardMeta {
   font-size: var(--fs-xs);
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1192,15 +1198,15 @@
 }
 
 .boardNum {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--fs-base);
   flex-shrink: 0;
 }
 
-/* Board chips are Chip in its default tone (hot ones use `toned` at --accent); the only difference is the display font. */
+/* Board chips are Chip in its default tone (hot ones use `toned` at --accent); the only difference is the data font. */
 .boardChip {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
 }
 
 .deltaUp {
@@ -1280,10 +1286,11 @@
 }
 
 .heatColHead {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   text-align: center;
   padding-bottom: 2px;
@@ -1308,7 +1315,7 @@
   border: none;
   border-radius: var(--r-sm);
   min-height: 24px;
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--fs-xs);
   cursor: pointer;
@@ -1330,7 +1337,7 @@
 .ladderSeg {
   padding: 5px 9px;
   border-radius: var(--r-sm);
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   color: var(--text-secondary);
   min-width: 0;

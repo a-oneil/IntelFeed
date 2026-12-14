@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Entry, PriorityQueueRow, StoryThread } from "@/api/types";
-import { magazineQueueItems, queueItems, threadSummaryLine } from "../threads";
+import { interleaveThreadsByDate, magazineQueueItems, queueItems, threadSummaryLine } from "../threads";
 
 function entry(id: string, title = `Entry ${id}`): Entry {
   return { id, title, feed_id: "f1" } as unknown as Entry;
@@ -22,10 +22,14 @@ function thread(overrides: Partial<StoryThread> = {}): StoryThread {
     key_entities: [],
     unread_count: 3,
     new_since_opened: 2,
+    unread_beats: 2,
     top_score: 5,
     top_entry_id: "a",
     entry_ids: ["a", "b"],
     narrated_at: null,
+    is_starred: false,
+    is_bookmarked: false,
+    tags: [],
     ...overrides,
   };
 }
@@ -44,7 +48,7 @@ function threadRow(score: number, overrides: Partial<StoryThread> = {}): Priorit
   };
 }
 
-/** Ranking and folding belong to GET /api/entries/priority-queue (covered by backend/tests/test_priority_queue.py). What is left here is the rendering adapter: the server's order must survive untouched, and flatIndex must keep counting entries only. */
+/** Ranking and folding belong to the server (covered by backend/tests/test_priority_queue.py and test_reading_list.py). What is left here is the rendering adapter: the server's order must survive untouched, and flatIndex must keep counting entries only. */
 describe("queueItems", () => {
   it("keeps the server's order", () => {
     const out = queueItems([entryRow("x", 9), threadRow(7), entryRow("y", 6)]);
@@ -156,8 +160,47 @@ describe("threadSummaryLine", () => {
   });
 
   it("drops the empty halves", () => {
-    expect(threadSummaryLine(thread({ new_since_opened: 0, echo_count: 0, source_count: 1, entry_count: 1 }))).toBe(
+    expect(threadSummaryLine(thread({ unread_beats: 0, echo_count: 0, source_count: 1, entry_count: 1 }))).toBe(
       "1 outlet · 1 article",
     );
+  });
+});
+
+describe("interleaveThreadsByDate", () => {
+  const dated = (id: string, published_at: string | null) =>
+    ({ type: "single" as const, entry: { id, published_at } as unknown as Entry, flatIndex: 0 });
+  const keyOf = (item: { type: string; entry?: Entry; thread?: StoryThread }) =>
+    item.type === "thread" ? `thread:${item.thread!.slug}` : item.entry!.id;
+
+  const items = [dated("a", "2026-12-10T12:00:00Z"), dated("b", "2026-12-08T12:00:00Z"), dated("c", null)];
+
+  it("places a story where its newest article falls, newest first", () => {
+    const out = interleaveThreadsByDate(
+      items,
+      [thread({ id: "t1", slug: "mid", last_seen: "2026-12-09T00:00:00Z" }), thread({ id: "t2", slug: "top", last_seen: "2026-12-12T00:00:00Z" })],
+      "newest",
+    );
+    expect(out.map(keyOf)).toEqual(["thread:top", "a", "thread:mid", "b", "c"]);
+  });
+
+  it("follows oldest-first order too", () => {
+    const oldestFirst = [dated("b", "2026-12-08T12:00:00Z"), dated("a", "2026-12-10T12:00:00Z")];
+    const out = interleaveThreadsByDate(oldestFirst, [thread({ slug: "mid", last_seen: "2026-12-09T00:00:00Z" })], "oldest");
+    expect(out.map(keyOf)).toEqual(["b", "thread:mid", "a"]);
+  });
+
+  it("puts undated stories last and leads with stories on a non-date sort", () => {
+    const undated = thread({ slug: "undated", last_seen: null });
+    expect(interleaveThreadsByDate(items, [undated], "newest").map(keyOf)).toEqual(["a", "b", "c", "thread:undated"]);
+    expect(interleaveThreadsByDate(items, [undated], null).map(keyOf)).toEqual(["thread:undated", "a", "b", "c"]);
+  });
+
+  it("returns the list unchanged when there are no stories", () => {
+    expect(interleaveThreadsByDate(items, [], "newest")).toBe(items);
+  });
+
+  it("ranks a story row by its best article's score", () => {
+    const [row] = interleaveThreadsByDate([], [thread({ top_score: 7.5 })], "newest");
+    expect(row).toMatchObject({ type: "thread", score: 7.5, memberIds: [], key: "thread-t1" });
   });
 });

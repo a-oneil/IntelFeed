@@ -16,7 +16,7 @@
 }
 
 .count {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
@@ -39,15 +39,6 @@
   flex: 1 1 200px;
   min-width: 160px;
   padding: 5px 9px;
-  font-size: var(--fs-base);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-}
-
-.select {
-  padding: 5px 8px;
   font-size: var(--fs-base);
   background: var(--bg-primary);
   color: var(--text-primary);
@@ -90,7 +81,8 @@
 .type {
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
 }
 

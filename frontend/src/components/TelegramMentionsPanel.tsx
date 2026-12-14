@@ -14,6 +14,7 @@ import { MetaCell, NumCell, DateCell, LinkCell, ActionsCell, RowActionButton } f
 import table from "@/components/table/DataTable.module.css";
 import { formatDate } from "@/utils/formatDate";
 import styles from "./TelegramMentionsPanel.module.css";
+import workbench from "@/pages/WorkbenchPage.module.css";
 
 type SortKey = "last_seen" | "first_seen" | "mentions" | "feeds";
 
@@ -148,12 +149,15 @@ export function TelegramMentionsPanel() {
     refresh();
   };
 
+  const [tableControlsSlot, setTableControlsSlot] = useState<HTMLSpanElement | null>(null);
+
   return (
     <div className={styles.root}>
       <PageHeader
         title="Telegram Mentions"
-        count={mentions.data?.items.length}
+        count={mentions.data?.total}
         subtitle="Telegram channels found in t.me and tg:// links in ingested articles."
+        actions={<span ref={setTableControlsSlot} className={workbench.tableControlsSlot} />}
         controls={
           <>
             <label className={styles.controlLabel}>
@@ -191,6 +195,9 @@ export function TelegramMentionsPanel() {
             totalCount={mentions.data?.total}
             isLoading={mentions.isLoading}
             noun="channel"
+            barSlot={tableControlsSlot}
+            barButtonClassName={workbench.btn}
+            topBorder
             emptyMessage={
               mentions.isError
                 ? "Failed to load telegram mentions."

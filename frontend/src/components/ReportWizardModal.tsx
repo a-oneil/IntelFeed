@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -7,8 +8,10 @@ import { useSavedSearches } from "@/hooks/useSearch";
 import SimpleTagEditor from "@/components/SimpleTagEditor";
 import { Chip } from "@/components/primitives/Chip";
 import type { ReportTemplate } from "@/api/types";
+import { Select } from "@/components/primitives";
 import styles from "./ReportWizardModal.module.css";
 
+import { Hint } from "@/components/primitives";
 const TLP_OPTIONS = [
   "TLP:CLEAR",
   "TLP:GREEN",
@@ -137,9 +140,9 @@ function WizardContent({ wizardState, onClose }: WizardContentProps) {
             Step {step} of 3: {stepTitles[step - 1]}
           </span>
         </div>
-        <button className={styles.closeBtn} onClick={onClose}>
-          &times;
-        </button>
+        <Hint title="Close"><button aria-label="Close" className={styles.closeBtn} onClick={onClose}>
+          <IconX size={16} stroke={1.75} aria-hidden />
+        </button></Hint>
       </div>
 
       <div className={styles.body}>
@@ -415,17 +418,17 @@ function ConfigStep({
 
       <div className={styles.field}>
         <label className={styles.label}>TLP Marking</label>
-        <select
+        <Select
           className={styles.select}
           value={tlpMarking}
-          onChange={(e) => onTlpChange(e.target.value)}
+          onChange={(v) => onTlpChange(v)}
         >
           {TLP_OPTIONS.map((t) => (
             <option key={t} value={t}>
               {t}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <div className={styles.field}>

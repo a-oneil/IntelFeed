@@ -62,7 +62,6 @@
 }
 
 .input,
-.select,
 .textarea {
   padding: 7px 10px;
   background: var(--bg-primary);
@@ -75,10 +74,14 @@
 }
 
 .input:focus,
-.select:focus,
 .textarea:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+/* Dropdowns: the Select primitive draws the control; match the inputs' text size. */
+.select {
+  font-size: var(--fs-md);
 }
 
 .textarea {

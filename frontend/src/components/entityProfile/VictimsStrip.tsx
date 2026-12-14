@@ -1,4 +1,5 @@
 /** VictimsStrip: recent leak-site victims for a ransomware actor, from the ransomware tracker, shown inside the Overview's Recent victims section (the section row shows the title and count). The key facts give the counts; this lists each victim: name, sector, country and date. Renders nothing when the tracker has no disclosures for this actor (or is disabled). */
+import { IconArrowRight } from "@tabler/icons-react";
 import { useNavigate } from "react-router-dom";
 import { useActorVictims } from "@/hooks/useEntityProfile";
 import { useIntelStore } from "@/stores/intelStore";
@@ -32,7 +33,7 @@ export function VictimsStrip({ entityId }: { entityId: string }) {
           navigate("/workbench/explore");
         }}
       >
-        all {data.total} victims →
+        all {data.total} victims <IconArrowRight size={12} stroke={2} aria-hidden />
       </button>
     </div>
   );

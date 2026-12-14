@@ -10,6 +10,7 @@ import {
   type PipelinePlanRow,
 } from "@/hooks/useEngine";
 
+import { Select } from "@/components/primitives";
 import styles from "./PipelinePlans.module.css";
 
 const TOGGLEABLE_STAGES = [
@@ -145,7 +146,7 @@ export function PipelinePlans() {
       ))}
 
       <div className={styles.newPlanRow}>
-        <select value={newFeedId} onChange={(e) => setNewFeedId(e.target.value)} className={styles.feedSelect}>
+        <Select size="sm" value={newFeedId} onChange={setNewFeedId} className={styles.feedSelect}>
           <option value="">Add a per-feed plan…</option>
           {(feedsData?.items ?? [])
             .filter((f) => !plans?.some((p) => p.scope_type === "feed" && p.scope_id === f.id))
@@ -154,7 +155,7 @@ export function PipelinePlans() {
                 {f.title}
               </option>
             ))}
-        </select>
+        </Select>
         <button className={styles.addBtn} onClick={createFeedPlan} disabled={!newFeedId || upsert.isPending}>
           Add
         </button>

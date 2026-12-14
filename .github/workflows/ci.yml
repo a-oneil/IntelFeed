@@ -45,9 +45,6 @@ env:
   # *toward* 3.14 — and we landed there. Testing 3.12 and 3.13 was 120 of those
   # 416 minutes spent on interpreters nothing runs. pyproject's requires-python
   # was narrowed to >=3.14 to match.
-  #
-  # (piper/Dockerfile is 3.12, but that sidecar installs piper-tts and its own
-  # server.py — no IntelFeed code — so it is not in scope here.)
   PYTHON_VERSION: "3.14"
   # frontend/Dockerfile builds on node:22 with pnpm 10.
   NODE_VERSION: "22"
@@ -134,7 +131,7 @@ jobs:
           # backend job already tests that.
           images='^(backend/(Dockerfile|\.dockerignore|pyproject\.toml|requirements(-dev)?\.lock|entrypoint\.sh)'
           images="$images"'|frontend/(Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|nginx[^/]*\.conf)'
-          images="$images"'|db/Dockerfile|piper/Dockerfile'
+          images="$images"'|db/Dockerfile'
           images="$images"'|docker-compose.*\.yml'
           images="$images"'|\.env\.example'
           images="$images$self)"

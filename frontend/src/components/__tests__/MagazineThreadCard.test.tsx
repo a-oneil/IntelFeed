@@ -25,10 +25,14 @@ function thread(overrides: Partial<StoryThread> = {}): StoryThread {
     ],
     unread_count: 6,
     new_since_opened: 6,
+    unread_beats: 6,
     top_score: 7.4,
     top_entry_id: "e1",
     entry_ids: ["e1", "e2"],
     narrated_at: null,
+    is_starred: false,
+    is_bookmarked: false,
+    tags: [],
     ...overrides,
   };
 }
@@ -40,31 +44,31 @@ function renderCard(overrides: Partial<StoryThread> = {}, score = 7.4) {
 }
 
 describe("MagazineThreadCard", () => {
-  it("leads with what the story cost to read, not with the article it came from", () => {
-    renderCard();
+  it("shows what is new at rest, and the outlet and article counts on the full line", () => {
+    const { container } = render(<MagazineThreadCard thread={thread()} score={7.4} onOpen={vi.fn()} />);
 
     expect(screen.getByText("BlueMoon exploit kit")).toBeInTheDocument();
-    expect(screen.getByText("11 outlets · 23 articles · 6 new")).toBeInTheDocument();
-    expect(screen.getByText("◆ 7.4")).toBeInTheDocument();
+    expect(screen.getByText("6 new articles from 11 outlets")).toBeInTheDocument();
+    const full = Array.from(container.querySelectorAll("[data-fit]")).map((el) => el.textContent);
+    expect(full).toEqual(["11 outlets", "23 articles", "6 new"]);
+    expect(screen.getByText("7.4")).toBeInTheDocument();
     expect(screen.getByText("Nine outlets on the same intrusion set.")).toBeInTheDocument();
   });
 
-  it("reads as a story, not an article: the thread glyph and no image", () => {
+  it("reads as a story, not an article: the Story label and no image", () => {
     const { container } = render(
       <MagazineThreadCard thread={thread()} score={7.4} onOpen={vi.fn()} />,
     );
 
-    expect(screen.getByText("⟲")).toBeInTheDocument();
+    expect(screen.getByText("Story")).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
   });
 
-  it("shows the first three key entities and stops there", () => {
+  it("shows no entity chips", () => {
     renderCard();
 
-    expect(screen.getByText("Chrome")).toBeInTheDocument();
-    expect(screen.getByText("APT29")).toBeInTheDocument();
-    expect(screen.getByText("CVE-2026-1111")).toBeInTheDocument();
-    expect(screen.queryByText("BlueLoader")).not.toBeInTheDocument();
+    expect(screen.queryByText("Chrome")).not.toBeInTheDocument();
+    expect(screen.queryByText("APT29")).not.toBeInTheDocument();
   });
 
   it("bands the score by the same thresholds as every other surface", () => {

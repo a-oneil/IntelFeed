@@ -1,3 +1,4 @@
+import { IconPlus } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuthStore } from "@/stores/authStore";
@@ -18,7 +19,7 @@ import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { apiErrorInfo } from "@/api/errors";
 import { formatCapInput, formatUsd } from "@/utils/format";
 import { formatDate, formatRelative } from "@/utils/formatDate";
-import { Chip } from "@/components/primitives";
+import { Chip, Select } from "@/components/primitives";
 import { AsyncStateError, AsyncStateLoading } from "@/components/AsyncState";
 import page from "@/pages/SettingsPage.module.css";
 import styles from "./MyAISection.module.css";
@@ -224,7 +225,7 @@ function KeysCard({
               setShowAdd((v) => !v);
             }}
           >
-            + Add key
+            <IconPlus size={14} stroke={2} aria-hidden /> Add key
           </button>
         )}
       </div>
@@ -401,13 +402,14 @@ function DefaultModelPicker({
   };
   if (provider.models.length > 0) {
     return (
-      <select
+      <Select
         className={`${page.select} ${styles.selectSm} ${styles.mono}`}
+        size="sm"
         value={model ?? ""}
         disabled={disabled}
         aria-label="Default model"
         title="The model the default key answers with"
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(v) => onChange(v)}
       >
         {!model && <option value="">Pick a model…</option>}
         {model && !provider.models.includes(model) && <option value={model}>{model}</option>}
@@ -416,7 +418,7 @@ function DefaultModelPicker({
             {m}
           </option>
         ))}
-      </select>
+      </Select>
     );
   }
   return (
@@ -497,13 +499,13 @@ function AddKeyForm({
       <h4 className={styles.formTitle}>Add a key</h4>
       <label className={styles.field}>
         <span>Type</span>
-        <select className={page.select} value={type} onChange={(e) => setType(e.target.value as PersonalType)} aria-label="Provider type">
+        <Select className={page.select} value={type} onChange={(v) => setType(v as PersonalType)} aria-label="Provider type">
           {(Object.keys(TYPE_LABELS) as PersonalType[]).map((t) => (
             <option key={t} value={t}>
               {TYPE_LABELS[t]}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {isCli && (
         <div className={`${styles.note} ${styles.noteBad}`}>
@@ -712,10 +714,11 @@ function RoutesCard({
                   <tr key={prompt.task_id}>
                     <td>{prompt.display_name}</td>
                     <td>
-                      <select
+                      <Select
                         className={`${page.select} ${styles.selectSm}`}
+                        size="sm"
                         value={selected}
-                        onChange={(e) => onPick(prompt, e.target.value)}
+                        onChange={(v) => onPick(prompt, v)}
                         aria-label={`${prompt.display_name} route`}
                       >
                         <option value="">{defaultKey ? `Default key (${defaultKey.name})` : "Instance default"}</option>
@@ -725,7 +728,7 @@ function RoutesCard({
                             {k.name}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </td>
                     <td>
                       {p ? (
@@ -746,10 +749,11 @@ function RoutesCard({
                         </span>
                       ) : own && key ? (
                         key.models.length > 0 ? (
-                          <select
+                          <Select
                             className={`${page.select} ${styles.selectSm} ${styles.mono}`}
+                            size="sm"
                             value={own.model_name ?? ""}
-                            onChange={(e) => commit(prompt, key.id, e.target.value)}
+                            onChange={(v) => commit(prompt, key.id, v)}
                             aria-label={`${prompt.display_name} model`}
                           >
                             {own.model_name && !key.models.includes(own.model_name) && (
@@ -760,7 +764,7 @@ function RoutesCard({
                                 {m}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         ) : (
                           <span className={styles.mono}>{own.model_name}</span>
                         )

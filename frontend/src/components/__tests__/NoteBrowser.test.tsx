@@ -96,8 +96,11 @@ vi.mock("@/hooks/useEntityScan", () => ({
   useEntityScan: () => ({ data: [] }),
 }));
 
+const searchParamsState = { params: new URLSearchParams() };
+const setSearchParamsMock = vi.fn();
 vi.mock("react-router-dom", () => ({
   useNavigate: () => vi.fn(),
+  useSearchParams: () => [searchParamsState.params, setSearchParamsMock],
 }));
 
 vi.mock("@/stores/authStore", () => {
@@ -112,7 +115,6 @@ vi.mock("@/stores/uiStore", () => ({
   useUIStore: vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
     selector({
       setSelectedEntry: vi.fn(),
-      setActivePanel: vi.fn(),
       setActiveReaderPanel: vi.fn(),
       pendingNoteSearch: null,
       clearPendingNoteSearch: vi.fn(),
@@ -125,6 +127,15 @@ import { NoteBrowser } from "../NoteBrowser";
 describe("NoteBrowser", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    searchParamsState.params = new URLSearchParams();
+  });
+
+  it("opens the new-note editor from ?create=true and removes the param", () => {
+    searchParamsState.params = new URLSearchParams("create=true");
+    render(<NoteBrowser />);
+    expect(screen.getByRole("button", { name: "Create" })).toBeInTheDocument();
+    const [next] = setSearchParamsMock.mock.calls[0];
+    expect((next as URLSearchParams).has("create")).toBe(false);
   });
 
   it("renders notes list", () => {
@@ -135,7 +146,7 @@ describe("NoteBrowser", () => {
 
   it("shows new note button", () => {
     render(<NoteBrowser />);
-    expect(screen.getByText("+ New Note")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
   });
 
   it("shows pinned indicator", () => {
@@ -177,6 +188,6 @@ describe("NoteBrowser", () => {
 
   it("shows filter dropdown", () => {
     render(<NoteBrowser />);
-    expect(screen.getByText("All Sources")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Note source" })).toBeInTheDocument();
   });
 });

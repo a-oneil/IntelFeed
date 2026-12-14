@@ -206,9 +206,10 @@ async def _pregenerate_tts(db: AsyncSession, day_key: str, filters_dict: dict) -
     text derivation as the on-click path → cache-key match.
     """
     try:
-        if not settings.tts_enabled:
+        from app.services.tts import get_or_enqueue, is_available, resolve_summary_speech_text
+
+        if not await is_available(db):
             return
-        from app.services.tts import get_or_enqueue, resolve_summary_speech_text
 
         speech_text = await resolve_summary_speech_text(db, day_key, filters_dict, None)
         if speech_text:

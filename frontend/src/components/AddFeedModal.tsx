@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAddFeed, useCategories, useLinkPreview } from "@/hooks/useFeeds";
@@ -6,6 +7,7 @@ import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useAuthStore } from "@/stores/authStore";
 import { apiErrorInfo } from "@/api/errors";
 import type { Feed, LinkPreview } from "@/api/types";
+import { Select } from "@/components/primitives";
 import { FolderField } from "./addFeed/FolderField";
 import { NoLinkView } from "./addFeed/NoLinkView";
 import { OpmlView } from "./addFeed/OpmlView";
@@ -135,9 +137,7 @@ export function AddFeedModal({ onClose, onAdded }: Props) {
         <div className={styles.header}>
           <h2>{HEADINGS[view]}</h2>
           <button type="button" onClick={onClose} className={styles.closeBtn} aria-label="Close">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-              <path d="M3 3l10 10M13 3L3 13" />
-            </svg>
+            <IconX size={16} stroke={1.75} aria-hidden />
           </button>
         </div>
 
@@ -317,18 +317,18 @@ function FoundSource({
             <label className={styles.rowLabel} htmlFor="add-feed-interval">
               Check
             </label>
-            <select
+            <Select
               id="add-feed-interval"
-              className={styles.field}
+              className={styles.selectField}
               value={interval}
-              onChange={(e) => setInterval(Number(e.target.value))}
+              onChange={(v) => setInterval(Number(v))}
             >
               {intervals.map((i) => (
                 <option key={i.minutes} value={i.minutes}>
                   {i.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className={styles.row}>
             <label className={styles.rowLabel} htmlFor="add-feed-name">

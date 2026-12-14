@@ -1,4 +1,5 @@
 import type { FeedForm } from "../useFeedForm";
+import { Select } from "@/components/primitives";
 import styles from "../fields.module.css";
 
 /**
@@ -40,18 +41,18 @@ export function AssessmentPane({ form }: { form: FeedForm }) {
           <label className={styles.label} htmlFor="feed-reliability">
             Reliability
           </label>
-          <select
+          <Select
             id="feed-reliability"
             className={styles.select}
             value={values.reliability_rating}
-            onChange={(e) => set("reliability_rating", e.target.value)}
+            onChange={(v) => set("reliability_rating", v)}
           >
             {RELIABILITY.map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}
               </option>
             ))}
-          </select>
+          </Select>
           <span className={styles.hint}>
             How much you trust this source over time. A is rare outside
             government sources; most good commercial sources are B. Each
@@ -63,18 +64,18 @@ export function AssessmentPane({ form }: { form: FeedForm }) {
           <label className={styles.label} htmlFor="feed-timeliness">
             Timeliness
           </label>
-          <select
+          <Select
             id="feed-timeliness"
             className={styles.select}
             value={values.timeliness_rating}
-            onChange={(e) => set("timeliness_rating", e.target.value)}
+            onChange={(v) => set("timeliness_rating", v)}
           >
             {TIMELINESS.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
               </option>
             ))}
-          </select>
+          </Select>
           <span className={styles.hint}>
             How quickly it reports, not how accurate it is.
           </span>
@@ -84,18 +85,18 @@ export function AssessmentPane({ form }: { form: FeedForm }) {
           <label className={styles.label} htmlFor="feed-relevance">
             Relevance
           </label>
-          <select
+          <Select
             id="feed-relevance"
             className={styles.select}
             value={values.relevance_rating}
-            onChange={(e) => set("relevance_rating", e.target.value)}
+            onChange={(v) => set("relevance_rating", v)}
           >
             {RELEVANCE.map((r) => (
               <option key={r.value} value={r.value}>
                 {r.label}
               </option>
             ))}
-          </select>
+          </Select>
           <span className={styles.hint}>
             How often its coverage matters to the threats you track.
           </span>

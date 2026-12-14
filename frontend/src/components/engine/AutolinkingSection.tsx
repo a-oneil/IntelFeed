@@ -1,3 +1,4 @@
+import { IconChevronDown, IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import {
   useDeleteRelationship,
   useRejectRelationship,
 } from "@/hooks/useRelationships";
+import { Select, Hint, Spinner } from "@/components/primitives";
 import { confirmDialog } from "@/utils/dialog";
 import { formatDateTime, formatShortDateTime } from "@/utils/formatDate";
 
@@ -28,6 +30,7 @@ import { getEntityCssVar, getEntityLabel } from "@/utils/entityTheme";
 
 import styles from "./AutolinkingSection.module.css";
 import { RelationshipEvidencePanel } from "./EvidencePanel";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 type View = "links" | "relationships";
 
@@ -131,12 +134,12 @@ function sourcePill(source: string | null) {
 
 /** Clickable entity chip that navigates to the specific entity's profile. */
 function EntityChipLink({ type, id, name }: { type: string; id: string; name: string | null | undefined }) {
-  const navigate = useNavigate();
+  const openEntityPanel = useOpenEntity();
   return (
     <button
       className={styles.ent}
       title={`Open ${getEntityLabel(type)} profile`}
-      onClick={() => navigate(entityProfilePath(type as EntityType, id))}
+      onClick={(e) => openEntityPanel(type, id, name ?? undefined, e)}
     >
       <span className={styles.entDot} style={{ background: getEntityCssVar(type) }} />
       <span className={`${styles.entName} ${MONO_TYPES.has(type) ? styles.entMono : ""}`}>
@@ -316,17 +319,16 @@ export function AutolinkingSection({
       {!embedded && (
         <>
           <div className={styles.kpis}>
-            <Kpi cap="Total links" val={stats?.total} sub="across 7 entity types" color="var(--accent)" />
-            <Kpi cap="Autolinker" val={stats?.by_source?.auto_link} sub="dictionary-matched" color="var(--accent)" />
+            <Kpi cap="Total links" val={stats?.total} sub="across 7 entity types" />
+            <Kpi cap="Autolinker" val={stats?.by_source?.auto_link} sub="dictionary-matched" />
             <Kpi
               cap="AI-extracted"
               val={(stats?.by_source?.ai ?? 0) + (stats?.by_source?.ai_reconcile ?? 0)}
               sub="one-pass + reconcile"
-              color="var(--entity-malware)"
             />
-            <Kpi cap="Analyst" val={stats?.by_source?.manual} sub="manually linked" color="var(--success)" />
-            <Kpi cap="Held matches" val={stats?.pending} sub="waiting for the analysis" color="var(--warning)" />
-            <Kpi cap="Relationships" val={stats?.relationships_total} sub="entity → entity edges" color="var(--entity-ttp)" />
+            <Kpi cap="Analyst" val={stats?.by_source?.manual} sub="manually linked" />
+            <Kpi cap="Held matches" val={stats?.pending} sub="waiting for the analysis" />
+            <Kpi cap="Relationships" val={stats?.relationships_total} sub="entity → entity edges" />
           </div>
 
           <div className={styles.segRow}>
@@ -335,14 +337,14 @@ export function AutolinkingSection({
                 className={view === "links" ? styles.segOn : ""}
                 onClick={() => setView("links")}
               >
-                Entity links <span className={styles.segCnt}>{stats ? stats.total.toLocaleString() : "…"}</span>
+                Entity links <span className={styles.segCnt}>{stats ? stats.total.toLocaleString() : <Spinner size="sm" />}</span>
               </button>
               <button
                 className={view === "relationships" ? styles.segOn : ""}
                 onClick={() => setView("relationships")}
               >
                 Relationships{" "}
-                <span className={styles.segCnt}>{stats ? stats.relationships_total.toLocaleString() : "…"}</span>
+                <span className={styles.segCnt}>{stats ? stats.relationships_total.toLocaleString() : <Spinner size="sm" />}</span>
               </button>
             </div>
             <span className={styles.rangeNote}>
@@ -366,41 +368,41 @@ export function AutolinkingSection({
             />
           </span>
         )}
-        <select className={styles.filt} aria-label="Entity type" value={entityType} onChange={(e) => setEntityType(e.target.value)}>
+        <Select aria-label="Entity type" value={entityType} onChange={setEntityType}>
           <option value="">All entity types</option>
           {(view === "links" ? LINK_TYPES : RELATIONSHIP_TYPES).map((t) => (
             <option key={t} value={t}>
               {getEntityLabel(t)}
             </option>
           ))}
-        </select>
+        </Select>
         {view === "links" ? (
           <>
-            <select className={styles.filt} value={source} onChange={(e) => setSource(e.target.value)}>
+            <Select value={source} onChange={setSource}>
               <option value="">Any source</option>
               {Object.entries(SOURCE_LABELS).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
                 </option>
               ))}
-            </select>
-            <select className={styles.filt} value={confidence} onChange={(e) => setConfidence(e.target.value)}>
+            </Select>
+            <Select value={confidence} onChange={setConfidence}>
               <option value="">Any confidence</option>
               <option value="high">High</option>
               <option value="medium">Medium</option>
               <option value="low">Low</option>
-            </select>
+            </Select>
           </>
         ) : (
           <>
-            <select className={styles.filt} aria-label="Relationship" value={verb} onChange={(e) => setVerb(e.target.value)}>
+            <Select aria-label="Relationship" value={verb} onChange={setVerb}>
               <option value="">Any relationship</option>
               {VERBS.map((v) => (
                 <option key={v} value={v}>
                   {verbLabel(v)}
                 </option>
               ))}
-            </select>
+            </Select>
             <span className={styles.search}>
               <Ico d={ICON.search} />
               <input
@@ -516,27 +518,31 @@ export function AutolinkingSection({
                       <td className={styles.muted}>{new Date(l.extracted_at).toLocaleDateString()}</td>
                       <td>
                         <div className={styles.rowActs}>
-                          <button
-                            className={`${styles.iact} ${styles.iactAccent}`}
-                            title="Open entity profile"
-                            onClick={() => navigate(entityProfilePath(l.entity_type as EntityType, l.entity_id))}
-                          >
-                            <Ico d={ICON.pivot} />
-                          </button>
-                          <button
-                            className={`${styles.iact} ${styles.iactDanger}`}
-                            title="Unlink"
-                            onClick={async () => {
-                              await unlink.mutateAsync({
-                                entity_type: l.entity_type,
-                                entity_id: l.entity_id,
-                                entry_id: l.entry_id,
-                              });
-                              toast.success("Link removed");
-                            }}
-                          >
-                            <Ico d={ICON.unlink} />
-                          </button>
+                          <Hint title="Open entity profile">
+                            <button
+                              className={`${styles.iact} ${styles.iactAccent}`}
+                              aria-label="Open entity profile"
+                              onClick={() => navigate(entityProfilePath(l.entity_type as EntityType, l.entity_id))}
+                            >
+                              <Ico d={ICON.pivot} />
+                            </button>
+                          </Hint>
+                          <Hint title="Unlink">
+                            <button
+                              className={`${styles.iact} ${styles.iactDanger}`}
+                              aria-label="Unlink"
+                              onClick={async () => {
+                                await unlink.mutateAsync({
+                                  entity_type: l.entity_type,
+                                  entity_id: l.entity_id,
+                                  entry_id: l.entry_id,
+                                });
+                                toast.success("Link removed");
+                              }}
+                            >
+                              <Ico d={ICON.unlink} />
+                            </button>
+                          </Hint>
                         </div>
                       </td>
                     </tr>
@@ -618,7 +624,7 @@ export function AutolinkingSection({
                               onClick={() => toggleRel(r.id)}
                               title="Show the articles, the sentence that supports the relationship, and its reviews"
                             >
-                              {openRel.has(r.id) ? "▾ hide evidence" : n > 0 ? "▸ evidence and the articles" : "▸ evidence"}
+                              {openRel.has(r.id) ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}{openRel.has(r.id) ? " hide evidence" : n > 0 ? " evidence and the articles" : " evidence"}
                             </button>
                           </span>
                           </div>
@@ -679,10 +685,10 @@ export function AutolinkingSection({
         </span>
         <div className={styles.pager}>
           <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
-            ‹ Prev
+            <IconChevronLeft size={14} stroke={2} aria-hidden /> Prev
           </button>
           <button disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>
-            Next ›
+            Next <IconChevronRight size={14} stroke={2} aria-hidden />
           </button>
         </div>
       </div>
@@ -690,12 +696,11 @@ export function AutolinkingSection({
   );
 }
 
-function Kpi({ cap, val, sub, color }: { cap: string; val?: number; sub: string; color: string }) {
+function Kpi({ cap, val, sub }: { cap: string; val?: number; sub: string }) {
   return (
     <div className={styles.kpi}>
-      <span className={styles.strip} style={{ background: color }} />
       <div className={styles.kpiCap}>{cap}</div>
-      <div className={styles.kpiVal}>{val === undefined ? "…" : val.toLocaleString()}</div>
+      <div className={styles.kpiVal}>{val === undefined ? <Spinner size="sm" /> : val.toLocaleString()}</div>
       <div className={styles.kpiSub}>{sub}</div>
     </div>
   );

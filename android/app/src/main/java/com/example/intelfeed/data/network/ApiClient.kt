@@ -30,6 +30,11 @@ object ApiJson {
 }
 
 class ApiClient(private val authPreferences: AuthPreferences) {
+    companion object {
+        /** Request header (seconds) for a call that needs a longer read timeout than the default 30 s. Stripped before sending. */
+        const val READ_TIMEOUT_HEADER = "X-IntelFeed-Read-Timeout"
+    }
+
 
     // Shared with the repository for payloads it decodes itself (e.g. endpoints that can return null).
     val json = ApiJson.json
@@ -112,6 +117,13 @@ class ApiClient(private val authPreferences: AuthPreferences) {
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
+        // A call may ask for a longer read timeout with the READ_TIMEOUT_HEADER (seconds); the header isn't sent.
+        .addInterceptor { chain ->
+            val seconds = chain.request().header(READ_TIMEOUT_HEADER)?.toIntOrNull()
+            if (seconds == null) chain.proceed(chain.request())
+            else chain.withReadTimeout(seconds, TimeUnit.SECONDS)
+                .proceed(chain.request().newBuilder().removeHeader(READ_TIMEOUT_HEADER).build())
+        }
         .addInterceptor(authInterceptor)
         .apply {
             // Request URLs include search terms and entity lookups; keep them out of release logcat.

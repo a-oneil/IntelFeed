@@ -12,10 +12,11 @@
  *
  * The query, entity and story tabs commit nothing without a dry run first: each previews "adds N" with the article titles, the same information the offers carry, because a count tells you the size of a decision but not whether to make it.
  */
+import { IconQuestionMark } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { SearchSyntaxHelp } from "@/components/search/SearchSyntaxHelp";
-import { Segmented, type SegmentedOption } from "@/components/primitives";
+import { Segmented, Select, type SegmentedOption, Hint } from "@/components/primitives";
 import {
   useAddCampaignSavedSearch,
   useAddCampaignSource,
@@ -143,12 +144,12 @@ export function CampaignIntakeComposer({
   };
 
   const tabs: SegmentedOption<Tab>[] = [
-    { value: "query", label: "Query", title: "Add every article that matches a query, now and later" },
-    { value: "entity", label: "Entity", title: "Follow an actor, malware family, CVE or other entity" },
-    { value: "story", label: "Story", title: "Follow a story thread by name" },
+    { value: "query", label: "Query", title: "Query", hint: { body: "Add every article that matches a query, now and later." } },
+    { value: "entity", label: "Entity", title: "Entity", hint: { body: "Follow an actor, malware family, CVE or other entity." } },
+    { value: "story", label: "Story", title: "Story", hint: { body: "Follow a story thread by name." } },
   ];
   if (availableSearches.length > 0) {
-    tabs.push({ value: "search", label: "Saved search", title: "Link a search you already saved" });
+    tabs.push({ value: "search", label: "Saved search", title: "Saved search", hint: { body: "Link a search you already saved." } });
   }
 
   const blocked = !target || !!preview?.error || addSource.isPending;
@@ -173,15 +174,17 @@ export function CampaignIntakeComposer({
               placeholder='threat_actor:"Scattered Spider" OR malware:Akira'
               onChange={(e) => setQuery(e.target.value)}
             />
-            <button
-              type="button"
-              className={styles.intakeBtn}
-              aria-pressed={showSyntax}
-              title="Query language reference"
-              onClick={() => setShowSyntax((v) => !v)}
-            >
-              ?
-            </button>
+            <Hint title="Query language reference">
+              <button
+                type="button"
+                className={styles.intakeBtn}
+                aria-pressed={showSyntax}
+                aria-label="Query language reference"
+                onClick={() => setShowSyntax((v) => !v)}
+              >
+                <IconQuestionMark size={13} stroke={2.25} aria-hidden />
+              </button>
+            </Hint>
           </div>
           <p className={styles.intakeComposerNote}>
             This query belongs to the campaign. Anyone on the campaign can read, pause or rewrite it. It runs
@@ -200,12 +203,12 @@ export function CampaignIntakeComposer({
       {tab === "entity" && (
         <>
           <div className={styles.intakeComposerRow}>
-            <select
+            <Select
               className={styles.intakeSelect}
               value={entityType}
               aria-label="Entity type"
-              onChange={(e) => {
-                setEntityType(e.target.value);
+              onChange={(v) => {
+                setEntityType(v);
                 setPicked(null);
               }}
             >
@@ -214,7 +217,7 @@ export function CampaignIntakeComposer({
                   {getEntityLabel(t as EntityType)}
                 </option>
               ))}
-            </select>
+            </Select>
             <input
               className={styles.intakeSearchInput}
               value={entityTerm}

@@ -1,4 +1,5 @@
 /** PulseLine — the header's collapsed activity readout: a bare sparkline on the right of the identity block, with the window picker and an Expand control that unfolds the full MentionsTimeline under the header. No numbers: the Overview's Reporting fact says what the curve means. */
+import { IconArrowsMaximize } from "@tabler/icons-react";
 import { useMemo } from "react";
 import {
   MENTIONS_WINDOWS,
@@ -6,6 +7,7 @@ import {
   type MentionsWindow,
 } from "@/hooks/useEntityProfile";
 import { getEntityColor } from "@/utils/entityTheme";
+import { Select } from "@/components/primitives";
 import type { EntityType } from "@/stores/intelStore";
 import styles from "./entityProfile.module.css";
 
@@ -76,10 +78,12 @@ export function PulseLine({
       {total === 0 && <span className={styles.pulseEmpty}>No articles in this window</span>}
 
       <span className={styles.pulseCtls}>
-        <select
+        <Select
+          variant="ghost"
+          size="sm"
           className={styles.pulseSelect}
           value={window}
-          onChange={(e) => onWindowChange(e.target.value as MentionsWindow)}
+          onChange={(v) => onWindowChange(v as MentionsWindow)}
           aria-label="Mentions window"
         >
           {MENTIONS_WINDOWS.map((w) => (
@@ -87,17 +91,9 @@ export function PulseLine({
               {WINDOW_LABELS[w]}
             </option>
           ))}
-        </select>
+        </Select>
         <button className={styles.pulseCtl} onClick={onExpand} title="Expand the full timeline">
-          <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden>
-            <path
-              d="M6 1 L9 1 L9 4 M9 1 L5.5 4.5 M4 9 L1 9 L1 6 M1 9 L4.5 5.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-            />
-          </svg>
+          <IconArrowsMaximize size={9} stroke={2} aria-hidden />
           Expand
         </button>
       </span>

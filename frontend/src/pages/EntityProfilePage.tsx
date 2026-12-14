@@ -1,5 +1,5 @@
-/** EntityProfilePage: the full-width, config-driven entity profile. One shell renders every entity type via entityProfileConfig, campaigns included: a campaign is not extracted from articles, but its articles can be pivoted on like any other entity's, so it renders here rather than on a page of its own. */
-import { useEffect, useMemo, useState, useCallback } from "react";
+/** EntityProfilePage: the full-width, config-driven entity profile, and EntityProfileView, its body, which also renders panel-sized in a side panel (variant "panel"). One shell renders every entity type via entityProfileConfig, campaigns included: a campaign is not extracted from articles, but its articles can be pivoted on like any other entity's, so it renders here rather than on a page of its own. */
+import { useEffect, useMemo, useState, useCallback, type ReactNode } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import api from "@/api/client";
@@ -10,7 +10,6 @@ import { useEntityProvenance } from "@/hooks/useEntityProvenance";
 import {
   getEntityProfileConfig,
   entityDisplayName,
-  entityProfilePath,
   type TabKey,
 } from "@/components/entityProfile/entityProfileConfig";
 import { MentionsTimeline, windowCutoff } from "@/components/entityProfile/MentionsTimeline";
@@ -37,6 +36,9 @@ import { flattenRelated } from "@/utils/relationshipBrowser";
 import { DetectionGapsTab } from "@/components/entityProfile/tabs/DetectionGapsTab";
 import styles from "@/components/entityProfile/entityProfile.module.css";
 import { useIsVisitor } from "@/stores/authStore";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
+import { useOpenPanelArticle } from "@/components/sidePanel/panelArticle";
+import { PanelNavControls } from "@/components/sidePanel/PanelNavControls";
 
 /** Profile tabs about rules and coverage — not part of the public read-only view. */
 const VISITOR_HIDDEN_TABS = new Set<TabKey>(["detection", "detection_gaps"]);
@@ -52,8 +54,33 @@ const RESOLVE_ENDPOINTS: Record<string, (id: string) => string> = {
 };
 
 export function EntityProfilePage({ slug }: { slug: string }) {
-  const isVisitor = useIsVisitor();
   const { id } = useParams<{ id: string }>();
+  return <EntityProfileView type={slug} id={id ?? ""} variant="page" />;
+}
+
+/**
+ * The profile body, shared by the full page (`variant="page"`) and a side panel (`variant="panel"`). Both render the same profile; the layout narrows through the profile's own container queries. A panel differs only in behavior: it reads its id from props rather than the URL (and ignores `?tab=`), opens entities and articles beside the page, shows the panel's close controls, and never records a visit, so it doesn't reset "since your last visit".
+ */
+export function EntityProfileView({
+  type: slug,
+  id,
+  variant = "page",
+  onClose,
+  headerExtra,
+  leading,
+}: {
+  type: string;
+  id: string;
+  variant?: "page" | "panel";
+  /** Panel only: called when the entity goes away (deleted or merged) so the panel can close. */
+  onClose?: () => void;
+  /** Panel only: extra controls for the header's action row (e.g. "Open full profile"). */
+  headerExtra?: ReactNode;
+  /** Panel only: the panel's close X and Back, for the profile's top bar. */
+  leading?: ReactNode;
+}) {
+  const isPanel = variant === "panel";
+  const isVisitor = useIsVisitor();
   const navigate = useNavigate();
   const entityType = slug as EntityType;
   const addToRecentPivots = useIntelStore((s) => s.addToRecentPivots);
@@ -71,27 +98,30 @@ export function EntityProfilePage({ slug }: { slug: string }) {
     retry: false,
   });
   useEffect(() => {
-    if (resolved?.id && needsResolve) navigate(`/workbench/${slug}/${resolved.id}`, { replace: true });
-  }, [resolved, needsResolve, slug, navigate]);
+    // The page swaps the URL to the UUID form; a panel just reads the resolved id.
+    if (!isPanel && resolved?.id && needsResolve) navigate(`/workbench/${slug}/${resolved.id}`, { replace: true });
+  }, [resolved, needsResolve, slug, navigate, isPanel]);
+  const panelResolved = isPanel && needsResolve && !!resolved?.id;
 
-  const entityId = id || "";
+  const entityId = panelResolved ? resolved!.id : id || "";
+  const waitingForResolve = needsResolve && !panelResolved;
   const config = entityType ? getEntityProfileConfig(entityType) : undefined;
 
-  const { data: pivot, isLoading } = usePivot(entityType, needsResolve ? undefined : entityId);
+  const { data: pivot, isLoading } = usePivot(entityType, waitingForResolve ? undefined : entityId);
   // Types with an authoritative NVD-derived CVE list: vendor/product via CPE, weakness via the NVD weakness block.
   const affectedKind =
     entityType === "vendor" || entityType === "product" || entityType === "cwe" ? entityType : undefined;
-  const { data: affectedCount } = useAffectedCveCount(affectedKind, needsResolve ? undefined : entityId);
+  const { data: affectedCount } = useAffectedCveCount(affectedKind, waitingForResolve ? undefined : entityId);
   const { data: cveWeaknesses } = useCVEWeaknesses(
-    entityType === "cve" && !needsResolve ? entityId : undefined,
+    entityType === "cve" && !waitingForResolve ? entityId : undefined,
   );
   const cveWeaknessCount = cveWeaknesses?.length ?? 0;
-  const { data: graphData } = useEntityGraph(entityType, needsResolve ? undefined : entityId, 1);
-  const { data: timeline } = useEntityTimeline(entityType, needsResolve ? undefined : entityId);
+  const { data: graphData } = useEntityGraph(entityType, waitingForResolve ? undefined : entityId, 1);
+  const { data: timeline } = useEntityTimeline(entityType, waitingForResolve ? undefined : entityId);
   // Story threads are added to the event stream as their own rows: a blue marker on the chart and a STORY row in the feed, each placed at the story's first coverage.
   const { data: storyThreads } = useEntityStoryThreads(
     entityType,
-    needsResolve ? undefined : entityId,
+    waitingForResolve ? undefined : entityId,
     { limit: 10, status: "any" },
   );
   const events = useMemo<TimelineEvent[]>(() => {
@@ -111,9 +141,9 @@ export function EntityProfilePage({ slug }: { slug: string }) {
   const openStory = useOpenThread();
 
   // The CVE lifecycle strip reads the detail record; OverviewTab uses the same query key, so there is no extra request when Overview is mounted too.
-  const { data: cveDetail } = useCVE(entityType === "cve" && !needsResolve ? entityId : undefined);
+  const { data: cveDetail } = useCVE(entityType === "cve" && !waitingForResolve ? entityId : undefined);
   const { data: observableDetail } = useObservable(
-    entityType === "observable" && !needsResolve ? entityId : undefined,
+    entityType === "observable" && !waitingForResolve ? entityId : undefined,
   );
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -132,12 +162,16 @@ export function EntityProfilePage({ slug }: { slug: string }) {
 
   // Record the visit when leaving the profile, not on render: recording on mount reset the since-last-visit baseline on every tab switch and hid the ribbon for the rest of the session.
   useEffect(() => {
-    if (!entityId) return;
+    if (!entityId || isPanel) return;
     return () => {
       useIntelStore.getState().markEntityVisited(entityId);
     };
-  }, [entityId]);
+  }, [entityId, isPanel]);
   useEffect(() => {
+    if (isPanel) {
+      setActiveTab(config?.tabs[0] ?? "overview");
+      return;
+    }
     // `?tab=` lets another page open the profile on a specific tab (global search sends an entity note straight to Notes); it is removed on arrival so the user can change tabs afterwards.
     const requested = searchParams.get("tab");
     if (requested === "notes" || requested === "ai") {
@@ -182,17 +216,18 @@ export function EntityProfilePage({ slug }: { slug: string }) {
   // Field-level provenance for the header's "who says so" markers: one request per profile, shared by every field on it.
   const { data: provenance } = useEntityProvenance(entityType, entityId);
 
+  const openPanelArticle = useOpenPanelArticle();
   const openArticle = useCallback((entryId: string) => {
-    // Every entry link on a profile opens the workbench's docked reader, with the profile staying in place as the list, as elsewhere in the app.
-    useIntelStore.getState().openWorkbenchReader(entryId);
-  }, []);
+    // Every entry link on a profile page opens the workbench's docked reader, with the profile staying in place as the list, as elsewhere in the app. In a panel the article opens beside whatever the panel was opened from.
+    if (isPanel) openPanelArticle(entryId);
+    else useIntelStore.getState().openWorkbenchReader(entryId);
+  }, [isPanel, openPanelArticle]);
 
+  // Another entity opens in a side panel: beside this page on the full profile, or in the same panel (Back returns here) when this is one.
+  const openInPanel = useOpenEntity();
   const openEntity = useCallback(
-    (type: EntityType, eid: string, label?: string) => {
-      addToRecentPivots({ type, id: eid, label: label || eid, timestamp: Date.now() });
-      navigate(entityProfilePath(type, eid));
-    },
-    [navigate, addToRecentPivots],
+    (type: EntityType, eid: string, label?: string) => openInPanel(type, eid, label),
+    [openInPanel],
   );
 
   const relatedCountries = useMemo(
@@ -200,14 +235,31 @@ export function EntityProfilePage({ slug }: { slug: string }) {
     [related],
   );
 
+  // The full page closes back to wherever it was opened from (the explore lists when it was opened directly); a panel passes its own controls.
+  const bar = isPanel ? (
+    leading
+  ) : (
+    <PanelNavControls
+      canGoBack={false}
+      onBack={() => {}}
+      onClose={() => {
+        const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+        if (idx > 0) navigate(-1);
+        else navigate("/workbench/explore");
+      }}
+      closeLabel="Close profile"
+      escCloses={false}
+    />
+  );
+
   if (!entityType || !config) {
-    return <div className={styles.loading}>Unknown entity type.</div>;
+    return <ProfileShell bar={bar}><div className={styles.loading}>Unknown entity type.</div></ProfileShell>;
   }
-  if (needsResolve || isLoading) {
-    return <div className={styles.loading}>Loading profile…</div>;
+  if (waitingForResolve || isLoading) {
+    return <ProfileShell bar={bar}><div className={styles.loading}>Loading profile…</div></ProfileShell>;
   }
   if (!entity || !related) {
-    return <div className={styles.loading}>This entity could not be loaded.</div>;
+    return <ProfileShell bar={bar}><div className={styles.loading}>This entity could not be loaded.</div></ProfileShell>;
   }
 
   // Related arrays are truncated server-side; related_counts carries the pre-truncation totals.
@@ -224,9 +276,17 @@ export function EntityProfilePage({ slug }: { slug: string }) {
     weaknesses: cveWeaknessCount,
   };
 
+  const visibleTabs = isVisitor
+    ? config.tabs.filter((t) => !VISITOR_HIDDEN_TABS.has(t))
+    : activeTab === "detection_gaps"
+      ? [...config.tabs, "detection_gaps" as TabKey]
+      : config.tabs;
+
   return (
+    <ProfileShell bar={bar}>
     <div className={styles.page}>
       <ProfileHeader
+        actionsExtra={headerExtra}
         entityType={entityType}
         entityId={entityId}
         entity={entity}
@@ -237,7 +297,7 @@ export function EntityProfilePage({ slug }: { slug: string }) {
         onUpdateField={updateField}
         onOpenEntity={openEntity}
         onOpenArticle={openArticle}
-        onNavigateAway={() => navigate("/workbench/explore")}
+        onNavigateAway={() => (isPanel ? onClose?.() : navigate("/workbench/explore"))}
         aside={
           pulseExpanded ? null : (
             <PulseLine
@@ -274,13 +334,7 @@ export function EntityProfilePage({ slug }: { slug: string }) {
 
       {/* detection_gaps is in no config; it is appended while active so the rail's "Review gaps" link gets a highlighted tab and a way back. */}
       <ProfileTabs
-        tabs={
-          isVisitor
-            ? config.tabs.filter((t) => !VISITOR_HIDDEN_TABS.has(t))
-            : activeTab === "detection_gaps"
-              ? [...config.tabs, "detection_gaps"]
-              : config.tabs
-        }
+        tabs={visibleTabs}
         active={activeTab}
         counts={counts}
         onChange={setActiveTab}
@@ -344,6 +398,17 @@ export function EntityProfilePage({ slug }: { slug: string }) {
           <DetectionGapsTab entityType={entityType} entityId={entityId} onOpenEntity={openEntity} />
         )}
       </div>
+    </div>
+    </ProfileShell>
+  );
+}
+
+/** The profile's top bar (the close X, and Back in a panel, where the article reader keeps its close button) above the scrolling profile. */
+function ProfileShell({ bar, children }: { bar: ReactNode; children: ReactNode }) {
+  return (
+    <div className={styles.profileShell}>
+      <div className={styles.profileBar}>{bar}</div>
+      {children}
     </div>
   );
 }

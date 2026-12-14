@@ -405,6 +405,9 @@ PIPELINE_STAGE_LABELS: dict[str, str] = {
     "translate": "Translation",
 }
 
+# The AI analysis stage: retried by re-queueing its queue row, not by a task.
+ANALYZE_STAGE = "analyze"
+
 # Stages whose tasks accept a bare entry_id and are safe to re-dispatch.
 # automate (needs feed_id) and translate (needs target language) are excluded.
 RETRYABLE_STAGE_TASKS: dict[str, str] = {
@@ -539,7 +542,10 @@ def _analysis_cell(req, *, scored: bool, analysis_enabled: bool) -> dict | None:
             {"reused_from": str(req.reused_from_entry_id) if req.reused_from_entry_id else None},
         )
     if st == "failed":
-        return _synthetic_cell("error", req.completed_at or req.created_at, error=req.error or "analysis failed")
+        cell = _synthetic_cell("error", req.completed_at or req.created_at, error=req.error or "analysis failed")
+        # Retry puts the row back in the analysis queue (see retry_pipeline_stage).
+        cell["retryable"] = True
+        return cell
     if st.startswith("skipped_"):
         return _synthetic_cell("skipped", req.created_at, {"skipped": st.removeprefix("skipped_")})
     return None
@@ -844,18 +850,28 @@ async def retry_pipeline_stage(
 
     For the adjudicate stage this is a deliberate bypass of the enqueue gates
     (plan, trigger, score, hourly budget): the request row is marked queued
-    so the matrix shows it, and the task re-checks only the master switch."""
+    so the matrix shows it, and the task re-checks only the master switch.
+
+    The analyze stage has no task to re-send: a failed analysis goes back in
+    the analysis queue with a fresh set of attempts, and the next submit run
+    (hourly, or "Run now" on the job) sends it to the provider."""
     _require_admin(user)
     import uuid as _uuid
 
     from app.workers.celery_app import celery_app
 
-    if stage not in RETRYABLE_STAGE_TASKS:
+    if stage != ANALYZE_STAGE and stage not in RETRYABLE_STAGE_TASKS:
         raise HTTPException(status_code=422, detail=f"Stage not retryable: {stage}")
     try:
         eid = _uuid.UUID(entry_id)
     except ValueError:
         raise HTTPException(status_code=422, detail="Invalid entry id") from None
+    if stage == ANALYZE_STAGE:
+        from app.services.entry_analysis import requeue_failed_analyses
+
+        requeued = await requeue_failed_analyses(db, entry_id=eid)
+        await db.commit()
+        return {"dispatched": bool(requeued), "task_id": None}
     if stage == "adjudicate":
         from datetime import UTC, datetime
 
@@ -892,7 +908,9 @@ async def retry_pipeline_errors(
     left alone. Entries are scoped to the ingest window; ``stage`` narrows to
     one column. Stages that cannot be re-dispatched from a bare entry id
     (automate, translate) are counted in ``skipped``. The adjudicate stage is
-    re-queued the same way the single-entry retry does it."""
+    re-queued the same way the single-entry retry does it. The analyze stage
+    writes no pipeline run: its failed queue rows in the window go back in the
+    analysis queue, and are not held to ``limit``."""
     from datetime import UTC, datetime
 
     from sqlalchemy import and_, exists, select
@@ -938,6 +956,13 @@ async def retry_pipeline_errors(
         celery_app.send_task(task, kwargs={"entry_id": str(entry_id)})
         dispatched += 1
         by_stage[stage] = by_stage.get(stage, 0) + 1
+    if body.stage in (None, ANALYZE_STAGE):
+        from app.services.entry_analysis import requeue_failed_analyses
+
+        requeued = await requeue_failed_analyses(db, since=cutoff)
+        if requeued:
+            dispatched += requeued
+            by_stage[ANALYZE_STAGE] = requeued
     await db.commit()
     return {
         "dispatched": dispatched,

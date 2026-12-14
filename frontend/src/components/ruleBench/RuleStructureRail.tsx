@@ -1,3 +1,4 @@
+import { IconExternalLink } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import type { DetectionRule } from "@/api/types";
@@ -110,7 +111,7 @@ export function RuleStructureRail({
                       {techniques.slice(0, 4).map((t, i) => (
                         <span key={t}>
                           {i > 0 && " "}
-                          <button type="button" className={styles.link} onClick={() => navigate(`/workbench/ttp/${t}`)}>
+                          <button type="button" className={`${styles.entityLink} ${styles.ttp}`} onClick={() => navigate(`/workbench/ttp/${t}`)}>
                             {t}
                           </button>
                         </span>
@@ -123,7 +124,7 @@ export function RuleStructureRail({
                   <>
                     <dt>CVE</dt>
                     <dd>
-                      <button type="button" className={styles.link} onClick={() => navigate(`/workbench/cve/${cve}`)}>
+                      <button type="button" className={`${styles.entityLink} ${styles.cve}`} onClick={() => navigate(`/workbench/cve/${cve}`)}>
                         {cve}
                       </button>
                     </dd>
@@ -161,7 +162,7 @@ export function RuleStructureRail({
                 <div className={styles.refs}>
                   {references.map((r) => (
                     <a key={r} className={styles.ref} href={r} target="_blank" rel="noopener noreferrer" title={r}>
-                      ↗ {r.replace(/^https?:\/\//, "")}
+                      <IconExternalLink size={14} stroke={1.75} aria-hidden /> {r.replace(/^https?:\/\//, "")}
                     </a>
                   ))}
                 </div>

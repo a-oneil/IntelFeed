@@ -1,10 +1,5 @@
 import { useAIResults } from "@/hooks/useAI";
-import { useUIStore } from "@/stores/uiStore";
 import styles from "./ArticleSummaryCard.module.css";
-
-interface ArticleSummaryCardProps {
-  entryId: string;
-}
 
 function relativeTime(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -17,32 +12,33 @@ function relativeTime(dateStr: string): string {
   return `${Math.floor(days / 30)}mo ago`;
 }
 
-/** "Article Summary" card shown under the article byline when a saved entry_analysis result exists, so the summary is visible without opening any panel. Renders nothing when the entry has no analysis. */
-export function ArticleSummaryCard({ entryId }: ArticleSummaryCardProps) {
-  const { data: results } = useAIResults("entry", entryId);
-  const collapsed = useUIStore((s) => s.articleSummaryCollapsed);
-  const setCollapsed = useUIStore((s) => s.setArticleSummaryCollapsed);
+export interface ArticleSummary {
+  text: string;
+  model: string | null;
+  createdAt: string;
+}
 
+/** The entry's current entry_analysis summary, or null when the analysis has none (it never ran, failed, or returned an empty summary). */
+export function useArticleSummary(entryId: string, enabled = true): ArticleSummary | null {
+  const { data: results } = useAIResults("entry", enabled ? entryId : "");
   const analysis = results?.find(
-    (r) => r.is_current && r.task_name === "entry_analysis" && typeof r.parsed_result?.summary === "string" && (r.parsed_result.summary as string).trim() !== ""
+    (r) => r.is_current && r.task_name === "entry_analysis" && typeof r.parsed_result?.summary === "string" && (r.parsed_result.summary as string).trim() !== "",
   );
   if (!analysis) return null;
-  const summary = analysis.parsed_result?.summary as string;
+  return { text: analysis.parsed_result?.summary as string, model: analysis.model_name, createdAt: analysis.created_at };
+}
 
+/** The top half of the reader's summary card: the AI summary under a small-caps label line naming the model and its age. */
+export function ArticleSummaryCard({ summary }: { summary: ArticleSummary }) {
   return (
-    <div className={styles.card}>
-      <button
-        className={styles.header}
-        onClick={() => setCollapsed(!collapsed)}
-        aria-expanded={!collapsed}
-      >
-        <span className={styles.label}>Article Summary</span>
+    <section className={styles.summary} aria-label="AI summary">
+      <div className={styles.label}>
+        AI summary
         <span className={styles.meta}>
-          entry analysis · {relativeTime(analysis.created_at)}
+          {summary.model ? ` · ${summary.model}` : " · entry analysis"} · {relativeTime(summary.createdAt)}
         </span>
-        <span className={styles.arrow}>{collapsed ? "▾" : "▴"}</span>
-      </button>
-      {!collapsed && <p className={styles.summary}>{summary}</p>}
-    </div>
+      </div>
+      <p className={styles.text}>{summary.text}</p>
+    </section>
   );
 }

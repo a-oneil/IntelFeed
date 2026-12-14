@@ -26,12 +26,14 @@ vi.mock("@/hooks/useFeeds", () => ({
   useCreateCategory: vi.fn(() => ({ mutate: vi.fn() })),
   useUpdateCategory: vi.fn(() => ({ mutate: vi.fn() })),
   useDeleteCategory: vi.fn(() => ({ mutate: vi.fn() })),
-  useReorderCategories: vi.fn(() => ({ mutate: vi.fn() })),
 }));
+
+// The engine status line has its own tests (EngineStatusButton.test.tsx) and fetches from the API.
+vi.mock("@/components/EngineStatusButton", () => ({ EngineStatusBar: () => null }));
 
 vi.mock("@/hooks/useEntries", () => ({
   useMarkAllRead: vi.fn(() => ({ mutate: vi.fn() })),
-  useVirtualFolderCounts: vi.fn(() => ({})),
+  useVisitorArticleCount: vi.fn(() => undefined),
   usePriorityQueueCount: vi.fn(() => 0),
 }));
 
@@ -48,13 +50,6 @@ vi.mock("@/hooks/useIntelligence", () => ({
 
 vi.mock("@/hooks/useUndoableDelete", () => ({
   useUndoableDelete: vi.fn(() => vi.fn()),
-}));
-
-vi.mock("@/hooks/useSidebarCustomization", () => ({
-  useSidebarCustomization: vi.fn(() => ({
-    sectionOrder: ["nav", "saved_searches", "keywords", "feeds"],
-    reorderSections: vi.fn(),
-  })),
 }));
 
 vi.mock("@/hooks/useLongPress", () => ({
@@ -110,8 +105,6 @@ const mockSidebarUIState: Record<string, unknown> = {
   unreadFallbackActive: false,
   virtualFolder: null,
   setVirtualFolder: vi.fn(),
-  activePanel: "entries",
-  setActivePanel: vi.fn(),
   loadSavedSearch: vi.fn(),
   sidebarCollapsed: false,
   toggleSidebar: vi.fn(),
@@ -273,10 +266,15 @@ describe("Sidebar", () => {
 
   it("renders all navigation items", () => {
     renderSidebar();
-    // The unread total is shown as a hero tile in place of an "All Items" link.
-    expect(screen.getByText("Unread articles")).toBeInTheDocument();
-    expect(screen.getByText("Last 24h")).toBeInTheDocument();
-    expect(screen.getByText("This Week")).toBeInTheDocument();
+    // The unread total is the first row under "Read", in place of an "All Items" link.
+    expect(screen.getByText("Read")).toBeInTheDocument();
+    expect(screen.getByText("Unread")).toBeInTheDocument();
+    expect(screen.getByText("Saved")).toBeInTheDocument();
+    expect(screen.getByText("Tools")).toBeInTheDocument();
+    expect(screen.queryByText("Last 24h")).not.toBeInTheDocument();
+    expect(screen.queryByText("This Week")).not.toBeInTheDocument();
+    // Priority is a sort of the Unread list, not a second list with its own row.
+    expect(screen.queryByText("Priority Queue")).not.toBeInTheDocument();
     expect(screen.getByText("Watched")).toBeInTheDocument();
     expect(screen.getByText("Starred")).toBeInTheDocument();
     expect(screen.getByText("Bookmarked")).toBeInTheDocument();

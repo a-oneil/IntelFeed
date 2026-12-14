@@ -1,8 +1,10 @@
+import { IconCheck, IconPlus, IconX } from "@tabler/icons-react";
 import { useState, useRef, useEffect } from "react";
 import { useDataSourceTaxonomy } from "@/hooks/useDetectionRules";
 import { Chip } from "./primitives";
 import styles from "./DataSourcePicker.module.css";
 
+import { Hint } from "@/components/primitives";
 interface DataSourcePickerProps {
   value: string[];
   onChange: (value: string[]) => void;
@@ -58,13 +60,13 @@ export default function DataSourcePicker({
         {value.map((ds) => (
           <Chip key={ds} className={styles.chip}>
             {ds.replace(/_/g, " ")}
-            <button
+            <Hint title="Remove"><button aria-label="Remove"
               className={styles.chipRemove}
               onClick={() => remove(ds)}
               type="button"
             >
-              ×
-            </button>
+              <IconX size={12} stroke={2} aria-hidden />
+            </button></Hint>
           </Chip>
         ))}
         <button
@@ -72,7 +74,7 @@ export default function DataSourcePicker({
           onClick={() => setOpen(!open)}
           type="button"
         >
-          + Add
+          <IconPlus size={14} stroke={2} aria-hidden /> Add
         </button>
       </div>
 
@@ -97,7 +99,7 @@ export default function DataSourcePicker({
                     type="button"
                   >
                     <span className={styles.checkbox}>
-                      {value.includes(ds) ? "✓" : ""}
+                      {value.includes(ds) ? <IconCheck size={14} stroke={1.75} aria-hidden /> : ""}
                     </span>
                     {ds.replace(/_/g, " ")}
                   </button>

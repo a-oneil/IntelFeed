@@ -44,7 +44,7 @@ to the step you left) or **Replay from the start**.
 5. **Verify it works**: waits for real feed fetches and shows feeds fetched,
    articles ingested and entities linked.
 
-**Learn the app** (everyone): the reading loop, the Priority Queue, entities
+**Learn the app** (everyone): the reading loop, the Priority sort, entities
 and pivoting, search, the workbench, and rules and intel products.
 
 **Make it yours** (everyone): appearance, keyboard shortcuts, and where to find
@@ -74,7 +74,8 @@ Telegram needs.
 
 **Settings → Reading** (everyone)
 
-- **Reader Typography**: font size, line spacing and content width.
+- **Fonts** and **Reader Typography**: the interface, heading, article and
+  data fonts, and the reader's font size, line spacing and content width.
 - **Default view** and **Default sort order**: all entries or unread only, and
   newest or oldest first.
 - **Compact view** and **Show entry previews**: how much of each article the

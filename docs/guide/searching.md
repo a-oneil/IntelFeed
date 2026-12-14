@@ -94,12 +94,12 @@ The box suggests field names and values as you type. On the results page, the
 builder. [Query language](../query-language.md) is the full reference.
 
 `sort:radar` orders results by priority score, the same ranking the
-[Priority Queue](priority-queue.md) uses.
+[Priority sort](priority-queue.md) uses.
 
 ## Your notes are searchable
 
 Notes show up as their own group of results. That includes notes on
-articles, notes on entity profiles, and standalone notes from the Notes panel.
+articles, notes on entity profiles, and standalone notes from **Workbench → Notes**.
 
 Each note result shows the sentence that matched, not the note's first line.
 A note on an entity with no title is named after its subject, for example
@@ -121,14 +121,25 @@ note.type:analysis       # entity notes of one type
 Only the author or an admin can edit or delete a note, but everyone can read
 it.
 
-## The command palette
+## Commands
 
-Press `Ctrl+K` (or `⌘K` on a Mac) to open the command palette. With nothing
-typed, it lists the entities and pages you visited recently, then every
-command, grouped as **Run**, **Create**, **Go to**, **Browse** and **Manage**.
-Type to filter the list, for example "add feed", "create rule", "threat
-actors" or "tags". Admins also see admin pages such as the Engine console and
-Feed health.
+The search box's `in:` chip has a fourth setting after `everything`,
+`workbench` and `feeds`: **commands**. Set to commands, the box runs commands
+instead of searching. Click the chip or press `Tab` in the box to move through
+the settings. `Ctrl+K` (or `⌘K` on a Mac) goes straight to commands from
+anywhere. Starting a query with `>` also switches to commands, the way VS
+Code's command palette works.
+
+With nothing typed, the list shows the entities and pages you visited
+recently, then every command, grouped as **Run**, **Create**, **Go to**,
+**Workbench** and **Manage**. Type to filter the list, for example `add feed`,
+`create rule`, `threat actors` or `tags`. Use the arrow keys and `Enter` to
+run one. `Esc` goes back to searching, and so does deleting a `>` you typed.
+Admins also see admin pages such as the Engine console and Feed health.
+
+Nothing in the query language starts with `>`, so a query that starts with it
+is always a command. A `>` inside a filter, such as `score:>5`, is still a
+search.
 
 ## The rule library has its own search
 

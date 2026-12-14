@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDeleteFeed, useUpdateFeed } from "@/hooks/useFeeds";
@@ -139,18 +140,7 @@ export function EditFeedModal({ subscription, onClose }: Props) {
             className={styles.closeBtn}
             aria-label="Close"
           >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
+            <IconX size={15} stroke={1.75} aria-hidden />
           </button>
         </div>
 

@@ -17,8 +17,9 @@
 	# Caddy already writes Authorization, Cookie and Set-Cookie as REDACTED.
 	# The two other places a credential travels in a URL are masked here: the
 	# ?token= query parameter (a JWT for media/TTS/docs links, or a publish
-	# token) and the share token in /shared/..., /shared/report/... and
-	# /shared/copilot/... paths (the frontend routes and /api/shared/...).
+	# token) and the share token in /shared/..., /shared/report/...,
+	# /shared/story/... and /shared/copilot/... paths (the frontend routes
+	# and /api/shared/...).
 	# Referer carries the same URLs from the next page, so it gets the same mask.
 	log {
 		output file /var/log/caddy/access.log {
@@ -28,8 +29,8 @@
 			mode 0640
 		}
 		format filter {
-			request>uri regexp "(/shared/(?:report/|copilot/)?)[^/?&#]+|([?&]token=)[^&#]*" "${1}${2}REDACTED"
-			request>headers>Referer regexp "(/shared/(?:report/|copilot/)?)[^/?&#]+|([?&]token=)[^&#]*" "${1}${2}REDACTED"
+			request>uri regexp "(/shared/(?:report/|story/|copilot/)?)[^/?&#]+|([?&]token=)[^&#]*" "${1}${2}REDACTED"
+			request>headers>Referer regexp "(/shared/(?:report/|story/|copilot/)?)[^/?&#]+|([?&]token=)[^&#]*" "${1}${2}REDACTED"
 		}
 	}
 }

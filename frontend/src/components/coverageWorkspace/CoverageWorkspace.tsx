@@ -7,6 +7,7 @@
  *
  * A behavior whose required channels match nothing in the telemetry inventory is a collection gap, never a detection gap: a rule for it would not fire, so it is not counted as a missing rule.
  */
+import { IconChevronRight, IconX } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -214,7 +215,9 @@ function LadderRow({
           <span className={styles.rowVerdict} style={{ color: v.color }}>
             {v.label}
           </span>
-          <span className={`${styles.rowCaret} caret-glyph`} aria-hidden="true" />
+          <span className={styles.rowCaret} aria-hidden="true">
+            <IconChevronRight size={14} stroke={1.75} />
+          </span>
         </span>
       </button>
       {open && <div className={styles.drawer}>{children}</div>}
@@ -752,7 +755,9 @@ export function CoverageWorkspace({
       {belowLine.length > 0 && (
         <details className={styles.fold}>
           <summary>
-            <span className={`${styles.foldCaret} caret-glyph`} aria-hidden="true" />
+            <span className={styles.foldCaret} aria-hidden="true">
+              <IconChevronRight size={14} stroke={1.75} />
+            </span>
             <Chip size="sm" tone="quiet">
               {belowLine.length}
             </Chip>
@@ -786,7 +791,9 @@ export function CoverageWorkspace({
       {articleTotal > 0 && (
         <details className={styles.fold}>
           <summary>
-            <span className={`${styles.foldCaret} caret-glyph`} aria-hidden="true" />
+            <span className={styles.foldCaret} aria-hidden="true">
+              <IconChevronRight size={14} stroke={1.75} />
+            </span>
             <Chip size="sm" tone="quiet">
               {articleTotal}
             </Chip>
@@ -827,7 +834,9 @@ export function CoverageWorkspace({
       {(sets?.items.length ?? 0) > 0 && (
         <details className={styles.fold}>
           <summary>
-            <span className={`${styles.foldCaret} caret-glyph`} aria-hidden="true" />
+            <span className={styles.foldCaret} aria-hidden="true">
+              <IconChevronRight size={14} stroke={1.75} />
+            </span>
             <Chip size="sm" tone="quiet">
               {sets?.items.length}
             </Chip>
@@ -897,7 +906,7 @@ export function CoverageWorkspace({
                   aria-label={`Remove ${item.title}`}
                   onClick={() => setItems((prev) => prev.filter((_, i) => i !== index))}
                 >
-                  ×
+                  <IconX size={12} stroke={2} aria-hidden />
                 </button>
               </span>
             ))

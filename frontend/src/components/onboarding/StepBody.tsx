@@ -1,3 +1,4 @@
+import { IconCheck, IconCircle, IconX } from "@tabler/icons-react";
 import { useRef, useState, type ComponentType } from "react";
 import { Link } from "react-router-dom";
 import api from "@/api/client";
@@ -19,6 +20,7 @@ import type {
 import { KEY_GROUPS, type StepId } from "./steps";
 import { PivotSchematic, QueueSchematic, ReaderSchematic } from "./visuals";
 import styles from "./OnboardingWizard.module.css";
+import { Spinner } from "@/components/primitives";
 
 interface ThemeControl {
   list: Theme[];
@@ -151,7 +153,7 @@ function Readiness({
         {(ref?.checks ?? []).map((c) => (
           <li key={c.key} className={`${styles.check} ${c.ok ? styles.checkOk : styles.checkBad}`}>
             <span className={styles.checkMark} aria-hidden="true">
-              {c.ok ? "✓" : "✕"}
+              {c.ok ? <IconCheck size={12} stroke={2} aria-hidden /> : <IconX size={12} stroke={2} aria-hidden />}
             </span>
             {c.label}
             <span className={styles.checkCount}>{c.count.toLocaleString()}</span>
@@ -568,7 +570,7 @@ function Extras() {
         rows={[
           ["Search", "Meilisearch backs full-text search and the facet rail. Without it, search falls back to the database."],
           ["Translation", "LibreTranslate translates foreign-language articles in place. Useful once you add non-English sources."],
-          ["Read-aloud", "Piper synthesises article audio server-side, cached per entry, playable in the reader."],
+          ["Read-aloud", "Articles are read in a natural voice made on the server with Google Gemini, once an admin adds an API key. Until then the browser's own voice reads them."],
         ]}
       />
       <Lead>
@@ -602,23 +604,23 @@ function Verify() {
       <ul className={styles.checks}>
         <li className={`${styles.check} ${feeds && feeds.polled_ok > 0 ? styles.checkOk : styles.checkWait}`}>
           <span className={styles.checkMark} aria-hidden="true">
-            {feeds && feeds.polled_ok > 0 ? "✓" : "○"}
+            {feeds && feeds.polled_ok > 0 ? <IconCheck size={14} stroke={1.75} aria-hidden /> : <IconCircle size={14} stroke={1.75} aria-hidden />}
           </span>
           Feeds polled successfully
           <span className={styles.checkCount}>
-            {feeds ? `${feeds.polled_ok} / ${feeds.total}` : "…"}
+            {feeds ? `${feeds.polled_ok} / ${feeds.total}` : <Spinner size="sm" />}
           </span>
         </li>
         <li className={`${styles.check} ${entries && entries.total > 0 ? styles.checkOk : styles.checkWait}`}>
           <span className={styles.checkMark} aria-hidden="true">
-            {entries && entries.total > 0 ? "✓" : "○"}
+            {entries && entries.total > 0 ? <IconCheck size={14} stroke={1.75} aria-hidden /> : <IconCircle size={14} stroke={1.75} aria-hidden />}
           </span>
           Entries ingested
-          <span className={styles.checkCount}>{entries ? entries.total.toLocaleString() : "…"}</span>
+          <span className={styles.checkCount}>{entries ? entries.total.toLocaleString() : <Spinner size="sm" />}</span>
         </li>
         <li className={`${styles.check} ${links > 0 ? styles.checkOk : styles.checkWait}`}>
           <span className={styles.checkMark} aria-hidden="true">
-            {links > 0 ? "✓" : "○"}
+            {links > 0 ? <IconCheck size={14} stroke={1.75} aria-hidden /> : <IconCircle size={14} stroke={1.75} aria-hidden />}
           </span>
           Entities autolinked
           <span className={styles.checkCount}>{links.toLocaleString()}</span>
@@ -626,7 +628,7 @@ function Verify() {
         {!!feeds?.errored && (
           <li className={`${styles.check} ${styles.checkBad}`}>
             <span className={styles.checkMark} aria-hidden="true">
-              {"✕"}
+              {<IconX size={12} stroke={2} aria-hidden />}
             </span>
             Feeds erroring
             <span className={styles.checkCount}>{feeds.errored}</span>
@@ -638,7 +640,7 @@ function Verify() {
             className={`${styles.check} ${status.ai.tasks_assigned > 0 ? styles.checkOk : styles.checkBad}`}
           >
             <span className={styles.checkMark} aria-hidden="true">
-              {status.ai.tasks_assigned > 0 ? "✓" : "✕"}
+              {status.ai.tasks_assigned > 0 ? <IconCheck size={12} stroke={2} aria-hidden /> : <IconX size={12} stroke={2} aria-hidden />}
             </span>
             AI tasks running on {status.ai.active}
             <span className={styles.checkCount}>{status.ai.tasks_assigned}</span>
@@ -691,12 +693,12 @@ function Reader() {
 function Queue() {
   return (
     <>
-      <Title>The Priority Queue</Title>
+      <Title>The Priority sort</Title>
       <QueueSchematic />
       <Lead>
-        The queue ranks new entries by signal: how many independent sources reported it, whether it
+        Sorting the list by Priority ranks new entries by signal: how many independent sources reported it, whether it
         mentions an entity you watch, and whether a CVE is being exploited. Each entry shows why it
-        ranked where it did.
+        ranked where it did. Choose Priority in the list&rsquo;s sort menu. Everything that did not rank follows, newest first.
       </Lead>
       <Chips items={["multi-source", "watched entity", "known exploited", "vendor you track", "first report"]} lit />
       <Lead>
@@ -742,8 +744,9 @@ function Search() {
     <>
       <Title>Search</Title>
       <Lead>
-        One search bar, one results page with a facet rail. Press <kbd className={styles.kbd}>⌘K</kbd>{" "}
-        anywhere for the command palette, which jumps to entities and pages as well as searching.
+        One search bar, one results page with a facet rail. Start the query with{" "}
+        <kbd className={styles.kbd}>&gt;</kbd>, or press <kbd className={styles.kbd}>⌘K</kbd> anywhere, to run a
+        command instead: open a page, a recent entity, or an action like Add feed.
       </Lead>
       <Facts
         rows={[

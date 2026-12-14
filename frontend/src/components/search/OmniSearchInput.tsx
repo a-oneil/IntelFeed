@@ -68,7 +68,6 @@ export interface OmniSearchInputProps<S extends OmniSuggestion> extends SharedOp
  *
  * Selection behavior, all set through config:
  *   `{ wrap: false, allowDeselect: true }`  — header search (ArrowUp deselects)
- *   `{ wrap: false, allowDeselect: false }` — command palette (clamped, Enter always acts)
  */
 export function OmniSearchInput<S extends OmniSuggestion>({
   suggestionSource,

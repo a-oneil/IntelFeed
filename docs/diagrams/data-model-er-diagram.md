@@ -177,7 +177,7 @@ erDiagram
         string note "MISP-MITRE reference alias clusters"
     }
     TTS_AUDIO {
-        string note "cached Piper read-aloud audio bookkeeping"
+        string note "cached read-aloud audio bookkeeping"
     }
     INTEL_PROFILE {
         string note "named report scope: regions x sectors x window"

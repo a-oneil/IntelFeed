@@ -5,15 +5,16 @@
  *
  * It renders no wrapper: just the rows of the Overview's key facts table, after any `leading` rows (the activity verdict).
  */
-import { Link } from "react-router-dom";
+import { IconCaretDownFilled, IconCaretUpFilled, IconExternalLink } from "@tabler/icons-react";
 import type { EntityType } from "@/stores/intelStore";
 import type { CVE, CWEResponse, EntitySearchResult, CVEWeaknessRow } from "@/api/types";
 import type { ActorVictimStats, EntityCampaignRef } from "@/hooks/useEntityProfile";
 import type { AffectedCVEsResponse } from "@/hooks/useAffectedCves";
 import type { EntityProvenance } from "@/hooks/useEntityProvenance";
 import { FieldProvenance } from "./FieldProvenance";
-import { entityProfilePath, isKnownExploited } from "./entityProfileConfig";
+import { isKnownExploited } from "./entityProfileConfig";
 import styles from "./entityProfile.module.css";
+import { EntityLink } from "@/components/sidePanel/entityOpen";
 
 /** One key-facts row: the fact, its value, and who says so on the right. */
 export function Row({
@@ -123,7 +124,7 @@ export function SnapshotCard({
     if (entity.epss_score != null) {
       const cur = Number(entity.epss_score);
       const prev = cveDetail?.epss_previous_score != null ? Number(cveDetail.epss_previous_score) : null;
-      const arrow = prev != null && prev !== cur ? (cur > prev ? " ▲" : " ▼") : "";
+      const arrow = prev != null && prev !== cur;
       rows.push(
         <Row
           key="epss"
@@ -132,7 +133,12 @@ export function SnapshotCard({
             <span title={prev != null ? `Previously ${(prev * 100).toFixed(2)}%` : undefined}>
               <b>{(cur * 100).toFixed(2)}%</b>
               {entity.epss_percentile != null ? ` · ${(Number(entity.epss_percentile) * 100).toFixed(0)}th pct` : ""}
-              {arrow && <span className={cur > (prev ?? 0) ? styles.snapUp : styles.snapDown}>{arrow}</span>}
+              {arrow && (
+                <span className={cur > (prev ?? 0) ? styles.snapUp : styles.snapDown}>
+                  {" "}
+                  {cur > (prev ?? 0) ? <IconCaretUpFilled size={12} aria-hidden /> : <IconCaretDownFilled size={12} aria-hidden />}
+                </span>
+              )}
             </span>
           }
         />,
@@ -163,9 +169,9 @@ export function SnapshotCard({
             <span className={styles.factStack}>
               {weaknesses.map((w) =>
                 w.cwe_id ? (
-                  <Link key={w.cwe_ref} className={`${styles.affVendorLink} ${styles.cweLink}`} to={entityProfilePath("cwe", w.cwe_id)}>
+                  <EntityLink key={w.cwe_ref} className={`${styles.affVendorLink} ${styles.cweLink}`} type={"cwe"} id={w.cwe_id}>
                     {w.cwe_ref} {w.name}
-                  </Link>
+                  </EntityLink>
                 ) : (
                   <span key={w.cwe_ref} className={styles.affUnres}>
                     {w.cwe_ref === "NVD-CWE-noinfo" ? "Unclassified by NVD" : w.cwe_ref}
@@ -254,7 +260,7 @@ export function SnapshotCard({
         k="MITRE"
         v={
           <a className={styles.affVendorLink} href={`https://attack.mitre.org/software/${entity.mitre_id}/`} target="_blank" rel="noopener noreferrer">
-            {entity.mitre_id} ↗
+            {entity.mitre_id} <IconExternalLink size={14} stroke={1.75} aria-hidden />
           </a>
         }
         mono
@@ -270,7 +276,7 @@ export function SnapshotCard({
           k="MITRE"
           v={
             <a className={styles.affVendorLink} href={`https://attack.mitre.org/software/${entity.mitre_id}/`} target="_blank" rel="noopener noreferrer">
-              {entity.mitre_id} ↗
+              {entity.mitre_id} <IconExternalLink size={14} stroke={1.75} aria-hidden />
             </a>
           }
           mono
@@ -353,7 +359,7 @@ export function SnapshotCard({
           v={
             entity.mitre_url ? (
               <a className={styles.affVendorLink} href={entity.mitre_url} target="_blank" rel="noopener noreferrer">
-                {entity.mitre_id} ↗
+                {entity.mitre_id} <IconExternalLink size={14} stroke={1.75} aria-hidden />
               </a>
             ) : (
               entity.mitre_id
@@ -384,9 +390,9 @@ export function SnapshotCard({
         k={campaigns.length === 1 ? "Campaign" : "Campaigns"}
         v={
           <span>
-            <Link className={styles.snapCampaign} to={`/workbench/campaign/${first.id}`}>
+            <EntityLink className={styles.snapCampaign} type="campaign" id={first.id} label={first.name}>
               {first.name}
-            </Link>
+            </EntityLink>
             {rest.length > 0 && (
               <span className={styles.metaLabel} title={rest.map((c) => c.name).join(", ")}>
                 {" "}+{rest.length}
@@ -431,7 +437,7 @@ export function ExploitPocCard({ entity, cveDetail }: { entity: EntitySearchResu
         <div className={styles.snapLinkList}>
           {pocUrls.map((u) => (
             <a key={u} className={`${styles.affVendorLink} ${styles.mono}`} href={u} target="_blank" rel="noopener noreferrer" title={u}>
-              {shortName(u)} ↗
+              {shortName(u)} <IconExternalLink size={14} stroke={1.75} aria-hidden />
             </a>
           ))}
         </div>

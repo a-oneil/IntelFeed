@@ -1,3 +1,4 @@
+import { IconPlus, IconX } from "@tabler/icons-react";
 import { useState, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -11,15 +12,17 @@ import {
 } from "@/hooks/useGlossary";
 import type { GlossaryTerm, GlossaryTechnology } from "@/api/types";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
-import { Chip, PageHeader } from "@/components/primitives";
+import { Chip, PageHeader, Select } from "@/components/primitives";
 import { DataTable, type DataTableColumn, type SortDir } from "@/components/table/DataTable";
 import { NameCell, MetaCell, NumCell, ActionsCell, RowActionButton } from "@/components/table/cells";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
 import styles from "./GlossaryPage.module.css";
+import workbench from "./WorkbenchPage.module.css";
 import { useOpenSavedSearch } from "@/hooks/useOpenSavedSearch";
 import { useIsVisitor } from "@/stores/authStore";
 
+import { Hint } from "@/components/primitives";
 /** Outlined maturity badges. Deliberately literal, not --danger/--warning/--success: maturity is not a severity, and mapping it onto those tokens would change its colors whenever a theme retunes them. */
 const MATURITY_COLORS: Record<string, string> = {
   emerging: "#ef4444",
@@ -184,6 +187,8 @@ export function GlossaryPage() {
   };
 
 
+  const [tableControlsSlot, setTableControlsSlot] = useState<HTMLSpanElement | null>(null);
+
   return (
     <div className={styles.container}>
       <PageHeader
@@ -194,11 +199,14 @@ export function GlossaryPage() {
             : `${filteredTerms.length} of ${terms?.length ?? 0}`
         }
         actions={
-          isVisitor ? undefined : (
-          <button className={styles.addBtn} onClick={() => setShowAddModal(true)}>
-            + Add Term
-          </button>
-          )
+          <>
+            <span ref={setTableControlsSlot} className={workbench.tableControlsSlot} />
+            {!isVisitor && (
+              <button className={styles.addBtn} onClick={() => setShowAddModal(true)}>
+                <IconPlus size={14} stroke={2} aria-hidden /> Add Term
+              </button>
+            )}
+          </>
         }
         controls={
           <input
@@ -227,6 +235,9 @@ export function GlossaryPage() {
             onSortChange={setSort}
             isLoading={isLoading}
             noun="term"
+            barSlot={tableControlsSlot}
+            barButtonClassName={workbench.btn}
+            topBorder
             emptyMessage={search ? "No terms match your search." : "No glossary terms yet."}
           />
         </div>
@@ -247,13 +258,13 @@ export function GlossaryPage() {
           <aside className={styles.detailPane}>
             <div className={styles.detailHead}>
               <h2 className={styles.detailTitle}>{selectedTerm.name}</h2>
-              <button
+              <Hint title="Close definition"><button
                 className={styles.detailClose}
                 onClick={() => setSelectedId(null)}
                 aria-label="Close definition"
               >
-                &times;
-              </button>
+                <IconX size={16} stroke={1.75} aria-hidden />
+              </button></Hint>
             </div>
             <div className={styles.detailMeta}>
               <Chip tone="solid" truncate tint={NIST_CSF_COLORS[selectedTerm.category] || "#6b7280"}>
@@ -422,9 +433,9 @@ function GlossaryFormModal({ term, categories, onClose }: GlossaryFormModalProps
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.modalHeader}>
           <h2>{isEditing ? "Edit Term" : "Add Term"}</h2>
-          <button className={styles.modalClose} onClick={onClose}>
-            &times;
-          </button>
+          <Hint title="Close"><button aria-label="Close" className={styles.modalClose} onClick={onClose}>
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
 
         <div className={styles.modalBody}>
@@ -444,7 +455,7 @@ function GlossaryFormModal({ term, categories, onClose }: GlossaryFormModalProps
             <label>
               Search Terms
               <button type="button" className={styles.addTechBtn} onClick={handleAddSearchTerm}>
-                + Add
+                <IconPlus size={14} stroke={2} aria-hidden /> Add
               </button>
             </label>
             <span className={styles.fieldHint}>
@@ -459,13 +470,13 @@ function GlossaryFormModal({ term, categories, onClose }: GlossaryFormModalProps
                   placeholder="e.g., ZTA, zero-trust"
                   className={styles.techNameInput}
                 />
-                <button
+                <Hint title="Remove"><button aria-label="Remove"
                   type="button"
                   className={styles.removeTechBtn}
                   onClick={() => handleRemoveSearchTerm(i)}
                 >
-                  &times;
-                </button>
+                  <IconX size={12} stroke={2} aria-hidden />
+                </button></Hint>
               </div>
             ))}
           </div>
@@ -481,7 +492,7 @@ function GlossaryFormModal({ term, categories, onClose }: GlossaryFormModalProps
                   placeholder="Custom category..."
                 />
               ) : (
-                <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                <Select value={category} onChange={setCategory}>
                   {categories
                     .filter((c) => c.is_nist)
                     .map((c) => (
@@ -489,7 +500,7 @@ function GlossaryFormModal({ term, categories, onClose }: GlossaryFormModalProps
                         {c.name.charAt(0).toUpperCase() + c.name.slice(1)}
                       </option>
                     ))}
-                </select>
+                </Select>
               )}
               <label className={styles.checkboxLabel}>
                 <input
@@ -503,12 +514,12 @@ function GlossaryFormModal({ term, categories, onClose }: GlossaryFormModalProps
 
             <div className={styles.formField}>
               <label>Maturity</label>
-              <select value={maturity} onChange={(e) => setMaturity(e.target.value)}>
+              <Select value={maturity} onChange={setMaturity}>
                 <option value="">None</option>
                 <option value="emerging">Emerging</option>
                 <option value="trending">Trending</option>
                 <option value="mature">Mature</option>
-              </select>
+              </Select>
             </div>
           </div>
 
@@ -536,7 +547,7 @@ function GlossaryFormModal({ term, categories, onClose }: GlossaryFormModalProps
             <label>
               Technologies
               <button type="button" className={styles.addTechBtn} onClick={handleAddTech}>
-                + Add
+                <IconPlus size={14} stroke={2} aria-hidden /> Add
               </button>
             </label>
             {technologies.map((tech, i) => (
@@ -555,13 +566,13 @@ function GlossaryFormModal({ term, categories, onClose }: GlossaryFormModalProps
                   placeholder="URL (optional)"
                   className={styles.techUrlInput}
                 />
-                <button
+                <Hint title="Remove"><button aria-label="Remove"
                   type="button"
                   className={styles.removeTechBtn}
                   onClick={() => handleRemoveTech(i)}
                 >
-                  &times;
-                </button>
+                  <IconX size={12} stroke={2} aria-hidden />
+                </button></Hint>
               </div>
             ))}
           </div>

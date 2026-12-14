@@ -50,9 +50,8 @@ The dev stack publishes these ports on your machine:
 | Redis | 6380 | 6379 |
 | Meilisearch | 7700 | 7700 |
 | LibreTranslate | 5050 | 5000 |
-| Piper (text-to-speech) | 5060 | 5000 |
 
-If a host port is taken, change it with `FRONTEND_PORT`, `DB_PORT`, `REDIS_PORT`, `LIBRETRANSLATE_PORT` or `PIPER_PORT` in `.env`.
+If a host port is taken, change it with `FRONTEND_PORT`, `DB_PORT`, `REDIS_PORT` or `LIBRETRANSLATE_PORT` in `.env`.
 
 ---
 
@@ -63,7 +62,6 @@ backend/                       FastAPI app, models, Alembic migrations, Celery w
 frontend/                      React + TypeScript (Vite, CSS Modules, TanStack Query, Zustand)
 android/                       Native Android client (see docs/android-app.md)
 db/                            PostgreSQL 16 image with pgvector
-piper/                         Text-to-speech sidecar
 claude/skills/intelfeed/       Claude skill + CLI with every registry tool (196)
 claude/skills/intelfeed-lite/  Read-only skill + CLI (97 tools)
 claude/agents/                 Claude subagent definitions (e.g. intelfeed-recap)
@@ -92,7 +90,7 @@ docker compose -f docker-compose.dev.yml up
 - **Frontend:** Vite at `localhost:3001`, with hot reload. It forwards `/api` to the api container.
 - **API:** uvicorn at `localhost:8000`. It restarts when you save a backend file.
 - **Workers:** `celery-worker` (the `celery` queue), `celery-worker-ai` (the `ai` queue, one task at a time), `celery-worker-enrichment` (the `enrichment` queue: the enrichment dispatcher), `celery-beat` and `telegram-listener`, each in its own container. They see your code through the same mount but **do not reload on their own**: after editing task code, run `docker compose -f docker-compose.dev.yml restart celery-worker celery-worker-ai celery-worker-enrichment`.
-- **Data services:** PostgreSQL, Redis, Meilisearch, LibreTranslate and Piper.
+- **Data services:** PostgreSQL, Redis, Meilisearch and LibreTranslate.
 
 Diagram: [Dev stack services](diagrams/contributing-dev-stack.md).
 

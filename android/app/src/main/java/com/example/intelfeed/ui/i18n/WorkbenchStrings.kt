@@ -22,6 +22,13 @@ internal val WORKBENCH_LANGUAGES = listOf("en", "es", "fr", "de", "uk", "ru", "z
 
 // Columns follow WORKBENCH_LANGUAGES. Counts outside English read "Stories: 3", which needs no plural forms.
 private const val TABS = """
+Notes|Notas|Notes|Notizen|Нотатки|Заметки|笔记|メモ|Notas|Note
+Note source|Origen de la nota|Source de la note|Notizquelle|Джерело нотатки|Источник заметки|笔记来源|メモの種類|Origem da nota|Origine della nota
+All notes|Todas las notas|Toutes les notes|Alle Notizen|Усі нотатки|Все заметки|所有笔记|すべてのメモ|Todas as notas|Tutte le note
+Pinned|Fijadas|Épinglées|Angeheftet|Закріплені|Закреплённые|已置顶|ピン留め|Fixadas|Fissate
+Article notes|Notas de artículos|Notes d’articles|Artikelnotizen|Нотатки до статей|Заметки к статьям|文章笔记|記事のメモ|Notas de artigos|Note sugli articoli
+Entity notes|Notas de entidades|Notes d’entités|Entitätsnotizen|Нотатки до сутностей|Заметки к сущностям|实体笔记|エンティティのメモ|Notas de entidades|Note sulle entità
+Telemetry source notes|Notas de fuentes de telemetría|Notes sur les sources de télémétrie|Notizen zu Telemetriequellen|Нотатки до джерел телеметрії|Заметки об источниках телеметрии|遥测来源笔记|テレメトリソースのメモ|Notas de fontes de telemetria|Note sulle fonti di telemetria
 Nothing tracked|Nada en seguimiento|Rien de suivi|Nichts verfolgt|Нічого не відстежується|Ничего не отслеживается|没有跟踪中的威胁|追跡中の脅威はありません|Nada acompanhado|Niente in monitoraggio
 Track a threat to keep it here until you mark it handled.|Sigue una amenaza para mantenerla aquí hasta que la marques como gestionada.|Suivez une menace pour la garder ici jusqu’à ce que vous la marquiez comme traitée.|Verfolgen Sie eine Bedrohung, damit sie hier bleibt, bis Sie sie als bearbeitet markieren.|Відстежуйте загрозу, щоб вона була тут, доки ви не позначите її опрацьованою.|Отслеживайте угрозу, чтобы она оставалась здесь, пока вы не отметите её обработанной.|跟踪某个威胁，它会一直留在这里，直到你将其标记为已处理。|脅威を追跡すると、対応済みにするまでここに表示されます。|Acompanhe uma ameaça para mantê-la aqui até marcá-la como tratada.|Monitora una minaccia per tenerla qui finché non la segni come gestita.
 Nothing handled or dismissed|Nada gestionado ni descartado|Rien de traité ni d’ignoré|Nichts bearbeitet oder verworfen|Немає опрацьованих або відхилених|Нет обработанных или отклонённых|没有已处理或已忽略的威胁|対応済み・却下済みの脅威はありません|Nada tratado ou dispensado|Niente gestito o ignorato

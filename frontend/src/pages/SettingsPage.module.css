@@ -21,11 +21,18 @@
   overflow-x: hidden;
 }
 
+/* The drag handle beside this pane draws the edge line; a border here as well sat 2px from it as a double line. The handle is hidden on phones, so the border stays there. */
+@media (min-width: 768px) {
+  .nav {
+    border-right: none;
+  }
+}
+
 .navTitle {
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   padding: 6px var(--sp-5);
   margin: 0 0 var(--sp-2);
@@ -167,9 +174,9 @@
   width: 100%;
 }
 
-/* Matches the workbench's .contentTitle exactly (16px / 600 / body font). Settings uses real <h2> elements for document structure, so it would inherit the global `h1, h2, h3 { font-family: var(--font-display) }` monospace rule from index.css and look different from the workbench. The class (0,1,0) outranks the element selector (0,0,1), so the body font wins here without !important, and the heading level stays intact for screen readers. */
+/* Matches the workbench's .contentTitle (16px / 600 / interface font). Settings uses real <h2> elements for document structure; the class outranks the global `h1, h2, h3` rule, so the heading level stays intact for screen readers. */
 .sectionTitle {
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--text-primary);
@@ -194,9 +201,9 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
-/* Card titles, in the body font for the same reason as .sectionTitle above: these are <h3> and would otherwise pick up the monospace display font. */
+/* Card titles (<h3>), in the interface font like .sectionTitle above. */
 .cardTitle {
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
@@ -226,7 +233,7 @@
   border: 1px solid var(--border);
   margin-bottom: var(--sp-4);
   overflow-x: auto;
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-md);
   line-height: 1.6;
   color: var(--text-primary);
@@ -243,7 +250,7 @@
   border-radius: var(--r-sm);
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
 }
 
@@ -310,20 +317,8 @@
 }
 
 .select {
-  padding: 0.4375rem var(--sp-4);
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  color: var(--text-primary);
   font-size: var(--fs-md);
-  outline: none;
   min-width: 160px;
-  cursor: pointer;
-  transition: border-color 0.15s;
-}
-
-.select:focus {
-  border-color: var(--accent);
 }
 
 /* ─── Setting Rows ────────────────────────────────────── */
@@ -357,6 +352,16 @@
   font-size: var(--fs-base);
   color: var(--text-muted);
   line-height: 1.4;
+}
+
+/* A line set in the chosen font, under a Fonts row's hint. */
+.fontSample {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ─── Toggle Switch ───────────────────────────────────── */
@@ -591,7 +596,7 @@
 /* ─── Proximity Tuning ────────────────────────────────── */
 
 .formula {
-  font-family: var(--font-mono, "SF Mono", "Fira Code", "Cascadia Code", monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-md);
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
@@ -656,7 +661,8 @@
 }
 
 .proxPreviewTitle {
-  font-size: var(--fs-md);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
   font-weight: 600;
   padding: var(--sp-3) var(--sp-4);
   background: var(--bg-secondary);
@@ -664,7 +670,7 @@
   margin: 0;
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
 }
 
 .proxTable {
@@ -700,12 +706,12 @@
 
 .proxBadge {
   display: inline-block;
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: 700;
   padding: 1px 7px;
   border-radius: var(--r-sm);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
 }
 
 .prox_strong {
@@ -823,7 +829,7 @@
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
-  font-family: var(--font-mono, "SF Mono", "Fira Code", monospace);
+  font-family: var(--font-mono);
 }
 
 .logFileMeta {
@@ -832,14 +838,7 @@
 }
 
 .logSelect {
-  padding: 3px 6px;
   font-size: var(--fs-base);
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  color: var(--text-primary);
-  cursor: pointer;
-  outline: none;
 }
 
 .logAutoRefresh {
@@ -898,7 +897,7 @@
   border-radius: var(--r-sm);
   color: var(--text-primary);
   outline: none;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 .logSearch:focus {
@@ -916,7 +915,7 @@
 
 /* Rendered as a clickable <Chip tone="toned">: layout, size, weight, radius, cursor and the level color all come from the primitive and its tint. Only the monospace font and letter spacing are local. */
 .logLevelPill {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   letter-spacing: 0.02em;
 }
 
@@ -946,7 +945,7 @@
   min-height: 0;
   overflow: auto;
   background: var(--bg-primary);
-  font-family: var(--font-mono, "SF Mono", "Fira Code", monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   line-height: 1.5;
 }
@@ -1021,11 +1020,11 @@
   text-align: left;
   padding: 6px 10px;
   font-weight: 600;
-  font-size: var(--fs-base);
+  font-size: var(--fs-xs);
   color: var(--text-secondary);
   border-bottom: 1px solid var(--border);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
 }
 
 .usersTable td {
@@ -1061,7 +1060,8 @@
 .roleBadge,
 .statusBadge {
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
 
 .muted {
@@ -1084,23 +1084,7 @@
 }
 
 .selectSmall {
-  padding: var(--sp-2) var(--sp-3);
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  color: var(--text-primary);
   font-size: var(--fs-md);
-  cursor: pointer;
-  outline: none;
-}
-
-.selectSmall:focus {
-  border-color: var(--accent);
-}
-
-.selectSmall:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .btnSmall {
@@ -1278,12 +1262,14 @@
 }
 
 .alExpandIcon {
-  display: inline-block;
-  font-size: var(--fs-base);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   color: var(--text-muted);
   transition: transform 0.15s;
   flex-shrink: 0;
-  width: 12px;
+  width: 14px;
 }
 
 .alExpandIcon[data-expanded="true"] {
@@ -1375,11 +1361,13 @@
 }
 
 /* Matches the workbench nav's .sectionHeader exactly: same font, size, letter spacing and padding. They sit in the same place on neighboring routes, so any difference would make them look like two different apps. */
+/* An <h2> for screen readers, but styled like the main sidebar's section headers, so it opts out of the global h1–h3 heading font. */
 .navGroupLabel {
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   padding: var(--sp-3) var(--sp-5) var(--sp-1);
   margin: 0;
@@ -1407,7 +1395,7 @@
 }
 
 .trustedItem code {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   color: var(--text-primary);
   overflow-wrap: anywhere;

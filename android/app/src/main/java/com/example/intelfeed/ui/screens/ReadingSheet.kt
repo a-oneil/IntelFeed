@@ -87,9 +87,8 @@ import com.example.intelfeed.ui.i18n.localizedLabel
 private const val UNCATEGORIZED = "__uncategorized__"
 private const val MUTED = "__muted__"
 
-/** The views shown as tiles at the top of the sheet; the rest are chips under them. */
-private val TILE_VIEWS = listOf(FeedFilter.PRIORITY_QUEUE, FeedFilter.UNREAD, FeedFilter.LAST_24H, FeedFilter.WATCHED)
-private val CHIP_VIEWS = listOf(FeedFilter.THIS_WEEK, FeedFilter.ALL, FeedFilter.STARRED, FeedFilter.BOOKMARKED)
+/** The web sidebar's Saved views, in its order. Unread (the main list) sits above them under Read. */
+private val SAVED_VIEWS = listOf(FeedFilter.BOOKMARKED, FeedFilter.STARRED, FeedFilter.WATCHED)
 
 /** One row of the flattened folder tree. */
 private sealed interface TreeRow {
@@ -176,36 +175,24 @@ fun ReadingSheet(
 
             if (query.isBlank()) {
                 item(key = "views") {
-                    SheetLabel(strings.readingViews)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TILE_VIEWS.chunked(2).forEach { pair ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                pair.forEach { filter ->
-                                    ViewTile(
-                                        filter = filter,
-                                        label = filter.localizedLabel(strings),
-                                        count = uiState.viewCounts.forFilter(filter),
-                                        selected = uiState.selectedFilter == filter && !scoped,
-                                        onClick = { onFilterSelect(filter) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 8.dp)
-                    ) {
-                        CHIP_VIEWS.forEach { filter ->
-                            SheetChip(
-                                label = filter.localizedLabel(strings),
-                                count = uiState.viewCounts.forFilter(filter),
-                                selected = uiState.selectedFilter == filter && !scoped,
-                                onClick = { onFilterSelect(filter) }
-                            )
-                        }
+                    // The web sidebar's Read and Saved sections. Only Unread carries a count, as on the web.
+                    SheetLabel(strings.readingRead)
+                    ViewRow(
+                        filter = FeedFilter.UNREAD,
+                        label = FeedFilter.UNREAD.localizedLabel(strings),
+                        count = uiState.viewCounts.unread,
+                        selected = uiState.selectedFilter == FeedFilter.UNREAD && !scoped,
+                        onClick = { onFilterSelect(FeedFilter.UNREAD) }
+                    )
+                    SheetLabel(strings.readingSaved)
+                    SAVED_VIEWS.forEach { filter ->
+                        ViewRow(
+                            filter = filter,
+                            label = filter.localizedLabel(strings),
+                            count = null,
+                            selected = uiState.selectedFilter == filter && !scoped,
+                            onClick = { onFilterSelect(filter) }
+                        )
                     }
                 }
             }
@@ -367,49 +354,44 @@ private fun SheetLabel(text: String) {
 
 /** A view's icon and color. Unread has no icon: its tile shows the unread dot instead. */
 private fun viewIcon(filter: FeedFilter): Pair<ImageVector?, Color> = when (filter) {
-    FeedFilter.PRIORITY_QUEUE -> Icons.Default.Bolt to CyberAmber
     FeedFilter.UNREAD -> null to CyberBlue
-    FeedFilter.LAST_24H -> Icons.Default.Schedule to TextMuted
-    FeedFilter.THIS_WEEK -> Icons.Default.DateRange to TextMuted
     FeedFilter.WATCHED -> Icons.Default.Visibility to CyberGreen
     FeedFilter.ALL -> Icons.AutoMirrored.Filled.Article to TextMuted
     FeedFilter.STARRED -> Icons.Default.Star to CyberAmber
     FeedFilter.BOOKMARKED -> Icons.Default.Bookmark to CyberBlue
 }
 
+/** One of the web sidebar's view rows: icon, name, and for Unread its count. */
 @Composable
-private fun ViewTile(filter: FeedFilter, label: String, count: Int?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ViewRow(filter: FeedFilter, label: String, count: Int?, selected: Boolean, onClick: () -> Unit) {
     val (icon, tint) = viewIcon(filter)
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier
-            .heightIn(min = 72.dp)
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(shape)
-            .background(if (selected) tint.copy(alpha = 0.10f) else SlateDark900)
-            .border(1.dp, if (selected) tint else SlateDark600, shape)
+            .background(if (selected) tint.copy(alpha = 0.12f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(12.dp)
+            .padding(horizontal = 12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon == null) {
-                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(9.dp).background(tint, CircleShape)) }
-            } else {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon == null) {
+            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(9.dp).background(tint, CircleShape)) }
+        } else {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
         }
+        Spacer(Modifier.width(14.dp))
         Text(
-            when {
-                count == null -> " "
-                filter == FeedFilter.PRIORITY_QUEUE -> "${countLabel(count)} unread"
-                else -> countLabel(count)
-            },
-            fontSize = 12.sp,
-            color = TextMuted,
-            fontWeight = FontWeight.Medium
+            label,
+            fontSize = 16.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
+        if (count != null) Text(countLabel(count), fontSize = 13.sp, color = if (selected) tint else TextMuted, fontWeight = FontWeight.SemiBold)
     }
 }
 

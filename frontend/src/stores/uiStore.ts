@@ -3,6 +3,15 @@ import { persist } from "zustand/middleware";
 import type { SavedSearch } from "@/api/types";
 import type { TableLayoutMap } from "@/types/tableLayout";
 import { adjacentEntryId } from "@/utils/entryNavigation";
+import type { EntityType } from "@/stores/intelStore";
+
+/** What the app's shared right-hand panel shows: an entity's profile. */
+export type SidePanelItem = { kind: "entity"; type: EntityType; id: string; label?: string };
+
+/** Two panel items are the same page when they name the same entity. */
+export function sameSidePanelItem(a: SidePanelItem, b: SidePanelItem): boolean {
+  return a.type === b.type && a.id === b.id;
+}
 
 /** One turn of the documentation-page copilot thread. Kept in the store rather than in the component so leaving `/documentation` and coming back resumes the conversation instead of restarting it. */
 export interface DocsChatMessage {
@@ -45,6 +54,15 @@ export interface CopilotSeed {
   } | null;
   /** When true, the copilot pins this context and ignores route-derived context. */
   lockContext?: boolean;
+}
+
+/** A stable key for the single subject a seed pins: the article, else the entity, else the campaign. Null for multi-article or context-free seeds. */
+export function copilotSubjectKey(context: CopilotSeed["context"]): string | null {
+  if (!context) return null;
+  if (context.entry_id) return `entry:${context.entry_id}`;
+  if (context.entity_type && context.entity_id) return `${context.entity_type}:${context.entity_id}`;
+  if (context.campaign_id) return `campaign:${context.campaign_id}`;
+  return null;
 }
 
 // Mobile viewport keeps the sidebar as an overlay drawer — auto-restoring it after a reader closes (desktop behavior) clobbers manual/swipe dismissals.
@@ -118,8 +136,7 @@ const patchTable = (
 
 export type ViewMode = "compact" | "expanded" | "magazine" | "table";
 export type SortOrder = "newest" | "oldest" | "title_asc" | "title_desc" | "shortest" | "longest" | "radar";
-type VirtualFolder = "starred" | "bookmarked" | "watched" | "today" | "last_24h" | "this_week" | null;
-type ActivePanel = "entries" | "notes";
+type VirtualFolder = "starred" | "bookmarked" | "watched" | "today" | null;
 
 /**
  * How wide the search page is looking.
@@ -127,14 +144,33 @@ type ActivePanel = "entries" | "notes";
  * This is the `in:` chip in the header field, lifted into the store because two components read it: the chip itself, and the /search page that decides which halves of the result set to render. The entity half is named after the surface that owns entities — the workbench — so the chip matches the nav.
  */
 export type SearchScope = "feeds" | "workbench" | "everything";
-type ReaderPanel = "intel" | "ai" | "notes" | "tag" | "create_entity" | "add_alias" | "link_entity" | null;
+export type ReaderPanel =
+  | "contents"
+  | "intel"
+  | "ai"
+  | "notes"
+  | "tag"
+  | "campaign"
+  | "report"
+  | "rules"
+  | "pipeline"
+  | "create_entity"
+  | "add_alias"
+  | "link_entity"
+  | null;
 
-/** "piper" = server-generated natural voice (consistent across devices); "browser" = the OS Web Speech voice (instant, offline, word-highlighting). */
-export type ReadAloudEngine = "piper" | "browser";
+/** Which entity mentions in the article body carry an underline: the first of each entity, every one, or none. Hovering a mention shows its underline in every mode. */
+export type ReaderEntityUnderline = "first" | "all" | "off";
 
-export type ReaderFontSize = 13 | 14 | 15 | 16 | 18 | 20;
-export type ReaderLineHeight = 1.4 | 1.6 | 1.7 | 1.8 | 2.0;
-export type ReaderMaxWidth = 600 | 720 | 860 | 1000 | 0; // 0 = unlimited
+/** "server" = a natural voice generated on the server with Gemini text-to-speech (the same on every device; needs an admin to set it up, otherwise the browser voice is used); "browser" = the OS Web Speech voice (instant, offline, word-highlighting). */
+export type ReadAloudEngine = "server" | "browser";
+
+/** Reader size, spacing and width a browser had saved before they moved to the account. Uploaded once, then cleared (see useLegacyReaderTypographyUpload). */
+export interface LegacyReaderTypography {
+  fontSize?: unknown;
+  lineHeight?: unknown;
+  maxWidth?: unknown;
+}
 
 /**
  * Which half of the app the sidebar is showing.
@@ -176,12 +212,29 @@ interface UIState {
   selectedThreadSlug: string | null;
   /** Threads cleared this session, by id. Session-only (never persisted) so a dismissed thread stays gone across refetches but comes back tomorrow if the story is still running. Shared state because a thread can be cleared from its row in the queue or from the reader's top bar. */
   dismissedThreadIds: string[];
+  /** The story an article was opened from, so the article reader can offer the way back and step through that story's unread articles. Session-only. It applies only while the open article is one of `entryIds`. */
+  storyReturn: StoryReturn | null;
+  setStoryReturn: (story: StoryReturn | null) => void;
+  /** In the feed, an article docked on the right of what the reader pane shows: one opened from a story, or one opened from a link inside an open article. The story or article stays in the reader pane, as the workbench docks its reader. Null when none. Session-only. */
+  storyDockEntryId: string | null;
+  /** Dock an article beside the open story or article. The entry list folds away to make room and comes back when the dock closes. */
+  openStoryDock: (entryId: string) => void;
+  closeStoryDock: () => void;
+  /** The app's shared right-hand panel (an entity profile opened from a link). The last item is the one shown; the ones before it are what Back walks through. Empty when the panel is closed. Session-only. */
+  sidePanelStack: SidePanelItem[];
+  /** Show an item in the panel, on top of what it shows now (Back returns to that). */
+  openSidePanel: (item: SidePanelItem) => void;
+  sidePanelBack: () => void;
+  closeSidePanel: () => void;
+  /** Desktop: the panel is expanded over the page (its rail's Expand), so the layouts hide their content and keep only the sidebar. */
+  sidePanelExpanded: boolean;
+  setSidePanelExpanded: (expanded: boolean) => void;
   selectedFeedId: string | null;
   selectedCategoryId: string | null;
   virtualFolder: VirtualFolder;
   showUnreadOnly: boolean;
-  // Priority Queue's own Hide Read preference, kept separate from the main feed's showUnreadOnly so the queue can default to hiding read entries without clobbering (or being clobbered by) the reader's setting. Defaults on.
-  priorityShowUnreadOnly: boolean;
+  // Focus: in the main entry list and the Priority Queue, entries with no priority score shrink to one line. Defaults on.
+  focusMode: boolean;
   // Ephemeral: set true when a feed/category has no unread entries so the UI shows all entries without clobbering the user's persisted preference.
   unreadFallbackActive: boolean;
   markReadOnScroll: boolean;
@@ -195,7 +248,6 @@ interface UIState {
   /** "brief" shows the per-type open set; "everything" opens every section. */
   profileOverviewMode: ProfileOverviewMode;
   setProfileOverviewMode: (mode: ProfileOverviewMode) => void;
-  activePanel: ActivePanel;
   entryListWidth: number;
   entryListCollapsed: boolean;
   entryListAutoCollapsed: boolean;
@@ -233,10 +285,6 @@ interface UIState {
   keywordsSectionCollapsed: boolean;
   savedSearchesSectionCollapsed: boolean;
   allItemsCollapsed: boolean;
-  // Articles "since last visit" tracker: unread total + timestamp stamped whenever the user opens the Articles hero, so the sidebar can show a "+N since <time>" count of articles that arrived after that. Frontend-only (no last-read endpoint).
-  articlesSeenCount: number | null;
-  articlesSeenAt: number | null;
-  markArticlesSeen: (count: number) => void;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setSidebarWidth: (width: number) => void;
@@ -250,9 +298,8 @@ interface UIState {
   setVirtualFolder: (folder: VirtualFolder) => void;
   setReaderOpen: (open: boolean) => void;
   toggleUnreadOnly: () => void;
+  toggleFocusMode: () => void;
   setShowUnreadOnly: (value: boolean) => void;
-  togglePriorityUnreadOnly: () => void;
-  setPriorityShowUnreadOnly: (value: boolean) => void;
   setUnreadFallbackActive: (value: boolean) => void;
   toggleMarkReadOnScroll: () => void;
   setMarkReadOnScroll: (value: boolean) => void;
@@ -260,7 +307,6 @@ interface UIState {
   collapseAllDays: (dayKeys: string[]) => void;
   expandAllDays: () => void;
   mergeCollapsedDays: (dayKeys: string[]) => void;
-  setActivePanel: (panel: ActivePanel) => void;
   setEntryListWidth: (width: number) => void;
   setEntryListCollapsed: (collapsed: boolean) => void;
   setActiveReaderPanel: (panel: ReaderPanel) => void;
@@ -288,18 +334,16 @@ interface UIState {
   entryNavTrail: string[];
   entryNavTrailIndex: number;
   setEntryNavigationIds: (ids: string[]) => void;
+  /** The list as the reader's ‹ › buttons walk it: article ids, with story threads as `thread:<slug>` (see utils/entryNavigation). Matches entryNavigationIds when the list holds no stories. */
+  readerNavKeys: string[];
+  setReaderNavKeys: (keys: string[]) => void;
   navigateEntry: (direction: "prev" | "next") => void;
-  readerFontSize: ReaderFontSize;
-  readerLineHeight: ReaderLineHeight;
-  readerMaxWidth: ReaderMaxWidth;
+  legacyReaderTypography: LegacyReaderTypography | null;
   readerHighlightEntities: boolean;
-  articleSummaryCollapsed: boolean;
+  readerEntityUnderline: ReaderEntityUnderline;
+  setReaderEntityUnderline: (mode: ReaderEntityUnderline) => void;
   readAloudEngine: ReadAloudEngine;
-  setReaderFontSize: (size: ReaderFontSize) => void;
-  setReaderLineHeight: (height: ReaderLineHeight) => void;
-  setReaderMaxWidth: (width: ReaderMaxWidth) => void;
   setReaderHighlightEntities: (enabled: boolean) => void;
-  setArticleSummaryCollapsed: (collapsed: boolean) => void;
   setReadAloudEngine: (engine: ReadAloudEngine) => void;
   reportWizardState: ReportWizardState | null;
   openReportWizard: (state: Omit<ReportWizardState, "isOpen">) => void;
@@ -307,7 +351,7 @@ interface UIState {
   openSendToReport: (payload: SendToReportPayload) => void;
   closeSendToReport: () => void;
   closeReportWizard: () => void;
-  /** App-level modals. They live in the store rather than in a layout because the command palette opens them from anywhere, and an add-feed dialog rendered inside the sidebar would be invisible whenever the sidebar is collapsed. */
+  /** App-level modals. They live in the store rather than in a layout because ⌘K commands open them from anywhere, and an add-feed dialog rendered inside the sidebar would be invisible whenever the sidebar is collapsed. */
   addFeedOpen: boolean;
   openAddFeed: () => void;
   closeAddFeed: () => void;
@@ -318,9 +362,9 @@ interface UIState {
   openShortcutsHelp: () => void;
   closeShortcutsHelp: () => void;
   toggleShortcutsHelp: () => void;
-  commandPaletteOpen: boolean;
-  closeCommandPalette: () => void;
-  toggleCommandPalette: () => void;
+  /** Bumped by ⌘K; the header search field watches it and enters (or leaves) command mode. A counter, so every press is a new request. */
+  commandModeRequest: number;
+  requestCommandMode: () => void;
   // Global copilot dock
   copilotOpen: boolean;
   copilotWidth: number;
@@ -337,6 +381,9 @@ interface UIState {
   /** Transient seed for opening the copilot pre-scoped (external "Ask Copilot" buttons). */
   copilotSeed: CopilotSeed | null;
   copilotSeedNonce: number;
+  /** The subject ("entry:<id>", "<type>:<id>", "campaign:<id>") the current copilot thread is pinned to, or null. Lets the header Copilot button tell whether the open thread is already about the page in front of the user. */
+  copilotPinnedKey: string | null;
+  setCopilotPinnedKey: (key: string | null) => void;
   /** Open the copilot in a fresh thread, pinned to context and/or with a starter prompt. */
   openCopilotWith: (seed: CopilotSeed) => void;
   clearCopilotSeed: () => void;
@@ -358,6 +405,15 @@ function recordNavTrail(s: UIState, id: string): Pick<UIState, "entryNavTrail" |
   if (trail[idx + 1] === id) return { entryNavTrail: trail, entryNavTrailIndex: idx + 1 };
   const next = [...trail.slice(0, idx + 1), id].slice(-NAV_TRAIL_LIMIT);
   return { entryNavTrail: next, entryNavTrailIndex: next.length - 1 };
+}
+
+export interface StoryReturn {
+  slug: string;
+  title: string;
+  /** Every article in the story. */
+  entryIds: string[];
+  /** The story's unread articles when the reader left it, strongest first. */
+  unreadIds: string[];
 }
 
 /** A scope change (feed, category, folder, thread) retires the old trail. */
@@ -382,7 +438,7 @@ export const useUIStore = create<UIState>()(
       selectedCategoryId: null,
       virtualFolder: null,
       showUnreadOnly: true,
-      priorityShowUnreadOnly: true,
+      focusMode: true,
       unreadFallbackActive: false,
       markReadOnScroll: true,
       collapsedDays: [],
@@ -399,13 +455,29 @@ export const useUIStore = create<UIState>()(
         })),
       profileOverviewMode: "brief",
       setProfileOverviewMode: (mode) => set({ profileOverviewMode: mode }),
-      activePanel: "entries",
       entryListWidth: 300,
       entryListCollapsed: false,
       entryListAutoCollapsed: false,
       sidebarAutoCollapsed: false,
       activeReaderPanel: null,
       sidePanelWidth: 380,
+      sidePanelStack: [],
+      openSidePanel: (item) =>
+        set((s) => {
+          const top = s.sidePanelStack[s.sidePanelStack.length - 1];
+          if (top && sameSidePanelItem(top, item)) return {};
+          // An item already further back is brought forward rather than listed twice.
+          const rest = s.sidePanelStack.filter((i) => !sameSidePanelItem(i, item));
+          return { sidePanelStack: [...rest, item].slice(-20) };
+        }),
+      sidePanelBack: () =>
+        set((s) => ({
+          sidePanelStack: s.sidePanelStack.slice(0, -1),
+          sidePanelExpanded: s.sidePanelStack.length > 1 && s.sidePanelExpanded,
+        })),
+      closeSidePanel: () => set({ sidePanelStack: [], sidePanelExpanded: false }),
+      sidePanelExpanded: false,
+      setSidePanelExpanded: (expanded) => set({ sidePanelExpanded: expanded }),
       settingsNavCollapsed: false,
       docsNavCollapsed: false,
       automationShowDisabled: false,
@@ -442,8 +514,6 @@ export const useUIStore = create<UIState>()(
       keywordsSectionCollapsed: true,
       savedSearchesSectionCollapsed: true,
       allItemsCollapsed: false,
-      articlesSeenCount: null,
-      articlesSeenAt: null,
       // Manual toggles take ownership: auto-collapse restores (reader panel, workbench detail routes) must not override an explicit user choice.
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed, sidebarAutoCollapsed: false })),
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed, sidebarAutoCollapsed: false }),
@@ -547,6 +617,7 @@ export const useUIStore = create<UIState>()(
         if (slug) {
           return {
             ...CLEARED_NAV_TRAIL,
+            storyDockEntryId: null,
             selectedThreadSlug: slug,
             selectedEntryId: null,
             readerOpen: true,
@@ -557,8 +628,36 @@ export const useUIStore = create<UIState>()(
             sidebarAutoCollapsed: true,
           };
         }
-        return { selectedThreadSlug: null, readerOpen: false, activeReaderPanel: null };
+        // Closing a story restores the layout the same way closing an article does.
+        return {
+          storyDockEntryId: null,
+          selectedThreadSlug: null,
+          readerOpen: false,
+          activeReaderPanel: null,
+          entryListCollapsed: false,
+          entryListAutoCollapsed: false,
+          sidebarCollapsed: isMobileViewport(),
+          sidebarAutoCollapsed: false,
+        };
       }),
+      storyReturn: null,
+      setStoryReturn: (story) => set({ storyReturn: story }),
+      storyDockEntryId: null,
+      openStoryDock: (entryId) =>
+        set((s) => ({
+          storyDockEntryId: entryId,
+          // One side panel at a time: the story's own panel closes so the article's can open.
+          activeReaderPanel: null,
+          entryListCollapsed: true,
+          entryListAutoCollapsed: s.entryListCollapsed ? s.entryListAutoCollapsed : true,
+        })),
+      closeStoryDock: () =>
+        set((s) => ({
+          storyDockEntryId: null,
+          activeReaderPanel: null,
+          entryListCollapsed: s.entryListAutoCollapsed ? false : s.entryListCollapsed,
+          entryListAutoCollapsed: false,
+        })),
       dismissThread: (id) =>
         set((s) =>
           s.dismissedThreadIds.includes(id)
@@ -569,6 +668,7 @@ export const useUIStore = create<UIState>()(
         if (id) {
           return {
             ...recordNavTrail(s, id),
+            storyDockEntryId: null,
             selectedThreadSlug: null,
             selectedEntryId: id,
             readerOpen: true,
@@ -580,6 +680,7 @@ export const useUIStore = create<UIState>()(
           };
         }
         return {
+          storyDockEntryId: null,
           selectedEntryId: null,
           selectedThreadSlug: null,
           readerOpen: false,
@@ -592,21 +693,21 @@ export const useUIStore = create<UIState>()(
       }),
       setSelectedFeed: (id) => set(() => ({
         ...CLEARED_NAV_TRAIL,
-        selectedFeedId: id, selectedCategoryId: null, virtualFolder: null, activePanel: "entries", headerSearchQuery: "",
+        selectedFeedId: id, selectedCategoryId: null, virtualFolder: null, headerSearchQuery: "",
         selectedEntryId: null, readerOpen: false, activeReaderPanel: null,
         entryListCollapsed: false, entryListAutoCollapsed: false,
         sidebarCollapsed: isMobileViewport(), sidebarAutoCollapsed: false,
       })),
       setSelectedCategory: (id) => set(() => ({
         ...CLEARED_NAV_TRAIL,
-        selectedCategoryId: id, selectedFeedId: null, virtualFolder: null, activePanel: "entries", headerSearchQuery: "",
+        selectedCategoryId: id, selectedFeedId: null, virtualFolder: null, headerSearchQuery: "",
         selectedEntryId: null, readerOpen: false, activeReaderPanel: null,
         entryListCollapsed: false, entryListAutoCollapsed: false,
         sidebarCollapsed: isMobileViewport(), sidebarAutoCollapsed: false,
       })),
       setVirtualFolder: (folder) => set(() => ({
         ...CLEARED_NAV_TRAIL,
-        virtualFolder: folder, selectedFeedId: null, selectedCategoryId: null, activePanel: "entries", headerSearchQuery: "",
+        virtualFolder: folder, selectedFeedId: null, selectedCategoryId: null, headerSearchQuery: "",
         selectedEntryId: null, readerOpen: false, activeReaderPanel: null,
         entryListCollapsed: false, entryListAutoCollapsed: false,
         sidebarCollapsed: isMobileViewport(), sidebarAutoCollapsed: false,
@@ -617,13 +718,8 @@ export const useUIStore = create<UIState>()(
         const effective = s.showUnreadOnly && !s.unreadFallbackActive;
         return { showUnreadOnly: !effective, unreadFallbackActive: false };
       }),
+      toggleFocusMode: () => set((s) => ({ focusMode: !s.focusMode })),
       setShowUnreadOnly: (value: boolean) => set({ showUnreadOnly: value, unreadFallbackActive: false }),
-      togglePriorityUnreadOnly: () => set((s) => {
-        const effective = s.priorityShowUnreadOnly && !s.unreadFallbackActive;
-        return { priorityShowUnreadOnly: !effective, unreadFallbackActive: false };
-      }),
-      setPriorityShowUnreadOnly: (value: boolean) =>
-        set({ priorityShowUnreadOnly: value, unreadFallbackActive: false }),
       setUnreadFallbackActive: (value: boolean) => set({ unreadFallbackActive: value }),
       toggleMarkReadOnScroll: () => set((s) => ({ markReadOnScroll: !s.markReadOnScroll })),
       setMarkReadOnScroll: (value: boolean) => set({ markReadOnScroll: value }),
@@ -651,7 +747,6 @@ export const useUIStore = create<UIState>()(
           }
           return changed ? { collapsedDays: [...have] } : {};
         }),
-      setActivePanel: (panel) => set({ activePanel: panel }),
       setEntryListWidth: (width) => set({ entryListWidth: Math.max(200, Math.min(800, width)) }),
       // Manual toggle takes ownership: the auto-collapse restore in setActiveReaderPanel must not override an explicit user choice.
       setEntryListCollapsed: (collapsed) => set({ entryListCollapsed: collapsed, entryListAutoCollapsed: false }),
@@ -702,11 +797,12 @@ export const useUIStore = create<UIState>()(
       setKeywordsSectionCollapsed: (collapsed) => set({ keywordsSectionCollapsed: collapsed }),
       setSavedSearchesSectionCollapsed: (collapsed) => set({ savedSearchesSectionCollapsed: collapsed }),
       setAllItemsCollapsed: (collapsed) => set({ allItemsCollapsed: collapsed }),
-      markArticlesSeen: (count) => set({ articlesSeenCount: count, articlesSeenAt: Date.now() }),
       entryNavigationIds: [],
       entryNavTrail: [],
       entryNavTrailIndex: -1,
       setEntryNavigationIds: (ids) => set({ entryNavigationIds: ids }),
+      readerNavKeys: [],
+      setReaderNavKeys: (keys) => set({ readerNavKeys: keys }),
       navigateEntry: (direction) => set((s) => {
         const nextId = adjacentEntryId(
           direction,
@@ -718,6 +814,8 @@ export const useUIStore = create<UIState>()(
         if (!nextId) return s;
         return {
           ...recordNavTrail(s, nextId),
+          // Stepping the list moves the main reader on, so an article docked beside the old one closes.
+          storyDockEntryId: null,
           selectedEntryId: nextId,
           readerOpen: true,
           activeReaderPanel: null,
@@ -727,17 +825,12 @@ export const useUIStore = create<UIState>()(
           sidebarAutoCollapsed: true,
         };
       }),
-      readerFontSize: 15,
-      readerLineHeight: 1.7,
-      readerMaxWidth: 1000,
+      legacyReaderTypography: null,
       readerHighlightEntities: true,
-      articleSummaryCollapsed: false,
-      readAloudEngine: "piper",
-      setReaderFontSize: (size) => set({ readerFontSize: size }),
-      setReaderLineHeight: (height) => set({ readerLineHeight: height }),
-      setReaderMaxWidth: (width) => set({ readerMaxWidth: width }),
+      readerEntityUnderline: "first",
+      setReaderEntityUnderline: (mode) => set({ readerEntityUnderline: mode }),
+      readAloudEngine: "server",
       setReaderHighlightEntities: (enabled) => set({ readerHighlightEntities: enabled }),
-      setArticleSummaryCollapsed: (collapsed) => set({ articleSummaryCollapsed: collapsed }),
       setReadAloudEngine: (engine) => set({ readAloudEngine: engine }),
       reportWizardState: null,
       openReportWizard: (state) => set({ reportWizardState: { ...state, isOpen: true } }),
@@ -755,9 +848,8 @@ export const useUIStore = create<UIState>()(
       openShortcutsHelp: () => set({ shortcutsHelpOpen: true }),
       closeShortcutsHelp: () => set({ shortcutsHelpOpen: false }),
       toggleShortcutsHelp: () => set((s) => ({ shortcutsHelpOpen: !s.shortcutsHelpOpen })),
-      commandPaletteOpen: false,
-      closeCommandPalette: () => set({ commandPaletteOpen: false }),
-      toggleCommandPalette: () => set((s) => ({ commandPaletteOpen: !s.commandPaletteOpen })),
+      commandModeRequest: 0,
+      requestCommandMode: () => set((s) => ({ commandModeRequest: s.commandModeRequest + 1 })),
       // Global copilot dock defaults
       copilotOpen: false,
       copilotWidth: 420,
@@ -765,6 +857,8 @@ export const useUIStore = create<UIState>()(
       copilotActiveConversationId: null,
       copilotSeed: null,
       copilotSeedNonce: 0,
+      copilotPinnedKey: null,
+      setCopilotPinnedKey: (key) => set({ copilotPinnedKey: key }),
       openCopilot: () => set({ copilotOpen: true, copilotCollapsed: false }),
       closeCopilot: () => set({ copilotOpen: false }),
       toggleCopilot: () =>
@@ -787,6 +881,7 @@ export const useUIStore = create<UIState>()(
           copilotActiveConversationId: null,
           copilotSeed: seed,
           copilotSeedNonce: s.copilotSeedNonce + 1,
+          copilotPinnedKey: seed.lockContext ? copilotSubjectKey(seed.context) : null,
         })),
       clearCopilotSeed: () => set({ copilotSeed: null }),
       docsChat: { conversationId: null, messages: [], streaming: false, lastDocSlug: null },
@@ -799,7 +894,7 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: "intelfeed-ui",
-      version: 6,
+      version: 9,
       migrate: (persisted, version) => {
         if (!persisted || typeof persisted !== "object") return persisted;
         let s = persisted as Record<string, unknown>;
@@ -870,6 +965,30 @@ export const useUIStore = create<UIState>()(
           s = { ...s, profileOpenSections: {} };
         }
 
+        // v6 → v7: reader size, spacing and width moved to the account (Settings → Reading). Park this browser's values so the first signed-in session can carry them up.
+        if (version < 7) {
+          const { readerFontSize, readerLineHeight, readerMaxWidth, ...rest } = s;
+          const had = readerFontSize !== undefined || readerLineHeight !== undefined || readerMaxWidth !== undefined;
+          s = {
+            ...rest,
+            legacyReaderTypography: had
+              ? { fontSize: readerFontSize, lineHeight: readerLineHeight, maxWidth: readerMaxWidth }
+              : null,
+          };
+        }
+
+        // v7 → v8: the server read-aloud engine is named for where it runs, not for the speech software behind it.
+        if (version < 8 && s.readAloudEngine === "piper") {
+          s = { ...s, readAloudEngine: "server" };
+        }
+
+        // v8 → v9: the Priority Queue became the main list's Priority sort, which follows the list's own Hide read setting. Drop the queue's separate one.
+        if (version < 9) {
+          const rest = { ...s };
+          delete rest.priorityShowUnreadOnly;
+          s = rest;
+        }
+
         return s;
       },
       partialize: (state) => ({
@@ -879,7 +998,7 @@ export const useUIStore = create<UIState>()(
         tablesOwnerId: state.tablesOwnerId,
         readingPrefsApplied: state.readingPrefsApplied,
         showUnreadOnly: state.showUnreadOnly,
-        priorityShowUnreadOnly: state.priorityShowUnreadOnly,
+        focusMode: state.focusMode,
         markReadOnScroll: state.markReadOnScroll,
         collapsedDays: state.collapsedDays,
         collapseAllMode: state.collapseAllMode,
@@ -894,13 +1013,9 @@ export const useUIStore = create<UIState>()(
         keywordsSectionCollapsed: state.keywordsSectionCollapsed,
         savedSearchesSectionCollapsed: state.savedSearchesSectionCollapsed,
         allItemsCollapsed: state.allItemsCollapsed,
-        articlesSeenCount: state.articlesSeenCount,
-        articlesSeenAt: state.articlesSeenAt,
-        readerFontSize: state.readerFontSize,
-        readerLineHeight: state.readerLineHeight,
-        readerMaxWidth: state.readerMaxWidth,
+        legacyReaderTypography: state.legacyReaderTypography,
         readerHighlightEntities: state.readerHighlightEntities,
-        articleSummaryCollapsed: state.articleSummaryCollapsed,
+        readerEntityUnderline: state.readerEntityUnderline,
         readAloudEngine: state.readAloudEngine,
         searchScope: state.searchScope,
         searchFacetsCollapsed: state.searchFacetsCollapsed,

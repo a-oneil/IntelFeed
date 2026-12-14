@@ -1,13 +1,13 @@
 /**
  * Human labels for routes, keyed by pathname (query string allowed).
  *
- * Two consumers share this: the command palette's "recently visited" list and the route-loading fallback, which names the page it is fetching a chunk for. Keep it in sync with the routes in `App.tsx` — an unmapped route degrades to a plain "Loading…" rather than breaking.
+ * Two consumers share this: the "recently visited" group in the header field's command mode and the route-loading fallback, which names the page it is fetching a chunk for. Keep it in sync with the routes in `App.tsx` — an unmapped route degrades to a plain "Loading…" rather than breaking.
  */
 
 const EXACT: Record<string, string> = {
   "/": "Home",
   "/feeds": "All Feeds",
-  "/priority-queue": "Priority Queue",
+  "/priority-queue": "Priority sort",
   "/search": "Search",
   "/settings": "Settings",
   "/automation": "Automation Rules",

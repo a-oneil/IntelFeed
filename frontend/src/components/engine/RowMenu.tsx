@@ -1,9 +1,11 @@
 /** RowMenu — a "⋯" menu for a Review row that is not about one catalog entity (a relationship edge, an article): open either end, open the graph. Same trigger and popover as EntityRowActions, so every row ends the same way. */
 
+import { IconDots } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
 import styles from "./EntityRowActions.module.css";
 
+import { Hint } from "@/components/primitives";
 export interface RowMenuItem {
   label: string;
   onClick: () => void;
@@ -48,19 +50,20 @@ export function RowMenu({ items, name, disabled }: { items: RowMenuItem[]; name:
 
   return (
     <>
-      <button
-        ref={btnRef}
-        type="button"
-        className={styles.trigger}
-        title={`More actions for ${name}`}
-        aria-label={`More actions for ${name}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        disabled={disabled}
-        onClick={toggle}
-      >
-        ⋯
-      </button>
+      <Hint title={`More actions for ${name}`}>
+        <button
+          ref={btnRef}
+          type="button"
+          className={styles.trigger}
+          aria-label={`More actions for ${name}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={toggle}
+        >
+          <IconDots size={14} stroke={1.75} aria-hidden />
+        </button>
+      </Hint>
       {open && pos && (
         <div ref={menuRef} className={styles.menu} style={{ top: pos.top, left: pos.left }} role="menu">
           {items.map((it) => (

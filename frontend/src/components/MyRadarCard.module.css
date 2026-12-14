@@ -15,14 +15,14 @@
 
 .title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .lede {
   margin: 8px 0 0;
-  font-size: 12.5px;
+  font-size: var(--fs-base);
   line-height: 1.55;
   color: var(--text-secondary);
   max-width: 68ch;
@@ -79,7 +79,7 @@
   padding: 12px 14px;
   border: 1px dashed var(--border);
   border-radius: var(--radius-sm, 6px);
-  font-size: 12.5px;
+  font-size: var(--fs-base);
   line-height: 1.6;
   color: var(--text-secondary);
 }
@@ -115,14 +115,14 @@
 }
 
 .famName {
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
   color: var(--text-primary);
 }
 
 .famDelta {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
 }
 .famDelta.up {
@@ -168,7 +168,7 @@
 }
 
 .famHint {
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
@@ -177,7 +177,7 @@
   align-items: center;
   gap: 7px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -200,7 +200,7 @@
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
 }
 
 .reset {
@@ -208,7 +208,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 6px);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   padding: 5px 10px;
   cursor: pointer;
 }

@@ -44,17 +44,17 @@ Protected routes go through `ProtectedRoute`. It sends signed-out users to `/log
 
 ### MainLayout Route Tree
 
-**Paths:** `/`, `/feeds`, `/priority-queue`, and any path no other route matches.
+**Paths:** `/`, `/feeds`, and any path no other route matches.
 
 The three panels:
 1. **Sidebar** (resizable, can collapse): feeds, categories, folders, links.
 2. **Entry list** (resizable): the entries, loaded page by page.
 3. **Entry reader:** the article and its side panels.
 
-`/priority-queue` renders `<MainLayout priorityMode />`: the same layout with the list sorted by score (`radar`), story threads shown as single rows, and a "why ranked" card in the reader. `?thread=<slug>` opens a thread in the reader; threads have no page of their own.
+The main list (every feed, no folder) is one list with stories among its articles. Under every sort it comes assembled from `GET /api/entries/reading-list` (`useReadingList`, `frontend/src/hooks/useEntries.ts:136`; chosen by `mergedList`, `frontend/src/components/EntryList.tsx:880`): a story is one row and the server withholds its articles on every page. The Priority sort goes a day at a time, newest day first: under each day the rows that clear the priority threshold, highest score first, then that day's lower-priority rows, newest first, under the heading "Lower priority"; the heading's count and the day divider's total come from the server (`days` on the response), so they cover rows that have not loaded. A day with only one kind of row has no heading. The reader shows a "why ranked" card. The toolbar's priority cut-off (`PriorityFloorControl`, `frontend/src/components/PriorityFloorControl.tsx:113`) lets a reader put their own number, 0 to 10, in place of the system's radar threshold for their main list only: it is saved on the account as `priority_floor` in `users.settings` (null means Automatic), sent as `priority_floor` with the list request and the sort menu's count, and decides which rows show a score, which are ranked under Priority, and which keep the full row under Focus. The reader follows it wherever an article is opened from: `useEntry` sends the same `priority_floor` with `GET /api/entries/{id}` and keys the article by it (`entryDetailKey`, `frontend/src/hooks/useEntries.ts:193`), so the score chip and the "why ranked" card match the row in the main list, and moving the slider reloads the open article. On Automatic the request and the key are the plain ones. The control is hidden for visitors, outside the main list, and when the signal engine is not surfacing; the lists of a feed, category or folder, the Table there, and search results still show scores by the system's threshold. Feeds, categories and folders read `GET /api/entries`, as does the main list while a day chip narrows it. `/priority-queue` sets the sort to Priority and goes to `/` (`frontend/src/App.tsx:161`). `?thread=<slug>` opens a thread in the reader; threads have no page of their own.
 
 Keyboard shortcuts set in `MainLayout.tsx`:
-- `Cmd/Ctrl+K`: command palette. (`Cmd/Ctrl+Shift+K` opens the copilot, from `useGlobalShortcuts`.)
+- `Cmd/Ctrl+K`: command mode in the header search field (`uiStore.requestCommandMode`). (`Cmd/Ctrl+Shift+K` opens the copilot, from `useGlobalShortcuts`.)
 - `Escape`: close the reader or the shortcut help.
 - With the reader open: `w` intel panel, `a` AI panel, `n` notes panel, `t` tags panel, `e` export as Markdown.
 - `?`: shortcut help.
@@ -73,6 +73,7 @@ All lazy-loaded:
 - `/workbench`: WorkbenchLayout, with:
   - index: redirects to `dashboard`
   - `dashboard`: DashboardPage, the Workbench home
+  - `notes`: NotesPage (NoteBrowser), signed in only
   - `explore`: WorkbenchPage, the entity and section browser
   - `threats`: ThreatsPage (tabs: All, Actors, Malware, Vulnerabilities)
   - `{type}/:id`: EntityProfilePage, for `threat_actor`, `malware`, `cve`, `cwe`, `ttp`, `country`, `sector`, `tool`, `mitigation`, `observable`, `vendor`, `product` and `campaign`
@@ -92,7 +93,7 @@ All lazy-loaded:
 - `/workbench/actor/:id`, `/intelligence/actor/:id` → `/workbench/threat_actor/:id`
 - `/handbook/*` → `/documentation/*`
 
-**Public routes** (no sign-in): `/login`, `/register`, `/shared/:token` (SharedEntryPage), `/shared/report/:token` (SharedReportPage), `/shared/copilot/:token` (SharedCopilotPage).
+**Public routes** (no sign-in): `/login`, `/register`, `/shared/:token` (SharedEntryPage), `/shared/report/:token` (SharedReportPage), `/shared/story/:token` (SharedStoryPage) and `/shared/story/:token/a/:entryId` (a member article of the shared story, in the same `SharedArticleView` SharedEntryPage uses), `/shared/copilot/:token` (SharedCopilotPage).
 
 ### Dynamic Entity Resolution
 
@@ -138,7 +139,7 @@ Stores saved to localStorage use Zustand's `persist` with a `name` of `intelfeed
 | Store | Saved as | Holds |
 |---|---|---|
 | `authStore` | `intelfeed-auth` | Tokens and the current user (saved), plus whether public read-only mode is on (not saved) |
-| `uiStore` | `intelfeed-ui` | Layout, view and sort, panel widths, reader typography, collapsed sections, copilot dock, table layouts, dashboard lock, docs chat |
+| `uiStore` | `intelfeed-ui` | Layout, view and sort, panel widths, collapsed sections, copilot dock, table layouts, dashboard lock, docs chat |
 | `intelStore` | `intelfeed-intel` | Workbench section, rule-format preferences, Workbench menu collapse, recent pivots and searches, last profile visits |
 | `playerStore` | `intelfeed-player` | Audio and read-aloud playback. Only speed and volume are saved |
 | `triageViewStore` | `intelfeed-triage-view` | A local copy of the user's dashboard view; the real copy is the `triage_view` user setting |
@@ -159,9 +160,8 @@ On sign-out, `clearUserScopedState()` removes each account's saved state, so the
 
 The largest store (`frontend/src/stores/uiStore.ts`, about 1,000 lines). Main parts:
 
-- **Selection:** `setSelectedEntry(id)` opens the reader (and closes the sidebar on phones). `setActivePanel(panel)` switches the main panel. `setActiveReaderPanel(panel)` opens a reader side panel: `"intel" | "ai" | "notes" | "tag" | "create_entity" | "add_alias" | "link_entity" | null`.
+- **Selection:** `setSelectedEntry(id)` opens the reader (and closes the sidebar on phones). `setActiveReaderPanel(panel)` opens a reader side panel: `"contents" | "intel" | "ai" | "notes" | "tag" | "campaign" | "report" | "rules" | "pipeline" | "create_entity" | "add_alias" | "link_entity" | null`.
 - **View:** `viewMode` (`compact`, `expanded`, `magazine` or `table`; default `magazine`), `sortOrder` (including `radar`), `showUnreadOnly`, `markReadOnScroll`.
-- **Reader typography:** `readerFontSize` 13, 14, 15, 16, 18 or 20 px (default 15); `readerLineHeight` 1.4 to 2.0 (default 1.7); `readerMaxWidth` 600, 720, 860, 1000 or unlimited (default 1000).
 - **Copilot dock:** `copilotOpen`, `copilotCollapsed`, `copilotWidth` (the last two saved), `openCopilotWith(seed)` to open it with an entity, entry or campaign in context and an optional first question, and `toggleCopilot()`.
 - **Dashboard lock:** `dashboardLocked` (default on), so widgets can't be dragged by accident.
 - **Tables:** `tables[tableId]` holds each `DataTable`'s columns, widths, order, filters and sort.
@@ -175,8 +175,8 @@ The largest store (`frontend/src/stores/uiStore.ts`, about 1,000 lines). Main pa
 #### `playerStore`
 
 Two modes:
-- **Audio:** a queue of tracks with a `kind` of `"podcast"` or `"tts"`. Read-aloud uses server-side Piper speech (`useTts.ts` asks for the audio, waits until the MP3 is ready, then plays it here). `play(track)`, `playNext()`.
-- **Speech:** the browser's own speech, paragraph by paragraph, used when Piper fails. `playSpeech(track)`, and `setSpeechWord(start, length)` to highlight the current word (`SpeechHighlighter`).
+- **Audio:** a queue of tracks with a `kind` of `"podcast"` or `"tts"`. Read-aloud uses server-made speech (Gemini text-to-speech; `useTts.ts` asks for the audio, waits until the MP3 is ready, then plays it here). `play(track)`, `playNext()`.
+- **Speech:** the browser's own speech, paragraph by paragraph, used when server read-aloud is not set up or fails. `playSpeech(track)`, and `setSpeechWord(start, length)` to highlight the current word (`SpeechHighlighter`).
 
 #### `triageViewStore`
 
@@ -238,6 +238,40 @@ Themes are sets of CSS variables on `:root`:
 - **Heatmap:** `--heatmap-empty` to `--heatmap-5`.
 - **Severity:** `--severity-critical` to `--severity-info`.
 
+### Fonts
+
+**Files:** `frontend/src/utils/fonts.ts`, `frontend/src/hooks/useReadingPrefs.ts`, `frontend/src/main.tsx`.
+
+Every `font-family` reads one of four variables, chosen by what the text is:
+
+| Variable | Used for | Default |
+| --- | --- | --- |
+| `--font-ui` | Lists, menus, buttons, forms, prose, page and settings titles, and every small uppercase label: sidebar groups, table headers, section labels, tags | System sans |
+| `--font-heading` | Card and panel titles (`h1`–`h3`) | JetBrains Mono |
+| `--font-reader` | The article body (`.articleBody`) in the reader and on shared article pages | Same as `--font-ui` |
+| `--font-mono` | Data and code: IDs, hashes, URLs, counts, dates, queries, rules, keys (`code`, `pre`, `kbd`, `samp`) | JetBrains Mono |
+
+Pick the variable by content, not by look: a CVE ID, a count or a date in a data column takes `--font-mono`; a sentence, a button, a form field, a page title or an uppercase label takes `--font-ui`; a card or panel title takes `--font-heading`. An `<h2>`/`<h3>` used as a small uppercase label sets `font-family: var(--font-ui)` itself, because the global `h1, h2, h3` rule gives it the heading font. Never write a font name in a component.
+
+Uppercase text uses one of four styles, all in `--font-ui`:
+
+| Style | Size / weight / letter-spacing | Used for |
+| --- | --- | --- |
+| Section label | `--fs-sm` / 600 / 0.04em | A label above a section or panel ("Similar articles", settings groups, field groups) |
+| Small label | `--fs-xs` / 600 / 0.06em | Sidebar groups, table and column headers, stat captions, form field labels |
+| Badge | `--fs-xs` / 700 / 0.05em | A standalone tag, pill or status badge |
+| Chip prefix | `--fs-2xs` / 700 / 0.05em | The kind label inside a chip, next to its value ("TTP" in `TTP T1003.001`) |
+
+Letter-spacing is in `em`, never `px`, so it scales with the text.
+
+Sizes come from the `--fs-*` scale in `index.css` (`--fs-2xs` 9px to `--fs-3xl` 34px, all multiplied by `--ui-scale`). A fixed pixel size ignores the UI-scale setting, so use a step of the scale, or `em` for something sized relative to its parent. By default `--font-heading` and `--font-mono` are both JetBrains Mono, so the two look the same until a user changes one.
+
+`index.css` sets the defaults. Each user can change all four in **Settings → Reading → Fonts**; the choices are saved in `users.settings` (`font_interface`, `font_heading`, `font_reader`, `font_mono`), and `useFontPrefs` in `App.tsx` sets them on `<html>`. `ROLE_FONTS` in `utils/fonts.ts` lists which fonts each role offers: sans fonts for the interface, JetBrains Mono plus the sans and serif fonts for headings, sans and serif for articles, and only monospace fonts for data.
+
+The font files come from `@fontsource` packages imported in `main.tsx`, so nothing loads from a third-party server. Importing a font only registers its `@font-face` rules: the browser downloads a file the first time text on screen uses it.
+
+The reader's size, line spacing and width are saved on the account too (`reader_font_size` 13–20 px, default 15; `reader_line_height` 1.4–2.0, default 1.7; `reader_max_width` 600, 720, 860, 1000 or 0 for no limit, default 1000). The reader's **Aa** menu and Settings both write them with `saveReadingPrefs`.
+
 `utils/colorSchemes.ts` holds the shared badge colors: `getTLPColor()` (TLP:CLEAR, GREEN, AMBER, AMBER+STRICT, RED) and `getSeverityColor()`, which reads the `--severity-*` variables.
 
 ### Runtime Theme Switching
@@ -266,12 +300,12 @@ Most components sit directly in `src/components/`, each with its own `.module.cs
 
 ### Core Layout Components
 
-- **Sidebar:** has a Reading / Workbench switch at the top. Reading shows categories, feeds, folders (starred, bookmarked, watched, today, last 24 hours, this week), a Priority Queue chip, links and saved searches. Workbench shows `WorkbenchNav`, the Workbench menu.
+- **Sidebar:** has a Reading / Workbench switch at the top. Reading shows three groups (Read: Unread with its count; Saved: Bookmarked, Starred, Watched; Tools: Automation), then saved searches and the feeds in their categories. Visitors get one "Articles · last 24h" row instead of the groups. Workbench shows `WorkbenchNav`, the Workbench menu.
 - **EntryList:** a virtualized list (only on-screen rows are drawn, via `@tanstack/react-virtual`), with day dividers that show AI daily summaries (`DayDividerSummary`) and entity chips (`DayIntelChips`).
 - **EntryReader:** the article, its side panels, a text-selection menu, entity highlighting and read-aloud.
 - **AppHeader:** logo, search and user menu.
 - **ResizeHandle:** drag handles between panels.
-- **primitives/:** shared building blocks: `PageHeader`, `Segmented`, `Panel`, `Chip`, `Hint`, `FacetSection`, `RailToggle`, `MobileNavSheet`, `Spinner`.
+- **primitives/:** shared building blocks: `PageHeader`, `Segmented`, `Panel`, `Chip`, `Hint`, `FacetSection`, `RailToggle`, `MobileNavSheet`, `Select`, `Spinner`.
 - **table/DataTable:** the shared table used by the entry list's table view and the Workbench entity tables.
 
 ### Global Copilot Dock
@@ -296,7 +330,7 @@ There is one search box and one results page. `HeaderSearch` is the box; `/searc
 - **search/SearchResults:** direct matches first, then mentions grouped by type, then articles (shared `EntryRow`). Also holds saved and recent searches, the query builder and syntax help.
 - **search/EntityResults:** groups, labels and click targets for every result type, including notes. An entity note opens `/workbench/{type}/{id}?tab=notes`; an article note opens the reader's notes panel; a standalone note opens the notes browser filtered to it.
 - **QueryBuilder:** helps build advanced queries.
-- **CommandPalette:** the `Cmd+K` action menu.
+- **HeaderSearch command mode:** a query starting with `>` (or `Cmd+K`) lists commands instead of searching. `search/useCommandResults` builds the list from `search/commands.ts`; `search/CommandMenu` draws it.
 
 The `in:` scope controls content only: `feeds` shows articles, `workbench` shows entities, `everything` shows both. It starts from the page you came from.
 
@@ -322,7 +356,7 @@ Full query syntax: [query-language.md](query-language.md).
 
 - **SafeHTML:** renders article HTML through DOMPurify. It marks its wrapper `data-untrusted-content`.
 - **ExternalLinkGuard** (with `ExternalLinkModal` and `utils/externalLinks.ts`): one click listener, mounted in `GlobalModals`, that asks before opening off-site links from untrusted content. Preferences and trusted hosts are in `user.settings` (`external_link_mode`, `external_link_trusted_hosts`).
-- **ReaderTypography:** font size, line height and width controls.
+- **ReaderTypography:** the reader's **Aa** menu: article font, size, line spacing and width, saved on the account.
 - **FindInArticle:** find text in the article.
 - **AudioPlayer:** playback controls, queue, speed and volume.
 - **YouTubePlayer:** embedded video with transcript.
@@ -332,7 +366,7 @@ Full query syntax: [query-language.md](query-language.md).
 
 ### Notes Components
 
-- **NoteBrowser:** the full notes view in MainLayout (`activePanel === "notes"`).
+- **NoteBrowser:** the full notes view, at `/workbench/notes`.
 - **NoteCard** and **NoteBody:** read-only notes in Markdown (a single line break shows as a line break).
 - **InlineNoteEditor:** the note editor.
 - **EntryNotePanel:** the reader's notes panel.
@@ -341,7 +375,7 @@ Full query syntax: [query-language.md](query-language.md).
 ### Triage Components
 
 - **triage/TriageControls:** filters and time range for the Dashboard.
-- **triage/corrEventCards:** correlation event cards, used by the Dashboard and the Priority Queue.
+- **triage/corrEventCards:** correlation event cards, used by the Dashboard and the Priority sort.
 
 ### Automation Components
 
@@ -399,7 +433,7 @@ Examples: `OverviewWidget`, `FeedActivityChart`, `NewActorsWidget`, `DetectionCo
 
 In `frontend/src/pages/`:
 
-- **MainLayout.tsx** (loaded up front): the reader. Also serves `/priority-queue`.
+- **MainLayout.tsx** (loaded up front): the reader.
 - **SidebarLayout.tsx** (loaded up front): the tool-page frame.
 - **WorkbenchPage.tsx:** the entity browser. Also exports `WorkbenchLayout` and hosts the glossary and detection workbench as sections.
 - **EntityProfilePage.tsx:** one profile page for every entity type and campaigns.
@@ -414,7 +448,7 @@ In `frontend/src/pages/`:
 - **SettingsPage.tsx:** settings sections in three groups. You: Account, Appearance, My AI, Reading, Tags. Connect: Claude Code Skill, Feeds & Export and Telegram (the last two admins only). Administration (admins only): AI Configuration, Engine, Logs, System, Users.
 - **CampaignsPage.tsx:** the campaign list.
 - **ReportBuilderPage.tsx:** write a report.
-- **LoginPage.tsx**, **RegisterPage.tsx**, **SharedEntryPage.tsx**, **SharedReportPage.tsx**, **SharedCopilotPage.tsx:** public pages. SharedReportPage reuses SharedEntryPage's shell styles (top bar, brand, error states), follows the reader's column width like a shared article, and draws the report with `components/report/ReportDocument.tsx`, the same component as the report builder's Document view, in its frameless mode. Entity highlights come from the `entities` the shared-report endpoint returns (scanned server-side, since there is no session to call `/autolink/scan`); a click opens the hover card rather than a profile.
+- **LoginPage.tsx**, **RegisterPage.tsx**, **SharedEntryPage.tsx**, **SharedReportPage.tsx**, **SharedStoryPage.tsx**, **SharedCopilotPage.tsx:** public pages. **SharedArticleView.tsx** is the article view that SharedEntryPage and a shared story's article pages both draw, and **SharedLinkError.tsx** is what a share page shows when its link is expired, revoked or unknown. SharedReportPage reuses SharedEntryPage's shell styles (top bar, brand, error states), follows the reader's column width like a shared article, and draws the report with `components/report/ReportDocument.tsx`, the same component as the report builder's Document view, in its frameless mode. Entity highlights come from the `entities` the shared-report endpoint returns (scanned server-side, since there is no session to call `/autolink/scan`); a click opens the hover card rather than a profile.
 
 `OnboardingWizard` (`components/onboarding/`) is a modal, not a page.
 
@@ -498,7 +532,7 @@ Example: `feed:xyz title:"New APT" is:starred date:>=2024-01-01`. Full grammar: 
 - **pivotLinks.ts:** `getPivotLinks(type, value)`, links to a profile, a search, or outside references such as MITRE and NVD.
 - **dashboardTemplates.ts:** `DASHBOARD_TEMPLATES`, preset widget layouts on the Dashboard.
 - **groupEntries.ts:** `groupConsecutiveEntries()`, groups consecutive entries from the same feed.
-- **threads.ts:** flattens Priority Queue rows and story threads for display.
+- **threads.ts:** turns the main list's rows (articles and story threads) into list items for display.
 - **aiProvenance.ts:** wording for which AI key answered and why.
 
 ## Testing

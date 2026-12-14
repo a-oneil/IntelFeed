@@ -32,7 +32,7 @@
 /* The host is the thing to read, so it is the biggest thing on screen. */
 .host {
   margin: 0 0 0.9rem;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-xl);
   font-weight: 600;
   line-height: 1.3;
@@ -63,7 +63,7 @@
 
 .danger code,
 .warning code {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-weight: 600;
 }
 
@@ -82,7 +82,7 @@
   display: block;
   margin: 0 0 0.9rem;
   padding: 0.6rem 0.75rem;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   line-height: 1.45;
   color: var(--text-primary);
@@ -109,7 +109,7 @@
 }
 
 .remember code {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--text-primary);
 }
 

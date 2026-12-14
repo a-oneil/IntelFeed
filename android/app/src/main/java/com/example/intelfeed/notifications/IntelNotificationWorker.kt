@@ -101,18 +101,14 @@ class IntelNotificationWorker(
                 }
             }.onFailure { syncComplete = false }
 
-            // 3. Poll the Priority Queue: every unread row at or above the user's cut-off. The queue is ranked highest score first, so the scan stops at the first row below it.
+            // 3. Poll the ranked queue (GET /api/entries/priority-queue): every unread row at or above the user's cut-off. It is ranked highest score first across days, so the scan stops at the first row below it.
             val cutoff = app.userPreferences.priorityAlertScore.first()
             val baselineAt = app.userPreferences.getPriorityAlertBaseline()
             val rows = mutableListOf<EntryItem>()
             var scanned = false
             var cursor: String? = null
             for (pageNo in 1..PriorityAlerts.MAX_PAGES) {
-                val page = app.repository.getEntries(
-                    filter = com.example.intelfeed.data.repository.FeedFilter.PRIORITY_QUEUE,
-                    cursor = cursor,
-                    limit = PriorityAlerts.PAGE_SIZE
-                ).getOrNull()
+                val page = app.repository.getPriorityQueuePage(cursor = cursor, limit = PriorityAlerts.PAGE_SIZE).getOrNull()
                 if (page == null) {
                     syncComplete = false
                     break

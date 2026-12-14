@@ -1,7 +1,9 @@
+import { IconX } from "@tabler/icons-react";
 import { useState, type KeyboardEvent } from "react";
 import { Chip } from "./primitives";
 import styles from "./SimpleTagEditor.module.css";
 
+import { Hint } from "@/components/primitives";
 interface SimpleTagEditorProps {
   tags: string[];
   onChange: (tags: string[]) => void;
@@ -38,13 +40,13 @@ export default function SimpleTagEditor({
         {tags.map((tag) => (
           <Chip key={tag} className={styles.tag} title={tag} truncate>
             {tag}
-            <button
+            <Hint title="Remove"><button aria-label="Remove"
               className={styles.remove}
               onClick={() => removeTag(tag)}
               type="button"
             >
-              ×
-            </button>
+              <IconX size={12} stroke={2} aria-hidden />
+            </button></Hint>
           </Chip>
         ))}
         <input

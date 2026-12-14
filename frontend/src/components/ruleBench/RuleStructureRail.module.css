@@ -88,6 +88,32 @@
   text-decoration-style: solid;
 }
 
+/* TTP and CVE links: the entity underline used everywhere else (solid 1.5px in the type's color). */
+.entityLink {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-decoration: underline solid 1.5px;
+  text-underline-offset: 3px;
+  border-radius: var(--r-sm);
+  transition: background 0.12s;
+}
+
+.entityLink:hover {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.ttp {
+  text-decoration-color: var(--entity-ttp);
+}
+
+.cve {
+  text-decoration-color: var(--entity-cve);
+}
+
 .more {
   color: var(--text-muted);
 }

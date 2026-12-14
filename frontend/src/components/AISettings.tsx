@@ -1,4 +1,4 @@
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { AIProvider } from "@/api/types";
@@ -19,7 +19,7 @@ import { formatDate } from "@/utils/formatDate";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import ClaudeCodeConfigEditor from "./ClaudeCodeConfigEditor";
 import PromptWorkspace from "./PromptWorkspace";
-import { Chip, Segmented } from "./primitives";
+import { Chip, Segmented, Select } from "./primitives";
 import { UserKeysSection } from "./UserKeysSection";
 import { compactCount, formatUsd } from "@/utils/format";
 import styles from "./AISettings.module.css";
@@ -122,7 +122,7 @@ function ProviderHealthBanner({ onGoToProviders }: { onGoToProviders?: () => voi
   return (
     <div className={styles.healthBanner} role="alert">
       <div className={styles.healthBannerBody}>
-        <span className={styles.healthBannerIcon}><IconAlertTriangle size="1em" stroke={1.75} aria-hidden /></span>
+        <span className={styles.healthBannerIcon}><IconAlertTriangle size={16} stroke={1.75} aria-hidden /></span>
         <div className={styles.healthBannerText}>
           {!hasUsable && (
             <strong>No AI provider is currently available.</strong>
@@ -234,11 +234,11 @@ function OllamaConfigEditor({ provider, onClose }: { provider: AIProvider; onClo
     <tr key={label}>
       <td className={styles.configModelName}>{label}</td>
       <td>
-        <select value={k.think} onChange={(e) => set("think", e.target.value)}>
+        <Select size="sm" value={k.think} onChange={(v) => set("think", v)}>
           {isDefault ? <option value="">off (default)</option> : <option value="">inherit</option>}
           <option value="on">on</option>
           <option value="off">off</option>
-        </select>
+        </Select>
       </td>
       <td>
         <input
@@ -456,40 +456,40 @@ function OpenAICompatConfigEditor({ provider, onClose }: { provider: AIProvider;
         </label>
         <label title="How the structured-output schema is sent. json_schema works on nearly every server; json_schema_strict (OpenAI only) guarantees every field is present but turns optional fields into null; json_object and prompt are fallbacks for servers with weaker support.">
           Structured output
-          <select value={knobs.structured_output} onChange={(e) => set("structured_output", e.target.value)}>
+          <Select value={knobs.structured_output} onChange={(v) => set("structured_output", v)}>
             <option value="">json_schema (default)</option>
             <option value="json_schema_strict">json_schema_strict (OpenAI only)</option>
             <option value="json_object">json_object</option>
             <option value="prompt">prompt only</option>
-          </select>
+          </Select>
         </label>
         <label title="OpenAI's reasoning models (o1, o3, gpt-5) use 'developer' instead of 'system' for the system prompt role.">
           System role
-          <select value={knobs.system_role} onChange={(e) => set("system_role", e.target.value)}>
+          <Select value={knobs.system_role} onChange={(v) => set("system_role", v)}>
             <option value="">system (default)</option>
             <option value="developer">developer</option>
-          </select>
+          </Select>
         </label>
         <label title="OpenAI's reasoning models reject max_tokens and require max_completion_tokens instead.">
           Max tokens param
-          <select value={knobs.max_tokens_param} onChange={(e) => set("max_tokens_param", e.target.value)}>
+          <Select value={knobs.max_tokens_param} onChange={(v) => set("max_tokens_param", v)}>
             <option value="">max_tokens (default)</option>
             <option value="max_completion_tokens">max_completion_tokens</option>
-          </select>
+          </Select>
         </label>
         <label title="Reasoning models reject a non-default temperature. Turn this off for them.">
           Send temperature
-          <select value={knobs.send_temperature} onChange={(e) => set("send_temperature", e.target.value)}>
+          <Select value={knobs.send_temperature} onChange={(v) => set("send_temperature", v)}>
             <option value="">yes (default)</option>
             <option value="false">no</option>
-          </select>
+          </Select>
         </label>
         <label title="Lets the copilot and agentic tasks call IntelFeed tools on this server. Hosted APIs (OpenAI, OpenRouter, Groq) handle this well. Turn it off for a local server that does not; a server that refuses tools also gets a text-only answer on its own.">
           Tool calling
-          <select value={toolsEnabled ? "" : "false"} onChange={(e) => setToolsEnabled(e.target.value !== "false")}>
+          <Select value={toolsEnabled ? "" : "false"} onChange={(v) => setToolsEnabled(v !== "false")}>
             <option value="">on (default)</option>
             <option value="false">off</option>
-          </select>
+          </Select>
         </label>
         <label title="Per-request timeout in seconds.">
           Timeout (s)
@@ -534,10 +534,10 @@ function OpenAICompatConfigEditor({ provider, onClose }: { provider: AIProvider;
         </label>
         <label title="Prefer a cost figure the provider itself reports (OpenRouter's usage.cost, or a LiteLLM proxy's response header) over the rates above, when available.">
           Use provider-reported cost
-          <select value={knobs.report_cost} onChange={(e) => set("report_cost", e.target.value)}>
+          <Select value={knobs.report_cost} onChange={(v) => set("report_cost", v)}>
             <option value="">no (use rates above)</option>
             <option value="true">yes, when available</option>
-          </select>
+          </Select>
         </label>
       </div>
       <label title="Merged into the request payload last. Use it for vendor options such as chat_template_kwargs (Qwen3 thinking toggle on vLLM/llama.cpp) or OpenRouter's provider routing block. Must be a JSON object.">
@@ -627,16 +627,16 @@ function ProvidersSection() {
 
       <div className={styles.sectionHeader} style={{ marginTop: "1rem" }}>
         <button className={styles.addBtn} onClick={() => setShowAdd(!showAdd)}>
-          + Add
+          <IconPlus size={14} stroke={2} aria-hidden /> Add
         </button>
       </div>
 
       {showAdd && (
         <div className={styles.addForm}>
-          <select
+          <Select
             value={newProvider.provider_type}
-            onChange={(e) => {
-              const nextType = e.target.value as "claude" | "ollama" | "openai_compatible";
+            onChange={(v) => {
+              const nextType = v as "claude" | "ollama" | "openai_compatible";
               setNewProvider({
                 ...newProvider,
                 provider_type: nextType,
@@ -649,7 +649,7 @@ function ProvidersSection() {
             <option value="openai_compatible">
               OpenAI-compatible (OpenAI, LM Studio, vLLM, llama.cpp, OpenRouter, LiteLLM, Groq)
             </option>
-          </select>
+          </Select>
           <input
             placeholder={requiresBaseUrl ? "Name (e.g. LM Studio)" : "Name (e.g. Claude Production)"}
             value={newProvider.name}
@@ -836,7 +836,7 @@ function BreakdownTable({ title, rows }: { title: string; rows: AICostBreakdownR
     <div>
       <h4 style={{ margin: "0 0 8px" }}>{title}</h4>
       <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--fs-base)" }}>
           <thead>
             <tr style={{ textAlign: "left", color: "var(--text-muted)" }}>
               <th style={{ padding: "4px 8px" }}>Name</th>
@@ -1044,7 +1044,7 @@ function CostSection() {
                   padding: "8px 12px",
                   marginBottom: 6,
                   borderRadius: 6,
-                  fontSize: 13,
+                  fontSize: "var(--fs-md)",
                   border: `1px solid ${over ? "var(--danger)" : "var(--warning)"}`,
                   background: "var(--bg-secondary)",
                 }}

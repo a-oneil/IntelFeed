@@ -63,6 +63,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -204,8 +205,29 @@ interface IntelFeedApi {
         @Query("offset") offset: Int = 0
     ): CursorPage<com.example.intelfeed.data.model.RequirementMatch>
 
+    /** Counts only the stories the Priority sort ranks (ranked_only), as the web does. */
     @GET("api/entries/priority-unread-count")
-    suspend fun getPriorityUnreadCount(): com.example.intelfeed.data.model.PriorityUnreadCount
+    suspend fun getPriorityUnreadCount(
+        @Query("priority_floor") priorityFloor: Double? = null,
+        @Query("ranked_only") rankedOnly: Boolean = true
+    ): com.example.intelfeed.data.model.PriorityUnreadCount
+
+    /** The main list, as the web reads it: every feed, stories as single rows among the articles. sort is newest, oldest or priority. */
+    @GET("api/entries/reading-list")
+    suspend fun getReadingList(
+        @Query("sort") sort: String = "newest",
+        @Query("unread_only") unreadOnly: Boolean = false,
+        @Query("limit") limit: Int = 30,
+        @Query("cursor") cursor: String? = null,
+        @Query("tz") tz: String? = null,
+        @Query("priority_floor") priorityFloor: Double? = null
+    ): com.example.intelfeed.data.model.ReadingListResponse
+
+    @PATCH("api/auth/me/settings")
+    suspend fun patchUserSettings(@Body patch: com.example.intelfeed.data.model.UserSettingsPatch): UserProfile
+
+    @POST("api/entries/mark-all-read/undo")
+    suspend fun undoMarkAllRead(@Body request: com.example.intelfeed.data.model.MarkReadUndoRequest): Response<Unit>
 
     @GET("api/entries/priority-queue")
     suspend fun getPriorityQueue(
@@ -213,8 +235,9 @@ interface IntelFeedApi {
         @Query("cursor") cursor: String? = null
     ): PriorityQueueResponse
 
+    // priority_floor: the reader's own cut-off, so the article shows the score its list row showed.
     @GET("api/entries/{id}")
-    suspend fun getEntryDetail(@Path("id") id: String): EntryDetail
+    suspend fun getEntryDetail(@Path("id") id: String, @Query("priority_floor") priorityFloor: Double? = null): EntryDetail
 
     @PUT("api/entries/{id}/read")
     suspend fun markRead(@Path("id") id: String): Response<Unit>
@@ -235,7 +258,11 @@ interface IntelFeedApi {
 
     /** Null feed/category fields mean every unread entry for the user. */
     @POST("api/entries/mark-all-read")
-    suspend fun markAllRead(@Body request: MarkAllReadRequest): Response<Unit>
+    suspend fun markAllRead(@Body request: MarkAllReadRequest): com.example.intelfeed.data.model.MarkAllReadResponse
+
+    /** Saved AI output for one target (an entry: target_type "entry"). */
+    @GET("api/ai/results/{type}/{id}")
+    suspend fun getAiResults(@Path("type") targetType: String, @Path("id") targetId: String): List<com.example.intelfeed.data.model.AiResult>
 
     @GET("api/entries/{id}/similar")
     suspend fun getSimilarEntries(@Path("id") id: String): SimilarEntriesResponse
@@ -248,6 +275,11 @@ interface IntelFeedApi {
     suspend fun ingestUrl(@Body request: IngestUrlRequest): IngestUrlResponse
 
     /** Cached AI briefing for one day (day_key YYYY-MM-DD). The body is JSON null when none exists, which a DailySummary return type can't decode, so the repository parses this. GET never generates. */
+    /** Generates the day's summary with AI (a busy day takes well over a minute, so it gets the long timeout, like the web's 180 s). */
+    @POST("api/entries/daily-summary")
+    @retrofit2.http.Headers("${ApiClient.READ_TIMEOUT_HEADER}: 180")
+    suspend fun generateDailySummary(@Body request: com.example.intelfeed.data.model.DailySummaryRequest): kotlinx.serialization.json.JsonElement
+
     @GET("api/entries/daily-summary")
     suspend fun getDailySummary(
         @Query("day_key") dayKey: String,
@@ -324,7 +356,33 @@ interface IntelFeedApi {
     @POST("api/threads/{id}/open")
     suspend fun markThreadOpened(@Path("id") threadId: String): Response<Unit>
 
+    // A story's own star and bookmark (its articles are not touched). Each call toggles and returns the new state.
+    @PUT("api/threads/{id}/star")
+    suspend fun toggleThreadStar(@Path("id") threadId: String): com.example.intelfeed.data.model.ThreadStarResponse
+
+    @PUT("api/threads/{id}/bookmark")
+    suspend fun toggleThreadBookmark(@Path("id") threadId: String): com.example.intelfeed.data.model.ThreadBookmarkResponse
+
+    /** A public link to the story (/shared/story/<token>), like an article's share link. */
+    @POST("api/threads/{id}/share")
+    suspend fun createThreadShareLink(@Path("id") threadId: String): ShareLink
+
     // Notes on articles
+
+    /** Notes on articles and stories across the instance (Workbench › Notes). */
+    @GET("api/notes")
+    suspend fun listNotes(
+        @Query("q") search: String? = null,
+        @Query("is_pinned") pinned: Boolean? = null,
+        @Query("limit") limit: Int = 200
+    ): CursorPage<EntryNote>
+
+    /** Entity notes across every entity (Workbench › Notes). */
+    @GET("api/entity-notes/search")
+    suspend fun searchEntityNotes(
+        @Query("q") search: String? = null,
+        @Query("limit") limit: Int = 200
+    ): CursorPage<EntityNote>
 
     @GET("api/notes/entry/{entryId}")
     suspend fun getEntryNotes(@Path("entryId") entryId: String): List<EntryNote>

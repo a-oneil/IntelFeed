@@ -1,34 +1,36 @@
-/* Sits in the "Why it's ranked" header row, so horizontal, not stacked. */
+/* Sits at the end of the reader's ranking row, after a hairline divider. */
 .wrap {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
+  padding-left: var(--sp-2);
+  border-left: 1px solid var(--border);
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   background: none;
   border: none;
+  border-radius: var(--r-sm);
   color: var(--text-secondary);
   cursor: pointer;
-  font-size: var(--fs-sm);
-  line-height: 1;
-  padding: 3px 5px;
-  border-radius: var(--r-sm);
-  opacity: 0.6;
 }
 
 .btn:hover {
-  opacity: 1;
   background: var(--bg-tertiary);
+  color: var(--text-primary);
 }
 
 .active {
   color: var(--success);
-  opacity: 1;
 }
 
 .activeDown {
   color: var(--danger);
-  opacity: 1;
 }

@@ -21,7 +21,8 @@
 /* Entity-type badge. Chip's `solid` tone fills with the entity color and derives its own foreground, because a flat #fff fails contrast on the lighter entity tints (tool #eab308 is 1.9:1 against white). */
 .badge {
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
 
 .valueRow {
@@ -46,7 +47,7 @@
   font-weight: 500;
   color: var(--text-primary);
   word-break: break-all;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 /* IOC metadata grid */
@@ -70,7 +71,8 @@
   font-size: var(--fs-xs);
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .metaValue {
@@ -119,7 +121,7 @@
 .severityBadge {
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.05em;
 }
 
 .pivotLinks {
@@ -157,7 +159,8 @@
   font-size: var(--fs-xs);
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   margin-bottom: var(--sp-2);
 }
 
@@ -176,7 +179,7 @@
 .artifactVal {
   font-size: var(--fs-sm);
   color: var(--text-primary);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   word-break: break-all;
 }
 
@@ -302,7 +305,7 @@
 /* Enrichment verdict chips beside the type chip (exploited, no patch, benign scanner, EOL): the only colored part of the enrichment summary. */
 .verdict {
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.05em;
   font-weight: 700;
 }
 
@@ -347,12 +350,11 @@
 .kevBadge {
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.05em;
 }
 
 /* Wrong-match menu: the convert type list nests one level under its row, and a 1px divider separates the fixes that affect only this article from the ones that reach beyond it. */
 .submenu {
-  border-left: 2px solid var(--border);
   margin: 2px 0 2px var(--sp-3);
 }
 

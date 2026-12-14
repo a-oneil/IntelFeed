@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { memo, useState } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import {
@@ -11,10 +12,11 @@ import {
   useWebhookPresets,
   useCreateWebhookPreset,
 } from "@/hooks/useWebhookPresets";
-import { Chip } from "@/components/primitives";
+import { Chip, Select } from "@/components/primitives";
 import { specsFromNames, tagSpecName, toTagSpecs } from "@/utils/tagSpecs";
 import styles from "./NodeStyles.module.css";
 
+import { Hint } from "@/components/primitives";
 const ACTION_TYPES = [
   { value: "run_ai_task", label: "Run AI Task" },
   { value: "use_daily_summary", label: "Use Daily Summary" },
@@ -99,37 +101,39 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
             actionType}
         </span>
         {onDelete && (
-          <button onClick={onDelete} className={styles.deleteBtn}>
-            x
-          </button>
+          <Hint title="Delete"><button aria-label="Delete" onClick={onDelete} className={styles.deleteBtn}>
+            <IconX size={14} stroke={1.75} aria-hidden />
+          </button></Hint>
         )}
       </div>
 
       <div className={styles.nodeBody}>
         <label className={styles.fieldLabel}>Action</label>
-        <select
+        <Select
           value={actionType}
-          onChange={(e) =>
-            onUpdate?.({ actionType: e.target.value, config: {} })
+          onChange={(v) =>
+            onUpdate?.({ actionType: v, config: {} })
           }
-          className={styles.select}
+          size="sm"
+          className="nodrag"
         >
           {ACTION_TYPES.map((a) => (
             <option key={a.value} value={a.value}>
               {a.label}
             </option>
           ))}
-        </select>
+        </Select>
 
         {actionType === "run_ai_task" && (
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Task</label>
-            <select
+            <Select
               value={(config?.task_id as string) ?? ""}
-              onChange={(e) =>
-                onUpdate?.({ config: { ...config, task_id: e.target.value } })
+              onChange={(v) =>
+                onUpdate?.({ config: { ...config, task_id: v } })
               }
-              className={styles.select}
+              size="sm"
+              className="nodrag"
             >
               <option value="">Select task...</option>
               {tasks.map((t) => (
@@ -137,7 +141,7 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
                   {t.display_name}
                 </option>
               ))}
-            </select>
+            </Select>
             {(() => {
               const aiCtx = varContexts?.ai_prompt?.[executionMode];
               if (!aiCtx) return null;
@@ -157,23 +161,25 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
         {actionType === "use_daily_summary" && (
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Day</label>
-            <select
+            <Select
               value={(config?.day as string) ?? "yesterday"}
-              onChange={(e) => onUpdate?.({ config: { ...config, day: e.target.value } })}
-              className={styles.select}
+              onChange={(v) => onUpdate?.({ config: { ...config, day: v } })}
+              size="sm"
+              className="nodrag"
             >
               <option value="yesterday">Yesterday (complete day)</option>
               <option value="today">Today (partial day so far)</option>
-            </select>
+            </Select>
             <label className={styles.fieldLabel}>If not cached</label>
-            <select
+            <Select
               value={(config?.on_missing as string) ?? "generate"}
-              onChange={(e) => onUpdate?.({ config: { ...config, on_missing: e.target.value } })}
-              className={styles.select}
+              onChange={(v) => onUpdate?.({ config: { ...config, on_missing: v } })}
+              size="sm"
+              className="nodrag"
             >
               <option value="generate">Generate it (also fills the day divider)</option>
               <option value="skip">Skip (send nothing)</option>
-            </select>
+            </Select>
             <span className={styles.hint}>
               Reuses the shared day-divider briefing instead of generating a second one. Fills{" "}
               {"{ai_summary}"} for a following notification or webhook. Batch rules only.
@@ -296,14 +302,15 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
               className={styles.input}
             />
             <label className={styles.fieldLabel}>Template</label>
-            <select
+            <Select
               value={(config?.template_type as string) ?? "flash_alert"}
-              onChange={(e) =>
+              onChange={(v) =>
                 onUpdate?.({
-                  config: { ...config, template_type: e.target.value },
+                  config: { ...config, template_type: v },
                 })
               }
-              className={styles.select}
+              size="sm"
+              className="nodrag"
             >
               <option value="flash_alert">Flash Alert</option>
               <option value="ioc_bulletin">IOC Bulletin</option>
@@ -311,22 +318,23 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
               <option value="campaign_tracker">Campaign Tracker</option>
               <option value="landscape_report">Landscape Report</option>
               <option value="custom">Custom</option>
-            </select>
+            </Select>
             <label className={styles.fieldLabel}>TLP Marking</label>
-            <select
+            <Select
               value={(config?.tlp_marking as string) ?? "TLP:GREEN"}
-              onChange={(e) =>
+              onChange={(v) =>
                 onUpdate?.({
-                  config: { ...config, tlp_marking: e.target.value },
+                  config: { ...config, tlp_marking: v },
                 })
               }
-              className={styles.select}
+              size="sm"
+              className="nodrag"
             >
               <option value="TLP:WHITE">TLP:WHITE</option>
               <option value="TLP:GREEN">TLP:GREEN</option>
               <option value="TLP:AMBER">TLP:AMBER</option>
               <option value="TLP:RED">TLP:RED</option>
-            </select>
+            </Select>
           </div>
         )}
 
@@ -362,10 +370,10 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
             {presets.length > 0 && (
               <>
                 <label className={styles.fieldLabel}>Load Preset</label>
-                <select
+                <Select
                   value=""
-                  onChange={(e) => {
-                    const preset = presets.find((p) => p.id === e.target.value);
+                  onChange={(v) => {
+                    const preset = presets.find((p) => p.id === v);
                     if (preset) {
                       onUpdate?.({
                         config: {
@@ -379,7 +387,8 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
                       });
                     }
                   }}
-                  className={styles.select}
+                  size="sm"
+                  className="nodrag"
                 >
                   <option value="">Select preset...</option>
                   {presets.map((p) => (
@@ -387,25 +396,26 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </>
             )}
             <label className={styles.fieldLabel}>Platform</label>
-            <select
+            <Select
               value={(config?.platform as string) ?? "discord"}
-              onChange={(e) =>
+              onChange={(v) =>
                 onUpdate?.({
-                  config: { ...config, platform: e.target.value },
+                  config: { ...config, platform: v },
                 })
               }
-              className={styles.select}
+              size="sm"
+              className="nodrag"
             >
               {NOTIFICATION_PLATFORMS.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
                 </option>
               ))}
-            </select>
+            </Select>
             <label className={styles.fieldLabel}>Webhook URL</label>
             <input
               type="text"
@@ -529,13 +539,14 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
             {presets.length > 0 && (
               <>
                 <label className={styles.fieldLabel}>Load Preset</label>
-                <select
+                <Select
                   value=""
-                  onChange={(e) => {
-                    const preset = presets.find((p) => p.id === e.target.value);
+                  onChange={(v) => {
+                    const preset = presets.find((p) => p.id === v);
                     if (preset) onUpdate?.({ config: { ...config, ...emailPresetConfig(preset) } });
                   }}
-                  className={styles.select}
+                  size="sm"
+                  className="nodrag"
                 >
                   <option value="">Select preset...</option>
                   {presets.map((p) => (
@@ -543,7 +554,7 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </>
             )}
             <label className={styles.fieldLabel}>To</label>
@@ -571,17 +582,18 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
               className={styles.input}
             />
             <label className={styles.fieldLabel}>Body format</label>
-            <select
+            <Select
               value={(config?.body_format as string) || "markdown"}
-              onChange={(e) => onUpdate?.({ config: { ...config, body_format: e.target.value } })}
-              className={styles.select}
+              onChange={(v) => onUpdate?.({ config: { ...config, body_format: v } })}
+              size="sm"
+              className="nodrag"
             >
               {EMAIL_BODY_FORMATS.map((f) => (
                 <option key={f.value} value={f.value}>
                   {f.label}
                 </option>
               ))}
-            </select>
+            </Select>
             <label className={styles.fieldLabel}>Body</label>
             <textarea
               value={(config?.body_template as string) ?? ""}
@@ -694,10 +706,10 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
             {presets.length > 0 && (
               <>
                 <label className={styles.fieldLabel}>Load Preset</label>
-                <select
+                <Select
                   value=""
-                  onChange={(e) => {
-                    const preset = presets.find((p) => p.id === e.target.value);
+                  onChange={(v) => {
+                    const preset = presets.find((p) => p.id === v);
                     if (preset) {
                       onUpdate?.({
                         config: {
@@ -709,7 +721,8 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
                       });
                     }
                   }}
-                  className={styles.select}
+                  size="sm"
+                  className="nodrag"
                 >
                   <option value="">Select preset...</option>
                   {presets.map((p) => (
@@ -717,7 +730,7 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </>
             )}
             <label className={styles.fieldLabel}>URL</label>
@@ -741,7 +754,7 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
               placeholder="{}"
               className={styles.input}
               rows={4}
-              style={{ fontFamily: "monospace", fontSize: "0.6875rem" }}
+              style={{ fontFamily: "var(--font-mono)", fontSize: "var(--fs-sm)" }}
             />
             <span className={styles.hint}>
               Variables: {"{title}"}, {"{url}"}, {"{author}"}, {"{summary}"}, {"{ai_summary}"}, {"{published_at}"}, {"{feed_name}"}. Leave as {"{ }"} for default entry data.
@@ -807,35 +820,37 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
         {actionType === "mark_priority" && (
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Priority Level</label>
-            <select
+            <Select
               value={(config?.level as string) ?? ""}
-              onChange={(e) =>
+              onChange={(v) =>
                 onUpdate?.({
-                  config: { ...config, level: e.target.value },
+                  config: { ...config, level: v },
                 })
               }
-              className={styles.select}
+              size="sm"
+              className="nodrag"
             >
               <option value="">Select...</option>
               <option value="critical">Critical</option>
               <option value="high">High</option>
               <option value="medium">Medium</option>
               <option value="low">Low</option>
-            </select>
+            </Select>
           </div>
         )}
 
         {actionType === "chain_rule" && (
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Chain to Rule</label>
-            <select
+            <Select
               value={(config?.rule_id as string) ?? ""}
-              onChange={(e) =>
+              onChange={(v) =>
                 onUpdate?.({
-                  config: { ...config, rule_id: e.target.value },
+                  config: { ...config, rule_id: v },
                 })
               }
-              className={styles.select}
+              size="sm"
+              className="nodrag"
             >
               <option value="">Select rule...</option>
               {rules.map((r) => (
@@ -843,7 +858,7 @@ export const ActionNode = memo(function ActionNode({ data }: NodeProps) {
                   {r.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
 

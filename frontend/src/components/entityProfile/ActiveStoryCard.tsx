@@ -1,4 +1,5 @@
 /** ActiveStoryCard — the open story threads this entity is part of, leading the Overview's activity section: title, coverage span, and the latest update, followed by a list of previous stories. Opening a story puts ThreadReader in the workbench's docked reader, the way an article opens there. */
+import { IconArrowRight } from "@tabler/icons-react";
 import { useEntityStoryThreads } from "@/hooks/useEntityProfile";
 import { useOpenThread } from "@/utils/openEntry";
 import { formatDate } from "@/utils/formatDate";
@@ -34,7 +35,7 @@ export function ActiveStoryCard({ entityType, entityId }: { entityType: string; 
               <span className={styles.storyCardTag}>Active story</span>
               {t.last_seen && <span className={styles.storyCardWhen}>updated {formatDate(t.last_seen)}</span>}
               <button className={styles.storyCardOpen} onClick={() => openThread(t.slug)}>
-                Open thread →
+                Open thread <IconArrowRight size={12} stroke={2} aria-hidden />
               </button>
             </div>
             <button className={styles.storyCardTitle} onClick={() => openThread(t.slug)}>

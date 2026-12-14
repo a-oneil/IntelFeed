@@ -39,9 +39,12 @@ export function Tooltip({ content, children, delay = 400, position = "right", cl
     setPos(null);
   }, []);
 
+  // A press means the control is being used, so the card stays shut until the pointer leaves and comes back.
+  const pressedRef = useRef(false);
+
   const show = useCallback(() => {
     // Touch fires mouseenter on tap; see useHoverCards.
-    if (!hoverCards) return;
+    if (!hoverCards || pressedRef.current) return;
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     timeoutRef.current = setTimeout(() => {
       const el = triggerRef.current;
@@ -96,7 +99,14 @@ export function Tooltip({ content, children, delay = 400, position = "right", cl
       ref={triggerRef}
       className={`${styles.wrapper}${className ? ` ${className}` : ""}`}
       onMouseEnter={show}
-      onMouseLeave={hide}
+      onMouseLeave={() => {
+        pressedRef.current = false;
+        hide();
+      }}
+      onPointerDown={() => {
+        pressedRef.current = true;
+        hide();
+      }}
     >
       {children}
       {anchor &&

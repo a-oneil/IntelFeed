@@ -100,7 +100,7 @@ const QUEUE_ROWS = [
 
 export function QueueSchematic() {
   return (
-    <Frame label="The priority queue: entries ranked by signal, highest first">
+    <Frame label="The list sorted by Priority: entries ranked by signal, highest first">
       {QUEUE_ROWS.map((r) => (
         <g key={r.score}>
           <rect x="1" y={r.y} width="558" height="28" rx="5" fill={SURFACE} stroke={RULE} />

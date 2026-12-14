@@ -1,6 +1,6 @@
 """Story thread tools — an unfolding story as one object instead of one row per article.
 
-These use the same reads as the Priority Queue and the reader. A thread has no page
+These use the same reads as the ranked queue and the reader. A thread has no page
 of its own in the UI, so ``/priority-queue?thread=<slug>`` is the link to give an
 analyst who wants to open one.
 """

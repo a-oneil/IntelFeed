@@ -1,9 +1,8 @@
-import { useNavigate } from "react-router-dom";
 import { useTrendingProducts } from "@/hooks/useWidgetEntityData";
-import { useIntelStore } from "@/stores/intelStore";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import { Chip } from "@/components/primitives";
 import styles from "./widgets.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   config: Record<string, unknown>;
@@ -16,8 +15,7 @@ export default function ProductsTrendingWidget({ config }: Props) {
     ? { date_from, ...(date_to ? { date_to } : {}), limit: 10 }
     : { limit: 10 };
   const { data, isLoading } = useTrendingProducts(params);
-  const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
 
   if (isLoading) return <WidgetListSkeleton />;
   if (!data || data.length === 0) return <div className={styles.noData}>No trending products</div>;
@@ -28,7 +26,7 @@ export default function ProductsTrendingWidget({ config }: Props) {
         <button
           key={product.id}
           className={styles.listItemClickable}
-          onClick={() => { selectEntity("product", product.id, product.name); navigate("/workbench/explore"); }}
+          onClick={() => { openEntityPanel("product", product.id, product.name); }}
         >
           <div className={styles.listItemMain}>
             <span className={styles.actorName}>{product.name}</span>

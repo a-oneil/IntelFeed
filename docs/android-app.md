@@ -12,14 +12,15 @@ accounts, feeds, entities, notes, tags and campaigns. The source is in
 The app has three tabs at the bottom, matching the web app's sidebar:
 **Reading**, **Workbench** and **Search**.
 
-- **Reading** is the article list. Tap its title (for example "Priority
-  Queue") to open the Reading sheet: the quick views, your folders and feeds,
-  saved searches, Add feed and settings. Swipe an article right to mark it
+- **Reading** is the article list. Tap its title (for example "Unread") to
+  open the Reading sheet: Unread under Read, then Bookmarked, Starred and
+  Watched under Saved, your folders and feeds, saved searches, Add feed and
+  settings. Swipe an article right to mark it
   read or unread and left to bookmark it; press and hold it for star, add to
   campaign, share and select.
 - **Workbench** opens on a hub grouped like the web Workbench sidebar:
-  Threats and Reports, then Detection, Entities, Intelligence and, for admins,
-  Review. Type in its field to find a section, or search everything. Each
+  Notes and Reports, then Detection (with Threats), Entities, Intelligence
+  and, for admins, Review. Type in its field to find a section, or search everything. Each
   section remembers its search and filters. Its filters are chips under the
   search field: tap one to choose a value, or its ✕ to remove it. Tap
   Workbench again to return to the hub.
@@ -63,19 +64,19 @@ try a build from a PR that is not merged yet.
 | Area | What is there |
 | --- | --- |
 | **Sign-in** | Server address plus username and password (`POST /api/auth/login`). The app refreshes its token when the server answers 401. There is no built-in server: you type your own instance's address. |
-| **Reading** | Priority Queue, quick views (last 24h, this week, starred, bookmarked, watched), the folder and feed tree with unread counts, articles grouped by day with day summaries and intel chips, list and grid layouts, a time-range picker. Mark read or unread, star, bookmark, mark all read, bulk actions. Settings › Feed rows adds a two-line snippet under each title. |
-| **Reader** | Cleaned-up article HTML with the matched requirements and first entities in a strip under the title; "In this article" lists every entity (actors, malware, CVEs, CWEs, TTPs, vendors, products, tools, countries, observables, mitigations), similar coverage, the matched requirements and why the article is ranked. Entity previews, notes, tags, add to campaign, share, open in browser. Previous, next, star, bookmark, read aloud and add note sit in a bar at the bottom. |
+| **Reading** | Unread is the main list (`GET /api/entries/reading-list`): every feed, with stories as single rows among the articles. Its ⋮ menu sorts by Priority, Newest or Oldest and holds Hide read and "Priority: Auto", the account's "Priority starts at" floor (0–10, saved with `PATCH /api/auth/me/settings` and shared with the web). Under Priority each day lists the rows that clear the floor by score, then a "Lower priority" divider and the rest by date. Bookmarked, Starred and Watched, the folder and feed tree with unread counts, articles grouped by day with intel chips and the day's saved AI summary (its TL;DR inline, "Read the full summary" for the rest), list and grid layouts. Mark read or unread, star, bookmark, mark all read with Undo for 15 minutes, bulk actions. Settings › Feed rows adds a two-line snippet under each title. On a server without the reading list the main list is the plain article list and Priority is not offered. |
+| **Reader** | Cleaned-up article HTML with the AI summary card (the current entry analysis, with its model and age) and the matched requirements and first entities in a strip under the title; glossary terms get a dotted underline and entity names a solid one in their type's color, as on the web; "In this article" lists every entity (actors, malware, CVEs, CWEs, TTPs, vendors, products, tools, countries, observables, mitigations), similar coverage, the matched requirements and why the article is ranked. Entity previews, notes, tags, add to campaign, share, open in browser. Previous, next, star, bookmark, read aloud and add note sit in a bar at the bottom. |
 | **Read aloud** | Text-to-speech on the phone, with a choice of voice (`ui/reader/ArticleSpeaker.kt`). URLs, hashes and code are rewritten so they read sensibly. |
 | **Translation** | Translation on the phone with Google ML Kit (`util/ArticleTranslator.kt`). Language models download the first time you use them. |
 | **Search** | Unified search (`POST /api/search/unified`) with autocomplete, search operators and saved searches. |
 | **Entity profiles** | Descriptions, mentions over time, timelines, relationship graphs, story threads, watch modes and entity notes. Open a relationship to read its evidence and per-article reviews. Open History on a detection rule to inspect saved versions and upstream commits. |
-| **Story threads** | Open a thread from a Priority Queue story row or a similar-article link. |
+| **Story threads** | Open a story from its row in the list, an entity's Timeline or a similar-article link. The page follows the web story reader: status and date range, who reported it first, summary, stats, entity chips with mention counts, New for you (unread articles, strongest first), the timeline, coverage sorted Newest, Strongest or By outlet with re-reports under the article they repeat, and related stories. Bookmark and star the story itself, mark it read, or share a public link to it. |
 | **Threats** | Review related threats, stories and CVEs by state (Open, Tracked, and Handled, which also lists dismissed threats) and time window, open the reporting, track, close or dismiss a threat, or draft and download its hunt pack. |
-| **Workbench directories** | Browse and filter actors, malware, vulnerabilities, techniques, weaknesses, observables, tools, vendors, products, countries, detection rules, campaigns and mitigations. The ATT&CK matrix, ransomware tracker, watchlist and telemetry notes each have their own section. |
+| **Workbench directories** | Browse and filter actors, malware, vulnerabilities, techniques, weaknesses, observables, tools, vendors, products, countries, detection rules, campaigns and mitigations. The ATT&CK matrix, ransomware tracker, watchlist and telemetry notes each have their own section. Notes lists article, story, entity and telemetry source notes together, most recently updated first, with search and a source filter; tap one to open its article or entity. |
 | **Reports** | Read reports and share or revoke a public link when the marking allows it. |
 | **Review** | Admins can inspect the proposal queue, entities, unreviewed relationships and decision history, including the evidence and the person or process behind a decision. |
 | **Requirements** | The server's intelligence requirements and the articles that match them. |
-| **Alerts** | Background notifications, checked about every 15 minutes (`notifications/IntelNotificationWorker.kt`): new unread articles in your campaigns and saved searches, and every unread Priority Queue item at or above the score set in Settings (default 9.5). Each article or story alerts once; a story doesn't alert again as it grows. An article the server hasn't checked against story threads yet (`awaiting_story`) waits for the check, up to 3 hours, so it alerts with its story rather than on its own. When a story forms out of articles that already alerted, the ones still in the notification shade are replaced by one silent story notification. Tapping one opens the article or story. |
+| **Alerts** | Background notifications, checked about every 15 minutes (`notifications/IntelNotificationWorker.kt`): new unread articles in your campaigns and saved searches, and every unread article or story at or above the score set in Settings (default 9.5), read from the ranked queue (`GET /api/entries/priority-queue`). Each article or story alerts once; a story doesn't alert again as it grows. An article the server hasn't checked against story threads yet (`awaiting_story`) waits for the check, up to 3 hours, so it alerts with its story rather than on its own. When a story forms out of articles that already alerted, the ones still in the notification shade are replaced by one silent story notification. Tapping one opens the article or story. |
 | **Share to IntelFeed** | Share an http(s) link from a browser and pick "Add to IntelFeed". After you confirm, the app adds the page as an article (`POST /api/entries/ingest/url`). |
 | **Languages** | English, Spanish, French, German, Ukrainian, Russian, Chinese, Japanese, Portuguese and Italian (`ui/i18n/AppStrings.kt`, and `ui/i18n/WorkbenchStrings.kt` for the Workbench). |
 

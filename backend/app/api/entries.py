@@ -2,11 +2,13 @@ import base64
 import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import structlog
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import and_, case, false, func, insert, or_, select, update
+from sqlalchemy import and_, case, false, func, insert, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import entity_types
@@ -43,10 +45,17 @@ from app.schemas.entry import (
     InfoRatingRequest,
     InfoRatingResponse,
     MarkAllReadRequest,
+    MarkReadUndoRequest,
     TranslateEntryResponse,
 )
 from app.schemas.media import EntryMediaResponse
-from app.schemas.priority_queue import PriorityQueueResponse, PriorityQueueRow
+from app.schemas.priority_queue import (
+    PriorityQueueResponse,
+    PriorityQueueRow,
+    ReadingListDay,
+    ReadingListResponse,
+    ReadingListRow,
+)
 from app.schemas.thread import ThreadSummary
 from app.services import meilisearch_client, translation
 from app.services.atlas import build_atlas_entry_id_query
@@ -484,7 +493,8 @@ async def list_entries(
     sector: str | None = Query(None, description="Only entries whose targeted sector matches this slug"),
     watched: bool | None = Query(None, description="true keeps only entries matching the user's entity watchlist"),
     sort: str = Query(
-        "newest", description="newest, oldest, title_asc, title_desc, shortest, longest, or radar (Priority Queue)"
+        "newest",
+        description="newest, oldest, title_asc, title_desc, shortest, longest, or radar (the ranked queue's order)",
     ),
     dedup: bool = Query(True, description="Collapse same-content duplicates to the earliest-ingested copy"),
     limit: int = Query(50, ge=1, le=500, description="Page size"),
@@ -554,6 +564,11 @@ async def _entry_page(
     exclude_ids: set[uuid.UUID] | None = None,
     rank_scores: dict[uuid.UUID, float] | None = None,
     rank_by_lift: bool = True,
+    day_tz: str | None = None,
+    outside_queue: bool = False,
+    undated: bool = False,
+    threshold_override: float | None = None,
+    count_out: dict[str, int] | None = None,
 ) -> CursorPaginatedResponse[EntryResponse]:
     """Shared body behind GET /api/entries and the surfaces built on it.
 
@@ -570,6 +585,28 @@ async def _entry_page(
     ``rank_by_lift=False`` keeps a Radar page in stored-score order: the lifts
     still decide membership (a stack-relevant CVE below the threshold still gets
     in) and still decorate the entries, but they do not change the order.
+
+    ``day_tz`` (an IANA zone, Radar only) groups the page by local publish day,
+    newest day first, and ranks by score within each day — the Priority Queue's
+    day-divider layout. The day uses the same capped publish time as the date
+    sorts, so a future-dated entry files under today.
+
+    ``outside_queue`` keeps only the entries a Radar page would leave out: the
+    complement of the Priority Queue's membership rule (radar threshold, or a
+    My Stack exposure lift), in whatever ``sort`` is asked for. When the signal
+    engine is not surfacing the queue holds every entry, so nothing is outside it.
+
+    ``threshold_override`` (0–10) stands in for the radar threshold for this
+    call only, wherever the threshold is read: Radar membership, what
+    ``outside_queue`` leaves, and which entries carry a score and signal chips.
+    It does nothing when the signal engine is not surfacing, since there is no
+    threshold then.
+
+    ``undated`` keeps only entries with no publish date, which ``since`` and
+    ``before`` can never select.
+
+    A dict passed as ``count_out`` turns the call into a count: ``total`` is set
+    to the number of entries the filters match and the returned page is empty.
     """
     if country_role is not None and country_role not in _VALID_COUNTRY_ROLES:
         raise AppError(
@@ -681,6 +718,8 @@ async def _entry_page(
         query = query.where(Entry.published_at >= since)
     if before:
         query = query.where(Entry.published_at <= before)
+    if undated:
+        query = query.where(Entry.published_at.is_(None))
 
     if country_id is not None:
         country_subq = select(EntryCountry.entry_id).where(EntryCountry.country_id == country_id)
@@ -747,7 +786,8 @@ async def _entry_page(
     # and rounds, so it can't tell the top of the queue apart. Lifts are raw too.
     effective_score = Entry.priority_raw
     exposure_sq = None
-    if sort == "radar" and surface_on and bool(await get_setting("my_stack_exposure_enabled", db)):
+    # The join is also needed to tell what the queue admitted when listing what it left out.
+    if (sort == "radar" or outside_queue) and surface_on and bool(await get_setting("my_stack_exposure_enabled", db)):
         from app.intelligence.cve import get_epss_high_risk_threshold
         from app.services.exposure import exposure_lift_subquery, get_user_stack
 
@@ -790,7 +830,18 @@ async def _entry_page(
 
     # Either read-time lift makes effective_score a coalesced expression rather
     # than the bare priority_raw column — cursor and ORDER BY branch on this.
-    score_lifted = (exposure_active or personal_active) and rank_by_lift
+    score_lifted = (exposure_active or personal_active) and rank_by_lift and sort == "radar"
+
+    # Local publish day for the Priority Queue's day grouping (NULL when the
+    # entry has no publish date; those sort after every dated day).
+    day_expr = None
+    if sort == "radar" and day_tz:
+        day_expr = func.date(
+            func.timezone(
+                day_tz,
+                case((Entry.published_at.is_(None), None), else_=func.least(Entry.published_at, func.now())),
+            )
+        )
 
     # Cursor pagination
     if cursor:
@@ -840,24 +891,34 @@ async def _entry_page(
                 if score_lifted:
                     # effective_score is coalesced (never NULL) — always numeric branch
                     score_val = float(cursor_score) if cursor_score is not None else 0.0
-                    query = query.where(
-                        or_(
-                            effective_score < score_val,
-                            and_(effective_score == score_val, Entry.id < cursor_id),
-                        )
+                    score_cond = or_(
+                        effective_score < score_val,
+                        and_(effective_score == score_val, Entry.id < cursor_id),
                     )
                 elif cursor_score is None:
-                    query = query.where(and_(Entry.priority_raw.is_(None), Entry.id < cursor_id))
+                    score_cond = and_(Entry.priority_raw.is_(None), Entry.id < cursor_id)
                 else:
-                    query = query.where(
-                        or_(
-                            Entry.priority_raw < float(cursor_score),
-                            and_(
-                                Entry.priority_raw == float(cursor_score),
-                                Entry.id < cursor_id,
-                            ),
-                        )
+                    score_cond = or_(
+                        Entry.priority_raw < float(cursor_score),
+                        and_(
+                            Entry.priority_raw == float(cursor_score),
+                            Entry.id < cursor_id,
+                        ),
                     )
+                if day_expr is not None:
+                    # Days run newest first with undated entries last; the score
+                    # order applies only inside the cursor's own day.
+                    cursor_day = cursor_data.get("day")
+                    if cursor_day:
+                        cday = date.fromisoformat(cursor_day)
+                        score_cond = or_(
+                            day_expr < cday,
+                            day_expr.is_(None),
+                            and_(day_expr == cday, score_cond),
+                        )
+                    else:
+                        score_cond = and_(day_expr.is_(None), score_cond)
+                query = query.where(score_cond)
             else:
                 cursor_pub = cursor_data.get("published_at", "")
                 if cursor_pub:
@@ -898,6 +959,8 @@ async def _entry_page(
         from app.intelligence.signals import get_radar_threshold
 
         radar_threshold, _ = await get_radar_threshold()
+        if threshold_override is not None:
+            radar_threshold = threshold_override
         if sort == "radar":
             if exposure_active:
                 # Keep entries that clear the threshold OR affect the user's stack
@@ -910,6 +973,19 @@ async def _entry_page(
                 )
             else:
                 query = query.where(Entry.priority_score >= radar_threshold)
+        elif outside_queue:
+            below = or_(Entry.priority_score.is_(None), Entry.priority_score < radar_threshold)
+            if exposure_active:
+                below = and_(below, exposure_sq.c.lift.is_(None))
+            query = query.where(below)
+    elif outside_queue:
+        # Not surfacing: the queue is every entry, ranked, so it leaves nothing out.
+        query = query.where(false())
+
+    if count_out is not None:
+        counted = await db.execute(query.with_only_columns(func.count(), maintain_column_froms=True).order_by(None))
+        count_out["total"] = int(counted.scalar_one() or 0)
+        return CursorPaginatedResponse(items=[], next_cursor=None, has_more=False)
 
     # Sort — cap published_at at now() so future-dated entries don't float to the top
     # Use CASE to preserve NULLs (LEAST ignores NULLs, turning NULL into now())
@@ -930,6 +1006,8 @@ async def _entry_page(
     elif sort == "longest":
         query = query.order_by(consumption_time_expr.desc(), Entry.id.desc())
     elif sort == "radar":
+        if day_expr is not None:
+            query = query.order_by(day_expr.desc().nullslast())
         if score_lifted:
             query = query.order_by(effective_score.desc().nullslast(), Entry.id.desc())
         else:
@@ -1083,6 +1161,9 @@ async def _entry_page(
                     "priority_raw": last_entry.priority_raw,
                     "id": str(last.id),
                 }
+            if day_tz:
+                last_day = _local_day(last_entry.published_at, day_tz)
+                cursor_data["day"] = last_day.isoformat() if last_day else None
         elif sort in ("shortest", "longest"):
             # Compute consumption time matching the SQL expression
             media_list = media_map.get(last_entry.id, [])
@@ -1108,6 +1189,27 @@ async def _entry_page(
         next_cursor = base64.b64encode(json.dumps(cursor_data).encode()).decode()
 
     return CursorPaginatedResponse(items=items, next_cursor=next_cursor, has_more=has_more)
+
+
+async def _watched_clause(db: AsyncSession, user_id: uuid.UUID):
+    """WHERE clause for the Watched folder: entries linked to any entity the user watches."""
+    from app.models.user_entity_watch import UserEntityWatch
+    from app.services.triage import _entity_watch_filters
+
+    watch_rows = (
+        (
+            await db.execute(
+                select(UserEntityWatch).where(
+                    UserEntityWatch.created_by == user_id,
+                    UserEntityWatch.mode == "watch",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    watch_clauses = _entity_watch_filters(watch_rows)
+    return or_(*watch_clauses) if watch_clauses else false()
 
 
 @router.get("/count")
@@ -1212,26 +1314,7 @@ async def count_entries(
         query = query.where(UserEntryState.is_bookmarked == True)  # noqa: E712
 
     if watched is True:
-        from app.models.user_entity_watch import UserEntityWatch
-        from app.services.triage import _entity_watch_filters
-
-        watch_rows = (
-            (
-                await db.execute(
-                    select(UserEntityWatch).where(
-                        UserEntityWatch.created_by == user.id,
-                        UserEntityWatch.mode == "watch",
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        watch_clauses = _entity_watch_filters(watch_rows)
-        if watch_clauses:
-            query = query.where(or_(*watch_clauses))
-        else:
-            query = query.where(false())
+        query = query.where(await _watched_clause(db, user.id))
 
     query = query.where(
         or_(UserEntryState.is_hidden == False, UserEntryState.is_hidden.is_(None))  # noqa: E712
@@ -1288,6 +1371,27 @@ async def count_entries(
 
 @router.get("/priority-unread-count")
 async def priority_unread_count(
+    # Annotated, so the defaults are real values: the dashboard's overview widget calls this function
+    # directly, and a `Query(...)` default would arrive there as a truthy object.
+    ranked_only: Annotated[
+        bool,
+        Query(
+            description=(
+                "true counts a story only when its score clears the radar threshold, as the reading list's "
+                "priority sort ranks it. false counts every open story with something new unread."
+            )
+        ),
+    ] = False,
+    priority_floor: Annotated[
+        float | None,
+        Query(
+            ge=0,
+            le=10,
+            description=(
+                "Count against this score (0–10) in place of the radar threshold. Changes nothing but this answer"
+            ),
+        ),
+    ] = None,
     user: User = Depends(get_viewer),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, int]:
@@ -1303,6 +1407,8 @@ async def priority_unread_count(
         return {"unread_count": 0}
 
     threshold, _ = await get_radar_threshold()
+    if priority_floor is not None:
+        threshold = priority_floor
 
     feed_ids = [
         row[0]
@@ -1320,6 +1426,8 @@ async def priority_unread_count(
     for row in folded:
         member_ids.update(row.get("entry_ids") or [])
     live = [r for r in folded if (r.get("unread_beats") or 0) > 0]
+    if ranked_only:
+        live = [r for r in live if _shown_thread_score(r, threshold) is not None]
 
     exposure_sq = None
     if bool(await get_setting("my_stack_exposure_enabled", db)):
@@ -1410,9 +1518,33 @@ def _thread_queue_score(row: dict) -> float:
     return float(row.get("top_raw") or 0.0)
 
 
-def _thread_sort_key(row: dict) -> tuple[float, str]:
-    """Total order over thread rows — score first, id to break ties stably."""
+def _thread_sort_key(row: dict, day_tz: str | None = None) -> tuple:
+    """Total order over thread rows — score first, id to break ties stably.
+
+    With ``day_tz`` the local day of the story's newest article comes first
+    (newest day first), matching the day the reader files the row under.
+    """
+    if day_tz:
+        return (_day_rank(_local_day(row.get("last_seen"), day_tz)), -_thread_queue_score(row), str(row["id"]))
     return (-_thread_queue_score(row), str(row["id"]))
+
+
+# Undated rows sort after every dated day.
+_UNDATED_DAY_RANK = 1e9
+
+
+def _local_day(ts: datetime | None, tz: str) -> date | None:
+    """The local calendar day of ``ts`` in ``tz``, capped at now like the date sorts."""
+    if ts is None:
+        return None
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=UTC)
+    return min(ts, datetime.now(UTC)).astimezone(ZoneInfo(tz)).date()
+
+
+def _day_rank(day: date | None) -> float:
+    """Sort key for a day, newest first."""
+    return float(-day.toordinal()) if day else _UNDATED_DAY_RANK
 
 
 @router.get(
@@ -1425,9 +1557,9 @@ def _thread_sort_key(row: dict) -> tuple[float, str]:
         "priority score, highest first — read-time lifts (stack exposure, learned weights) can admit "
         "an entry but don't reorder the queue. A thread ranks by the score of its best beat, read or "
         "not, so reading an article doesn't change it, and its members are withheld from "
-        "the queue as standalone entries — the thread row stands for them. Threads with nothing "
-        "unread never appear: the queue answers 'what should I read next', and a story you have "
-        "finished has no answer to give."
+        "the queue as standalone entries — the thread row stands for them. Threads follow the same "
+        "read filter as entries: with unread_only (the default) a thread appears while it has "
+        "something unread; with unread_only=false every open thread appears, read or not."
     ),
 )
 async def priority_queue(
@@ -1438,6 +1570,14 @@ async def priority_queue(
     ),
     limit: int = Query(50, ge=1, le=200, description="Entries per page; thread rows are additional"),
     cursor: str | None = Query(None, description="Opaque pagination cursor from the previous page's next_cursor"),
+    tz: str | None = Query(
+        None,
+        description=(
+            "IANA time zone (e.g. America/New_York). When set, rows are grouped by local day, newest "
+            "day first, and ranked by score within each day; a thread files under the day of its "
+            "newest article."
+        ),
+    ),
     user: User = Depends(get_viewer),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1449,6 +1589,7 @@ async def priority_queue(
         exclude_thread_ids=exclude_thread_ids,
         limit=limit,
         cursor=cursor,
+        day_tz=tz,
     )
 
 
@@ -1461,27 +1602,48 @@ async def build_priority_queue(
     exclude_thread_ids: list[uuid.UUID] | None = None,
     limit: int = 50,
     cursor: str | None = None,
+    day_tz: str | None = None,
 ) -> PriorityQueueResponse:
-    """Assemble one page of the Priority Queue. Shared by the endpoint and the tool."""
+    """Assemble one page of the Priority Queue. Shared by the endpoint and the tool.
+
+    ``day_tz`` switches the order from one ranking to day groups (newest local
+    day first) ranked by score inside each day.
+    """
+    if day_tz:
+        try:
+            ZoneInfo(day_tz)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise AppError(code="bad_request", message=f"Unknown time zone: {day_tz}", status_code=400)
+
+    def thread_key(row: dict) -> tuple:
+        return _thread_sort_key(row, day_tz)
+
     entry_cursor: str | None = None
-    thread_after: tuple[float, str] | None = None
+    thread_after: tuple | None = None
     if cursor:
         try:
             payload = json.loads(base64.b64decode(cursor).decode())
             entry_cursor = payload.get("entry")
             after = payload.get("thread")
             if after:
-                thread_after = (float(after[0]), str(after[1]))
+                *nums, last_id = after
+                thread_after = (*(float(n) for n in nums), str(last_id))
+                # A cursor from the other layout (day-grouped vs. one ranking).
+                if len(thread_after) != (3 if day_tz else 2):
+                    raise ValueError("cursor layout mismatch")
         except Exception:
             raise AppError(code="bad_request", message="Invalid cursor", status_code=400)
 
-    # Live threads: open, something still unread, not dismissed by this reader.
+    # Threads: open and not dismissed by this reader. An unread-only queue keeps
+    # the ones with something unread; a queue that lists read entries lists
+    # finished stories too, so a story never drops out of view just because it
+    # has been read.
     pending: list[dict] = []
     member_ids: set[uuid.UUID] = set()
     if with_threads:
         dismissed = set(exclude_thread_ids or [])
         rows = await story_threads.list_threads(db, user.id, status="open", limit=_QUEUE_THREAD_LIMIT)
-        folded = [r for r in rows if (r.get("unread_count") or 0) > 0 and r["id"] not in dismissed]
+        folded = [r for r in rows if r["id"] not in dismissed and (not unread_only or (r.get("unread_count") or 0) > 0)]
         for row in folded:
             # Every member of a live thread is withheld, including those on pages
             # still to come. A thread scores at or above every non-echo member, so
@@ -1492,9 +1654,9 @@ async def build_priority_queue(
         # row, but its members stay withheld above: the beats (non-echo members)
         # are read, and an echo is a reprint of one, so neither belongs back in the
         # queue alone.
-        live = [r for r in folded if (r.get("unread_beats") or 0) > 0]
-        live.sort(key=_thread_sort_key)
-        pending = [r for r in live if thread_after is None or _thread_sort_key(r) > thread_after]
+        live = [r for r in folded if not unread_only or (r.get("unread_beats") or 0) > 0]
+        live.sort(key=thread_key)
+        pending = [r for r in live if thread_after is None or thread_key(r) > thread_after]
 
     rank_scores: dict[uuid.UUID, float] = {}
     page = await _entry_page(
@@ -1511,6 +1673,7 @@ async def build_priority_queue(
         # stored score. A read-time lift would move an entry above ones whose
         # badge outscores it.
         rank_by_lift=False,
+        day_tz=day_tz,
     )
 
     from app.intelligence.signals import get_scale_cutoffs, scale_score
@@ -1526,7 +1689,9 @@ async def build_priority_queue(
     # ahead of the first entry it outranks. Both sides are the stored score
     # (priority_raw) — an entry's own, a thread's best beat — so the merged list
     # runs highest displayed score first. The merge runs in raw units; each row
-    # reports its rank on the 0–10 scale.
+    # reports its rank on the 0–10 scale. Grouped by day, the day comes first: a
+    # thread slots in ahead of the first entry from an older day, or from its own
+    # day with a lower score.
     awaiting = await story_threads.awaiting_thread_check(db, [e.id for e in page.items]) if with_threads else set()
 
     items: list[PriorityQueueRow] = []
@@ -1534,7 +1699,8 @@ async def build_priority_queue(
     last_thread: dict | None = None
     for entry in page.items:
         escore = rank_scores.get(entry.id, 0.0)
-        while ti < len(pending) and _thread_queue_score(pending[ti]) >= escore:
+        entry_key = (_day_rank(_local_day(entry.published_at, day_tz)), -escore) if day_tz else (-escore,)
+        while ti < len(pending) and thread_key(pending[ti])[: len(entry_key)] <= entry_key:
             last_thread = pending[ti]
             items.append(_thread_row(last_thread, member_ids, cutoffs))
             ti += 1
@@ -1560,7 +1726,7 @@ async def build_priority_queue(
     if has_more:
         # Carry thread progress forward even on a page that emitted no thread row —
         # resetting it would re-emit every thread already shown.
-        resume = _thread_sort_key(last_thread) if last_thread else thread_after
+        resume = thread_key(last_thread) if last_thread else thread_after
         next_cursor = base64.b64encode(
             json.dumps({"entry": page.next_cursor, "thread": list(resume) if resume else None}).encode()
         ).decode()
@@ -1582,6 +1748,666 @@ def _thread_row(row: dict, member_ids: set[uuid.UUID], cutoffs: list[float]) -> 
         score=scale_score(_thread_queue_score(row), cutoffs),
         thread=summary,
         absorbed_entry_ids=[eid for eid in summary.entry_ids if eid in member_ids],
+    )
+
+
+# --- Reading list -----------------------------------------------------------
+#
+# The main list of the reader: every feed's articles with open stories among
+# them, each story standing for the articles it holds. Sorted by date, or by
+# priority (a day at a time: the rows that clear the radar threshold, then the day's others).
+# Assembled here for the same reason as the queue: folding a story means
+# withholding its articles from pages the client has not loaded yet, and only
+# the server can count the rows that leaves.
+
+
+async def _foldable_threads(
+    db: AsyncSession, user: User, *, unread_only: bool, exclude_thread_ids: list[uuid.UUID] | None
+) -> tuple[list[dict], set[uuid.UUID]]:
+    """The open stories a list folds, and every article they hold.
+
+    Same rules as the Priority Queue. A story is folded while it is open, not
+    cleared by this reader and, in an unread-only list, has something unread.
+    All of its articles are withheld from the list. It gets a row unless, in an
+    unread-only list, the only unread articles are re-reports (echoes): the
+    articles they repeat are read, so neither the story nor the re-report
+    belongs in the list.
+    """
+    dismissed = set(exclude_thread_ids or [])
+    rows = await story_threads.list_threads(db, user.id, status="open", limit=_QUEUE_THREAD_LIMIT)
+    folded = [r for r in rows if r["id"] not in dismissed and (not unread_only or (r.get("unread_count") or 0) > 0)]
+    member_ids: set[uuid.UUID] = set()
+    for row in folded:
+        member_ids.update(row.get("entry_ids") or [])
+    live = [r for r in folded if not unread_only or (r.get("unread_beats") or 0) > 0]
+    return live, member_ids
+
+
+def _capped_ts(ts: datetime | None) -> float | None:
+    """Epoch seconds, capped at now like the date sorts (a future-dated row files under now)."""
+    if ts is None:
+        return None
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=UTC)
+    return min(ts, datetime.now(UTC)).timestamp()
+
+
+def _date_value(ts: datetime | None, newest: bool) -> tuple[int, float]:
+    """Where a row dated ``ts`` sorts. Undated rows come last newest-first and first oldest-first, as entries do."""
+    capped = _capped_ts(ts)
+    if capped is None:
+        return (1, 0.0) if newest else (0, 0.0)
+    return (0, -capped) if newest else (1, capped)
+
+
+def _read_seconds(word_count: int | None) -> int:
+    """Reading time at 200 words a minute, the figure the read-time sorts order by."""
+    return (word_count or 0) * 60 // 200
+
+
+def _entry_sort_value(entry: EntryResponse, sort: str) -> tuple[int, float]:
+    """Where an article sorts under a date or read-time sort, in the terms `_entry_page` orders by."""
+    if sort in ("shortest", "longest"):
+        # Media length when it has any, else its reading time (the same figure `_entry_page` puts in its cursor).
+        duration = max((m.duration_seconds or 0 for m in entry.media), default=0)
+        seconds = duration if duration > 0 else _read_seconds(entry.word_count)
+        return (0, float(seconds) if sort == "shortest" else -float(seconds))
+    return _date_value(entry.published_at, sort == "newest")
+
+
+def _thread_sort_value(row: dict, sort: str) -> tuple[int, float]:
+    """Where a story sorts under a date or read-time sort: by its newest article, or by the reading time
+    of all its articles together."""
+    if sort in ("shortest", "longest"):
+        seconds = _read_seconds(int(row.get("word_count") or 0))
+        return (0, float(seconds) if sort == "shortest" else -float(seconds))
+    return _date_value(row.get("last_seen"), sort == "newest")
+
+
+async def _threads_in_title_order(db: AsyncSession, rows: list[dict], *, ascending: bool) -> list[dict]:
+    """Stories ordered by title the way Postgres orders article titles (its collation, not Python's)."""
+    if not rows:
+        return rows
+    direction = "ASC" if ascending else "DESC"
+    result = await db.execute(
+        text(
+            f"""
+            SELECT t.id FROM unnest(CAST(:ids AS uuid[]), CAST(:titles AS text[])) AS t(id, title)
+            ORDER BY t.title {direction}, t.id {direction}
+            """
+        ),
+        {"ids": [r["id"] for r in rows], "titles": [r["title"] for r in rows]},
+    )
+    by_id = {r["id"]: r for r in rows}
+    return [by_id[row[0]] for row in result.all()]
+
+
+async def _title_slots(
+    db: AsyncSession, entry_titles: list[str | None], threads: list[dict], *, ascending: bool
+) -> list[int]:
+    """For each story, how many of the page's article titles sort at or before its own, compared by
+    Postgres. An untitled article sorts last ascending and first descending, as `_entry_page` has it."""
+    if not threads:
+        return []
+    if not entry_titles:
+        return [0] * len(threads)
+    before = "e.title <= t.title" if ascending else "(e.title >= t.title OR e.title IS NULL)"
+    result = await db.execute(
+        text(
+            f"""
+            SELECT t.ord, (SELECT COUNT(*) FROM unnest(CAST(:entry_titles AS text[])) AS e(title) WHERE {before})
+            FROM unnest(CAST(:titles AS text[])) WITH ORDINALITY AS t(title, ord)
+            ORDER BY t.ord
+            """
+        ),
+        {"entry_titles": entry_titles, "titles": [r["title"] for r in threads]},
+    )
+    return [int(row[1]) for row in result.all()]
+
+
+def _shown_thread_score(row: dict, radar_threshold: float | None) -> float | None:
+    """The score a story row shows outside the ranked rows: its best article's, under the rule an
+    article's own score follows (shown only when surfacing and at or above the radar threshold)."""
+    top = row.get("top_score")
+    if top is None or radar_threshold is None or float(top) < radar_threshold:
+        return None
+    return float(top)
+
+
+async def _merged_page(
+    db: AsyncSession,
+    user: User,
+    *,
+    sort: str,
+    is_read: bool | None,
+    live: list[dict],
+    member_ids: set[uuid.UUID],
+    state: dict,
+    limit: int,
+    radar_threshold: float | None,
+    section: str | None = None,
+    outside_queue: bool = False,
+    since: datetime | None = None,
+    before: datetime | None = None,
+    undated: bool = False,
+    threshold_override: float | None = None,
+) -> tuple[list[ReadingListRow], dict | None, bool]:
+    """One page of articles in ``sort`` order with the stories in ``live`` placed among them.
+
+    Returns the rows, what the next page's cursor has to carry (None on the last
+    page) and whether there is a next page. ``member_ids`` are withheld from the
+    articles; ``outside_queue`` keeps only articles the ranked queue does not hold.
+    """
+    by_title = sort in ("title_asc", "title_desc")
+    if by_title:
+        # Postgres orders the articles by title under its own collation, so it orders the stories too.
+        live = await _threads_in_title_order(db, live, ascending=sort == "title_asc")
+    else:
+        live.sort(key=lambda row: (*_thread_sort_value(row, sort), str(row["id"])))
+
+    # Stories are emitted in `live` order, so the cursor only has to say which one was last.
+    pending = live
+    after_id = state.get("thread")
+    if after_id:
+        ids = [str(r["id"]) for r in live]
+        # A story that left the list since (read, closed, cleared) falls back to how many had been emitted.
+        done = ids.index(after_id) + 1 if after_id in ids else _cursor_count(state.get("threads_done"))
+        pending = live[done:]
+    threads_done = len(live) - len(pending)
+
+    page = await _entry_page(
+        db,
+        user,
+        is_read=is_read,
+        sort=sort,
+        dedup=True,
+        limit=limit,
+        cursor=state.get("entry"),
+        exclude_ids=member_ids or None,
+        outside_queue=outside_queue,
+        since=since,
+        before=before,
+        undated=undated,
+        threshold_override=threshold_override,
+    )
+
+    def story_row(row: dict) -> ReadingListRow:
+        summary = ThreadSummary.from_row(row)
+        return ReadingListRow(
+            kind="thread",
+            section=section,
+            score=_shown_thread_score(row, radar_threshold),
+            thread=summary,
+            absorbed_entry_ids=list(summary.entry_ids),
+        )
+
+    # How many of the page's articles each waiting story sorts after. A story goes in ahead of the first
+    # article it sorts before; a tie keeps the article first. One that sorts after the whole page waits
+    # for a later one.
+    if by_title:
+        slots = await _title_slots(db, [e.title for e in page.items], pending, ascending=sort == "title_asc")
+    else:
+        entry_values = [_entry_sort_value(e, sort) for e in page.items]
+        slots = [sum(1 for value in entry_values if value <= _thread_sort_value(row, sort)) for row in pending]
+
+    # Two-pointer merge, as the queue does it: articles keep their order.
+    items: list[ReadingListRow] = []
+    ti = 0
+    last_thread: dict | None = None
+    for index, entry in enumerate(page.items):
+        while ti < len(pending) and slots[ti] <= index:
+            last_thread = pending[ti]
+            items.append(story_row(last_thread))
+            ti += 1
+        items.append(ReadingListRow(kind="entry", section=section, score=entry.priority_score, entry=entry))
+    if not page.has_more:
+        # Last page of articles: every story still waiting sorts after all of them.
+        while ti < len(pending):
+            last_thread = pending[ti]
+            items.append(story_row(last_thread))
+            ti += 1
+
+    resume = None
+    if page.has_more:
+        resume = {
+            "entry": page.next_cursor,
+            "thread": str(last_thread["id"]) if last_thread else after_id,
+            "threads_done": threads_done + ti,
+        }
+    return items, resume, page.has_more
+
+
+@router.get(
+    "/reading-list",
+    response_model=ReadingListResponse,
+    summary="Reading list",
+    description=(
+        "The reader's main list: articles from every feed the caller can see, with open story threads "
+        "among them. A story is one row and its articles are withheld as rows of their own, on every "
+        "page. `sort=newest` / `oldest` place a story by its newest article, `title_asc` / `title_desc` by "
+        "its own title, and `shortest` / `longest` by the reading time of all its articles together. "
+        "`sort=priority` goes a day at a time, newest first: the day's rows that clear the radar threshold "
+        "by score (section `ranked`), then its lower-priority rows by date (section `rest`), with `days` "
+        "giving each day's counts. With `unread_only` a story "
+        "is listed while it has an unread article that is not a re-report of another."
+    ),
+)
+async def reading_list(
+    sort: Literal["newest", "oldest", "title_asc", "title_desc", "shortest", "longest", "priority"] = Query(
+        "newest", description="newest, oldest, title_asc, title_desc, shortest, longest or priority"
+    ),
+    unread_only: bool = Query(False, description="true leaves out read entries and stories with nothing new unread"),
+    exclude_thread_ids: list[uuid.UUID] = Query(
+        [], description="Threads to leave out entirely. Their members return as standalone entries."
+    ),
+    limit: int = Query(50, ge=1, le=200, description="Entries per page; story rows are additional"),
+    cursor: str | None = Query(None, description="Opaque pagination cursor from the previous page's next_cursor"),
+    tz: str | None = Query(
+        None, description="IANA time zone. Priority sort groups its ranked rows by local day in this zone."
+    ),
+    priority_floor: float | None = Query(
+        None,
+        ge=0,
+        le=10,
+        description=(
+            "This reader's own cut-off (0–10) for what counts as priority, used in place of the radar threshold "
+            "for this response only: which rows carry a score, which are `ranked`, and the day counts. Stored "
+            "scores, the engine's threshold and every other endpoint are untouched. Ignored when the signal "
+            "engine is not surfacing."
+        ),
+    ),
+    user: User = Depends(get_viewer),
+    db: AsyncSession = Depends(get_db),
+):
+    return await build_reading_list(
+        db,
+        user,
+        sort=sort,
+        unread_only=unread_only,
+        exclude_thread_ids=exclude_thread_ids,
+        limit=limit,
+        cursor=cursor,
+        day_tz=tz,
+        priority_floor=priority_floor,
+    )
+
+
+async def build_reading_list(
+    db: AsyncSession,
+    user: User,
+    *,
+    sort: str = "newest",
+    unread_only: bool = False,
+    exclude_thread_ids: list[uuid.UUID] | None = None,
+    limit: int = 50,
+    cursor: str | None = None,
+    day_tz: str | None = None,
+    priority_floor: float | None = None,
+) -> ReadingListResponse:
+    """Assemble one page of the reading list.
+
+    ``priority_floor`` is the reader's own cut-off for what counts as priority.
+    It replaces the radar threshold everywhere this list reads it and nowhere
+    else; the response still reports the system's threshold.
+    """
+    state: dict = {}
+    if cursor:
+        try:
+            state = json.loads(base64.b64decode(cursor).decode())
+            if not isinstance(state, dict) or state.get("sort") != sort:
+                raise ValueError("cursor from another sort")
+        except Exception:
+            raise AppError(code="bad_request", message="Invalid cursor", status_code=400)
+
+    def encode(payload: dict) -> str:
+        return base64.b64encode(json.dumps({"sort": sort, **payload}).encode()).decode()
+
+    is_read = False if unread_only else None
+
+    if sort == "priority":
+        return await _priority_reading_list(
+            db,
+            user,
+            state=state,
+            encode=encode,
+            unread_only=unread_only,
+            exclude_thread_ids=exclude_thread_ids,
+            limit=limit,
+            day_tz=day_tz,
+            priority_floor=priority_floor,
+        )
+
+    live, member_ids = await _foldable_threads(db, user, unread_only=unread_only, exclude_thread_ids=exclude_thread_ids)
+    radar_threshold: float | None = None
+    if bool(await get_setting("signal_engine_surface", db)):
+        from app.intelligence.signals import get_radar_threshold
+
+        radar_threshold, _ = await get_radar_threshold()
+
+    items, resume, has_more = await _merged_page(
+        db,
+        user,
+        sort=sort,
+        is_read=is_read,
+        live=live,
+        member_ids=member_ids,
+        state=state,
+        limit=limit,
+        # A story's score follows the reader's cut-off when there is one, as its articles' do.
+        radar_threshold=priority_floor
+        if radar_threshold is not None and priority_floor is not None
+        else radar_threshold,
+        threshold_override=priority_floor,
+    )
+
+    total: int | None = None
+    if not cursor:
+        counted: dict[str, int] = {}
+        await _entry_page(db, user, is_read=is_read, dedup=True, exclude_ids=member_ids or None, count_out=counted)
+        total = counted.get("total", 0) + len(live)
+
+    return ReadingListResponse(
+        items=items,
+        next_cursor=encode(resume) if resume else None,
+        has_more=has_more,
+        radar_threshold=radar_threshold,
+        total=total,
+    )
+
+
+# Most days one page of the priority sort walks. A sparse list (a few unread articles a day over a long
+# backlog) would otherwise spend a query or three on every day until the page filled.
+_PRIORITY_DAYS_PER_PAGE = 8
+_UNDATED = "undated"
+
+
+def _cursor_count(value) -> int:
+    """A count read back from a reading-list cursor. The cursor comes from the
+    client, so anything but a non-negative whole number is a 400, not a 500."""
+    if value is None:
+        return 0
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise AppError(code="bad_request", message="Invalid cursor", status_code=400)
+    return value
+
+
+async def _priority_reading_list(
+    db: AsyncSession,
+    user: User,
+    *,
+    state: dict,
+    encode,
+    unread_only: bool,
+    exclude_thread_ids: list[uuid.UUID] | None,
+    limit: int,
+    day_tz: str | None,
+    priority_floor: float | None = None,
+) -> ReadingListResponse:
+    """Priority sort: a day at a time, newest first; inside a day the rows that clear the radar
+    threshold by score, then the day's lower-priority rows by date.
+
+    One rule decides which part a row is in, for an article and a story alike:
+    its score clears the radar threshold (a story's score is its best article's
+    that is not a re-report; an article the My Stack exposure lift admits to the
+    Priority Queue counts too). A story belongs to the day of its newest
+    article, and its articles are withheld whatever day they are from.
+    ``unread_only`` decides whether read rows are listed and never which part a
+    row is in.
+
+    When the signal engine is not surfacing there is no threshold: every row of
+    a day is ranked, and no day has a lower-priority part.
+
+    The walk is a sequence of (day, part) chunks, each its own bounded query, so
+    the cursor is the chunk being read plus that query's own cursor. A page
+    reads whole chunk pages until it holds ``limit`` rows, which makes pages
+    uneven in size but never empty. ``days`` reports, for each day that starts
+    on the page, how many rows each of its parts holds in all.
+    """
+    from app.intelligence.signals import get_scale_cutoffs, scale_score
+
+    tz = day_tz or "UTC"
+    try:
+        zone = ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise AppError(code="bad_request", message=f"Unknown time zone: {tz}", status_code=400)
+    is_read = False if unread_only else None
+
+    radar_threshold: float | None = None
+    if bool(await get_setting("signal_engine_surface", db)):
+        from app.intelligence.signals import get_radar_threshold
+
+        radar_threshold, _ = await get_radar_threshold()
+    # The system's threshold is what the response reports; the reader's own cut-off, when there is one,
+    # is what every decision below uses.
+    system_threshold = radar_threshold
+    if radar_threshold is not None and priority_floor is not None:
+        radar_threshold = priority_floor
+    cutoffs = await get_scale_cutoffs(db)
+
+    live, member_ids = await _foldable_threads(db, user, unread_only=unread_only, exclude_thread_ids=exclude_thread_ids)
+    exclude = member_ids or None
+
+    def story_day(row: dict) -> str:
+        day = _local_day(row.get("last_seen"), tz)
+        return day.isoformat() if day else _UNDATED
+
+    def clears(row: dict) -> bool:
+        return radar_threshold is None or _shown_thread_score(row, radar_threshold) is not None
+
+    ranked_stories: dict[str, list[dict]] = {}
+    lower_stories: dict[str, list[dict]] = {}
+    for row in live:
+        (ranked_stories if clears(row) else lower_stories).setdefault(story_day(row), []).append(row)
+    for rows in ranked_stories.values():
+        rows.sort(key=lambda r: (-_thread_queue_score(r), str(r["id"])))
+    story_days = set(ranked_stories) | set(lower_stories)
+
+    today = datetime.now(UTC).astimezone(zone).date()
+
+    def window(day: str) -> dict:
+        """The publish-time bounds of a day's articles. Today has no upper bound: a future-dated
+        article files under today, as in the date sorts."""
+        if day == _UNDATED:
+            return {"undated": True}
+        d = date.fromisoformat(day)
+        start = datetime(d.year, d.month, d.day, tzinfo=zone)
+        if d >= today:
+            return {"since": start}
+        return {"since": start, "before": start + timedelta(days=1) - timedelta(microseconds=1)}
+
+    async def day_after(day: str | None) -> str | None:
+        """The next day down the list that has any row, or None at the end."""
+        if day == _UNDATED:
+            return None
+        bounds: dict = {}
+        if day is not None:
+            d = date.fromisoformat(day)
+            bounds["before"] = datetime(d.year, d.month, d.day, tzinfo=zone) - timedelta(microseconds=1)
+        newest = await _entry_page(
+            db, user, is_read=is_read, sort="newest", dedup=True, limit=1, exclude_ids=exclude, **bounds
+        )
+        found: list[str] = []
+        if newest.items and newest.items[0].published_at is not None:
+            entry_day = _local_day(newest.items[0].published_at, tz)
+            if entry_day is not None:
+                found.append(entry_day.isoformat())
+        found.extend(d for d in story_days if d != _UNDATED and (day is None or d < day))
+        if found:
+            return max(found)
+        # No dated day left: the rows with no date come last.
+        if _UNDATED in story_days:
+            return _UNDATED
+        undated = await _entry_page(db, user, is_read=is_read, dedup=True, limit=1, exclude_ids=exclude, undated=True)
+        return _UNDATED if undated.items else None
+
+    async def count(day: str, *, lower: bool) -> int:
+        counted: dict[str, int] = {}
+        await _entry_page(
+            db,
+            user,
+            is_read=is_read,
+            sort="newest" if lower else "radar",
+            dedup=True,
+            exclude_ids=exclude,
+            outside_queue=lower,
+            threshold_override=priority_floor,
+            count_out=counted,
+            **window(day),
+        )
+        stories = lower_stories if lower else ranked_stories
+        return counted.get("total", 0) + len(stories.get(day, []))
+
+    async def ranked_chunk(day: str, inner: dict) -> tuple[list[ReadingListRow], dict | None, bool]:
+        """One page of a day's ranked rows: articles in score order, each story ahead of the first
+        article it outranks, as the Priority Queue places them."""
+        stories = ranked_stories.get(day, [])
+        pending = stories
+        after_id = inner.get("thread")
+        if after_id:
+            ids = [str(r["id"]) for r in stories]
+            done = ids.index(after_id) + 1 if after_id in ids else _cursor_count(inner.get("threads_done"))
+            pending = stories[done:]
+        threads_done = len(stories) - len(pending)
+
+        scores: dict[uuid.UUID, float] = {}
+        page = await _entry_page(
+            db,
+            user,
+            is_read=is_read,
+            sort="radar",
+            dedup=True,
+            limit=limit,
+            cursor=inner.get("entry"),
+            exclude_ids=exclude,
+            rank_scores=scores,
+            rank_by_lift=False,
+            threshold_override=priority_floor,
+            **window(day),
+        )
+        awaiting = await story_threads.awaiting_thread_check(db, [e.id for e in page.items])
+
+        def story_row(row: dict) -> ReadingListRow:
+            summary = ThreadSummary.from_row(row)
+            return ReadingListRow(
+                kind="thread",
+                section="ranked",
+                # Not surfacing: a story none of whose articles has a score still ranks, and shows no score.
+                score=None if row.get("top_score") is None else scale_score(_thread_queue_score(row), cutoffs),
+                thread=summary,
+                absorbed_entry_ids=list(summary.entry_ids),
+            )
+
+        rows: list[ReadingListRow] = []
+        ti = 0
+        last: dict | None = None
+        for entry in page.items:
+            raw = scores.get(entry.id, 0.0)
+            while ti < len(pending) and _thread_queue_score(pending[ti]) >= raw:
+                last = pending[ti]
+                rows.append(story_row(last))
+                ti += 1
+            rows.append(
+                ReadingListRow(
+                    kind="entry",
+                    section="ranked",
+                    score=scale_score(raw, cutoffs),
+                    entry=entry,
+                    awaiting_story=entry.id in awaiting,
+                )
+            )
+        if not page.has_more:
+            while ti < len(pending):
+                last = pending[ti]
+                rows.append(story_row(last))
+                ti += 1
+        resume = None
+        if page.has_more:
+            resume = {
+                "entry": page.next_cursor,
+                "thread": str(last["id"]) if last else after_id,
+                "threads_done": threads_done + ti,
+            }
+        return rows, resume, page.has_more
+
+    async def lower_chunk(day: str, inner: dict) -> tuple[list[ReadingListRow], dict | None, bool]:
+        """One page of a day's lower-priority rows, newest first, its stories placed by date."""
+        if radar_threshold is None:
+            return [], None, False
+        return await _merged_page(
+            db,
+            user,
+            sort="newest",
+            is_read=is_read,
+            live=list(lower_stories.get(day, [])),
+            member_ids=member_ids,
+            state=inner,
+            limit=limit,
+            radar_threshold=radar_threshold,
+            section="rest",
+            outside_queue=True,
+            threshold_override=priority_floor,
+            **window(day),
+        )
+
+    if state:
+        day: str | None = state.get("day")
+        part = state.get("part")
+        inner = state.get("inner") or {}
+        if not isinstance(day, str) or part not in ("ranked", "rest") or not isinstance(inner, dict):
+            raise AppError(code="bad_request", message="Invalid cursor", status_code=400)
+        if day != _UNDATED:
+            try:
+                date.fromisoformat(day)
+            except ValueError:
+                raise AppError(code="bad_request", message="Invalid cursor", status_code=400) from None
+    else:
+        day, part, inner = await day_after(None), "ranked", {}
+
+    items: list[ReadingListRow] = []
+    days: dict[str, dict] = {}
+    walked = 0
+    while day is not None:
+        if part == "ranked":
+            starts = not inner
+            rows, resume, more = await ranked_chunk(day, inner)
+            if starts:
+                days[day] = {"ranked": len(rows) if not more else await count(day, lower=False), "lower": None}
+            items.extend(rows)
+            if more:
+                inner = resume or {}
+            else:
+                part, inner = "rest", {}
+        else:
+            starts = not inner
+            rows, resume, more = await lower_chunk(day, inner)
+            if starts and day in days and not more:
+                days[day]["lower"] = len(rows)
+            items.extend(rows)
+            if more:
+                inner = resume or {}
+            else:
+                day, part, inner = await day_after(day), "ranked", {}
+                walked += 1
+        if len(items) >= limit or walked >= _PRIORITY_DAYS_PER_PAGE:
+            break
+
+    summaries = []
+    for key, meta in days.items():
+        lower = meta["lower"]
+        if lower is None:
+            lower = await count(key, lower=True) if radar_threshold is not None else 0
+        summaries.append(
+            ReadingListDay(
+                day=None if key == _UNDATED else key, ranked=meta["ranked"], lower=lower, total=meta["ranked"] + lower
+            )
+        )
+
+    return ReadingListResponse(
+        items=items,
+        next_cursor=encode({"day": day, "part": part, "inner": inner}) if day is not None else None,
+        has_more=day is not None,
+        radar_threshold=system_threshold,
+        days=summaries,
     )
 
 
@@ -2462,12 +3288,28 @@ async def generate_daily_summary(
 @router.get("/{entry_id}", response_model=EntryDetailResponse)
 async def get_entry(
     entry_id: uuid.UUID = Path(..., description="Entry UUID"),
+    priority_floor: Annotated[
+        float | None,
+        Query(
+            ge=0,
+            le=10,
+            description=(
+                "This reader's own cut-off (0–10) for what counts as priority, used in place of the radar "
+                "threshold for this response only: whether the entry carries its score, signal chips and "
+                "the signals behind the score. Ignored when the signal engine is not surfacing."
+            ),
+        ),
+    ] = None,
     user: User = Depends(get_entry_viewer),
     db: AsyncSession = Depends(get_db),
 ):
     """Full detail for one entry: content, translation fields, per-user state,
     cross-feed duplicates, and — when the signal engine surfaces — priority
-    signals plus My Stack exposure."""
+    signals plus My Stack exposure.
+
+    ``priority_floor`` is the same per-reader cut-off the reading list takes, so
+    an article shows the score here that its row showed there. Annotated, so a
+    direct call gets a real default."""
     result = await db.execute(select(Entry).where(Entry.id == entry_id))
     entry = result.scalar_one_or_none()
     if not entry:
@@ -2546,6 +3388,8 @@ async def get_entry(
         from app.models.entry_signal import EntrySignal
 
         chip_threshold, _ = await get_radar_threshold()
+        if priority_floor is not None:
+            chip_threshold = priority_floor
         # The reader plots each signal's real contribution to the score, not its
         # raw strength: compute_priority_score weights every hit by how rare its
         # type is, so a raw 0.9 from a signal that fires on 43% of entries is
@@ -3105,17 +3949,40 @@ async def mark_all_read(
         entry_sub = entry_sub.where(Entry.published_at >= request.since)
     if request.before:
         entry_sub = entry_sub.where(Entry.published_at <= request.before)
+    if request.change_type:
+        entry_sub = entry_sub.where(Entry.metadata_["change_type"].astext == request.change_type)
+    # Virtual folders: mark only what the folder lists, not the whole feed scope.
+    flag_filters = []
+    if request.is_starred:
+        flag_filters.append(UserEntryState.is_starred == True)  # noqa: E712
+    if request.is_bookmarked:
+        flag_filters.append(UserEntryState.is_bookmarked == True)  # noqa: E712
+    if flag_filters:
+        entry_sub = entry_sub.where(
+            Entry.id.in_(select(UserEntryState.entry_id).where(UserEntryState.user_id == user.id, *flag_filters))
+        )
+    if request.watched:
+        entry_sub = entry_sub.where(await _watched_clause(db, user.id))
 
-    # Priority Queue: only clear entries that actually surface on the radar, so
-    # "Mark All Read" empties the queue rather than every unread entry. If
-    # surfacing is off there's no queue to clear — mark nothing.
+    # Priority Queue: only clear what the queue shows, so "Mark All Read"
+    # empties the queue rather than every unread entry: entries that surface on
+    # the radar, plus every member of an open story thread with anything unread
+    # (build_priority_queue lists those threads whatever their members score).
+    # If surfacing is off there's no queue to clear — mark nothing.
     if request.radar_only:
         if not bool(await get_setting("signal_engine_surface", db)):
             return {"marked": 0}
         from app.intelligence.signals import get_radar_threshold
 
         radar_threshold, _ = await get_radar_threshold()
-        entry_sub = entry_sub.where(Entry.priority_score >= radar_threshold)
+        in_queue = Entry.priority_score >= radar_threshold
+        threads = await story_threads.list_threads(db, user.id, status="open", limit=_QUEUE_THREAD_LIMIT)
+        thread_member_ids = {
+            eid for row in threads if (row.get("unread_count") or 0) > 0 for eid in (row.get("entry_ids") or [])
+        }
+        if thread_member_ids:
+            in_queue = or_(in_queue, Entry.id.in_(thread_member_ids))
+        entry_sub = entry_sub.where(in_queue)
 
     # 1. Bulk UPDATE: set existing unread states to read (RETURNING so we sync
     #    only the entries we actually changed to the search index, not the whole feed).
@@ -3174,7 +4041,77 @@ async def mark_all_read(
     except Exception:
         logger.warning("Failed to dispatch read-state search sync", exc_info=True)
 
-    return {"marked": marked}
+    return {"marked": marked, "undo_token": await _store_mark_read_undo(user.id, marked_ids)}
+
+
+_MARK_READ_UNDO_TTL = 15 * 60
+
+
+def _undo_key(user_id: uuid.UUID, token: str) -> str:
+    return f"mark_read_undo:{user_id}:{token}"
+
+
+async def _store_mark_read_undo(user_id: uuid.UUID, entry_ids: list[str]) -> str | None:
+    """Keep the IDs a mark-all-read changed for 15 minutes, so the toast's Undo
+    can put back exactly those. Returns None (no Undo offered) if Redis is down."""
+    token = uuid.uuid4().hex
+    try:
+        from app.services.redis_client import get_redis
+
+        r = await get_redis()
+        await r.set(_undo_key(user_id, token), json.dumps(entry_ids), ex=_MARK_READ_UNDO_TTL)
+    except Exception:
+        logger.warning("Failed to store mark-read undo", exc_info=True)
+        return None
+    return token
+
+
+@router.post("/mark-all-read/undo")
+async def undo_mark_all_read(
+    request: MarkReadUndoRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Undo a mark-all-read: mark unread again exactly the entries that call changed.
+    The token is single-use, belongs to the caller, and expires after 15 minutes.
+    Returns the number of entries restored."""
+    from app.services.redis_client import get_redis
+
+    key = _undo_key(user.id, request.undo_token)
+    try:
+        r = await get_redis()
+        raw = await r.getdel(key)
+    except Exception as exc:
+        raise AppError(code="unavailable", message="Undo is unavailable right now", status_code=503) from exc
+    if not raw:
+        raise AppError(
+            code="not_found", message="Nothing to undo: it has expired or was already undone", status_code=404
+        )
+
+    entry_ids = [uuid.UUID(eid) for eid in json.loads(raw)]
+    result = await db.execute(
+        update(UserEntryState)
+        .where(
+            UserEntryState.user_id == user.id,
+            UserEntryState.entry_id.in_(entry_ids),
+            UserEntryState.is_read == True,  # noqa: E712
+        )
+        .values(is_read=False, read_at=None)
+        .returning(UserEntryState.entry_id)
+    )
+    restored = [str(row[0]) for row in result.all()]
+    if not restored:
+        return {"restored": 0}
+
+    await db.flush()
+    await _invalidate_unread_cache(user.id)
+    try:
+        from app.workers.intel_feed_tasks import sync_read_state_to_search
+
+        sync_read_state_to_search.delay(restored, False)
+    except Exception:
+        logger.warning("Failed to dispatch read-state search sync", exc_info=True)
+    return {"restored": len(restored)}
 
 
 ALLOWED_BULK_ACTIONS = {

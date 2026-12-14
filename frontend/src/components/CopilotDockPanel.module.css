@@ -5,16 +5,12 @@
   height: 100%;
 }
 
-
-
-
 .dock {
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   background: var(--bg-primary);
-  border-left: 1px solid var(--border);
   max-width: 100vw;
 }
 
@@ -25,6 +21,11 @@
   bottom: 0;
   width: 6px;
   z-index: 2;
+}
+
+/* The handle's hairline is the panel's only left edge: a border on .dock as well drew a second line 2px away. Flush left so it meets the rail. */
+.dock > .resize::after {
+  left: 0;
 }
 
 .header {
@@ -74,7 +75,7 @@
 .headerTitle {
   font-size: var(--fs-base);
   font-weight: 700;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.03em;
   color: var(--accent);
 }
 
@@ -91,7 +92,7 @@
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.06em;
   line-height: 1;
   cursor: pointer;
   padding: var(--sp-2) var(--sp-3);
@@ -251,9 +252,9 @@
 
 .messageRole {
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   margin-bottom: 3px;
 }

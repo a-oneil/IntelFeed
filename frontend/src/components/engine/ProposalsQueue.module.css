@@ -45,7 +45,7 @@
   font-weight: 700 !important;
 }
 .segCnt {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--text-muted);
@@ -53,17 +53,6 @@
 }
 .segOn .segCnt {
   color: var(--accent);
-}
-
-.sel {
-  font: inherit;
-  font-size: var(--fs-base);
-  font-weight: 500;
-  color: var(--text-primary);
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 5px 9px;
 }
 
 .search {

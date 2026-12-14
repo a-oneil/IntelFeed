@@ -4,7 +4,6 @@
   gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
   background: var(--bg-secondary);
-  border-left: 2px solid var(--border);
   font-size: var(--fs-sm);
   color: var(--text-secondary);
   white-space: normal;
@@ -19,7 +18,8 @@
 .label {
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 

@@ -17,6 +17,7 @@
 .ruleType {
   letter-spacing: 0.05em;
   text-transform: uppercase;
+  font-weight: 700;
 }
 
 .severity {
@@ -99,7 +100,7 @@
 
 /* `solid` derives its own foreground from the tint; Chip's generic `.clickable:hover` would repaint that to --text-primary (3.4:1 on the fill), so this keeps the tint foreground. The doubled class wins over `.clickable:hover` on specificity rather than on bundle order. */
 .techniqueBadge {
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .techniqueBadge.techniqueBadge:hover {
@@ -111,7 +112,7 @@
 }
 
 .cveBadge {
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .cveBadge.cveBadge:hover {

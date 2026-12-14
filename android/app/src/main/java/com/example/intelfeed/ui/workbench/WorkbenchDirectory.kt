@@ -7,6 +7,8 @@ import com.example.intelfeed.ui.WorkbenchTab
 import com.example.intelfeed.data.model.EntityType
 import com.example.intelfeed.data.repository.IntelFeedRepository
 import com.example.intelfeed.data.repository.OffsetPage
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import com.example.intelfeed.ui.entity.Badge
 import com.example.intelfeed.ui.entity.EntityRef
 import com.example.intelfeed.ui.entity.Tone
@@ -34,6 +36,59 @@ sealed interface WorkbenchRow {
 
     data class Note(val item: TelemetryNote) : WorkbenchRow {
         override val key = item.id
+    }
+
+    /** Workbench › Notes: a note on an article or story, or on an entity. [context] says what it is attached to. */
+    data class UserNote(
+        override val key: String,
+        val title: String?,
+        val body: String,
+        val author: String?,
+        val updatedAt: String?,
+        val context: String?,
+        val pinned: Boolean = false,
+        val entryId: String? = null,
+        val entity: EntityRef? = null
+    ) : WorkbenchRow
+}
+
+/** One Notes-page row with its sort time. */
+private data class TimedRow(val at: String, val row: WorkbenchRow)
+
+/**
+ * The web's Notes page: article and story notes, entity notes and telemetry source notes in one list, most recently
+ * updated first. [source] narrows it to one kind ("article", "entity", "telemetry") or to pinned notes. A source
+ * that fails to load is left out rather than failing the page.
+ */
+internal suspend fun IntelFeedRepository.loadAllNotes(search: String?, source: String?): Result<List<WorkbenchRow>> = runCatching {
+    coroutineScope {
+        val wantArticle = source == null || source == "article" || source == "pinned"
+        val wantEntity = source == null || source == "entity"
+        val wantTelemetry = source == null || source == "telemetry"
+        val articles = async { if (wantArticle) listNotes(search, pinned = source == "pinned").getOrDefault(emptyList()) else emptyList() }
+        val entities = async { if (wantEntity) searchEntityNotes(search).getOrDefault(emptyList()) else emptyList() }
+        val telemetry = async { if (wantTelemetry) listTelemetryNotes(search).getOrDefault(emptyList()) else emptyList() }
+        val rows = articles.await().map { n ->
+            TimedRow(n.updatedAt ?: n.createdAt ?: "", WorkbenchRow.UserNote(
+                key = "n:${n.id}", title = n.title?.ifBlank { null }, body = n.displayText, author = n.creatorUsername,
+                updatedAt = n.updatedAt ?: n.createdAt, pinned = n.isPinned, entryId = n.entryId,
+                context = when {
+                    n.entryTitle != null -> listOfNotNull(n.feedTitle, n.entryTitle).joinToString(" › ")
+                    n.threadId != null -> "Story note"
+                    else -> null
+                }
+            ))
+        } + entities.await().map { n ->
+            val type = EntityType.fromKey(n.entityType)
+            val name = n.entityName ?: n.entityType?.replace('_', ' ')
+            TimedRow(n.updatedAt ?: n.createdAt ?: "", WorkbenchRow.UserNote(
+                key = "e:${n.id}", title = n.title?.ifBlank { null }, body = com.example.intelfeed.util.MarkdownText.toPlainText(n.content.orEmpty()), author = n.username,
+                updatedAt = n.updatedAt ?: n.createdAt,
+                context = listOfNotNull(type?.label, name).joinToString(" · ").ifEmpty { null },
+                entity = if (type != null && n.entityId != null) EntityRef(type, n.entityId, name ?: "") else null
+            ))
+        } + telemetry.await().map { TimedRow(it.createdAt ?: "", WorkbenchRow.Note(it)) }
+        rows.sortedByDescending { it.at }.map { it.row }
     }
 }
 
@@ -136,6 +191,7 @@ fun WorkbenchTab.filterFields(): List<WorkbenchFilter> = when (this) {
         sort("updated_at:desc|Recently updated", "created_at:desc|Newest", "title:asc|Title A–Z")
     )
     WorkbenchTab.TELEMETRY_NOTES -> listOf(WorkbenchFilter("source", "Source name"))
+    WorkbenchTab.NOTES -> listOf(choices("source", "Note source", "article|Article notes", "entity|Entity notes", "telemetry|Telemetry source notes", "pinned|Pinned", default = "All notes"))
     WorkbenchTab.REVIEW_QUEUE -> listOf(
         choices("domain", "Domain", "links", "entities", "relationships"),
         choices("origin", "Proposed by", "adjudicator", "merge_review|Duplicate review", "scan")
@@ -210,6 +266,9 @@ internal suspend fun IntelFeedRepository.fetchWorkbenchPage(
         }
         WorkbenchTab.REPORTS -> getIntelReports(offset, params).rows(WorkbenchRow::Report)
         WorkbenchTab.TELEMETRY_NOTES -> getTelemetryNotes(search, params["source"], offset).rows(WorkbenchRow::Note)
+        // One page, like the web: up to 200 of each kind, merged.
+        WorkbenchTab.NOTES -> if (offset > 0) Result.success(OffsetPage(emptyList(), null, false, offset))
+            else loadAllNotes(search, params["source"]).map { OffsetPage(it, it.size, false, it.size) }
         WorkbenchTab.ACTORS -> getThreatActors(search, offset, filters = params).rows { WorkbenchRow.Entity(it.toWorkbenchItem()) }
         WorkbenchTab.MALWARE -> getMalware(search, offset, filters = params).rows { WorkbenchRow.Entity(it.toWorkbenchItem()) }
         WorkbenchTab.CVES -> getCves(search, offset, filters = params).rows { WorkbenchRow.Entity(it.toWorkbenchItem()) }

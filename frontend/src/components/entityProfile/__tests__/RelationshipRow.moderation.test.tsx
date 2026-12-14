@@ -54,7 +54,7 @@ describe("RelationshipRow", () => {
     render(<RelationshipRow row={row} viewedLabel="Germany" onOpen={vi.fn()} />);
     expect(screen.getByText(/corroborated · MITRE/)).toBeInTheDocument();
     // Corroborated rows get no pin/reject moderation buttons.
-    expect(screen.queryByTitle("Pin: mark as corroborated by you")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Pin: mark as corroborated by you")).not.toBeInTheDocument();
   });
 
   it("labels AI-adjudicated corroboration with evidence count", () => {
@@ -89,9 +89,9 @@ describe("RelationshipRow", () => {
         onReject={onReject}
       />,
     );
-    fireEvent.click(screen.getByTitle("Pin: mark as corroborated by you"));
+    fireEvent.click(screen.getByLabelText("Pin: mark as corroborated by you"));
     expect(onConfirm).toHaveBeenCalledWith("r1");
-    fireEvent.click(screen.getByTitle("Reject: hide and never infer again"));
+    fireEvent.click(screen.getByLabelText("Reject: hide and never infer again"));
     expect(onReject).toHaveBeenCalledWith("r1");
   });
 

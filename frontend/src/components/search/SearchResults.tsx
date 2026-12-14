@@ -1,3 +1,4 @@
+import { IconQuestionMark } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMarkRead } from "@/hooks/useEntries";
 import { useSavedSearches, useCreateSavedSearch, useDeleteSavedSearch, useUpdateSavedSearch } from "@/hooks/useSearch";
@@ -16,6 +17,7 @@ import { QueryBuilder } from "@/components/QueryBuilder";
 import { SearchSyntaxHelp } from "./SearchSyntaxHelp";
 import { ENTITY_TYPE_LABELS, getSearchResultName, getSearchResultSubtext, useEntityResultNavigate } from "./EntityResults";
 import type { MatchKind } from "./SearchFacetSidebar";
+import { Select, Hint } from "@/components/primitives";
 import styles from "./SearchResults.module.css";
 import { promptDialog } from "@/utils/dialog";
 
@@ -46,7 +48,7 @@ const MATCH_FIELD_LABELS: Record<string, string> = {
   product_type: "type",
 };
 
-function searchHitToEntry(hit: SearchHit, markedReadIds: Set<string>): Entry {
+function searchHitToEntry(hit: SearchHit): Entry {
   return {
     id: hit.id,
     feed_id: hit.feed_id || "",
@@ -66,7 +68,7 @@ function searchHitToEntry(hit: SearchHit, markedReadIds: Set<string>): Entry {
     feed_type: hit.feed_type,
     metadata: null,
     media: [],
-    is_read: markedReadIds.has(hit.id) || (hit.is_read ?? false),
+    is_read: hit.is_read ?? false,
     is_starred: hit.is_starred ?? false,
     is_bookmarked: hit.is_bookmarked ?? false,
     tags: hit.tag_details ?? (hit.tags ?? []).map((t: string) => ({ name: t, color: "" })),
@@ -139,7 +141,6 @@ export function SearchResults({
   narrow = false,
 }: Props) {
   const navigateToEntity = useEntityResultNavigate();
-  const [markedReadIds, setMarkedReadIds] = useState<Set<string>>(new Set());
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [showHelp, setShowHelp] = useState(false);
   const [showBuilder, setShowBuilder] = useState(false);
@@ -233,10 +234,10 @@ export function SearchResults({
   }, [entities, direct, previewKey]);
 
   const entries: Entry[] = useMemo(() => {
-    const all = entryHits.map((hit) => searchHitToEntry(hit, markedReadIds));
+    const all = entryHits.map((hit) => searchHitToEntry(hit));
     // The server already dropped what was read when the search ran; this only removes rows read since then, without waiting for a refetch.
     return hideRead ? all.filter((e) => !e.is_read) : all;
-  }, [entryHits, markedReadIds, hideRead]);
+  }, [entryHits, hideRead]);
 
   const searchEntryIds = useMemo(() => entries.map((e) => e.id), [entries]);
   const { data: intelBadges } = useEntryIntelBadges(searchEntryIds);
@@ -272,8 +273,8 @@ export function SearchResults({
     (entry: Entry) => {
       onSelectEntry(entry.id);
       if (markReadOnScroll && !entry.is_read) {
+        // The mutation flips the hit's read flag in the search cache.
         markRead.mutate(entry.id);
-        setMarkedReadIds((prev) => new Set(prev).add(entry.id));
       }
     },
     [onSelectEntry, markRead, markReadOnScroll],
@@ -476,13 +477,15 @@ export function SearchResults({
           >
             Builder
           </button>
-          <button
-            className={`${styles.toolbarBtn} ${showHelp ? styles.toolbarBtnActive : ""}`}
-            onClick={() => { setShowHelp(!showHelp); if (!showHelp) setShowBuilder(false); }}
-            title="Query syntax help"
-          >
-            ?
-          </button>
+          <Hint title="Query syntax help">
+            <button
+              className={`${styles.toolbarBtn} ${showHelp ? styles.toolbarBtnActive : ""}`}
+              onClick={() => { setShowHelp(!showHelp); if (!showHelp) setShowBuilder(false); }}
+              aria-label="Query syntax help"
+            >
+              <IconQuestionMark size={13} stroke={2.25} aria-hidden />
+            </button>
+          </Hint>
           <button className={styles.toolbarBtn} onClick={handleSaveSearch} disabled={!query.trim()}>
             Save
           </button>
@@ -501,7 +504,7 @@ export function SearchResults({
             >
               Auto-read
             </button>
-            <select className={styles.select} value={currentSort} onChange={(e) => handleSortChange(e.target.value)}>
+            <Select size="sm" className={styles.select} aria-label="Sort" value={currentSort} onChange={handleSortChange}>
               <option value="relevance">Relevance</option>
               <option value="newest">Newest</option>
               <option value="oldest">Oldest</option>
@@ -509,15 +512,17 @@ export function SearchResults({
               <option value="title_desc">Title Z-A</option>
               <option value="shortest">Shortest</option>
               <option value="longest">Longest</option>
-            </select>
-            <select
+            </Select>
+            <Select
+              size="sm"
               className={styles.select}
+              aria-label="View"
               value={viewMode === "compact" ? "compact" : "expanded"}
-              onChange={(e) => setViewMode(e.target.value as "compact" | "expanded")}
+              onChange={(v) => setViewMode(v as "compact" | "expanded")}
             >
               <option value="compact">Compact</option>
               <option value="expanded">Expanded</option>
-            </select>
+            </Select>
           </div>
         )}
       </div>
@@ -651,11 +656,10 @@ function FeaturedEntity({
   onOpen: () => void;
   onScopeToEntity: () => void;
 }) {
-  const color = getEntityColor(entity.type);
   const snippet = entitySnippet(entity);
   const articles = entity.article_count ?? null;
   return (
-    <div className={styles.featured} style={{ borderLeftColor: color }}>
+    <div className={styles.featured}>
       <div className={styles.featuredBody}>
         <div className={styles.featuredHead}>
           <TypeBadge type={entity.type} />

@@ -14,7 +14,7 @@ stands on its own. For the phone app, see [IntelFeed for Android](../android-app
 | [Reading and triage](reading-and-triage.md) | The three panes, the reader, clearing a big inbox fast |
 | [Searching](searching.md) | The search box, the filter rail, saved searches |
 | [Entities and profiles](entities.md) | What gets linked in an article, and what a profile page is for |
-| [Priority Queue and watching](priority-queue.md) | How the ranking picks what matters, and how to steer it |
+| [Priority sort and watching](priority-queue.md) | How the ranking picks what matters, and how to steer it |
 | [Story threads](story-threads.md) | One row for a story that many outlets covered |
 | [The Workbench](workbench.md) | The dashboard, the entity lists, and everything else under Workbench |
 | [The Threats board](threats-board.md) | What was reported this week, and why each row ranks where it does |

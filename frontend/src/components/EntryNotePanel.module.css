@@ -1,29 +1,44 @@
+/* The reader's Notes panel: notes as rows on the panel's own surface, newest work at the top. */
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 0;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.count {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
 }
 
 .newBtn {
-  padding: 8px 14px;
-  border: 1px dashed var(--border);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 28px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
   border-radius: var(--r-md);
-  background: none;
-  color: var(--accent);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
   cursor: pointer;
-  font-size: var(--fs-md);
+  font-size: var(--fs-base);
   font-weight: 500;
-  text-align: center;
 }
 
 .newBtn:hover {
-  background: var(--bg-secondary);
+  background: var(--bg-hover);
 }
 
 .loading {
-  padding: 16px;
-  text-align: center;
+  padding: var(--sp-4);
   color: var(--text-secondary);
   font-size: var(--fs-md);
 }

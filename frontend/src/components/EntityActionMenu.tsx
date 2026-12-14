@@ -1,4 +1,4 @@
-import { IconSearch } from "@tabler/icons-react";
+import { IconArrowUpRight, IconCopy, IconDots, IconExternalLink, IconPlus, IconSearch, IconShieldCode, IconUnlink } from "@tabler/icons-react";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCampaigns, useAddCampaignEntity } from "@/hooks/useCampaigns";
@@ -8,6 +8,7 @@ import { getEntityColor, getEntityLabel } from "@/utils/entityTheme";
 import { confirmDialog } from "@/utils/dialog";
 import styles from "./EntityActionMenu.module.css";
 
+import { Hint } from "@/components/primitives";
 export interface EntityActionTarget {
   id: string;
   type:
@@ -16,6 +17,7 @@ export interface EntityActionTarget {
     | "threat_actor"
     | "malware"
     | "country"
+    | "sector"
     | "mitigation"
     | "tool"
     | "vendor"
@@ -33,6 +35,8 @@ const CAMPAIGN_SUPPORTED_TYPES = new Set(["ttp", "cve", "threat_actor", "malware
 interface EntityActionMenuProps {
   entity: EntityActionTarget;
   onCreateRule?: (entity: EntityActionTarget) => void;
+  /** External lookup links (NVD, MITRE ATT&CK, ...) listed in the menu. */
+  lookups?: { platform: string; url: string }[];
 }
 
 const PROFILE_ROUTES: Record<string, string> = {
@@ -41,6 +45,7 @@ const PROFILE_ROUTES: Record<string, string> = {
   threat_actor: "/workbench/threat_actor",
   malware: "/workbench/malware",
   country: "/workbench/country",
+  sector: "/workbench/sector",
   mitigation: "/workbench/mitigation",
   tool: "/workbench/tool",
   vendor: "/workbench/vendor",
@@ -50,6 +55,7 @@ const PROFILE_ROUTES: Record<string, string> = {
 export default function EntityActionMenu({
   entity,
   onCreateRule,
+  lookups,
 }: EntityActionMenuProps) {
   const [open, setOpen] = useState(false);
   const [showCampaigns, setShowCampaigns] = useState(false);
@@ -131,7 +137,7 @@ export default function EntityActionMenu({
 
   return (
     <div className={styles.wrapper} ref={menuRef}>
-      <button
+      <Hint title={`Actions for ${getEntityLabel(entity.type)}`}><button
         ref={triggerRef}
         className={styles.trigger}
         onClick={(e) => {
@@ -142,16 +148,16 @@ export default function EntityActionMenu({
           }
           setOpen(!open);
         }}
-        title={`Actions for ${getEntityLabel(entity.type)}`}
+        aria-label={`Actions for ${getEntityLabel(entity.type)}`}
         style={{ color: accentColor }}
       >
-        &#x22EF;
-      </button>
+        <IconDots size={16} stroke={1.75} aria-hidden />
+      </button></Hint>
 
       {open && menuPos && (
         <div className={styles.menu} style={{ position: 'fixed', top: menuPos.top, left: 'auto', right: `calc(100vw - ${menuPos.left}px)` }}>
           <button className={styles.menuItem} onClick={handleViewProfile}>
-            <span className={styles.menuIcon}>&#x2197;</span>
+            <span className={styles.menuIcon}><IconArrowUpRight size={14} stroke={1.75} aria-hidden /></span>
             View Profile
           </button>
 
@@ -163,7 +169,7 @@ export default function EntityActionMenu({
               close();
             }}
           >
-            <span className={styles.menuIcon}><IconSearch size="1em" stroke={1.75} aria-hidden /></span>
+            <span className={styles.menuIcon}><IconSearch size={14} stroke={1.75} aria-hidden /></span>
             Find in IntelFeed
           </button>
 
@@ -174,7 +180,7 @@ export default function EntityActionMenu({
                 className={styles.menuIcon}
                 style={{ color: "var(--entity-rule)" }}
               >
-                &#x2318;
+                <IconShieldCode size={14} stroke={1.75} aria-hidden />
               </span>
               Create Rule
             </button>
@@ -190,7 +196,7 @@ export default function EntityActionMenu({
                   className={styles.menuIcon}
                   style={{ color: "var(--entity-campaign)" }}
                 >
-                  &#x2B;
+                  <IconPlus size={14} stroke={1.75} aria-hidden />
                 </span>
                 Add to Campaign
               </button>
@@ -215,8 +221,22 @@ export default function EntityActionMenu({
             </>
           )}
 
+          {lookups?.map((link) => (
+            <a
+              key={link.platform}
+              className={styles.menuItem}
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={close}
+            >
+              <span className={styles.menuIcon}><IconExternalLink size={14} stroke={1.75} aria-hidden /></span>
+              {link.platform}
+            </a>
+          ))}
+
           <button className={styles.menuItem} onClick={handleCopy}>
-            <span className={styles.menuIcon}>&#x2398;</span>
+            <span className={styles.menuIcon}><IconCopy size={14} stroke={1.75} aria-hidden /></span>
             {copied ? "Copied" : "Copy"}
           </button>
 
@@ -242,7 +262,7 @@ export default function EntityActionMenu({
               }}
               disabled={unlinkEntity.isPending}
             >
-              <span className={styles.menuIcon}>&#x2717;</span>
+              <span className={styles.menuIcon}><IconUnlink size={14} stroke={1.75} aria-hidden /></span>
               {unlinkEntity.isPending ? "Unlinking..." : "Unlink"}
             </button>
           )}

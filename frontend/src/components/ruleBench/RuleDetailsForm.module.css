@@ -30,17 +30,18 @@
   gap: 8px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-secondary);
 }
 
 .groupBadge {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0;
 }
@@ -65,10 +66,11 @@
 }
 
 .subLabel {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-muted);
 }
 
@@ -130,7 +132,7 @@
 .label {
   font-size: var(--fs-sm);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
   font-weight: 600;
   display: flex;
@@ -198,21 +200,6 @@
   font-size: var(--fs-sm);
   color: var(--danger);
   padding: var(--sp-2) 0;
-}
-
-.metaLink {
-  background: none;
-  border: none;
-  color: var(--accent-intel);
-  cursor: pointer;
-  padding: 0;
-  font: inherit;
-  text-decoration: underline;
-  text-decoration-style: dotted;
-}
-
-.metaLink:hover {
-  text-decoration-style: solid;
 }
 
 .metaTable {
@@ -352,7 +339,8 @@
   background: var(--bg-tertiary);
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .commitSha {

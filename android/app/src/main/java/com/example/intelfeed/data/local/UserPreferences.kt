@@ -135,9 +135,9 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit { it[KEY_FEED_LAYOUT] = layout }
     }
 
-    /** The web's "Hide Read" toggle: date-ordered views show only unread articles. Default off. */
+    /** The web's "Hide read" toggle: the list shows only unread articles and stories with something unread. Default on, like the web. */
     val feedHideRead: Flow<Boolean> = context.dataStore.data
-        .map { it[KEY_FEED_HIDE_READ] ?: false }
+        .map { it[KEY_FEED_HIDE_READ] ?: true }
         .distinctUntilChanged()
 
     suspend fun setFeedHideRead(hide: Boolean) {
@@ -153,14 +153,16 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit { it[KEY_FEED_AUTO_READ] = enabled }
     }
 
-    /** "newest" (default) or "oldest": the order of date-ordered views (GET /api/entries?sort=). */
+    /** "newest" (default), "oldest" or "priority". Priority applies to the main list only; feeds and folders list newest first under it. */
     val feedSort: Flow<String> = context.dataStore.data
-        .map { if (it[KEY_FEED_SORT] == "oldest") "oldest" else "newest" }
+        .map { it[KEY_FEED_SORT].takeIf { s -> s in FEED_SORTS } ?: "newest" }
         .distinctUntilChanged()
 
     suspend fun setFeedSort(sort: String) {
-        context.dataStore.edit { it[KEY_FEED_SORT] = if (sort == "oldest") "oldest" else "newest" }
+        context.dataStore.edit { it[KEY_FEED_SORT] = sort.takeIf { s -> s in FEED_SORTS } ?: "newest" }
     }
+
+    private val FEED_SORTS = setOf("newest", "oldest", "priority")
 
     /** Mark linked entity names in article text (tap to open the profile), like the web reader. Default on. */
     val highlightEntities: Flow<Boolean> = context.dataStore.data

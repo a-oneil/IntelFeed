@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { SelectionContextMenu } from "@/components/SelectionContextMenu";
@@ -6,6 +7,7 @@ import { AddAliasPanel } from "@/components/AddAliasPanel";
 import { useCreateNote } from "@/hooks/useNotes";
 import styles from "./SummarySelectionMenu.module.css";
 
+import { Hint } from "@/components/primitives";
 /** Brings the entry-reader text-selection menu to contexts with no entry, such as the daily AI summary. The summary spans a whole day (no single entry), so:
     - "Link to entity" is omitted (it attaches an entity to one article).
     - "Create note" produces a standalone note quoting the selection.
@@ -50,9 +52,9 @@ export function SummarySelectionMenu({ containerRef }: Props) {
                 {modal.kind === "add_alias" && "Add Alias"}
                 {modal.kind === "create_note" && "Create Note"}
               </span>
-              <button className={styles.closeBtn} onClick={close}>
-                &times;
-              </button>
+              <Hint title="Close"><button aria-label="Close" className={styles.closeBtn} onClick={close}>
+                <IconX size={16} stroke={1.75} aria-hidden />
+              </button></Hint>
             </div>
             <div className={styles.body}>
               {modal.kind === "create_entity" && (

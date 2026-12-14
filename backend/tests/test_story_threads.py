@@ -36,7 +36,14 @@ from app.models.threat_actor import EntryThreatActor, ThreatActor
 from app.models.vector_types import to_literal
 from app.services import embeddings, thread_narrative
 from app.services.embeddings import build_text
-from app.services.thread_narrative import _ai_beats, clean_body, ensure_spine, heuristic_beats
+from app.services.thread_narrative import (
+    MAX_PROMPT_ENTRIES,
+    _ai_beats,
+    clean_body,
+    ensure_spine,
+    heuristic_beats,
+    prompt_members,
+)
 
 NOW = datetime.now(UTC)
 DIM = 768
@@ -572,6 +579,54 @@ class TestSpine:
         assert beats[2]["entry_ids"] == []  # an index the prompt never offered cites nothing
         assert all(b["is_ai"] for b in beats)
 
+    def test_a_long_story_is_narrated_from_its_whole_run_not_its_oldest_articles(self):
+        """188 articles over two months: the newest strong report must reach the model."""
+        start = NOW - timedelta(days=65)
+        members = [
+            {
+                "entry_id": uuid.uuid4(),
+                "role": "origin" if i == 0 else "beat",
+                "title": f"Article {i}",
+                "published_at": start + timedelta(hours=8 * i),
+                "priority_raw": 1.0,
+            }
+            for i in range(188)
+        ]
+        members[-1]["priority_raw"] = 5.0  # the latest article is the strongest
+        members[100]["priority_raw"] = 4.0
+
+        picked = prompt_members(members)
+
+        assert len(picked) == MAX_PROMPT_ENTRIES
+        assert picked[0] is members[0]  # the first report always opens the story
+        assert members[-1] in picked and members[100] in picked
+        assert [m["published_at"] for m in picked] == sorted(m["published_at"] for m in picked)
+        assert picked[-1]["published_at"] > start + timedelta(days=60)  # reaches the present
+
+    def test_a_short_story_hands_over_every_article_but_echoes(self):
+        members = [
+            {"entry_id": uuid.uuid4(), "role": role, "published_at": NOW, "priority_raw": 0.0}
+            for role in ("origin", "beat", "echo")
+        ]
+        assert prompt_members(members) == members[:2]
+
+    def test_the_strongest_cited_article_leads_a_wave(self):
+        members = [
+            {
+                "entry_id": uuid.uuid4(),
+                "role": "beat",
+                "title": f"Article {i}",
+                "summary": None,
+                "published_at": NOW - timedelta(days=3 - i),
+                "priority_raw": raw,
+            }
+            for i, raw in enumerate([0.5, 4.0, 1.0])
+        ]
+        beats = _ai_beats({"beats": [{"headline": "Wave", "entry_indexes": [1, 2, 3]}]}, members)
+        assert beats[0]["lead_entry_id"] == members[1]["entry_id"]
+        # Dated by the earliest article it cites, not by the lead.
+        assert beats[0]["occurred_at"] == members[0]["published_at"]
+
     async def test_a_thread_gets_a_spine_without_any_ai(self, db_session, feeds):
         for i in range(3):
             await make_entry(
@@ -1098,6 +1153,134 @@ class TestNarrationHandover:
         # Tomorrow night has to try again rather than call this thread done.
         assert second["status"] != "cached"
 
+    async def _written(self, db_session, feeds, monkeypatch) -> uuid.UUID:
+        thread_id = await self._seed(db_session, feeds)
+
+        async def fake_task(db, tid, title, members):
+            return {
+                "title": "Qilin hospital campaign",
+                "summary": "Qilin claims a hospital chain.",
+                "beats": [{"kind": "first_disclosure", "headline": "Qilin claims the breach", "entry_indexes": [1]}],
+            }
+
+        monkeypatch.setattr(thread_narrative, "_run_spine_task", fake_task)
+        assert (await ensure_spine(db_session, thread_id, allow_ai=True))["status"] == "narrated"
+        return thread_id
+
+    async def _join(self, db_session, feeds, thread_id, role: str) -> None:
+        entry = await make_entry(db_session, feeds[0], title="Qilin follow-up", host="late.example")
+        await db_session.execute(
+            text(
+                "INSERT INTO story_thread_entries (id, thread_id, entry_id, role, similarity, source_key) "
+                "VALUES (:id, :t, :e, :role, 0.9, 'late.example')"
+            ),
+            {"id": uuid.uuid4(), "t": thread_id, "e": entry.id, "role": role},
+        )
+
+    async def test_a_failed_model_call_keeps_the_written_timeline(self, db_session, feeds, monkeypatch):
+        thread_id = await self._written(db_session, feeds, monkeypatch)
+        await self._join(db_session, feeds, thread_id, "beat")
+
+        async def failed_task(db, tid, title, members):
+            return None
+
+        monkeypatch.setattr(thread_narrative, "_run_spine_task", failed_task)
+        result = await ensure_spine(db_session, thread_id, allow_ai=True)
+
+        assert result["status"] == "failed"
+        row = (
+            (
+                await db_session.execute(
+                    text(
+                        "SELECT t.narrated_at, (SELECT bool_and(is_ai) FROM story_thread_beats b "
+                        "WHERE b.thread_id = t.id) AS written FROM story_threads t WHERE t.id = :t"
+                    ),
+                    {"t": thread_id},
+                )
+            )
+            .mappings()
+            .one()
+        )
+        assert row["narrated_at"] is not None and row["written"] is True
+        # Still out of date, so the next night tries again.
+        assert (await ensure_spine(db_session, thread_id, allow_ai=True))["status"] == "failed"
+
+    async def test_a_re_report_joining_does_not_cause_a_rewrite(self, db_session, feeds, monkeypatch):
+        thread_id = await self._written(db_session, feeds, monkeypatch)
+        await self._join(db_session, feeds, thread_id, "echo")
+
+        assert (await ensure_spine(db_session, thread_id, allow_ai=True))["status"] == "cached"
+
+    async def test_the_nightly_pass_picks_only_out_of_date_threads(self, db_session, feeds, monkeypatch):
+        """The pass selects on the same hash ensure_spine stores, computed in SQL."""
+        from contextlib import asynccontextmanager
+
+        from app.workers import thread_tasks
+
+        @asynccontextmanager
+        async def fake_session():
+            yield db_session
+
+        monkeypatch.setattr(thread_tasks, "worker_session", fake_session)
+        thread_id = await self._seed(db_session, feeds)
+        await ensure_spine(db_session, thread_id, allow_ai=False)
+
+        async def fake_task(db, tid, title, members):
+            return {
+                "title": "Qilin hospital campaign",
+                "summary": "Qilin claims a hospital chain.",
+                "beats": [{"kind": "first_disclosure", "headline": "Qilin claims the breach", "entry_indexes": [1]}],
+            }
+
+        monkeypatch.setattr(thread_narrative, "_run_spine_task", fake_task)
+        assert await thread_tasks._narrate_story_threads(5) == {"narrated": 1}
+        # Written from the current articles: nothing to do, and a re-report changes nothing.
+        assert await thread_tasks._narrate_story_threads(5) == {}
+        await self._join(db_session, feeds, thread_id, "echo")
+        assert await thread_tasks._narrate_story_threads(5) == {}
+        await self._join(db_session, feeds, thread_id, "beat")
+        assert await thread_tasks._narrate_story_threads(5) == {"narrated": 1}
+
+    def test_written_entries_read_in_date_order(self):
+        members = [
+            {"entry_id": uuid.uuid4(), "role": "beat", "published_at": NOW - timedelta(days=d), "priority_raw": 1.0}
+            for d in (5, 3, 1)
+        ]
+        payload = {
+            "beats": [
+                {"kind": "update", "headline": "Latest", "entry_indexes": [3]},
+                {"kind": "first_disclosure", "headline": "First", "entry_indexes": [1, 2]},
+            ]
+        }
+        beats = thread_narrative._ai_beats(payload, members)
+        assert [(b["position"], b["headline"]) for b in beats] == [(0, "First"), (1, "Latest")]
+
+    def test_every_article_belongs_to_the_entry_of_its_period(self):
+        def member(days_ago: float, role: str = "beat") -> dict:
+            return {
+                "entry_id": uuid.uuid4(),
+                "role": role,
+                "published_at": NOW - timedelta(days=days_ago),
+                "priority_raw": 1.0,
+            }
+
+        # Prompt order is oldest first: indexes 1..5 are days 10, 9, 6, 5, 1.
+        members = [member(10), member(9), member(6), member(5), member(1), member(5.5, "echo")]
+        payload = {
+            "beats": [
+                {"kind": "first_disclosure", "headline": "First", "entry_indexes": [1]},
+                {"kind": "update", "headline": "Second", "entry_indexes": [3]},
+            ]
+        }
+        first, second = thread_narrative._ai_beats(payload, members)
+
+        ids = [str(m["entry_id"]) for m in members]
+        # Day 9 falls in the first entry's period; days 5 and 1 in the second's.
+        assert first["entry_ids"] == [ids[0], ids[1]]
+        assert second["entry_ids"] == [ids[2], ids[3], ids[4]]
+        # The re-report is counted on its entry, not listed.
+        assert (first["collapsed_count"], second["collapsed_count"]) == (0, 1)
+
 
 class TestEmbeddingText:
     def test_a_thin_summary_loses_to_the_article(self):
@@ -1230,3 +1413,189 @@ class TestAwaitingThreadCheck:
         monkeypatch.setattr("app.services.system_settings.get_setting", off)
 
         assert await awaiting_thread_check(db_session, [entry.id]) == set()
+
+
+class TestJoinEvidence:
+    """The pure tests an article (or a whole thread being folded in) has to pass."""
+
+    @staticmethod
+    def ents(**by_type) -> set:
+        return {(etype, name) for etype, names in by_type.items() for name in names}
+
+    def test_a_digest_shares_too_little_of_itself(self):
+        from app.intelligence.story_threads import _is_digest_join
+
+        thread = self.ents(tool=["artex", "cairn"], threat_actor=["storm-0940"], product=["m365", "python"])
+        digest = self.ents(tool=["artex"], threat_actor=["storm-0940"], product=[f"p{i}" for i in range(39)])
+        report = self.ents(tool=["artex", "cairn"], threat_actor=["storm-0940"], ttp=[f"T{i}" for i in range(14)])
+        short = self.ents(tool=["artex"], product=["other"])
+
+        assert _is_digest_join(digest, thread)  # 2 of 41
+        assert not _is_digest_join(report, thread)  # 3 of 17: a long report about this story
+        assert not _is_digest_join(short, thread)  # too few entities to be a digest
+
+    def test_another_cve_in_the_same_product_is_a_different_story(self):
+        from app.intelligence.story_threads import _different_vulnerability
+
+        thread = self.ents(cve=["CVE-1"], product=["chrome"])
+        assert _different_vulnerability(self.ents(cve=["CVE-2"], product=["chrome"]), thread)
+        assert not _different_vulnerability(self.ents(cve=["CVE-1", "CVE-2"], product=["chrome"]), thread)
+        assert not _different_vulnerability(self.ents(product=["chrome"]), thread)  # names no CVE
+        # The same actor exploiting a second flaw is the same story.
+        actor_thread = thread | self.ents(threat_actor=["apt"])
+        assert not _different_vulnerability(self.ents(cve=["CVE-2"], threat_actor=["apt"]), actor_thread)
+
+    def test_a_re_report_is_judged_against_the_article_it_repeats(self):
+        from app.intelligence.story_threads import _is_echo
+
+        original = self.ents(cve=["CVE-1"], product=["chrome"])
+        thread = self.ents(product=["chrome"])
+        day = timedelta(days=1)
+
+        # Same CVE as the original, though the thread's key entities lack it; an extra product is extractor noise.
+        copy = self.ents(cve=["CVE-1"], product=["chrome", "edge"])
+        assert _is_echo(0.95, 0.90, copy, original, thread, NOW, NOW - day)
+        assert not _is_echo(0.85, 0.90, copy, original, thread, NOW, NOW - day)  # not close enough
+        assert not _is_echo(0.95, 0.90, copy, original, thread, NOW, NOW - 10 * day)  # weeks later is not a re-report
+        assert not _is_echo(0.95, 0.90, self.ents(cve=["CVE-2"]), original, thread, NOW, NOW - day)  # a new CVE
+
+
+class TestSourceLimit:
+    def test_the_outlet_limit_grows_with_the_story(self):
+        from app.intelligence.story_threads import source_limit
+
+        assert source_limit(6) == SAME_SOURCE_LIMIT  # a small thread: three
+        assert source_limit(20) == SAME_SOURCE_LIMIT
+        assert source_limit(47) == 7  # 15% of a large story
+
+
+class TestMergeChecks:
+    """A thread being folded into another passes the checks an article would."""
+
+    @staticmethod
+    def pair(keep_entities, drop_entities, keep_count=20, drop_count=4):
+        chips = lambda ents: [{"entity_type": t, "entity_id": i} for t, i in ents]  # noqa: E731
+        return {
+            "keep_id": uuid.uuid4(),
+            "drop_id": uuid.uuid4(),
+            "keep_entities": chips(keep_entities),
+            "drop_entities": chips(drop_entities),
+            "keep_count": keep_count,
+            "drop_count": drop_count,
+        }
+
+    def test_refused_for_different_cves_or_actors_and_allowed_for_shared_or_none(self):
+        from app.intelligence.story_threads import _merge_refused
+
+        big = [("threat_actor", "storm"), ("tool", "artex")]
+        assert _merge_refused(self.pair(big, [("threat_actor", "other"), ("tool", "artex")]), set())
+        assert not _merge_refused(self.pair(big, [("threat_actor", "storm")]), set())
+        # A wave that names no actor, malware or CVE has nothing to disagree with.
+        assert not _merge_refused(self.pair(big, [("tool", "artex")]), set())
+        # Under the size bar the looser rule still applies.
+        small = self.pair(big, [("threat_actor", "other"), ("tool", "artex")], keep_count=5)
+        assert not _merge_refused(small, set())
+        cves = self.pair([("cve", "CVE-1"), ("product", "chrome")], [("cve", "CVE-2"), ("product", "chrome")], 5)
+        assert _merge_refused(cves, set())
+
+
+class TestStoryAddress:
+    """A story's address follows its written title, and the old one keeps working."""
+
+    async def _thread(self, db_session, slug: str, title: str) -> uuid.UUID:
+        thread_id = uuid.uuid4()
+        await db_session.execute(
+            text("INSERT INTO story_threads (id, slug, title, status) VALUES (:id, :slug, :title, 'open')"),
+            {"id": thread_id, "slug": slug, "title": title},
+        )
+        return thread_id
+
+    async def test_retitle_moves_the_address_and_keeps_the_old_one(self, db_session):
+        from app.intelligence.story_threads import get_thread, retitle_slug
+
+        thread_id = await self._thread(db_session, "microsoft-says-breach", "Microsoft says breach")
+        await db_session.execute(
+            text(
+                "INSERT INTO threat_board_state (entity_type, entity_key, state, new_count_at_decision) "
+                "VALUES ('story', :k, 'handled', 0)"
+            ),
+            {"k": "microsoft-says-breach"},
+        )
+
+        new = await retitle_slug(db_session, thread_id, "Storm-0940 Compromises Tenants")
+
+        assert new == "storm-0940-compromises-tenants"
+        for slug in (new, "microsoft-says-breach"):
+            found = await get_thread(db_session, slug, None)
+            assert found["id"] == thread_id and found["slug"] == new
+        moved = (
+            await db_session.execute(text("SELECT entity_key FROM threat_board_state WHERE entity_type = 'story'"))
+        ).scalar_one()
+        assert moved == new
+        # Already named for its title: nothing to do.
+        assert await retitle_slug(db_session, thread_id, "Storm-0940 Compromises Tenants") is None
+        # Back to the earlier title: it takes its earlier address again.
+        assert await retitle_slug(db_session, thread_id, "Microsoft says breach") == "microsoft-says-breach"
+
+    async def test_an_old_address_is_never_given_to_another_story(self, db_session):
+        from app.intelligence.story_threads import retitle_slug
+
+        first = await self._thread(db_session, "qilin-hits-hospital", "Qilin hits hospital")
+        await retitle_slug(db_session, first, "Qilin Hospital Campaign")
+        second = await self._thread(db_session, "other-story", "Other story")
+
+        assert await retitle_slug(db_session, second, "Qilin hits hospital") == "qilin-hits-hospital-2"
+
+
+class TestStrongerReReport:
+    async def test_a_re_report_that_outscores_its_original_takes_its_place(self, db_session, feeds):
+        from app.intelligence.story_threads import promote_stronger_echoes
+
+        thread_id = uuid.uuid4()
+        await db_session.execute(
+            text("INSERT INTO story_threads (id, slug, title, status) VALUES (:id, 'swap', 'Swap', 'open')"),
+            {"id": thread_id},
+        )
+        ids = {}
+        for name, role, raw in (("first", "origin", 3.0), ("weak", "beat", 2.0), ("strong", "echo", 5.0)):
+            entry = await make_entry(db_session, feeds[0], title=name, host=f"{name}.example")
+            await db_session.execute(
+                text("UPDATE entries SET priority_raw = :r WHERE id = :id"), {"r": raw, "id": entry.id}
+            )
+            ids[name] = entry.id
+        for name, role in (
+            ("first", "origin"),
+            ("weak", "beat"),
+            ("strong", "echo"),
+        ):
+            await db_session.execute(
+                text(
+                    "INSERT INTO story_thread_entries (id, thread_id, entry_id, role, similarity, "
+                    "duplicate_of_entry_id, source_key) VALUES (:id, :t, :e, :role, 0.95, :dup, :src)"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "t": thread_id,
+                    "e": ids[name],
+                    "role": role,
+                    "dup": ids["weak"] if role == "echo" else None,
+                    "src": f"{name}.example",
+                },
+            )
+
+        assert await promote_stronger_echoes(db_session) == [thread_id]
+
+        rows = {
+            r["entry_id"]: (r["role"], r["duplicate_of_entry_id"])
+            for r in (
+                await db_session.execute(
+                    text("SELECT entry_id, role, duplicate_of_entry_id FROM story_thread_entries WHERE thread_id = :t"),
+                    {"t": thread_id},
+                )
+            ).mappings()
+        }
+        assert rows[ids["strong"]] == ("beat", None)
+        assert rows[ids["weak"]] == ("echo", ids["strong"])
+        assert rows[ids["first"]] == ("origin", None)
+        # Settled: a second pass changes nothing.
+        assert await promote_stronger_echoes(db_session) == []

@@ -1,6 +1,8 @@
+import { IconMaximize, IconMinimize, IconMinus, IconPlus } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./MermaidDiagram.module.css";
 
+import { Hint } from "@/components/primitives";
 let mermaidPromise: Promise<typeof import("mermaid").default> | null = null;
 
 /** Mermaid is ~500KB, so it is imported on the first diagram render rather than at module load: the documentation route is the only place that uses it, and a page with no diagrams never downloads it. */
@@ -216,23 +218,28 @@ export function MermaidDiagram({ chart }: Props) {
   return (
     <div ref={shellRef} className={styles.shell}>
       <div className={styles.toolbar}>
-        <button type="button" onClick={() => zoomAt(1 / ZOOM_STEP)} title="Zoom out" aria-label="Zoom out">
-          −
-        </button>
+        <Hint title="Zoom out">
+          <button type="button" onClick={() => zoomAt(1 / ZOOM_STEP)} aria-label="Zoom out">
+            <IconMinus size={14} stroke={2} aria-hidden />
+          </button>
+        </Hint>
         <button type="button" className={styles.zoomLabel} onClick={() => fit(false)} title="Fit whole diagram">
           {Math.round(view.scale * 100)}%
         </button>
-        <button type="button" onClick={() => zoomAt(ZOOM_STEP)} title="Zoom in" aria-label="Zoom in">
-          +
-        </button>
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-          aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-        >
-          {isFullscreen ? "⤡" : "⤢"}
-        </button>
+        <Hint title="Zoom in">
+          <button type="button" onClick={() => zoomAt(ZOOM_STEP)} aria-label="Zoom in">
+            <IconPlus size={14} stroke={2} aria-hidden />
+          </button>
+        </Hint>
+        <Hint title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          >
+            {isFullscreen ? <IconMinimize size={14} stroke={2} aria-hidden /> : <IconMaximize size={14} stroke={2} aria-hidden />}
+          </button>
+        </Hint>
       </div>
       <div
         ref={viewportRef}

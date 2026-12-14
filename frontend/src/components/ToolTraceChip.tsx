@@ -1,15 +1,4 @@
-import {
-  IconAffiliate,
-  IconBook,
-  IconBooks,
-  IconFileText,
-  IconId,
-  IconRss,
-  IconSearch,
-  IconShieldCode,
-  IconTool,
-  type TablerIcon,
-} from "@tabler/icons-react";
+import { IconAffiliate, IconBook, IconBooks, IconCheck, IconFileText, IconId, IconRss, IconSearch, IconShieldCode, IconTool, IconX, type TablerIcon } from "@tabler/icons-react";
 import styles from "./ToolTraceChip.module.css";
 
 export interface ToolTrace {
@@ -60,16 +49,16 @@ export function ToolTraceChip({ trace }: { trace: ToolTrace }) {
       className={`${styles.chip} ${statusClass}`}
       title={trace.summary || `${trace.name} ${hint}`}
     >
-      <Icon className={styles.icon} size="1em" stroke={1.75} aria-hidden />
+      <Icon className={styles.icon} size={12} stroke={2} aria-hidden />
       <span className={styles.name}>{trace.name}</span>
       {hint && <span className={styles.hint}>{hint}</span>}
       <span className={styles.status}>
         {trace.status === "pending" ? (
           <span className={styles.spinner} aria-label="running" />
         ) : trace.status === "success" ? (
-          "✓"
+          <IconCheck size={12} stroke={2} aria-hidden />
         ) : (
-          "✕"
+          <IconX size={14} stroke={1.75} aria-hidden />
         )}
       </span>
     </div>

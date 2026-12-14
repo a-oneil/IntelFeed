@@ -1,8 +1,10 @@
+import { IconX } from "@tabler/icons-react";
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Chip } from "@/components/primitives";
+import { Chip, Select } from "@/components/primitives";
 import styles from "./NodeStyles.module.css";
 
+import { Hint } from "@/components/primitives";
 const CONDITION_TYPES = [
   { value: "feed_matches", label: "Feed Matches" },
   { value: "content_contains", label: "Content Contains" },
@@ -38,20 +40,21 @@ export const BranchNode = memo(function BranchNode({ data }: NodeProps) {
         </Chip>
         <span className={styles.nodeTitle}>Branch</span>
         {onDelete && (
-          <button className={styles.deleteBtn} onClick={onDelete}>
-            &times;
-          </button>
+          <Hint title="Delete"><button aria-label="Delete" className={styles.deleteBtn} onClick={onDelete}>
+            <IconX size={14} stroke={1.75} aria-hidden />
+          </button></Hint>
         )}
       </div>
 
       <div className={styles.nodeBody}>
         <div className={styles.fieldGroup}>
           <span className={styles.fieldLabel}>Condition</span>
-          <select
-            className={styles.select}
+          <Select
+            size="sm"
+            className="nodrag"
             value={conditionType || "content_contains"}
-            onChange={(e) =>
-              onUpdate?.({ conditionType: e.target.value, conditionConfig: {} })
+            onChange={(v) =>
+              onUpdate?.({ conditionType: v, conditionConfig: {} })
             }
           >
             {CONDITION_TYPES.map((ct) => (
@@ -59,7 +62,7 @@ export const BranchNode = memo(function BranchNode({ data }: NodeProps) {
                 {ct.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         {/* Condition-specific config */}

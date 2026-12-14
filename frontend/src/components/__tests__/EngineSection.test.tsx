@@ -92,7 +92,7 @@ describe("EngineSection", () => {
     fireEvent.click(screen.getByText("browse-jobs"));
     expect(screen.getByTestId("job-schedules")).toBeInTheDocument();
     expect(screen.queryByTestId("engine-matrix")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "← Engine" }));
+    fireEvent.click(screen.getByRole("button", { name: "Engine" }));
     expect(screen.getByTestId("engine-matrix")).toBeInTheDocument();
   });
 

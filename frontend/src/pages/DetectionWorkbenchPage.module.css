@@ -59,7 +59,7 @@
   color: var(--text-primary);
   font-size: var(--fs-md);
   outline: none;
-  font-family: monospace;
+  font-family: var(--font-ui);
 }
 
 .input:focus {
@@ -106,18 +106,7 @@
 }
 
 .select {
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  color: var(--text-primary);
-  font-size: var(--fs-md);
-  outline: none;
   min-width: 180px;
-}
-
-.select:focus {
-  border-color: var(--accent);
 }
 
 .configActions {
@@ -439,7 +428,7 @@
 }
 
 .stepPhase {
-  font-size: var(--fs-base);
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -470,7 +459,6 @@
   padding: var(--sp-3) var(--sp-4);
   background: color-mix(in srgb, var(--accent) 6%, var(--bg-tertiary));
   border-radius: var(--r-md);
-  border-left: 3px solid var(--accent);
 }
 
 .stepDetectionLabel {
@@ -491,10 +479,10 @@
 }
 
 .feasibilityBadge {
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--r-sm);
   display: inline-flex;
@@ -594,7 +582,7 @@
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
-  font-family: monospace;
+  font-family: var(--font-mono);
   word-break: break-all;
   margin-bottom: 0.375rem;
 }
@@ -610,9 +598,8 @@
   font-size: var(--fs-base);
   color: var(--text-primary);
   background: color-mix(in srgb, var(--accent) 6%, var(--bg-secondary));
-  border-left: 3px solid var(--accent);
   padding: 0.375rem 0.625rem;
-  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  border-radius: var(--r-sm);
   line-height: 1.4;
 }
 
@@ -653,10 +640,10 @@
 }
 
 .ruleTypeBadge {
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--accent) 15%, var(--bg-secondary));
@@ -701,7 +688,7 @@
 
 .ruleContent pre {
   margin: 0;
-  font-family: "Fira Code", "Cascadia Code", "JetBrains Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-md);
   line-height: 1.6;
   color: #e2e8f0;
@@ -712,7 +699,7 @@
 /* Related Intelligence */
 
 .relatedSubheading {
-  font-size: var(--fs-base);
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -775,8 +762,7 @@
   padding: var(--sp-4) var(--sp-5);
   background: color-mix(in srgb, var(--warning) 8%, var(--bg-tertiary));
   border: 1px solid color-mix(in srgb, var(--warning) 20%, var(--border));
-  border-left: 3px solid var(--warning);
-  border-radius: 0 var(--r-md) var(--r-md) 0;
+  border-radius: var(--r-md);
   font-size: var(--fs-md);
   color: var(--text-primary);
   line-height: 1.5;

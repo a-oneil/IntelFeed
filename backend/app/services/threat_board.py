@@ -541,7 +541,8 @@ SELECT m.thread_id,
        bool_or(m.role = 'origin')                                                        AS has_origin,
        count(DISTINCT m.source_key)                                                      AS outlets,
        (array_agg(DISTINCT m.source_key))[1:6]                                           AS sources,
-       (SELECT count(*) FROM story_thread_beats b WHERE b.thread_id = m.thread_id)       AS beats
+       (SELECT count(*) FROM story_thread_beats b WHERE b.thread_id = m.thread_id)       AS beats,
+       count(DISTINCT (m.published_at AT TIME ZONE 'UTC')::date)                         AS days
 FROM members m
 GROUP BY m.thread_id
 """)
@@ -1583,10 +1584,12 @@ async def build_story_rows(
     """Board rows for stories that resolved to no entity.
 
     Ranked on the same scale as everything else, with one substitution: a
-    story's unit count is its *beats* — the waves of coverage its spine
-    records — because "this has developed three times in eight days" is the
-    only claim an unnamed story can make for itself. A thread with no spine yet
-    counts as one.
+    story's unit count is the number of days in the window it was reported on,
+    because "this was in the news on five of the last fourteen days" is the
+    only claim an unnamed story can make for itself. The count of timeline
+    entries is not used: a written timeline has a handful of entries where a
+    day-grouped one has one per day, so it would move a story when its
+    timeline is written.
 
     Not every entity-less story belongs here. A funding announcement, a policy
     statement and a webinar all resolve to no actor and no malware for the
@@ -1649,7 +1652,8 @@ async def build_story_rows(
         if not (on_record or writable or in_stack):
             continue
         beats = int(lead.beats or 0) if lead is not None else 0
-        score = _rank_score(max(beats, 1), r.attention, min(on_record, STORY_TECHNIQUE_CAP))
+        days = int(lead.days or 0) if lead is not None else 0
+        score = _rank_score(max(days, 1), r.attention, min(on_record, STORY_TECHNIQUE_CAP))
         out.append(
             ThreatRow(
                 entity_type=STORY,

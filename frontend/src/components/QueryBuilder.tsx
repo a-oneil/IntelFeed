@@ -1,6 +1,9 @@
+import { IconPlus, IconX } from "@tabler/icons-react";
 import { useState, useCallback, useMemo } from "react";
+import { Select } from "@/components/primitives";
 import styles from "./QueryBuilder.module.css";
 
+import { Hint } from "@/components/primitives";
 // ── Field definitions ────────────────────────────────────
 
 interface FieldDef {
@@ -291,10 +294,11 @@ export function QueryBuilder({ onApply, currentQuery }: QueryBuilderProps) {
               </button>
 
               {/* Field selector */}
-              <select
+              <Select
                 className={styles.fieldSelect}
+                size="sm"
                 value={row.field}
-                onChange={(e) => updateRow(row.id, { field: e.target.value })}
+                onChange={(v) => updateRow(row.id, { field: v })}
               >
                 <option value="">Field...</option>
                 {groupedFields.map((group) => (
@@ -306,31 +310,33 @@ export function QueryBuilder({ onApply, currentQuery }: QueryBuilderProps) {
                     ))}
                   </optgroup>
                 ))}
-              </select>
+              </Select>
 
               {/* Operator selector */}
               {row.field && operators.length > 1 && (
-                <select
+                <Select
                   className={styles.opSelect}
+                  size="sm"
                   value={row.operator || operators[0]?.key}
-                  onChange={(e) => updateRow(row.id, { operator: e.target.value })}
+                  onChange={(v) => updateRow(row.id, { operator: v })}
                 >
                   {operators.map((op) => (
                     <option key={op.key} value={op.key}>
                       {op.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
 
               {/* Value input */}
               {row.field && (
                 <>
                   {hasEnum && !fieldDef?.freeText ? (
-                    <select
+                    <Select
                       className={styles.valueSelect}
+                      size="sm"
                       value={row.value}
-                      onChange={(e) => updateRow(row.id, { value: e.target.value })}
+                      onChange={(v) => updateRow(row.id, { value: v })}
                     >
                       <option value="">Value...</option>
                       {fieldDef!.values!.map((v) => (
@@ -338,13 +344,14 @@ export function QueryBuilder({ onApply, currentQuery }: QueryBuilderProps) {
                           {v}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   ) : hasEnum && fieldDef?.freeText ? (
                     <>
-                      <select
+                      <Select
                         className={styles.valueSelect}
+                        size="sm"
                         value={fieldDef!.values!.includes(row.value) ? row.value : ""}
-                        onChange={(e) => updateRow(row.id, { value: e.target.value })}
+                        onChange={(v) => updateRow(row.id, { value: v })}
                       >
                         <option value="">Select or type...</option>
                         {fieldDef!.values!.map((v) => (
@@ -352,7 +359,7 @@ export function QueryBuilder({ onApply, currentQuery }: QueryBuilderProps) {
                             {v}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                       <input
                         className={styles.valueInput}
                         type="text"
@@ -388,13 +395,13 @@ export function QueryBuilder({ onApply, currentQuery }: QueryBuilderProps) {
               )}
 
               {/* Remove row */}
-              <button
+              <Hint title="Remove filter"><button
                 className={styles.removeBtn}
                 onClick={() => removeRow(row.id)}
-                title="Remove filter"
+                aria-label="Remove filter"
               >
-                &times;
-              </button>
+                <IconX size={12} stroke={2} aria-hidden />
+              </button></Hint>
             </div>
           );
         })}
@@ -403,7 +410,7 @@ export function QueryBuilder({ onApply, currentQuery }: QueryBuilderProps) {
       {/* Add row + actions */}
       <div className={styles.builderFooter}>
         <button className={styles.addRowBtn} onClick={addRow}>
-          + Add Filter
+          <IconPlus size={14} stroke={2} aria-hidden /> Add Filter
         </button>
 
         <div className={styles.builderActions}>

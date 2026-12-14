@@ -63,10 +63,14 @@ function thread(overrides: Partial<StoryThread> = {}): StoryThread {
     key_entities: [{ entity_type: "threat_actor", entity_id: "a1", label: "Sandworm", count: 9 }],
     unread_count: 6,
     new_since_opened: 6,
+    unread_beats: 6,
     top_score: 7.4,
     top_entry_id: "e1",
     entry_ids: ["e1", "e2", "e3"],
     narrated_at: null,
+    is_starred: false,
+    is_bookmarked: false,
+    tags: [],
     ...overrides,
   };
 }
@@ -129,7 +133,7 @@ describe("EntryTableView thread rows", () => {
     // A thread has no single source, so Source counts them.
     expect(within(row).getByText("11 outlets")).toBeInTheDocument();
     // Signal is the best member's score, not the queue's ranking score.
-    expect(within(row).getByText("◆ 7.4")).toBeInTheDocument();
+    expect(within(row).getByText("7.4")).toBeInTheDocument();
     expect(within(row).getByText("Sandworm")).toBeInTheDocument();
     expect(within(row).getByTitle("11 outlets · 23 articles · 6 new")).toBeInTheDocument();
     expect(

@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { IconSparkles, IconVolume2 } from "@tabler/icons-react";
+import { useMemo, useRef, useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -18,13 +19,15 @@ import {
 } from "@/hooks/useDayEntities";
 import { usePlayerStore } from "@/stores/playerStore";
 import { useUIStore } from "@/stores/uiStore";
-import { useIntelStore, type EntityType } from "@/stores/intelStore";
+import type { EntityType } from "@/stores/intelStore";
 import { useTts } from "@/hooks/useTts";
 import { extractSpeechParagraphs } from "@/utils/speechPreprocess";
 import type { PluggableList } from "unified";
 import {
   remarkEntityLinks,
+  countEntityMentions,
   type RemarkEntityLink,
+  type RemarkEntityLinkOptions,
 } from "@/utils/remarkEntityLinks";
 import { ENTITY_COLOR_MAP } from "@/utils/entityTheme";
 import { EntityPopover } from "@/components/EntityPopover";
@@ -34,7 +37,9 @@ import type {
 } from "@/components/InlineEntityHighlighter";
 import { SummarySelectionMenu } from "@/components/SummarySelectionMenu";
 import { Hint } from "@/components/primitives";
+import { RowMenu } from "@/components/engine/RowMenu";
 import styles from "./DayDividerSummary.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   dayKey: string;          // "YYYY-MM-DD"
@@ -48,7 +53,7 @@ type MetaLink = { label: string; url: string };
 
 /** Match the entity profile routes the remark plugin emits. The popover lookup and per-type styling both key off these. group 2 = entity slug. */
 const ENTITY_HREF_RE =
-  /^\/(intelligence|workbench)\/(actor|malware|cve|ttp|vendor|product|country|sector|tool|mitigation)\//;
+  /^\/(intelligence|workbench)\/(threat_actor|actor|malware|cve|ttp|vendor|product|country|sector|tool|mitigation)\//;
 
 function entityTypeFromHref(href: string | undefined): string | null {
   if (!href) return null;
@@ -151,6 +156,69 @@ function dayWindowIso(dayKey: string): { since: string; before: string } | null 
   return { since: start.toISOString(), before: end.toISOString() };
 }
 
+/** Inline highlighting: underline only the first mention of each entity, and never countries. Every mention, countries included, is listed and counted in the entity column beside the text. */
+const INLINE_LINK_OPTIONS: RemarkEntityLinkOptions = {
+  firstMentionOnly: true,
+  skipTypes: ["country"],
+};
+
+/** Groups of the "In this summary" column, in display order. Keys are HighlightEntity types. */
+const RAIL_GROUPS: { type: string; label: string }[] = [
+  { type: "cve", label: "Vulnerabilities" },
+  { type: "threat_actor", label: "Threat actors" },
+  { type: "malware", label: "Malware" },
+  { type: "tool", label: "Tools" },
+  { type: "ttp", label: "Techniques" },
+  { type: "vendor", label: "Vendors" },
+  { type: "product", label: "Products" },
+  { type: "mitigation", label: "Mitigations" },
+  { type: "country", label: "Countries" },
+];
+
+type RailItem = { href: string; entity: HighlightEntity; count: number; label: string };
+type SummarySection = { title: string; slug: string; count: number };
+
+function slugify(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+function isTldrHeading(s: string): boolean {
+  return /^tl;?\s*dr$/i.test(s.trim());
+}
+
+/** Plain text of a hast node (react-markdown passes `node` to component overrides). */
+function hastText(node: unknown): string {
+  if (!node || typeof node !== "object") return "";
+  const n = node as { type?: string; value?: string; children?: unknown[] };
+  if (n.type === "text") return n.value ?? "";
+  return (n.children ?? []).map(hastText).join("");
+}
+
+/** The summary's `## ` sections after the TL;DR, each with a count: its `### ` subsections, else its list items, else its paragraphs. */
+function summarySections(summary: string): SummarySection[] {
+  const out: SummarySection[] = [];
+  const blocks = summary.split(/^##\s+/m).slice(1);
+  for (const block of blocks) {
+    const nl = block.indexOf("\n");
+    const title = (nl === -1 ? block : block.slice(0, nl)).trim();
+    if (!title || isTldrHeading(title)) continue;
+    const body = nl === -1 ? "" : block.slice(nl + 1);
+    const h3 = (body.match(/^###\s+/gm) ?? []).length;
+    const items = (body.match(/^\s*(?:[-*]|\d+\.)\s+/gm) ?? []).length;
+    const paras = body.split(/\n\s*\n/).filter((p) => p.trim() && !/^\s*-{3,}\s*$/.test(p)).length;
+    out.push({ title, slug: slugify(title), count: h3 || items || paras });
+  }
+  return out;
+}
+
+function wordCount(summary: string): number {
+  return summary
+    .replace(/\]\([^)]*\)/g, "]")
+    .replace(/[#*_>`[\]|]/g, " ")
+    .split(/\s+/)
+    .filter((w) => /\w/.test(w)).length;
+}
+
 /** Slice the summary down to its TL;DR section (everything before the second top-level `## ` heading). If the model didn't structure with sections, the whole summary is returned. */
 function tldrOnly(summary: string): string {
   const lines = summary.split("\n");
@@ -185,7 +253,7 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
   const tts = useTts();
   const speechSupported =
     typeof window !== "undefined" && "speechSynthesis" in window;
-  const readAloudAvailable = readAloudEngine === "piper" || speechSupported;
+  const readAloudAvailable = readAloudEngine === "server" || speechSupported;
   const fullBodyRef = useRef<HTMLDivElement>(null);
   // Visible, entity-highlighted body — the selection-menu scopes to this element so highlighting text raises the same create-note/entity menu as the reader.
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -210,8 +278,8 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
         feedTitle: "IntelFeed Daily Summary",
         paragraphs,
       });
-    if (readAloudEngine === "piper") {
-      // Text is resolved server-side from the cached summary (matches the morning pre-generation); pass the same filters used to fetch it. Falls back to the browser voice (reading the rendered paragraphs) if Piper is unavailable.
+    if (readAloudEngine === "server") {
+      // Text is resolved server-side from the cached summary (matches the morning pre-generation); pass the same filters used to fetch it. Falls back to the browser voice (reading the rendered paragraphs) if server read-aloud is unavailable.
       const ok = await tts.start({
         source: "summary",
         id: dayKey,
@@ -340,14 +408,41 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
 
   // IMPORTANT: pass as [plugin, options] tuple — not remarkEntityLinks(linkEntities). The latter returns the transformer, and unified then treats the transformer itself as the plugin, calls it with undefined as args, and never registers a real transformer — so `tree` ends up undefined inside our walker.
   const remarkPlugins = useMemo<PluggableList>(
-    () => [remarkGfm, [remarkEntityLinks, linkEntities]],
+    () => [remarkGfm, [remarkEntityLinks, linkEntities, INLINE_LINK_OPTIONS]],
     [linkEntities],
   );
+
+  const summaryText = cached?.summary ?? "";
+
+  // "In this summary": every entity the summary mentions, grouped by type, with how often it is mentioned. Counted with the plugin's own matching rules, so the list agrees with what gets underlined.
+  const railGroups = useMemo(() => {
+    if (!summaryText || entityByHref.size === 0) return [];
+    const counts = countEntityMentions(summaryText, linkEntities);
+    const byType = new Map<string, RailItem[]>();
+    for (const [href, count] of counts) {
+      const entity = entityByHref.get(href);
+      if (!entity) continue;
+      const label = entity.type === "ttp" ? entity.ttpMeta?.technique_name || entity.value : entity.value;
+      const list = byType.get(entity.type) ?? [];
+      list.push({ href, entity, count, label });
+      byType.set(entity.type, list);
+    }
+    return RAIL_GROUPS.flatMap((g) => {
+      const items = byType.get(g.type);
+      if (!items?.length) return [];
+      items.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+      return [{ ...g, items, total: items.reduce((n, it) => n + it.count, 0) }];
+    });
+  }, [summaryText, linkEntities, entityByHref]);
+
+  const sections = useMemo(() => summarySections(summaryText), [summaryText]);
+  const words = useMemo(() => wordCount(summaryText), [summaryText]);
+  const [countriesOpen, setCountriesOpen] = useState(false);
 
   // Hover popover state — driven by the entity anchors the remark plugin emits. Opening on a 300ms hover-in delay (matching the reader) and closing on outside-click / Escape (handled inside EntityPopover) means we never touch react-markdown's DOM, so React reconciliation stays intact.
   const [popover, setPopover] = useState<{ entity: HighlightEntity; x: number; y: number } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
 
   const openPopoverFor = (href: string | undefined, el: HTMLElement) => {
     if (!href) return;
@@ -386,115 +481,109 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
     if (dayCount < 2) return null; // a single article doesn't need a day summary
     return (
       <div className={styles.row}>
-        <button
-          type="button"
-          className={styles.generateBtn}
-          disabled={isGenerating}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleGenerate(false);
-          }}
-          title={isGenerating ? "Summarizing…" : `Summarize ${label === "Today" ? "today's" : "this day's"} articles with AI`}
-          aria-label={isGenerating ? "Summarizing…" : "Summarize day"}
-        >
-          {isGenerating ? (
-            <span className={styles.spinner} aria-hidden />
-          ) : (
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-              <path d="M8 1.5l1.2 3.3L12.5 6l-3.3 1.2L8 10.5l-1.2-3.3L3.5 6l3.3-1.2L8 1.5z" />
-              <path d="M13 9l.6 1.7L15.3 11l-1.7.6L13 13.3l-.6-1.7L10.7 11l1.7-.6L13 9z" />
-            </svg>
-          )}
-          {/* The text label stays next to the icon: an icon alone reads as decoration, and this button is how visitors discover the feature. */}
-          <span className={styles.generateLabel}>
-            {isGenerating ? "Summarizing…" : label === "Today" ? "Summarize today" : "Summarize day"}
-          </span>
-        </button>
+        <Hint title={isGenerating ? "Summarizing…" : `Summarize ${label === "Today" ? "today's" : "this day's"} articles with AI`}>
+          <button
+            type="button"
+            className={styles.generateBtn}
+            disabled={isGenerating}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleGenerate(false);
+            }}
+            aria-label={isGenerating ? "Summarizing…" : "Summarize day"}
+          >
+            {isGenerating ? (
+              <span className={styles.spinner} aria-hidden />
+            ) : (
+              <IconSparkles stroke={1.75} aria-hidden />
+            )}
+            {/* The text label stays next to the icon: an icon alone reads as decoration, and this button is how visitors discover the feature. */}
+            <span className={styles.generateLabel}>
+              {isGenerating ? "Summarizing…" : label === "Today" ? "Summarize today" : "Summarize day"}
+            </span>
+          </button>
+        </Hint>
         {errorMessage && <span className={styles.error}>{errorMessage}</span>}
       </div>
     );
   }
 
+  const hasMore = tldrOnly(summary).length < summary.trim().length;
+  const minutes = Math.max(1, Math.round(words / 230));
+  const sectionId = (slug: string) => `day-summary-${dayKey}-${slug}`;
+
+  // Shared by entity mentions in the text and entries in the entity column: hover opens the profile popover (300ms, as in the reader), click opens the profile.
+  const entityAnchorProps = (href: string) => ({
+    onMouseEnter: (e: MouseEvent<HTMLElement>) => {
+      const el = e.currentTarget;
+      if (hoverTimer.current) clearTimeout(hoverTimer.current);
+      hoverTimer.current = setTimeout(() => openPopoverFor(href, el), 300);
+    },
+    onMouseLeave: () => {
+      if (hoverTimer.current) {
+        clearTimeout(hoverTimer.current);
+        hoverTimer.current = null;
+      }
+    },
+    onClick: (e: MouseEvent<HTMLAnchorElement>) => {
+      e.stopPropagation();
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      navigate(href);
+    },
+  });
+
+  const showRail = showFull;
+
   return (
     <div className={styles.panel}>
-      <div className={styles.panelHeader}>
-        <Hint
-          title="Day summary"
-          body="An AI summary of the day's articles, written from the article text."
-          aside="Hover a name to see that entity's profile."
-        >
-          <span className={styles.panelLabel}>AI summary</span>
-        </Hint>
-        <button
-          type="button"
-          className={styles.linkBtn}
-          onClick={(e) => {
-            e.stopPropagation();
-            setShowFull((v) => !v);
-          }}
-        >
-          {showFull ? "Collapse" : "Expand"}
-        </button>
-        {readAloudAvailable && (
-          <button
-            type="button"
-            className={styles.linkBtn}
-            aria-pressed={isSpeaking}
-            onClick={(e) => {
-              e.stopPropagation();
-              void handleListen();
-            }}
-            title={isSpeaking ? "Stop reading" : "Read this summary aloud"}
-          >
-            {isSpeaking ? "Stop" : tts.isPreparing ? "Generating…" : "Listen"}
-          </button>
-        )}
-        <button
-          type="button"
-          className={styles.linkBtn}
-          disabled={isGenerating}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleGenerate(true);
-          }}
-          title="Regenerate (uses tokens)"
-        >
-          {isGenerating ? "Regenerating…" : "Regenerate"}
-        </button>
-      </div>
+      {isGenerating && <div className={styles.panelMeta}>Regenerating…</div>}
       {/* Offscreen full-summary render — extraction source for read-aloud so we speak the whole summary even when the visible body shows only the TL;DR. */}
       <div ref={fullBodyRef} aria-hidden style={{ display: "none" }}>
         <Markdown remarkPlugins={remarkPlugins}>{summary}</Markdown>
       </div>
-      <div ref={bodyRef} className={`${styles.body} ${showFull ? styles.bodyExpanded : ""}`} data-untrusted-content="">
-        <Markdown
-          remarkPlugins={remarkPlugins}
-          components={{
-            a: ({ href, children, ...rest }) => {
-              const entityType = entityTypeFromHref(href);
-              if (entityType) {
-                // Entity mention — styled underline + hover popover (the same popover the entry reader shows), and click still navigates.
+      <div className={styles.columns}>
+        <div ref={bodyRef} className={styles.body} data-untrusted-content="">
+          <Markdown
+            remarkPlugins={remarkPlugins}
+            components={{
+              h2: ({ node, children, ...rest }) => {
+                const text = hastText(node);
+                // The panel label already says what this is; a "TL;DR" heading above the first paragraph repeats it.
+                if (isTldrHeading(text)) return null;
+                return (
+                  <h2 {...rest} id={sectionId(slugify(text))}>
+                    {children}
+                  </h2>
+                );
+              },
+              a: ({ href, children, ...rest }) => {
+                const entityType = entityTypeFromHref(href);
+                if (entityType && href) {
+                  const color = ENTITY_COLOR_MAP[entityType];
+                  return (
+                    <a
+                      {...rest}
+                      href={href}
+                      className={styles.entityLink}
+                      style={color ? { textDecorationColor: `color-mix(in srgb, ${color} 80%, transparent)` } : undefined}
+                      {...entityAnchorProps(href)}
+                    >
+                      {children}
+                    </a>
+                  );
+                }
+                const isInternal = !!href && href.startsWith("/") && !href.startsWith("//");
                 return (
                   <a
                     {...rest}
                     href={href}
-                    className={styles.entityLink}
-                    style={{ borderBottomColor: ENTITY_COLOR_MAP[entityType] || "currentColor" }}
-                    onMouseEnter={(e) => {
-                      const el = e.currentTarget;
-                      if (hoverTimer.current) clearTimeout(hoverTimer.current);
-                      hoverTimer.current = setTimeout(() => openPopoverFor(href, el), 300);
-                    }}
-                    onMouseLeave={() => {
-                      if (hoverTimer.current) {
-                        clearTimeout(hoverTimer.current);
-                        hoverTimer.current = null;
-                      }
-                    }}
+                    target={isInternal ? undefined : "_blank"}
+                    rel={isInternal ? undefined : "noopener noreferrer"}
+                    className={styles.articleLink}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                      if (href) {
+                      if (isInternal && href) {
                         e.preventDefault();
                         navigate(href);
                       }
@@ -503,32 +592,129 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
                     {children}
                   </a>
                 );
-              }
-              const isInternal = !!href && href.startsWith("/") && !href.startsWith("//");
-              return (
-                <a
-                  {...rest}
-                  href={href}
-                  target={isInternal ? undefined : "_blank"}
-                  rel={isInternal ? undefined : "noopener noreferrer"}
-                  className={styles.articleLink}
+              },
+            }}
+          >
+            {showFull ? summary : tldrOnly(summary)}
+          </Markdown>
+        </div>
+        {showRail && (
+          <aside className={styles.rail} aria-label="In this summary">
+            <div className={styles.railActions}>
+              <button
+                type="button"
+                className={styles.headerBtn}
+                aria-expanded={true}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowFull(false);
+                }}
+              >
+                Close
+              </button>
+              {readAloudAvailable && (
+                <button
+                  type="button"
+                  className={styles.headerBtn}
+                  aria-pressed={isSpeaking}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (isInternal && href) {
-                      e.preventDefault();
-                      navigate(href);
-                    }
+                    void handleListen();
                   }}
                 >
-                  {children}
-                </a>
-              );
-            },
-          }}
-        >
-          {showFull ? summary : tldrOnly(summary)}
-        </Markdown>
+                  <IconVolume2 stroke={1.75} aria-hidden />
+                  {isSpeaking ? "Stop" : tts.isPreparing ? "Generating…" : "Listen"}
+                </button>
+              )}
+              <RowMenu
+                name="AI summary"
+                disabled={isGenerating}
+                items={[{ label: "Regenerate (uses tokens)", onClick: () => handleGenerate(true) }]}
+              />
+            </div>
+            {sections.length > 0 && (
+              <nav className={styles.railSections} aria-label="Summary sections">
+                <div className={styles.railGroupLabel}>Sections</div>
+                {sections.map((sec) => (
+                  <button
+                    key={sec.slug}
+                    type="button"
+                    className={styles.railSection}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      document.getElementById(sectionId(sec.slug))?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                  >
+                    {sec.title} · {sec.count}
+                  </button>
+                ))}
+              </nav>
+            )}
+            {railGroups.length > 0 && (
+              <>
+                <div className={styles.railTitle}>In this summary</div>
+                <div className={styles.railHint}>Count is how often each one is mentioned.</div>
+                {railGroups.map((g) => {
+                  const collapsible = g.type === "country" && g.items.length > 1;
+                  return (
+                    <div key={g.type} className={styles.railGroup}>
+                      <div className={styles.railGroupLabel}>{g.label}</div>
+                      {collapsible && !countriesOpen ? (
+                        <button
+                          type="button"
+                          className={styles.railItem}
+                          aria-expanded={false}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCountriesOpen(true);
+                          }}
+                        >
+                          <span className={styles.railDot} style={{ background: ENTITY_COLOR_MAP.country }} aria-hidden />
+                          <span className={styles.railName}>{g.items.length} countries</span>
+                          <span className={styles.railCount}>{g.total}</span>
+                        </button>
+                      ) : (
+                        g.items.map((it) => {
+                          const slug = entityTypeFromHref(it.href);
+                          const cve = it.entity.cveMeta;
+                          return (
+                            <a key={it.href} href={it.href} className={styles.railItem} {...entityAnchorProps(it.href)}>
+                              <span
+                                className={styles.railDot}
+                                style={{ background: (slug && ENTITY_COLOR_MAP[slug]) || "currentColor" }}
+                                aria-hidden
+                              />
+                              <span className={styles.railName}>{it.label}</span>
+                              {cve?.is_kev && <span className={styles.railKev}>KEV</span>}
+                              <span className={styles.railCount}>{it.count}</span>
+                            </a>
+                          );
+                        })
+                      )}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+          </aside>
+        )}
       </div>
+      {hasMore && !showFull && (
+        <div className={styles.panelFooter}>
+          <button
+            type="button"
+            className={styles.footerBtn}
+            aria-expanded={false}
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowFull(true);
+            }}
+          >
+            <span className={styles.nowrap}>Read the full summary ·</span>{" "}
+            <span className={styles.nowrap}>about {minutes} min</span>
+          </button>
+        </div>
+      )}
       {errorMessage && <div className={styles.error}>{errorMessage}</div>}
       {popover && (
         <EntityPopover
@@ -539,8 +725,7 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
           onNavigate={() => {
             const { entity } = popover;
             setPopover(null);
-            selectEntity(entity.type as EntityType, entity.id, entity.value);
-            navigate("/workbench/explore");
+            openEntityPanel(entity.type as EntityType, entity.id, entity.value);
           }}
         />
       )}

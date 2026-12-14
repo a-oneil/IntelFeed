@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import SystemSettings from "@/components/SystemSettings";
 import { usePipelineOverview } from "@/hooks/useEngine";
 
@@ -7,6 +8,7 @@ import { ScoreStageConfig } from "./ScoreStageConfig";
 import { CorrelationTuningPanel } from "./WorkbenchAdminPanel";
 import styles from "./StagePanel.module.css";
 
+import { Hint } from "@/components/primitives";
 const KIND_LABELS: Record<string, string> = {
   inline: "in fetch",
   pre: "pre-process",
@@ -43,9 +45,11 @@ export function StagePanel({
             View {stage.replace(/_/g, " ")} runs below ↓
           </button>
         )}
-        <button type="button" className={styles.close} onClick={onClose} title="Close stage settings">
-          ✕
-        </button>
+        <Hint title="Close stage settings">
+          <button type="button" className={styles.close} onClick={onClose} aria-label="Close stage settings">
+            <IconX size={14} stroke={1.75} aria-hidden />
+          </button>
+        </Hint>
       </div>
       <div className={styles.body}>
         {stage === "extract" && (

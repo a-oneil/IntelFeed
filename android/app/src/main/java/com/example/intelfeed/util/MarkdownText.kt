@@ -21,6 +21,16 @@ object MarkdownText {
     private val LIST_ITEM = Regex("^(\\s*)([-*+]|\\d{1,3}[.)])\\s+(.*)$")
     private const val ESCAPABLE = "\\`*_{}[]()#+-.!~>|"
 
+    /** The markdown as plain text (headings, emphasis and link syntax dropped), for previews such as a note card. */
+    fun toPlainText(markdown: String): String = parse(markdown).mapNotNull { block ->
+        when (block) {
+            is ArticleHtml.Paragraph -> block.text.text
+            is ArticleHtml.ListItem -> (if (block.marker.isNotEmpty()) "${block.marker} " else "") + block.text.text
+            is ArticleHtml.Code -> block.text
+            else -> null
+        }
+    }.filter { it.isNotBlank() }.joinToString("\n")
+
     fun parse(markdown: String, baseUrl: String? = null): List<Block> {
         val blocks = mutableListOf<Block>()
         val paragraph = mutableListOf<String>()

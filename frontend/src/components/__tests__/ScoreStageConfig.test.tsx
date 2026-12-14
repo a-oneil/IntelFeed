@@ -88,7 +88,7 @@ describe("ScoreStageConfig", () => {
     expect(screen.getByText("APT29")).toBeInTheDocument();
     expect(screen.getByText("LockBit")).toBeInTheDocument();
     expect(screen.getByText("mute")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Remove")[0]);
+    fireEvent.click(screen.getAllByLabelText("Remove")[0]);
     expect(deleteMutate).toHaveBeenCalledWith({ entity_type: "threat_actor", entity_id: "a1" });
   });
 

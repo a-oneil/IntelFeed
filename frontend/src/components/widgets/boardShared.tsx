@@ -3,6 +3,7 @@
  *
  * No chart library: everything is inline SVG or CSS, matching the other widgets. Series colors come from an ordering validated for color vision deficiency (CVD) against the card surface (#161b22); the raw --rgroup-* theme hues fail adjacent-pair colorblind separation when stacked.
  */
+import { IconCaretDownFilled, IconCaretUpFilled } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import styles from "./widgets.module.css";
 
@@ -55,7 +56,7 @@ export function DeltaText({
   const good = goodWhenDown ? !up : up;
   return (
     <span className={good ? styles.deltaUp : styles.deltaDown}>
-      {up ? "▲" : "▼"} {Math.abs(rounded)}
+      {up ? <IconCaretUpFilled size={14} aria-hidden /> : <IconCaretDownFilled size={14} aria-hidden />} {Math.abs(rounded)}
       {suffix}
     </span>
   );

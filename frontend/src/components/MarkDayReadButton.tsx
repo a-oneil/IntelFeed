@@ -1,6 +1,8 @@
+import { IconCheck } from "@tabler/icons-react";
 import { useMarkAllRead } from "@/hooks/useEntries";
 import styles from "./MarkDayReadButton.module.css";
 
+import { Hint } from "@/components/primitives";
 interface Props {
   dayKey: string;
   dayCount: number;
@@ -22,31 +24,30 @@ export function MarkDayReadButton({ dayKey, dayCount, feedId, categoryId }: Prop
   if (dayCount < 1) return null;
 
   return (
-    <button
-      type="button"
-      className={styles.btn}
-      disabled={markAllRead.isPending}
-      onClick={(e) => {
-        e.stopPropagation();
-        const win = dayWindowIso(dayKey);
-        if (!win) return;
-        markAllRead.mutate({
-          feed_id: feedId,
-          category_id: categoryId,
-          since: win.since,
-          before: win.before,
-        });
-      }}
-      title={markAllRead.isPending ? "Marking…" : "Mark all entries for this day as read"}
-      aria-label={markAllRead.isPending ? "Marking…" : "Mark all entries for this day as read"}
-    >
-      {markAllRead.isPending ? (
-        <span className={styles.spinner} aria-hidden />
-      ) : (
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M3 8.5l3 3 7-7" />
-        </svg>
-      )}
-    </button>
+    <Hint title={markAllRead.isPending ? "Marking…" : "Mark all entries for this day as read"}>
+      <button
+        type="button"
+        className={styles.btn}
+        disabled={markAllRead.isPending}
+        onClick={(e) => {
+          e.stopPropagation();
+          const win = dayWindowIso(dayKey);
+          if (!win) return;
+          markAllRead.mutate({
+            feed_id: feedId,
+            category_id: categoryId,
+            since: win.since,
+            before: win.before,
+          });
+        }}
+        aria-label={markAllRead.isPending ? "Marking…" : "Mark all entries for this day as read"}
+      >
+        {markAllRead.isPending ? (
+          <span className={styles.spinner} aria-hidden />
+        ) : (
+          <IconCheck stroke={1.75} aria-hidden />
+        )}
+      </button>
+    </Hint>
   );
 }

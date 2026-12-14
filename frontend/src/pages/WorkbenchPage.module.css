@@ -81,9 +81,9 @@
   border-bottom: 2px solid var(--border);
   color: var(--text-muted);
   font-weight: 600;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
   white-space: nowrap;
   position: sticky;
   top: 0;
@@ -387,6 +387,10 @@
 }
 
 /* Toolbar buttons */
+.tableControlsSlot {
+  display: contents;
+}
+
 .btn {
   padding: 6px 14px;
   border: 1px solid var(--border);
@@ -528,22 +532,6 @@
   cursor: pointer;
 }
 
-/* Filter select (shared) */
-.filterSelect {
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: var(--fs-md);
-  outline: none;
-  cursor: pointer;
-}
-
-.filterSelect:focus {
-  border-color: var(--accent);
-}
-
 /* Coverage Summary */
 .coverageSummary {
   display: flex;
@@ -624,7 +612,7 @@
   font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 
@@ -656,21 +644,6 @@
 }
 
 .formTextarea:focus {
-  border-color: var(--accent);
-}
-
-.formSelect {
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: var(--fs-md);
-  outline: none;
-  cursor: pointer;
-}
-
-.formSelect:focus {
   border-color: var(--accent);
 }
 
@@ -763,10 +736,10 @@
 }
 
 .matchListTitle {
-  font-size: var(--fs-base);
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 
@@ -904,10 +877,10 @@
 }
 
 .reqPriorityBadge {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
 }
 
 .reqSection {
@@ -1091,10 +1064,10 @@
 }
 
 .eventBadge {
-  font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.05em;
   margin-right: 6px;
 }
 
@@ -1132,7 +1105,7 @@
 /* MITRE ID badge */
 /* Rendered as a <Chip tone="toned" tint="var(--entity-ttp)">. The toned fill is color-mix(tint 12%), so it follows the token instead of a hardcoded rgba() copy of it. Only the monospace font is local. */
 .mitreId {
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 /* Exploit availability badges. The three colored states are <Chip tone="toned"> tints with literal colors, because exploit availability is its own axis, not the --severity-* ramp. Only the neutral state keeps a class, for its muted text; the selector is doubled because Chip's base class sets `color` too. */
@@ -1146,8 +1119,8 @@
   padding: 1px 5px;
   border-radius: var(--r-sm);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
-  font-weight: 500;
+  letter-spacing: 0.05em;
+  font-weight: 700;
   background: var(--bg-tertiary);
   color: var(--text-muted);
 }
@@ -1507,10 +1480,10 @@
 .reqMatchRelevance {
   padding: 1px 5px;
   border-radius: var(--r-sm);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
   background: var(--bg-tertiary);
 }
 
@@ -1538,9 +1511,9 @@
 
 .reqEntityChipType {
   font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   color: var(--text-muted);
 }
 
@@ -1637,7 +1610,7 @@
   border-bottom: 1px solid var(--border-color);
 }
 
-.reqFulfillForm select {
+.reqFulfillForm [data-select] {
   flex: 1;
   min-width: 0;
 }
@@ -1669,7 +1642,7 @@
   color: var(--text-secondary);
   font-size: var(--fs-lg);
   font-weight: 700;
-  letter-spacing: 1px;
+  letter-spacing: 0.06em;
   line-height: 1;
   cursor: pointer;
   flex-shrink: 0;
@@ -1721,6 +1694,13 @@
   overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--bg-primary);
+}
+
+/* The drag handle beside this pane draws the edge line; a border here as well sat 2px from it as a double line. The handle is hidden on phones, so the border stays there. */
+@media (min-width: 768px) {
+  .dockedReader {
+    border-left: none;
+  }
 }
 
 /* Must follow .dockedReader: same specificity, so source order decides whether the pane fills the row or shrink-wraps its content. */

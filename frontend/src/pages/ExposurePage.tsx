@@ -1,4 +1,4 @@
-import { IconFlame } from "@tabler/icons-react";
+import { IconArrowRight, IconCheck, IconFlame, IconPlus, IconSearch, IconX } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -121,7 +121,7 @@ export function VulnView({ data, onFollow }: { data: StackExposureResponse; onFo
           exploited and trending vulnerabilities in them are listed here.
         </p>
         <button className={styles.emptyCta} onClick={onFollow}>
-          Follow a vendor →
+          Follow a vendor <IconArrowRight size={14} stroke={2} aria-hidden />
         </button>
       </div>
     );
@@ -142,7 +142,7 @@ export function VulnView({ data, onFollow }: { data: StackExposureResponse; onFo
           </span>
         ))}
         <button className={styles.addChip} onClick={onFollow}>
-          + follow a vendor
+          <IconPlus size={14} stroke={2} aria-hidden /> follow a vendor
         </button>
       </div>
 
@@ -169,11 +169,11 @@ export function VulnView({ data, onFollow }: { data: StackExposureResponse; onFo
           <span className={styles.tileSub}>gap in the rule library</span>
         </button>
         <button className={styles.tile} onClick={() => setSort("trending")} disabled={!trending}>
-          <span className={styles.tileNum} style={{ fontSize: "18px", marginTop: "3px" }}>
+          <span className={styles.tileNum} style={{ fontSize: "var(--fs-lg)", marginTop: "3px" }}>
             {trending?.cve_id ?? "—"}
           </span>
           <span className={styles.tileLabel}>Trending now</span>
-          <span className={styles.tileSub}><IconFlame size="1em" stroke={1.75} aria-hidden /> {trending?.entry_count ?? 0} mentions</span>
+          <span className={styles.tileSub}><IconFlame size={12} stroke={2} aria-hidden /> {trending?.entry_count ?? 0} mentions</span>
         </button>
       </div>
 
@@ -208,7 +208,7 @@ export function VulnView({ data, onFollow }: { data: StackExposureResponse; onFo
               aria-selected={sort === s}
               onClick={() => setSort(s)}
             >
-              {s === "new" ? "Newest" : s === "trending" ? <><IconFlame size="1em" stroke={1.75} aria-hidden /> Trending</> : "EPSS"}
+              {s === "new" ? "Newest" : s === "trending" ? <><IconFlame size={14} stroke={1.75} aria-hidden /> Trending</> : "EPSS"}
             </button>
           ))}
         </div>
@@ -268,7 +268,7 @@ export function VulnView({ data, onFollow }: { data: StackExposureResponse; onFo
                     </div>
                     {i.entry_count > 0 && (
                       <span className={`${styles.trend} ${i.entry_count >= 40 ? styles.trendHot : ""}`}>
-                        {i.entry_count >= 40 && <><IconFlame size="1em" stroke={1.75} aria-hidden />{" "}</>}
+                        {i.entry_count >= 40 && <><IconFlame size={12} stroke={2} aria-hidden />{" "}</>}
                         {i.entry_count} mentions
                       </span>
                     )}
@@ -285,13 +285,13 @@ export function VulnView({ data, onFollow }: { data: StackExposureResponse; onFo
                       className={styles.draftBtn}
                       onClick={() => navigate(`/workbench/cve/${encodeURIComponent(i.cve_id)}`)}
                     >
-                      Write →
+                      Write <IconArrowRight size={14} stroke={2} aria-hidden />
                     </button>
                   ) : i.posture === "defended" ? (
-                    <span className={styles.covered}>✓ covered</span>
+                    <span className={styles.covered}><IconCheck size={12} stroke={2} aria-hidden /> covered</span>
                   ) : i.posture === "blind" ? (
                     <span className={styles.coveredWeak}>
-                      ✓ rule exists
+                      <IconCheck size={12} stroke={2} aria-hidden /> rule exists
                       {i.missing_data_sources.length > 0 && (
                         <span className={styles.need}>needs {i.missing_data_sources.join(", ")}</span>
                       )}
@@ -375,7 +375,7 @@ export function FollowView({ data }: { data: StackExposureResponse }) {
         </p>
         <div className={styles.sbox}>
           <span className={styles.mono} style={{ color: "var(--text-muted)" }}>
-            ⌕
+            <IconSearch size={14} stroke={1.75} aria-hidden />
           </span>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search vendors or products…" aria-label="Search vendors" />
         </div>
@@ -395,7 +395,7 @@ export function FollowView({ data }: { data: StackExposureResponse }) {
                 disabled={following}
                 onClick={() => follow(r)}
               >
-                {following ? "✓ following" : "+ follow"}
+                {following ? <><IconCheck size={12} stroke={2} aria-hidden />{" following"}</> : <><IconPlus size={12} stroke={2} aria-hidden />{" follow"}</>}
               </button>
             </div>
           );
@@ -434,7 +434,7 @@ export function FollowView({ data }: { data: StackExposureResponse }) {
                 aria-label={`Unfollow ${row.entity_name}`}
                 onClick={() => unfollow(row.entity_type, row.entity_id, row.entity_name ?? "vendor")}
               >
-                ×
+                <IconX size={14} stroke={1.75} aria-hidden />
               </button>
             </div>
           );

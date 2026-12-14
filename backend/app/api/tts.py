@@ -1,4 +1,4 @@
-"""Server-side read-aloud (Piper TTS) endpoints.
+"""Server-side read-aloud (Google Gemini TTS) endpoints.
 
 - POST /api/tts/prepare  — enqueue/lookup synthesis for an entry, daily summary or entity.
 - GET  /api/tts/file/{cache_key}.mp3 — stream a generated MP3 (JWT via header or ?token=).
@@ -16,7 +16,6 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.core.exceptions import AppError
 from app.core.public_access import bearer_credential
 from app.core.security import (
@@ -118,8 +117,7 @@ async def prepare_tts(
     db: AsyncSession = Depends(get_db),
 ):
     """Enqueue (or look up cached) read-aloud audio; poll GET /file when ready."""
-    if not settings.tts_enabled:
-        raise AppError(code="tts_disabled", message="Server-side read-aloud is disabled.", status_code=503)
+    await tts.require_config(db)
 
     if body.source == "entry":
         _, text = await _entry_speech_text(db, body.id)
@@ -207,8 +205,11 @@ async def existing_tts(
     This is what a visitor's player asks: POST /prepare would synthesize on a
     miss, which visitors may not cause. 404 when no audio has been made.
     """
-    if not settings.tts_enabled:
-        raise AppError(code="tts_disabled", message="Server-side read-aloud is disabled.", status_code=503)
+    cfg = await tts.load_config(db)
+    if cfg is None:
+        # Nothing can have been made for a voice that isn't set up; to a visitor
+        # that is the same answer as "not made yet".
+        raise AppError(code="tts_not_found", message="No audio for this item yet.", status_code=404)
     if source == "entry":
         _, text = await _entry_speech_text(db, id)
         ref_id = id
@@ -217,7 +218,7 @@ async def existing_tts(
         ref_id = f"{entity_type}:{id}"
     else:
         raise AppError(code="invalid_source", message="Unknown TTS source.", status_code=400)
-    cache_key = tts.compute_cache_key(source, ref_id, text, settings.piper_voice)
+    cache_key = tts.compute_cache_key(source, ref_id, tts.speech_text(text), cfg.voice_id)
     status_row = await tts.get_status(db, cache_key)
     if status_row is None or status_row["status"] != "ready" or not tts.audio_path(cache_key).is_file():
         raise AppError(code="tts_not_found", message="No audio for this item yet.", status_code=404)

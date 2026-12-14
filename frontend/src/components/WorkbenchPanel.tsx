@@ -1,16 +1,13 @@
-import { useState, useCallback, useEffect } from "react";
-import { currentReadingPrefs } from "@/hooks/useReadingPrefs";
-import { defaultRuleTypes } from "@/utils/queryLanguage";
+import { IconCheck, IconChevronDown, IconChevronUp, IconCopy, IconPin, IconTarget } from "@tabler/icons-react";
+import { useState, useCallback, useEffect, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { useUIStore } from "@/stores/uiStore";
-import { Chip } from "@/components/primitives";
+import { Chip, Hint } from "@/components/primitives";
 import { severityChipColors } from "@/utils/severity";
 import type { TTP, CVE, Country, EntrySector, ThreatActor, MalwareFamily, Mitigation, OffensiveTool, Vendor, Product, DetectionRule, DetectionRuleListItem, ExtractionStatus, GraphNode, GraphEdge, ObservableEntryPayload } from "@/api/types";
 import {
   useEntryURLs,
   useEntryTTPs,
-  useEntryKillChain,
   useEntryArticleMetadata,
   useEntryCVEs,
   useEntryCountries,
@@ -29,7 +26,6 @@ import {
   useEntryVendors,
   useEntryProducts,
   useEntryObservables,
-  useGenerateDetectionRules,
   useDetectionRules,
   useDetectionRule,
   useUpdateDetectionRule,
@@ -38,24 +34,23 @@ import {
   useAutolinkEntry,
 } from "@/hooks/useIntelligence";
 import { useEntryInsights } from "@/hooks/useAnalytics";
-import { getPivotLinks } from "@/utils/pivotLinks";
 import { defangObservable, stixBundle } from "@/utils/observables";
 import { toast } from "sonner";
 import { useEntryGraph } from "@/hooks/useCorrelation";
 import { useDetectGlossaryTerms } from "@/hooks/useGlossary";
 import type { GlossaryMatch } from "@/api/types";
 import { useIntelStore } from "@/stores/intelStore";
-import { UnlinkArticleButton } from "./UnlinkArticleButton";
 import { ActionableInsights } from "./ActionableInsights";
 import { EntityGraph } from "./EntityGraph";
-import EntityActionMenu from "./EntityActionMenu";
-import { CampaignMenuButton } from "./CampaignMenuButton";
+import EntityActionMenu, { type EntityActionTarget } from "./EntityActionMenu";
+import { getPivotLinks } from "@/utils/pivotLinks";
 import { GlossaryPanel } from "./GlossaryPanel";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import api from "@/api/client";
-import { useOpenEntry } from "@/utils/openEntry";
+import { useOpenLinkedEntry } from "@/utils/openEntry";
 import styles from "./WorkbenchPanel.module.css";
 import { useIsVisitor } from "@/stores/authStore";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 /** Severity chip colors come from the shared `severityChipColors` helper, the one place that pairs each --severity-* fill with a measured foreground color. The chip is filled with the severity color, so its text color comes from the helper instead of being guessed. An unrecognized severity has no fill, so it falls back to the neutral chip instead of rendering white text on no background. */
 function severityChipProps(level: string | null | undefined) {
@@ -98,8 +93,9 @@ export default function WorkbenchPanel({
   onGlossarySearch,
   expandGlossarySignal,
 }: WorkbenchPanelProps) {
-  const navigate = useNavigate();
-  const openEntry = useOpenEntry();
+  const openEntityPanel = useOpenEntity();
+  // An article node in the entity graph docks beside the article being read (in the workbench it replaces the docked reader).
+  const openEntry = useOpenLinkedEntry();
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
 
   // In readOnly mode, pass empty entryId to hooks so they don't fire (enabled: !!entryId)
@@ -159,7 +155,6 @@ export default function WorkbenchPanel({
   const extractMitigations = useExtractMitigations();
   const extractTools = useExtractTools();
   const autolinkEntry = useAutolinkEntry();
-  const generateRules = useGenerateDetectionRules();
   const { refetch: fetchNavigator } = useNavigatorLayer(
     ttps?.length ? entryId : undefined
   );
@@ -223,13 +218,6 @@ export default function WorkbenchPanel({
     URL.revokeObjectURL(url);
   };
 
-  const handleGenerateRules = () => {
-    generateRules.mutate({
-      entryId,
-      ruleTypes: defaultRuleTypes(currentReadingPrefs().query_language),
-    });
-  };
-
   const rules = readOnly ? (preloadedData?.rules || []) : (rulesData?.items || []);
 
   const hasAnyEntities = !!(ttps?.length || cves?.length || actors?.length || malware?.length || countries?.length || mitigations?.length || tools?.length || rules.length);
@@ -274,31 +262,17 @@ export default function WorkbenchPanel({
           >
             {isExtracting ? "Extracting..." : "Extract All"}
           </button>
-          <button
-            className={styles.actionBtn}
-            onClick={handleGenerateRules}
-            disabled={generateRules.isPending}
-          >
-            {generateRules.isPending ? "Generating..." : "Generate Rules"}
-          </button>
-          <CampaignMenuButton entryId={entryId} />
 
-          {ttps && ttps.length > 0 && (
+          <Hint title={autoOpenIntelPanel ? "Auto-open is on: this panel opens with every article. Click to turn it off." : "Auto-open is off. Click to open this panel with every article."}>
             <button
-              className={`${styles.actionBtn} ${styles.actionBtnAccent}`}
-              onClick={handleDownloadNavigator}
-              title="Download ATT&CK Navigator layer JSON"
+              className={`${styles.actionBtnAuto} ${autoOpenIntelPanel ? styles.actionBtnAutoActive : ""}`}
+              onClick={toggleAutoOpenIntelPanel}
+              aria-pressed={autoOpenIntelPanel}
+              aria-label="Open this panel with every article"
             >
-              Navigator
+              <IconPin size={15} stroke={1.75} aria-hidden />
             </button>
-          )}
-          <button
-            className={`${styles.actionBtn} ${styles.actionBtnAuto} ${autoOpenIntelPanel ? styles.actionBtnAutoActive : ""}`}
-            onClick={toggleAutoOpenIntelPanel}
-            title={autoOpenIntelPanel ? "Auto-open is on. This panel opens with every article." : "Auto-open is off."}
-          >
-            Auto-Open
-          </button>
+          </Hint>
         </div>
       )}
 
@@ -356,12 +330,12 @@ export default function WorkbenchPanel({
             <button
               className={styles.sectionHeader}
               onClick={() => toggleSection("graph")}
-              style={{ borderLeftColor: "var(--accent)" }}
+              style={{ "--section-accent": "var(--accent)" } as CSSProperties}
             >
               <span className={styles.sectionTitle}>Entity Graph</span>
               <span className={styles.sectionCount}>{graphData.nodes.length}</span>
               <span className={styles.sectionArrow}>
-                {expandedSections.has("graph") ? "\u25B4" : "\u25BE"}
+                {expandedSections.has("graph") ? <IconChevronUp size={14} stroke={1.75} aria-hidden /> : <IconChevronDown size={14} stroke={1.75} aria-hidden />}
               </span>
             </button>
             {expandedSections.has("graph") && (
@@ -373,8 +347,7 @@ export default function WorkbenchPanel({
                     height={280}
                     onNodeClick={(nodeId, nodeType) => {
                       const rawId = nodeId.includes("-") ? nodeId.split("-").slice(1).join("-") : nodeId;
-                      const pathSegment = nodeType;
-                      navigate(`/workbench/${pathSegment}/${rawId}`);
+                      openEntityPanel(nodeType, rawId);
                     }}
                     // When docked in the workbench, this replaces the docked article instead of sending the analyst back to the feed.
                     onEntryClick={openEntry}
@@ -395,7 +368,7 @@ export default function WorkbenchPanel({
         )}
         {!readOnly && graphLoading && totalEntities > 0 && (
           <div className={styles.section}>
-            <div className={styles.sectionHeader} style={{ borderLeftColor: "var(--accent)" }}>
+            <div className={styles.sectionHeader} style={{ "--section-accent": "var(--accent)" } as CSSProperties}>
               <span className={styles.sectionTitle}>Entity Graph</span>
               <span className={styles.sectionCount}>
                 <span className={styles.aiTaskSpinner} />
@@ -505,7 +478,7 @@ export default function WorkbenchPanel({
           onToggle={() => toggleSection("ttps")}
           accentClass={ttpCount > 0 ? styles.sectionAccentTTP : undefined}
         >
-          <TTPList ttps={ttps || []} entryId={entryId} hasExtracted={hasExtracted} readOnly={editLocked} />
+          <TTPList ttps={ttps || []} entryId={entryId} hasExtracted={hasExtracted} readOnly={editLocked} onDownloadNavigator={handleDownloadNavigator} />
         </AccordionSection>
         <AccordionSection
           title="Vendors"
@@ -586,6 +559,7 @@ function PIRSection({ entryId, expanded, onToggle }: { entryId: string; expanded
         <div className={styles.cardList}>
           {pirData.map((pir) => (
             <div key={pir.id} className={styles.pirInsightCard} data-priority={pir.priority}>
+              <IconTarget className={styles.pirInsightIcon} size={16} stroke={2} aria-hidden />
               <span className={styles.pirInsightBody}>
                 <span className={styles.pirInsightLabel}>{pir.category}</span>
                 <span className={styles.pirInsightTitle}>{pir.title}</span>
@@ -600,52 +574,6 @@ function PIRSection({ entryId, expanded, onToggle }: { entryId: string; expanded
 }
 
 
-
-/* ─── Entity History Badge ─── */
-
-function formatRelativeTime(dateStr: string | null | undefined): string | null {
-  if (!dateStr) return null;
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
-}
-
-function HistoryBadge({ firstSeen, articleCount, searchValue }: { firstSeen?: string | null; articleCount?: number | null; searchValue?: string }) {
-  const navigate = useNavigate();
-  const setHeaderSearchQuery = useUIStore((s) => s.setHeaderSearchQuery);
-  const time = formatRelativeTime(firstSeen);
-  if (!time && !articleCount) return null;
-
-  const handleArticleClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (searchValue) {
-      setHeaderSearchQuery(searchValue);
-      navigate("/search");
-    }
-  };
-
-  return (
-    <span className={styles.historyBadge} title={firstSeen ? `First seen: ${new Date(firstSeen).toLocaleDateString()}` : undefined}>
-      {time && <span>{time}</span>}
-      {time && articleCount != null && articleCount > 0 && <span className={styles.historyDot}>{"\u00B7"}</span>}
-      {articleCount != null && articleCount > 0 && (
-        <span
-          className={searchValue ? styles.historyArticleLink : undefined}
-          onClick={searchValue ? handleArticleClick : undefined}
-          title={searchValue ? "Search related articles" : undefined}
-        >
-          {articleCount} {articleCount === 1 ? "article" : "articles"}
-        </span>
-      )}
-    </span>
-  );
-}
 
 /* ─── Entity Relationship Summary ─── */
 
@@ -688,6 +616,86 @@ function EntityRelationshipSummary({ nodes, edges }: { nodes: GraphNode[]; edges
   );
 }
 
+/* ─── Intel Row ─── */
+
+/** "command-and-control" → "Command and control". */
+function plainLabel(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const text = value.replace(/[-_]+/g, " ").trim().toLowerCase();
+  return text ? text[0].toUpperCase() + text.slice(1) : null;
+}
+
+function akaLine(aliases: string[] | null | undefined): string | null {
+  return aliases?.length ? `aka ${aliases.slice(0, 2).join(", ")}` : null;
+}
+
+/**
+ * One entity linked to the article: name on the first line, one quiet line of
+ * facts under it. Every action (profile, search, external lookups, rule,
+ * campaign, copy, unlink) lives in the menu at the end of the row.
+ */
+function IntelRow({
+  entryId,
+  entityId,
+  entityType,
+  value,
+  to,
+  lead,
+  name,
+  flags,
+  meta,
+  desc,
+  lookups,
+  readOnly,
+}: {
+  entryId: string;
+  entityId: string;
+  entityType: EntityActionTarget["type"];
+  value: string;
+  to?: string;
+  lead?: React.ReactNode;
+  name?: React.ReactNode;
+  flags?: React.ReactNode;
+  meta?: (string | null | undefined | false)[];
+  desc?: string | null;
+  lookups?: { platform: string; url: string }[];
+  readOnly?: boolean;
+}) {
+  const navigate = useNavigate();
+  const openEntityPanel = useOpenEntity();
+  const clickable = !readOnly && !!to;
+  // A profile link opens in the reader's own panel (⌘/Ctrl-click: the full page in a new tab); anything else navigates.
+  const profile = to?.match(/^\/workbench\/([a-z_]+)\/([^/?#]+)$/);
+  const open = (e: React.MouseEvent) => {
+    if (profile) openEntityPanel(profile[1], profile[2], value, e);
+    else navigate(to!);
+  };
+  const facts = (meta ?? []).filter(Boolean).join(" · ");
+
+  return (
+    <div
+      className={`${styles.entityCard} ${clickable ? styles.entityCardClickable : ""}`}
+      onClick={clickable ? open : undefined}
+    >
+      <div className={styles.rowMain}>
+        {lead && <span className={styles.rowLead}>{lead}</span>}
+        <span className={styles.entityName}>{name}</span>
+        {flags}
+        {!readOnly && (
+          <span className={styles.rowMore} onClick={(e) => e.stopPropagation()}>
+            <EntityActionMenu
+              entity={{ id: entityId, type: entityType, value, entryId }}
+              lookups={lookups ?? getPivotLinks(entityType, value).slice(0, 3)}
+            />
+          </span>
+        )}
+      </div>
+      {facts && <div className={styles.rowMeta}>{facts}</div>}
+      {desc && <div className={styles.rowDesc}>{desc}</div>}
+    </div>
+  );
+}
+
 /* ─── Copy Button ─── */
 
 function CopyButton({ value }: { value: string }) {
@@ -701,18 +709,17 @@ function CopyButton({ value }: { value: string }) {
   };
 
   return (
-    <button
-      className={`${styles.copyBtn} ${copied ? styles.copyBtnDone : ""}`}
-      onClick={handleCopy}
-      title={copied ? "Copied!" : `Copy ${value}`}
-    >
-      {copied ? "\u2713" : (
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" />
-          <path d="M10.5 5.5V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h2.5" />
-        </svg>
-      )}
-    </button>
+    <Hint title={copied ? "Copied!" : `Copy ${value}`}>
+      <button
+        className={`${styles.copyBtn} ${copied ? styles.copyBtnDone : ""}`}
+        onClick={handleCopy}
+        aria-label={copied ? "Copied!" : `Copy ${value}`}
+      >
+        {copied ? <IconCheck size={14} stroke={1.75} aria-hidden /> : (
+          <IconCopy size={12} stroke={2} aria-hidden />
+        )}
+      </button>
+    </Hint>
   );
 }
 
@@ -747,7 +754,7 @@ function AccordionSection({
         <span className={styles.sectionCount}>
           {loading ? "..." : count}
         </span>
-        <span className={styles.sectionArrow}>{expanded ? "\u25B4" : "\u25BE"}</span>
+        <span className={styles.sectionArrow}>{expanded ? <IconChevronUp size={14} stroke={1.75} aria-hidden /> : <IconChevronDown size={14} stroke={1.75} aria-hidden />}</span>
       </button>
       {expanded && (
         <div className={styles.sectionBody}>
@@ -791,16 +798,14 @@ function URLList({ urls }: { urls: { url: string; context: string }[] }) {
   return (
     <div className={styles.cardList}>
       {visible.map((u, i) => (
-        <div key={i} className={`${styles.entityCard} ${styles.entityCardURL}`}>
+        <div key={i} className={styles.entityCard}>
           <div className={styles.entityCardRow}>
-            <Chip className={`${styles.typeBadge} ${styles.typeBadgeURL}`}>URL</Chip>
             <a
               href={u.url}
               target="_blank"
               rel="noopener noreferrer"
-              className={styles.entityValue}
+              className={`${styles.entityValue} ${styles.urlLink}`}
               title={u.context}
-              style={{ textDecoration: "none" }}
             >
               {u.url.length > 80 ? u.url.slice(0, 80) + "…" : u.url}
             </a>
@@ -832,7 +837,7 @@ const OBSERVABLE_KIND_GROUPS: Array<[string, string[]]> = [
 ];
 
 function ObservableList({ payload, readOnly }: { payload: ObservableEntryPayload; readOnly?: boolean }) {
-  const navigate = useNavigate();
+  const openEntityPanel = useOpenEntity();
   const [copiedAll, setCopiedAll] = useState<string | null>(null);
   const { items } = payload;
 
@@ -880,7 +885,7 @@ function ObservableList({ payload, readOnly }: { payload: ObservableEntryPayload
               <span
                 className={`${styles.entityValue} ${styles.obsValue}`}
                 title={[o.label, o.role && `role: ${o.role}`, o.evidence].filter(Boolean).join(" · ") || o.value}
-                onClick={readOnly ? undefined : () => navigate(`/workbench/observable/${o.id}`)}
+                onClick={readOnly ? undefined : (e) => openEntityPanel("observable", o.id, o.value, e)}
               >
                 {o.kind === "script" && o.label ? `“${o.label}” · ${o.value.slice(0, 12)}…` : o.value}
               </span>
@@ -899,43 +904,11 @@ function ObservableList({ payload, readOnly }: { payload: ObservableEntryPayload
           <span className={styles.obsKindLabel}>Copy all {items.length}</span>
           {(["plain", "defanged", "csv", "stix"] as const).map((mode) => (
             <button key={mode} className={styles.obsCopyBtn} onClick={() => copyAll(mode)}>
-              {copiedAll === mode ? "✓" : mode}
+              {copiedAll === mode ? <IconCheck size={14} stroke={1.75} aria-hidden /> : mode}
             </button>
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-/* ─── Attack-chain (kill-chain) strip — plan item 3.9.4 ─── */
-
-function KillChainStrip({ entryId, readOnly }: { entryId: string; readOnly?: boolean }) {
-  const navigate = useNavigate();
-  const { data: phases } = useEntryKillChain(readOnly ? undefined : entryId);
-  // Show the strip only when the attack spans at least two ordered phases.
-  const ordered = (phases || []).filter((p) => p.tactic !== null);
-  if (ordered.length < 2) return null;
-  return (
-    <div className={styles.killChain} title="Attack chain: techniques ordered by ATT&CK kill-chain phase">
-      {ordered.map((phase, i) => (
-        <div key={phase.tactic} className={styles.killChainPhase}>
-          <span className={styles.killChainLabel}>{phase.label}</span>
-          <div className={styles.killChainTechs}>
-            {phase.techniques.map((t) => (
-              <span
-                key={`${phase.tactic}-${t.technique_id}`}
-                className={styles.killChainTech}
-                title={t.technique_name}
-                onClick={readOnly ? undefined : () => navigate(`/workbench/explore?section=ttps&rules_q=${t.technique_id}`)}
-              >
-                {t.technique_id}
-              </span>
-            ))}
-          </div>
-          {i < ordered.length - 1 && <span className={styles.killChainArrow}>→</span>}
-        </div>
-      ))}
     </div>
   );
 }
@@ -990,8 +963,7 @@ function ArticleIntelCard({ entryId, readOnly }: { entryId: string; readOnly?: b
 
 /* ─── TTP List (card-based) ─── */
 
-function TTPList({ ttps, entryId, hasExtracted, readOnly }: { ttps: TTP[]; entryId: string; hasExtracted: boolean; readOnly?: boolean }) {
-  const navigate = useNavigate();
+function TTPList({ ttps, entryId, hasExtracted, readOnly, onDownloadNavigator }: { ttps: TTP[]; entryId: string; hasExtracted: boolean; readOnly?: boolean; onDownloadNavigator?: () => void }) {
 
   if (!ttps.length)
     return (
@@ -1003,48 +975,29 @@ function TTPList({ ttps, entryId, hasExtracted, readOnly }: { ttps: TTP[]; entry
 
   return (
     <div className={styles.cardList}>
-      <ArticleIntelCard entryId={entryId} readOnly={readOnly} />
-      <KillChainStrip entryId={entryId} readOnly={readOnly} />
-      {ttps.map((ttp) => (
-        <div
-          key={ttp.id}
-          className={`${styles.entityCard} ${styles.entityCardTTP} ${!readOnly ? styles.entityCardClickable : ""}`}
-          onClick={readOnly ? undefined : () => navigate(`/workbench/ttp/${ttp.id}`)}
+      {!readOnly && onDownloadNavigator && (
+        <button
+          className={styles.listTopBtn}
+          onClick={onDownloadNavigator}
+          title="Download these techniques as an ATT&CK Navigator layer (JSON)"
         >
-          <div className={styles.entityCardRow}>
-            <Chip className={styles.typeBadge}>{ttp.technique_id}</Chip>
-            <span className={styles.entityName}>{ttp.technique_name}</span>
-            <span onClick={(e) => e.stopPropagation()}><CopyButton value={ttp.technique_id} /></span>
-          </div>
-          <div className={styles.entityCardMeta}>
-            {ttp.tactic && <span className={styles.tacticTag}>{ttp.tactic}</span>}
-            <HistoryBadge firstSeen={ttp.first_seen_at} articleCount={ttp.article_count} searchValue={readOnly ? undefined : ttp.technique_id} />
-            {!readOnly && (
-              <div className={styles.entityBtns} onClick={(e) => e.stopPropagation()}>
-                <EntityActionMenu
-                  entity={{ id: ttp.id, type: "ttp", value: ttp.technique_id, entryId }}
-                />
-                <UnlinkArticleButton entryId={entryId} entityId={ttp.id} entityType="ttp" />
-              </div>
-            )}
-          </div>
-          <div className={styles.entityCardActions} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.pivotLinks}>
-              {getPivotLinks("ttp", ttp.technique_id).slice(0, 2).map((link) => (
-                <a
-                  key={link.platform}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.pivotLink}
-                  title={`Look up on ${link.platform}`}
-                >
-                  {link.platform}
-                </a>
-              ))}
-            </div>
-          </div>
-        </div>
+          Download ATT&CK Navigator layer
+        </button>
+      )}
+      <ArticleIntelCard entryId={entryId} readOnly={readOnly} />
+      {ttps.map((ttp) => (
+        <IntelRow
+          key={ttp.id}
+          entryId={entryId}
+          entityId={ttp.id}
+          entityType="ttp"
+          value={ttp.technique_id}
+          to={`/workbench/ttp/${ttp.id}`}
+          lead={ttp.technique_id}
+          name={ttp.technique_name}
+          meta={[plainLabel(ttp.tactic)]}
+          readOnly={readOnly}
+        />
       ))}
     </div>
   );
@@ -1053,7 +1006,6 @@ function TTPList({ ttps, entryId, hasExtracted, readOnly }: { ttps: TTP[]; entry
 /* ─── CVE List (card-based) ─── */
 
 function CVEList({ cves, entryId, hasExtracted, readOnly }: { cves: CVE[]; entryId: string; hasExtracted: boolean; readOnly?: boolean }) {
-  const navigate = useNavigate();
 
   if (!cves.length)
     return (
@@ -1064,77 +1016,45 @@ function CVEList({ cves, entryId, hasExtracted, readOnly }: { cves: CVE[]; entry
 
   return (
     <div className={styles.cardList}>
-      {cves.map((cve) => (
-        <div
-          key={cve.id}
-          className={`${styles.entityCard} ${styles.entityCardCVE} ${!readOnly ? styles.entityCardClickable : ""}`}
-          onClick={readOnly ? undefined : () => navigate(`/workbench/cve/${cve.id}`)}
-        >
-          <div className={styles.entityCardRow}>
-            <span className={styles.cveId}>{cve.cve_id}</span>
-            <span onClick={(e) => e.stopPropagation()}><CopyButton value={cve.cve_id} /></span>
-            {cve.is_kev && (
-              <Chip tone="solid" tint="var(--danger)" className={styles.kevTag} title="CISA Known Exploited Vulnerability">
-                KEV
-              </Chip>
-            )}
-            {cve.cvss_score != null && (
-              <span className={styles.cvssScore}>{cve.cvss_score}</span>
-            )}
-            {cve.severity && (
-              <Chip {...severityChipProps(cve.severity)} className={styles.severityBadge}>
-                {cve.severity}
-              </Chip>
-            )}
-            {cve.epss_score != null && (
-              <span className={styles.epssTag} title={`EPSS exploit-probability${cve.epss_percentile != null ? ` (${(Number(cve.epss_percentile) * 100).toFixed(0)}th percentile)` : ""}`}>
-                EPSS {(Number(cve.epss_score) * 100).toFixed(Number(cve.epss_score) < 0.1 ? 1 : 0)}%
-              </span>
-            )}
-            {(cve.github_poc_count || cve.metasploit_module) ? (
-              <Chip tone="toned" tint="var(--danger)" className={styles.exploitTag} title={[
-                cve.github_poc_count ? `${cve.github_poc_count} GitHub PoC repo${cve.github_poc_count > 1 ? "s" : ""}` : null,
-                cve.metasploit_module ? `Metasploit: ${cve.metasploit_module}` : null,
-              ].filter(Boolean).join(" · ")}>PoC</Chip>
-            ) : null}
-            {cve.exploit_status && !cve.is_kev && (
-              <Chip tone="toned" tint="var(--danger)" className={styles.exploitTag}>exploited</Chip>
-            )}
-          </div>
-          {cve.description && (
-            <div className={styles.entityCardDesc}>
-              {cve.description.length > 120 ? cve.description.slice(0, 120) + "..." : cve.description}
-            </div>
-          )}
-          <div className={styles.entityCardMeta}>
-            <HistoryBadge firstSeen={cve.first_seen_at} articleCount={cve.article_count} searchValue={readOnly ? undefined : cve.cve_id} />
-          </div>
-          <div className={styles.entityCardActions} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.pivotLinks}>
-              {getPivotLinks("cve", cve.cve_id).slice(0, 3).map((link) => (
-                <a
-                  key={link.platform}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.pivotLink}
-                  title={`Look up on ${link.platform}`}
-                >
-                  {link.platform}
-                </a>
-              ))}
-            </div>
-            {!readOnly && (
-              <div className={styles.entityBtns}>
-                <EntityActionMenu
-                  entity={{ id: cve.id, type: "cve", value: cve.cve_id, entryId }}
-                />
-                <UnlinkArticleButton entryId={entryId} entityId={cve.id} entityType="cve" />
-              </div>
-            )}
-          </div>
-        </div>
-      ))}
+      {cves.map((cve) => {
+        const facts = [
+          cve.epss_score != null ? `EPSS ${(Number(cve.epss_score) * 100).toFixed(Number(cve.epss_score) < 0.1 ? 1 : 0)}%` : null,
+          cve.github_poc_count || cve.metasploit_module ? "Public exploit code" : null,
+          cve.exploit_status && !cve.is_kev ? "Exploited" : null,
+        ];
+        return (
+          <IntelRow
+            key={cve.id}
+            entryId={entryId}
+            entityId={cve.id}
+            entityType="cve"
+            value={cve.cve_id}
+            to={`/workbench/cve/${cve.id}`}
+            lead={<span className={styles.cveId}>{cve.cve_id}</span>}
+            flags={
+              <>
+                {cve.is_kev && (
+                  <Chip tone="toned" tint="var(--danger)" className={styles.kevTag} title="CISA Known Exploited Vulnerability">
+                    KEV
+                  </Chip>
+                )}
+                {(cve.cvss_score != null || cve.severity) && (
+                  <Chip
+                    {...severityChipProps(cve.severity)}
+                    className={styles.severityBadge}
+                    title={cve.severity ? `${plainLabel(cve.severity)} severity` : undefined}
+                  >
+                    {cve.cvss_score ?? cve.severity}
+                  </Chip>
+                )}
+              </>
+            }
+            meta={facts}
+            desc={cve.description}
+            readOnly={readOnly}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -1142,7 +1062,6 @@ function CVEList({ cves, entryId, hasExtracted, readOnly }: { cves: CVE[]; entry
 /* ─── Actor List ─── */
 
 function ActorList({ actors, entryId, hasExtracted, readOnly }: { actors: ThreatActor[]; entryId: string; hasExtracted: boolean; readOnly?: boolean }) {
-  const navigate = useNavigate();
   if (!actors.length)
     return (
       <div className={styles.placeholder}>
@@ -1153,46 +1072,17 @@ function ActorList({ actors, entryId, hasExtracted, readOnly }: { actors: Threat
   return (
     <div className={styles.cardList}>
       {actors.map((actor) => (
-        <div
+        <IntelRow
           key={actor.id}
-          className={`${styles.entityCard} ${styles.entityCardActor} ${!readOnly ? styles.entityCardClickable : ""}`}
-          onClick={readOnly ? undefined : () => navigate(`/workbench/threat_actor/${actor.id}`)}
-        >
-          <div className={styles.entityCardRow}>
-            <span className={styles.entityName}>{actor.name}</span>
-            {actor.aliases?.length > 0 && (
-              <span className={styles.aliasTag}>aka {actor.aliases[0]}</span>
-            )}
-            <span onClick={(e) => e.stopPropagation()}><CopyButton value={actor.name} /></span>
-          </div>
-          <div className={styles.entityCardMeta}>
-            {actor.country && <span className={styles.tacticTag}>{actor.country}</span>}
-            {actor.motivation && <span className={styles.tacticTag}>{actor.motivation}</span>}
-            <HistoryBadge firstSeen={actor.first_seen_at} articleCount={actor.article_count} searchValue={readOnly ? undefined : actor.name} />
-          </div>
-          <div className={styles.entityCardActions} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.pivotLinks}>
-              {getPivotLinks("threat_actor", actor.name).slice(0, 3).map((link) => (
-                <a
-                  key={link.platform}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.pivotLink}
-                  title={`Look up on ${link.platform}`}
-                >
-                  {link.platform}
-                </a>
-              ))}
-            </div>
-            {!readOnly && (
-              <div className={styles.entityBtns}>
-                <EntityActionMenu entity={{ id: actor.id, type: "threat_actor", value: actor.name, entryId }} />
-                <UnlinkArticleButton entryId={entryId} entityId={actor.id} entityType="threat_actor" />
-              </div>
-            )}
-          </div>
-        </div>
+          entryId={entryId}
+          entityId={actor.id}
+          entityType="threat_actor"
+          value={actor.name}
+          to={`/workbench/threat_actor/${actor.id}`}
+          name={actor.name}
+          meta={[plainLabel(actor.motivation), actor.country, akaLine(actor.aliases)]}
+          readOnly={readOnly}
+        />
       ))}
     </div>
   );
@@ -1201,7 +1091,6 @@ function ActorList({ actors, entryId, hasExtracted, readOnly }: { actors: Threat
 /* ─── Malware List ─── */
 
 function MalwareList({ malware, entryId, hasExtracted, readOnly }: { malware: MalwareFamily[]; entryId: string; hasExtracted: boolean; readOnly?: boolean }) {
-  const navigate = useNavigate();
   if (!malware.length)
     return (
       <div className={styles.placeholder}>
@@ -1212,45 +1101,17 @@ function MalwareList({ malware, entryId, hasExtracted, readOnly }: { malware: Ma
   return (
     <div className={styles.cardList}>
       {malware.map((m) => (
-        <div
+        <IntelRow
           key={m.id}
-          className={`${styles.entityCard} ${styles.entityCardMalware} ${!readOnly ? styles.entityCardClickable : ""}`}
-          onClick={readOnly ? undefined : () => navigate(`/workbench/malware/${m.id}`)}
-        >
-          <div className={styles.entityCardRow}>
-            <span className={styles.entityName}>{m.name}</span>
-            {m.malware_type && <Chip className={styles.typeBadge} truncate>{m.malware_type}</Chip>}
-            <span onClick={(e) => e.stopPropagation()}><CopyButton value={m.name} /></span>
-          </div>
-          <div className={styles.entityCardMeta}>
-            {m.aliases?.length > 0 && (
-              <span className={styles.aliasTag}>aka {m.aliases.slice(0, 2).join(", ")}</span>
-            )}
-            <HistoryBadge firstSeen={m.first_seen_at} articleCount={m.article_count} searchValue={readOnly ? undefined : m.name} />
-          </div>
-          <div className={styles.entityCardActions} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.pivotLinks}>
-              {getPivotLinks("malware", m.name).slice(0, 3).map((link) => (
-                <a
-                  key={link.platform}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.pivotLink}
-                  title={`Look up on ${link.platform}`}
-                >
-                  {link.platform}
-                </a>
-              ))}
-            </div>
-            {!readOnly && (
-              <div className={styles.entityBtns}>
-                <EntityActionMenu entity={{ id: m.id, type: "malware", value: m.name, entryId }} />
-                <UnlinkArticleButton entryId={entryId} entityId={m.id} entityType="malware" />
-              </div>
-            )}
-          </div>
-        </div>
+          entryId={entryId}
+          entityId={m.id}
+          entityType="malware"
+          value={m.name}
+          to={`/workbench/malware/${m.id}`}
+          name={m.name}
+          meta={[plainLabel(m.malware_type), akaLine(m.aliases)]}
+          readOnly={readOnly}
+        />
       ))}
     </div>
   );
@@ -1260,7 +1121,6 @@ function MalwareList({ malware, entryId, hasExtracted, readOnly }: { malware: Ma
 
 /** The industries this article describes as targeted. These come from the AI's judgment, never a word match, so there is no "wrong match" control here. */
 function SectorList({ sectors, entryId, hasExtracted, readOnly }: { sectors: EntrySector[]; entryId: string; hasExtracted: boolean; readOnly?: boolean }) {
-  const navigate = useNavigate();
   if (!sectors.length)
     return (
       <div className={styles.placeholder}>
@@ -1271,23 +1131,17 @@ function SectorList({ sectors, entryId, hasExtracted, readOnly }: { sectors: Ent
   return (
     <div className={styles.cardList}>
       {sectors.map((sector) => (
-        <div
+        <IntelRow
           key={sector.id}
-          className={`${styles.entityCard} ${styles.entityCardSector} ${!readOnly ? styles.entityCardClickable : ""}`}
-          onClick={readOnly ? undefined : () => navigate(`/workbench/sector/${sector.id}`)}
-        >
-          <div className={styles.entityCardRow}>
-            <span className={styles.entityName}>{sector.name}</span>
-            {sector.confidence && <span className={styles.tacticTag}>{sector.confidence}</span>}
-          </div>
-          {!readOnly && (
-            <div className={styles.entityCardActions} onClick={(e) => e.stopPropagation()}>
-              <div className={styles.entityBtns}>
-                <UnlinkArticleButton entryId={entryId} entityId={sector.id} entityType="sector" />
-              </div>
-            </div>
-          )}
-        </div>
+          entryId={entryId}
+          entityId={sector.id}
+          entityType="sector"
+          value={sector.name}
+          to={`/workbench/sector/${sector.id}`}
+          name={sector.name}
+          meta={[sector.confidence ? `${plainLabel(sector.confidence)} confidence` : null]}
+          readOnly={readOnly}
+        />
       ))}
     </div>
   );
@@ -1296,7 +1150,6 @@ function SectorList({ sectors, entryId, hasExtracted, readOnly }: { sectors: Ent
 /* ─── Country List ─── */
 
 function CountryList({ countries, entryId, hasExtracted, readOnly }: { countries: Country[]; entryId: string; hasExtracted: boolean; readOnly?: boolean }) {
-  const navigate = useNavigate();
   if (!countries.length)
     return (
       <div className={styles.placeholder}>
@@ -1307,42 +1160,18 @@ function CountryList({ countries, entryId, hasExtracted, readOnly }: { countries
   return (
     <div className={styles.cardList}>
       {countries.map((country) => (
-        <div
+        <IntelRow
           key={country.id}
-          className={`${styles.entityCard} ${styles.entityCardCountry} ${!readOnly ? styles.entityCardClickable : ""}`}
-          onClick={readOnly ? undefined : () => navigate(`/workbench/country/${country.id}`)}
-        >
-          <div className={styles.entityCardRow}>
-            {country.iso_code && <Chip className={styles.typeBadge}>{country.iso_code}</Chip>}
-            <span className={styles.entityName}>{country.name}</span>
-            {country.region && <span className={styles.tacticTag}>{country.region}</span>}
-          </div>
-          <div className={styles.entityCardMeta}>
-            <HistoryBadge firstSeen={country.first_seen_at} articleCount={country.article_count} searchValue={readOnly ? undefined : country.name} />
-          </div>
-          <div className={styles.entityCardActions} onClick={(e) => e.stopPropagation()}>
-            <div className={styles.pivotLinks}>
-              {getPivotLinks("country", country.name).slice(0, 2).map((link) => (
-                <a
-                  key={link.platform}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.pivotLink}
-                  title={`Look up on ${link.platform}`}
-                >
-                  {link.platform}
-                </a>
-              ))}
-            </div>
-            {!readOnly && (
-              <div className={styles.entityBtns}>
-                <EntityActionMenu entity={{ id: country.id, type: "country", value: country.name, entryId }} />
-                <UnlinkArticleButton entryId={entryId} entityId={country.id} entityType="country" />
-              </div>
-            )}
-          </div>
-        </div>
+          entryId={entryId}
+          entityId={country.id}
+          entityType="country"
+          value={country.name}
+          to={`/workbench/country/${country.id}`}
+          lead={country.iso_code}
+          name={country.name}
+          meta={[country.region]}
+          readOnly={readOnly}
+        />
       ))}
     </div>
   );
@@ -1361,42 +1190,22 @@ function MitigationList({ mitigations, entryId, hasExtracted, readOnly }: { miti
   return (
     <div className={styles.cardList}>
       {mitigations.map((m) => (
-        <div key={m.id} className={`${styles.entityCard} ${styles.entityCardMitigation}`}>
-          <div className={styles.entityCardRow}>
-            {m.mitre_id && <Chip className={styles.typeBadge}>{m.mitre_id}</Chip>}
-            <span className={styles.entityName}>{m.name}</span>
-          </div>
-          {(m.detail || m.description) && (
-            <div className={styles.entityCardDesc}>
-              {m.detail || (m.description!.length > 150 ? m.description!.slice(0, 150) + "..." : m.description)}
-            </div>
-          )}
-          <div className={styles.entityCardMeta}>
-            {m.mitre_url && (
-              <a
-                href={m.mitre_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={styles.pivotLink}
-                onClick={(e) => e.stopPropagation()}
-              >
-                ATT&CK
-              </a>
-            )}
-            {m.cis_controls?.length > 0 && (
-              <span className={styles.tacticTag}>CIS: {m.cis_controls.slice(0, 2).join(", ")}</span>
-            )}
-            {m.nist_controls?.length > 0 && (
-              <span className={styles.tacticTag}>NIST: {m.nist_controls.slice(0, 2).join(", ")}</span>
-            )}
-            {!readOnly && (
-              <span className={styles.entityBtns} onClick={(e) => e.stopPropagation()}>
-                <EntityActionMenu entity={{ id: m.id, type: "mitigation", value: m.name, entryId }} />
-                <UnlinkArticleButton entryId={entryId} entityId={m.id} entityType="mitigation" />
-              </span>
-            )}
-          </div>
-        </div>
+        <IntelRow
+          key={m.id}
+          entryId={entryId}
+          entityId={m.id}
+          entityType="mitigation"
+          value={m.name}
+          lead={m.mitre_id}
+          name={m.name}
+          meta={[
+            m.cis_controls?.length ? `CIS ${m.cis_controls.slice(0, 2).join(", ")}` : null,
+            m.nist_controls?.length ? `NIST ${m.nist_controls.slice(0, 2).join(", ")}` : null,
+          ]}
+          desc={m.detail || m.description}
+          lookups={m.mitre_url ? [{ platform: "MITRE ATT&CK", url: m.mitre_url }] : undefined}
+          readOnly={readOnly}
+        />
       ))}
     </div>
   );
@@ -1405,7 +1214,6 @@ function MitigationList({ mitigations, entryId, hasExtracted, readOnly }: { miti
 /* ─── Tool List ─── */
 
 function ToolList({ tools, entryId, hasExtracted, readOnly }: { tools: OffensiveTool[]; entryId: string; hasExtracted: boolean; readOnly?: boolean }) {
-  const navigate = useNavigate();
   if (!tools.length)
     return (
       <div className={styles.placeholder}>
@@ -1416,29 +1224,17 @@ function ToolList({ tools, entryId, hasExtracted, readOnly }: { tools: Offensive
   return (
     <div className={styles.cardList}>
       {tools.map((tool) => (
-        <div
+        <IntelRow
           key={tool.id}
-          className={`${styles.entityCard} ${styles.entityCardTool} ${!readOnly ? styles.entityCardClickable : ""}`}
-          onClick={readOnly ? undefined : () => navigate(`/workbench/tool/${tool.id}`)}
-        >
-          <div className={styles.entityCardRow}>
-            <span className={styles.entityName}>{tool.name}</span>
-            {tool.tool_type && <Chip className={styles.typeBadge} truncate>{tool.tool_type}</Chip>}
-          </div>
-          {tool.aliases?.length > 0 && (
-            <div className={styles.entityCardMeta}>
-              <span className={styles.aliasTag}>aka {tool.aliases.slice(0, 2).join(", ")}</span>
-            </div>
-          )}
-          {!readOnly && (
-            <div className={styles.entityCardMeta} onClick={(e) => e.stopPropagation()}>
-              <div className={styles.entityBtns}>
-                <EntityActionMenu entity={{ id: tool.id, type: "tool", value: tool.name, entryId }} />
-                <UnlinkArticleButton entryId={entryId} entityId={tool.id} entityType="tool" />
-              </div>
-            </div>
-          )}
-        </div>
+          entryId={entryId}
+          entityId={tool.id}
+          entityType="tool"
+          value={tool.name}
+          to={`/workbench/tool/${tool.id}`}
+          name={tool.name}
+          meta={[plainLabel(tool.tool_type), akaLine(tool.aliases)]}
+          readOnly={readOnly}
+        />
       ))}
     </div>
   );
@@ -1448,7 +1244,6 @@ function ToolList({ tools, entryId, hasExtracted, readOnly }: { tools: Offensive
 /* ─── Vendor List ─── */
 
 function VendorList({ vendors, entryId, hasExtracted, readOnly }: { vendors: Vendor[]; entryId: string; hasExtracted: boolean; readOnly?: boolean }) {
-  const navigate = useNavigate();
   if (!vendors.length)
     return (
       <div className={styles.placeholder}>
@@ -1459,29 +1254,17 @@ function VendorList({ vendors, entryId, hasExtracted, readOnly }: { vendors: Ven
   return (
     <div className={styles.cardList}>
       {vendors.map((v) => (
-        <div
+        <IntelRow
           key={v.id}
-          className={`${styles.entityCard} ${styles.entityCardVendor} ${!readOnly ? styles.entityCardClickable : ""}`}
-          onClick={readOnly ? undefined : () => navigate(`/workbench/vendor/${v.id}`)}
-        >
-          <div className={styles.entityCardRow}>
-            <span className={styles.entityName}>{v.name}</span>
-            {v.vendor_type && <Chip className={styles.typeBadge} truncate>{v.vendor_type}</Chip>}
-          </div>
-          {v.aliases?.length > 0 && (
-            <div className={styles.entityCardMeta}>
-              <span className={styles.aliasTag}>aka {v.aliases.slice(0, 2).join(", ")}</span>
-            </div>
-          )}
-          {!readOnly && (
-            <div className={styles.entityCardMeta} onClick={(e) => e.stopPropagation()}>
-              <div className={styles.entityBtns}>
-                <EntityActionMenu entity={{ id: v.id, type: "vendor", value: v.name, entryId }} />
-                <UnlinkArticleButton entryId={entryId} entityId={v.id} entityType="vendor" />
-              </div>
-            </div>
-          )}
-        </div>
+          entryId={entryId}
+          entityId={v.id}
+          entityType="vendor"
+          value={v.name}
+          to={`/workbench/vendor/${v.id}`}
+          name={v.name}
+          meta={[plainLabel(v.vendor_type), akaLine(v.aliases)]}
+          readOnly={readOnly}
+        />
       ))}
     </div>
   );
@@ -1491,7 +1274,6 @@ function VendorList({ vendors, entryId, hasExtracted, readOnly }: { vendors: Ven
 /* ─── Product List ─── */
 
 function ProductList({ products, entryId, hasExtracted, readOnly }: { products: Product[]; entryId: string; hasExtracted: boolean; readOnly?: boolean }) {
-  const navigate = useNavigate();
   if (!products.length)
     return (
       <div className={styles.placeholder}>
@@ -1502,32 +1284,17 @@ function ProductList({ products, entryId, hasExtracted, readOnly }: { products: 
   return (
     <div className={styles.cardList}>
       {products.map((p) => (
-        <div
+        <IntelRow
           key={p.id}
-          className={`${styles.entityCard} ${styles.entityCardProduct} ${!readOnly ? styles.entityCardClickable : ""}`}
-          onClick={readOnly ? undefined : () => navigate(`/workbench/product/${p.id}`)}
-        >
-          <div className={styles.entityCardRow}>
-            <span className={styles.entityName}>{p.name}</span>
-            {p.product_type && <Chip className={styles.typeBadge} truncate>{p.product_type}</Chip>}
-          </div>
-          {(p.vendor_name || p.aliases?.length > 0) && (
-            <div className={styles.entityCardMeta}>
-              {p.vendor_name && <span className={styles.tacticTag}>{p.vendor_name}</span>}
-              {p.aliases?.length > 0 && (
-                <span className={styles.aliasTag}>aka {p.aliases.slice(0, 2).join(", ")}</span>
-              )}
-            </div>
-          )}
-          {!readOnly && (
-            <div className={styles.entityCardMeta} onClick={(e) => e.stopPropagation()}>
-              <div className={styles.entityBtns}>
-                <EntityActionMenu entity={{ id: p.id, type: "product", value: p.name, entryId }} />
-                <UnlinkArticleButton entryId={entryId} entityId={p.id} entityType="product" />
-              </div>
-            </div>
-          )}
-        </div>
+          entryId={entryId}
+          entityId={p.id}
+          entityType="product"
+          value={p.name}
+          to={`/workbench/product/${p.id}`}
+          name={p.name}
+          meta={[p.vendor_name, plainLabel(p.product_type), akaLine(p.aliases)]}
+          readOnly={readOnly}
+        />
       ))}
     </div>
   );
@@ -1536,7 +1303,7 @@ function ProductList({ products, entryId, hasExtracted, readOnly }: { products: 
 
 /* ─── Detection Rules ─── */
 
-function RuleList({
+export function RuleList({
   rules,
   hasExtracted,
   hasEntities,
@@ -1565,7 +1332,7 @@ function RuleList({
     return (
       <div className={styles.placeholder}>
         {hasEntities
-          ? "No detection rules yet. Use \"Generate Rules\" above."
+          ? "No detection rules yet. Use \"Generate Rules\" in the AI panel."
           : hasExtracted
             ? "No entities to generate rules from."
             : "Extract intelligence first, then generate detection rules."}
@@ -1632,7 +1399,7 @@ function RuleList({
               </Chip>
             )}
             <span className={styles.sectionArrow}>
-              {expandedId === rule.id ? "\u25B4" : "\u25BE"}
+              {expandedId === rule.id ? <IconChevronUp size={14} stroke={1.75} aria-hidden /> : <IconChevronDown size={14} stroke={1.75} aria-hidden />}
             </span>
           </div>
 

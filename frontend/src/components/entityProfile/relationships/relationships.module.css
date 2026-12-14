@@ -320,14 +320,8 @@ button.story:hover {
   font-size: var(--fs-sm);
   color: var(--text-secondary);
 }
+/* Matches the height of the .btn beside it. */
 .select {
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  color: var(--text-primary);
-  border-radius: var(--r-sm);
-  font: inherit;
-  font-size: var(--fs-sm);
-  padding: 6px 8px;
   min-height: 34px;
 }
 

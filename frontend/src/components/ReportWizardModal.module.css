@@ -109,9 +109,10 @@
   font-family: inherit;
 }
 
+/* The TLP dropdown: the Select primitive draws the control; this only sizes it. */
 .select {
-  composes: input;
-  cursor: pointer;
+  width: 100%;
+  font-size: var(--fs-md);
 }
 
 /* Source toggle tabs */
@@ -208,6 +209,7 @@
 
 .sourceBadge {
   text-transform: uppercase;
+  font-weight: 700;
   letter-spacing: 0.05em;
   margin-bottom: 6px;
 }

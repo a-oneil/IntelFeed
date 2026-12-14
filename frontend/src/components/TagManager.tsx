@@ -1,3 +1,4 @@
+import { IconCheck, IconPlus, IconSearch } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -8,6 +9,7 @@ import {
   useMergeTags,
 } from "@/hooks/useTags";
 import { AxiosError } from "axios";
+import { Select, Hint } from "./primitives";
 import styles from "./TagManager.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 import { useOpenSavedSearch } from "@/hooks/useOpenSavedSearch";
@@ -225,16 +227,10 @@ export function TagManager() {
 
   return (
     <div className={styles.card}>
-      <div className={styles.cardTitle}>
-        <span>All tags</span>
-        <span className={styles.tally}>
-          {tags.length} tag{tags.length !== 1 ? "s" : ""}
-        </span>
-      </div>
 
       <div className={styles.toolbar}>
         <div className={styles.search}>
-          <span className={styles.searchIcon}>⌕</span>
+          <span className={styles.searchIcon}><IconSearch size={14} stroke={1.75} aria-hidden /></span>
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -242,6 +238,9 @@ export function TagManager() {
             spellCheck={false}
           />
         </div>
+        <span className={styles.tally}>
+          {tags.length} tag{tags.length !== 1 ? "s" : ""}
+        </span>
         <button
           className={styles.btn}
           onClick={() => setSort((s) => (s === "count" ? "name" : "count"))}
@@ -249,7 +248,7 @@ export function TagManager() {
           Sort: {sort === "count" ? "count" : "name"}
         </button>
         <button className={`${styles.btn} ${styles.primary}`} onClick={() => setShowNew((v) => !v)}>
-          + New tag
+          <IconPlus size={14} stroke={2} aria-hidden /> New tag
         </button>
       </div>
 
@@ -326,15 +325,15 @@ export function TagManager() {
       {merging && (
         <div className={styles.mergePanel}>
           <span className={styles.mergeLabel}>Merge {selected.size} tags into</span>
-          <select
+          <Select
             className={styles.mergeSelect}
             value={mergeTarget}
-            onChange={(e) => setMergeTarget(e.target.value)}
+            onChange={(v) => setMergeTarget(v)}
           >
             {selectedTags.map((t) => (
               <option key={t.id} value={t.id}>{t.name}</option>
             ))}
-          </select>
+          </Select>
           <button className={`${styles.btn} ${styles.primary}`} onClick={doMerge} disabled={mergeTags.isPending}>
             {mergeTags.isPending ? "Merging…" : "Merge"}
           </button>
@@ -367,17 +366,19 @@ export function TagManager() {
                   onClick={() => toggle(t.id)}
                   aria-label={isSel ? "deselect" : "select"}
                 >
-                  {isSel ? "✓" : ""}
+                  {isSel ? <IconCheck size={14} stroke={1.75} aria-hidden /> : ""}
                 </button>
 
                 <div className={styles.tagCell}>
                   <div className={styles.swatchWrap}>
-                    <button
-                      className={styles.swatch}
-                      style={{ background: t.color }}
-                      onClick={() => setRecolorId(recolorId === t.id ? null : t.id)}
-                      title="Recolor"
-                    />
+                    <Hint title="Recolor">
+                      <button
+                        className={styles.swatch}
+                        style={{ background: t.color }}
+                        onClick={() => setRecolorId(recolorId === t.id ? null : t.id)}
+                        aria-label="Recolor"
+                      />
+                    </Hint>
                     {recolorId === t.id && (
                       <div className={styles.colorPop}>
                         {PALETTE.map((c) => (

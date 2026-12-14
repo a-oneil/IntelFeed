@@ -1,7 +1,9 @@
+import { IconX } from "@tabler/icons-react";
 import { useEffect, useRef } from "react";
 import { useBulkSummarize } from "@/hooks/useAI";
 import styles from "./BulkSummaryModal.module.css";
 
+import { Hint } from "@/components/primitives";
 interface Props {
   entryIds: string[];
   onClose: () => void;
@@ -25,9 +27,9 @@ export function BulkSummaryModal({ entryIds, onClose }: Props) {
           <span className={styles.title}>
             Summary of {entryIds.length} articles
           </span>
-          <button className={styles.closeBtn} onClick={onClose}>
-            &times;
-          </button>
+          <Hint title="Close"><button aria-label="Close" className={styles.closeBtn} onClick={onClose}>
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
 
         <div className={styles.body}>
@@ -60,9 +62,6 @@ export function BulkSummaryModal({ entryIds, onClose }: Props) {
               }}
             >
               Copy
-            </button>
-            <button className={styles.closeFooterBtn} onClick={onClose}>
-              Close
             </button>
           </div>
         )}

@@ -28,19 +28,39 @@
   padding: var(--sp-4) 20px 0;
 }
 
-.breadcrumbRow {
-  margin-bottom: var(--sp-3);
+/* The profile's top bar: the close X (and Back in a panel), in the same 48px bar, 16px in, as the article reader's close button. The profile scrolls beneath it. */
+.profileShell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-primary);
+}
+.profileShell > .page {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.profileBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 48px;
+  padding: 0 var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
 }
 
 /* Residual styling for the hero type `Chip`. Chip supplies the box, the fill and a foreground color derived from the entity tint, which keeps text readable on the yellow/lime entity colors (a hardcoded #fff measured ~1.9:1 there). The selector is doubled because `font-weight` is a property Chip also sets. */
 .typeBadge.typeBadge {
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.05em;
 }
 
 .nameMono {
-  font-family: monospace;
+  font-family: var(--font-mono);
   color: var(--text-secondary);
   font-size: var(--fs-lg);
 }
@@ -58,7 +78,7 @@
   padding: var(--sp-1) 7px;
   border-radius: var(--r-sm);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.05em;
   white-space: nowrap;
 }
 
@@ -110,7 +130,7 @@
   margin-left: auto;
   max-width: 100%;
 }
-@media (max-width: 640px) {
+@container profile (max-width: 640px) {
   .heroAside { margin-left: 0; }
   .heroAside .pulseLine { align-items: flex-start; }
 }
@@ -126,7 +146,7 @@
   color: var(--text-muted);
   font-size: var(--fs-sm);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.04em;
 }
 
 .metaLink {
@@ -305,14 +325,7 @@
   padding: 0 var(--sp-5);
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-  /* The active tab's -1px bottom margin otherwise overflows vertically and spawns a scrollbar on the strip. */
-  overflow-y: hidden;
-  scrollbar-width: thin;
 }
-
-.tabBar::-webkit-scrollbar { height: 4px; }
-.tabBar::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-sm); }
 
 .tab {
   padding: 9px 14px;
@@ -377,7 +390,7 @@
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   margin-bottom: var(--sp-3);
 }
@@ -400,7 +413,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.panelVal.mono { font-family: monospace; font-weight: 500; font-size: var(--fs-sm); }
+.panelVal.mono { font-family: var(--font-mono); font-weight: 500; font-size: var(--fs-sm); }
 
 /* ── Identity fields / description / aliases ── */
 
@@ -487,7 +500,7 @@
 
 .mitiHeader { display: flex; align-items: center; gap: 6px; font-size: var(--fs-base); }
 .mitiId {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-weight: 600;
   font-size: var(--fs-sm);
   padding: 1px var(--sp-2);
@@ -537,7 +550,7 @@
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   margin-bottom: var(--sp-3);
 }
@@ -596,15 +609,16 @@
 }
 
 .entityBadge {
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 700;
   padding: 1px 5px;
   border-radius: var(--r-sm);
   text-transform: uppercase;
+  letter-spacing: 0.05em;
   background: var(--bg-tertiary);
   color: var(--text-secondary);
   flex-shrink: 0;
-  font-family: monospace;
+  font-family: var(--font-ui);
 }
 
 .entityLabel {
@@ -640,7 +654,7 @@
   font-size: var(--fs-sm);
   background: color-mix(in srgb, var(--entity-ttp) 8%, transparent);
   color: var(--accent);
-  font-family: monospace;
+  font-family: var(--font-mono);
   cursor: pointer;
   border: none;
 }
@@ -678,10 +692,10 @@
 }
 
 .eventBadge {
-  font-size: var(--fs-2xs);
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.05em;
   flex-shrink: 0;
 }
 
@@ -806,7 +820,7 @@
   .tabPanel { padding: var(--sp-4) 14px; }
 }
 
-@media (max-width: 767px) {
+@container profile (max-width: 767px) {
   .tabPanel { padding: var(--sp-4) 14px; }
   .relGroups { grid-template-columns: 1fr; }
 
@@ -822,18 +836,6 @@
 }
 
 /* ── Relationship browser (RelationshipRow + controls) ─────────────────── */
-.browserSelect {
-  padding: var(--sp-2) var(--sp-3);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--bg-primary);
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.browserSelect:focus { outline: none; border-color: var(--accent); }
-
 .relRow {
   border-bottom: 1px solid var(--border);
 }
@@ -970,7 +972,6 @@
 
 .evidencePanel {
   margin: 0 var(--sp-2) var(--sp-3) 20px;
-  border-left: 2px solid var(--border);
   padding-left: 10px;
   display: flex;
   flex-direction: column;
@@ -1160,7 +1161,7 @@
   text-decoration: none;
 }
 .familyLink:hover { background: var(--bg-secondary); text-decoration: underline; }
-.familyLink .mono { font-family: monospace; font-weight: 600; }
+.familyLink .mono { font-family: var(--font-mono); font-weight: 600; }
 
 .deprecationNotice {
   padding: var(--sp-3) var(--sp-4);
@@ -1171,7 +1172,7 @@
   font-size: var(--fs-base);
   line-height: 1.5;
 }
-.deprecationNotice .mono { font-family: monospace; font-weight: 600; }
+.deprecationNotice .mono { font-family: var(--font-mono); font-weight: 600; }
 
 /* --- Detection tab: telemetry-aware technique coverage rollup --- */
 .covTrack {
@@ -1291,9 +1292,9 @@
 }
 .timelineTitle {
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 .timelineMeta {
@@ -1311,7 +1312,7 @@
   padding: var(--sp-1);
 }
 .rangeBtn {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -1423,7 +1424,7 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
   font-weight: 700;
   color: var(--bg-primary);
@@ -1437,7 +1438,7 @@
 .chartXLabels {
   display: flex;
   justify-content: space-between;
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--text-muted);
   margin-top: 6px;
@@ -1478,9 +1479,9 @@
 }
 .assessmentTitle {
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 .assessmentRefresh {
@@ -1519,7 +1520,7 @@
   align-items: baseline;
 }
 .developmentDate {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   color: var(--text-muted);
   min-width: 58px;
@@ -1548,10 +1549,10 @@
 }
 .developmentTag {
   margin-left: 6px;
-  font-family: var(--font-display);
-  font-size: var(--fs-2xs);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   background: var(--bg-tertiary);
   color: var(--text-secondary);
@@ -1589,8 +1590,9 @@
   flex-shrink: 0;
   width: 56px;
   font-size: var(--fs-2xs);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+  font-weight: 700;
   color: var(--text-muted);
 }
 
@@ -1682,9 +1684,10 @@
   gap: var(--sp-3);
   margin-bottom: var(--sp-3);
   min-height: 28px;
-  font-size: var(--fs-2xs);
-  letter-spacing: 0.08em;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-muted);
 }
 
@@ -1713,8 +1716,7 @@
   flex-direction: column;
   gap: var(--sp-1);
   margin: 0 0 var(--sp-4) 52px;
-  padding: var(--sp-2) 0 var(--sp-2) var(--sp-4);
-  border-left: 2px solid var(--bg-tertiary);
+  padding: var(--sp-2) 0;
 }
 
 .intakePreviewRow {
@@ -1797,8 +1799,7 @@
 }
 
 .intakeQueryInput,
-.intakeSearchInput,
-.intakeSelect {
+.intakeSearchInput {
   flex: 1;
   min-width: 0;
   padding: var(--sp-2) var(--sp-3);
@@ -1818,13 +1819,10 @@
 
 .intakeSelect {
   flex: 0 0 auto;
-  font-family: inherit;
-  cursor: pointer;
 }
 
 .intakeQueryInput:focus,
-.intakeSearchInput:focus,
-.intakeSelect:focus {
+.intakeSearchInput:focus {
   outline: none;
   border-color: var(--accent);
 }
@@ -1875,9 +1873,9 @@
 }
 .readingTitle {
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   margin-bottom: 6px;
   display: flex;
@@ -1903,7 +1901,7 @@
   border-top: none;
 }
 .readingScore {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
   font-weight: 700;
   color: var(--severity-high);
@@ -1954,7 +1952,7 @@
   justify-items: start;
 }
 .heroName {
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   font-size: var(--fs-3xl);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -1965,7 +1963,7 @@
 /* Click-to-edit display name: the h1 becomes a bare button that reveals a pencil on hover, then swaps to an input matching the heading's typography. */
 .heroNameEditable {
   /* A <button> resets font to the UA default, so restate the heading's typography or the name renders small until the input takes over. */
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   font-size: var(--fs-3xl);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -1993,7 +1991,7 @@
   opacity: 0.55;
 }
 .heroNameInput {
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   font-size: var(--fs-3xl);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -2039,7 +2037,7 @@
   height: 100%;
   object-fit: cover;
 }
-@media (max-width: 640px) {
+@container profile (max-width: 640px) {
   .portraitTile {
     display: none;
   }
@@ -2106,10 +2104,11 @@
   color: var(--text-primary);
 }
 .visitRibbonLabel {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--accent-intel);
 }
 .visitRibbonGo {
@@ -2221,10 +2220,10 @@
   margin-bottom: var(--sp-2);
 }
 .bucketPanelTitle {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-secondary);
 }
@@ -2290,7 +2289,7 @@
   font-style: italic;
 }
 
-/* ── Assessment listen chip (Piper TTS) ───────────────────────────────── */
+/* ── Assessment listen chip (server read-aloud) ───────────────────────────────── */
 .assessmentListen {
   display: inline-flex;
   align-items: center;
@@ -2385,7 +2384,7 @@ a.affProdLink[href^="http"] {
 }
 
 .affVer {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--text-secondary);
@@ -2393,7 +2392,7 @@ a.affProdLink[href^="http"] {
 
 .affUnres {
   color: var(--text-muted);
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
 }
 
@@ -2510,7 +2509,7 @@ a.affProdLink[href^="http"] {
   gap: 7px;
   font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-secondary);
   padding-top: 5px;
@@ -2597,7 +2596,7 @@ a.affProdLink[href^="http"] {
 .foldToggle:hover b { color: var(--accent); }
 .foldCap {
   margin-left: auto;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   color: var(--text-muted);
   white-space: nowrap;
@@ -2841,28 +2840,22 @@ A bare sparkline and one line of muted text, with no card or background, so the 
   align-items: center;
   gap: var(--sp-4);
 }
+/* Ghost Select in the pulse header: keeps the mono caption type of the controls beside it. */
 .pulseSelect {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   font-weight: 700;
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  cursor: pointer;
   padding: 0;
-}
-.pulseSelect:focus-visible {
-  outline: 1px solid var(--accent);
-  border-radius: var(--r-sm);
 }
 .pulseCtl {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
   background: none;
   border: none;
@@ -2893,11 +2886,11 @@ A bare sparkline and one line of muted text, with no card or background, so the 
   padding: var(--sp-4) 0 var(--sp-2);
 }
 .feedDayLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -2989,11 +2982,11 @@ A bare sparkline and one line of muted text, with no card or background, so the 
 
 /* Wikipedia lede */
 .wikiTitleLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
 }
 .wikiLede {
@@ -3022,11 +3015,11 @@ A bare sparkline and one line of muted text, with no card or background, so the 
 
 /* ── Victims strip (ransomware actors) ────────────────────────────────── */
 .sectionLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
 }
 .sectionLabelSub {
@@ -3103,11 +3096,11 @@ A bare sparkline and one line of muted text, with no card or background, so the 
   grid-template-columns: 96px minmax(0, 1fr) 140px 70px 90px 80px;
   gap: 0 var(--sp-5);
   padding: var(--sp-2) var(--sp-4);
-  font-family: var(--font-mono);
-  font-size: var(--fs-2xs);
-  font-weight: 700;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 .attackRankRow {
@@ -3144,7 +3137,8 @@ A bare sparkline and one line of muted text, with no card or background, so the 
   font-size: var(--fs-xs);
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 .attackRankNum {
   font-size: var(--fs-sm);
@@ -3156,10 +3150,10 @@ A bare sparkline and one line of muted text, with no card or background, so the 
   color: var(--text-secondary);
 }
 .covBadge {
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.05em;
   padding: 2px 7px;
   border-radius: var(--r-sm);
   white-space: nowrap;
@@ -3242,11 +3236,11 @@ A bare sparkline and one line of muted text, with no card or background, so the 
   gap: var(--sp-4);
 }
 .storyCardTag {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.05em;
   color: var(--accent-intel);
 }
 .storyCardWhen {
@@ -3316,11 +3310,11 @@ A bare sparkline and one line of muted text, with no card or background, so the 
   margin-bottom: var(--sp-4);
 }
 .storyHistoryLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   padding-bottom: var(--sp-1);
 }
@@ -3429,14 +3423,63 @@ A bare sparkline and one line of muted text, with no card or background, so the 
   transform: none;
   text-align: right;
 }
+/* Name and date size to their text so useLabelsFit can measure them in either layout. */
+.lcLabel > * { width: max-content; }
+.lcLabelEnd > * { margin-left: auto; }
 .lcLabelName {
   color: var(--text-primary);
   font-weight: 600;
 }
+/* Stacked: the rail's labels don't fit side by side, so each stage is a row with its own dot on a vertical line. */
+.lcLabelsStacked {
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lcLabelsStacked::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--bg-active);
+}
+.lcLabelsStacked .lcLabel {
+  position: relative;
+  left: auto !important;
+  right: auto !important;
+  margin-right: 0 !important;
+  transform: none;
+  text-align: left;
+  white-space: normal;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 20px;
+}
+.lcLabelsStacked .lcLabel > * { margin-left: 0; }
+.lcLabelsStacked .lcLabel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background: var(--lc-dot, var(--text-muted));
+}
+.lcLabelsStacked .lcLabelHollow::before {
+  background: var(--bg-secondary);
+  border: 2px solid var(--lc-dot, var(--accent));
+}
 .lcLabelHot { color: var(--danger); }
 .lcLabelDue { color: var(--accent); }
 .lcLabelDate {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--text-muted);
 }
 
@@ -3448,11 +3491,11 @@ A bare sparkline and one line of muted text, with no card or background, so the 
   border-radius: 2px;
   vertical-align: middle;
 }
-.eventLegendPeak { color: var(--warning); font-size: 9px; }
+.eventLegendPeak { color: var(--warning); font-size: var(--fs-2xs); }
 .chartPeakMarker {
   position: absolute;
   transform: translate(-50%, -130%);
-  font-size: 9px;
+  font-size: var(--fs-2xs);
   line-height: 1;
   color: var(--warning);
   pointer-events: auto;
@@ -3589,22 +3632,24 @@ A quiet source tag on each claimed row, "via <source>" filter chips and an "unre
 
 /* ── Overview: one column of sections ────────────────────────────────── */
 
+/* Only the tabs scroll sideways when the profile is narrow (a phone, a side panel); the Brief / Everything switch sits beside them, so it never covers a tab. */
 .tabList {
   display: flex;
   gap: var(--sp-1);
   flex: 1;
   min-width: 0;
+  overflow-x: auto;
+  /* The active tab's -1px bottom margin otherwise overflows vertically and spawns a scrollbar on the strip. */
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
-/* Sticks to the strip's right edge while the tabs scroll beneath it, so the Brief / Everything switch is in reach at phone width too. */
+.tabList::-webkit-scrollbar { height: 4px; }
+.tabList::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--r-sm); }
 .tabBarTrailing {
-  position: sticky;
-  right: 0;
   flex: none;
   display: flex;
   align-items: center;
   padding: 4px 0 4px var(--sp-3);
-  background: var(--bg-secondary);
-  box-shadow: -10px 0 8px -6px var(--bg-secondary);
 }
 
 /* The brief: assessment, key facts, what changed, next steps — one column. */
@@ -3653,7 +3698,7 @@ A quiet source tag on each claimed row, "via <source>" filter chips and an "unre
   border-top: 1px solid var(--border);
 }
 .factTile:first-child { border-top: 0; }
-@media (max-width: 640px) {
+@container profile (max-width: 640px) {
   .factTile { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
   .factKey { grid-column: 1 / -1; }
 }
@@ -3718,7 +3763,7 @@ A quiet source tag on each claimed row, "via <source>" filter chips and an "unre
   border-radius: var(--r-md);
   background: var(--bg-secondary);
 }
-@media (max-width: 640px) {
+@container profile (max-width: 640px) {
   .move { grid-template-columns: minmax(0, 1fr); }
 }
 .moveMain {
@@ -3848,8 +3893,8 @@ A quiet source tag on each claimed row, "via <source>" filter chips and an "unre
 /* A 20px chevron, drawn not typed, so it reads as a control and turns to point down when the row is open. */
 .overviewRowCaret {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   color: var(--text-muted);
   transition: transform 120ms ease;
 }
@@ -3910,7 +3955,7 @@ A quiet source tag on each claimed row, "via <source>" filter chips and an "unre
   gap: var(--sp-3);
 }
 
-@media (max-width: 720px) {
+@container profile (max-width: 720px) {
   /* A phone has no room for name and digest side by side, so the closed row wraps: caret and name on the first line, the digest on its own line under the name, still one truncated line. */
   .overviewRowToggle {
     flex-wrap: wrap;
@@ -3931,3 +3976,4 @@ A quiet source tag on each claimed row, "via <source>" filter chips and an "unre
     align-items: center;
   }
 }
+

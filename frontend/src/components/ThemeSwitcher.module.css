@@ -2,13 +2,6 @@
   margin-top: var(--sp-3);
 }
 
-.title {
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: var(--sp-5);
-}
-
 /* Section headers for System / My Themes */
 .sectionHeader {
   display: flex;
@@ -26,7 +19,7 @@
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 
@@ -180,7 +173,7 @@
   padding: var(--sp-1) 7px;
   font-size: var(--fs-xs);
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   border-radius: var(--r-sm);
   background: var(--accent);

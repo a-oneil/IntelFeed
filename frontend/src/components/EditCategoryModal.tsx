@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBulkUpdateCategoryFeeds, useUpdateCategory } from "@/hooks/useFeeds";
@@ -5,6 +6,7 @@ import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { confirmDialog } from "@/utils/dialog";
 import { STAGE_COPY } from "./feedModal/pipelineStages";
 import type { Category, CategoryFeedDefaults, Feed } from "@/api/types";
+import { Select } from "@/components/primitives";
 import shell from "./feedModal/modalShell.module.css";
 import styles from "./feedModal/fields.module.css";
 
@@ -249,11 +251,11 @@ export function EditCategoryModal({ category, feeds, onClose }: Props) {
       <label className={styles.label} htmlFor={id}>
         {label}
       </label>
-      <select
+      <Select
         id={id}
         className={styles.select}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(v) => onChange(v)}
       >
         <option value={KEEP}>Leave as they are{keepSuffix}</option>
         {options.map((o) => (
@@ -261,7 +263,7 @@ export function EditCategoryModal({ category, feeds, onClose }: Props) {
             {o.label}
           </option>
         ))}
-      </select>
+      </Select>
       {hint && <span className={styles.hint}>{hint}</span>}
     </div>
   );
@@ -299,18 +301,7 @@ export function EditCategoryModal({ category, feeds, onClose }: Props) {
             className={shell.closeBtn}
             aria-label="Close"
           >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
+            <IconX size={15} stroke={1.75} aria-hidden />
           </button>
         </div>
 

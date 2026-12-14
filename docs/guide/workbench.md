@@ -6,7 +6,7 @@ entity tables, detection rules and reports. Switch the sidebar to
 **Dashboard** and **Reports**, then three groups: **Detection**, **Entities**
 and **Intelligence**.
 
-![The Threats board listing ranked threats with story and outlet counts and draft-detection-rule actions](../assets/screenshots/threats-board.png)
+![The Threats board listing ranked threats with AI summaries or lead headlines, story and outlet counts, and next-step actions](../assets/screenshots/threats-board.png)
 
 *The Threats board ranks recent threats by how many stories report them and by new techniques.*
 
@@ -93,7 +93,7 @@ articles. **+ Add Term** adds your own.
 
 **Requirements**: your standing intelligence questions (PIRs, priority
 intelligence requirements). New articles are checked against them, and a match
-raises an article in the [Priority Queue](priority-queue.md). Write a few
+raises an article in the [Priority sort](priority-queue.md). Write a few
 narrow ones rather than many broad ones.
 
 **Telegram Mentions**: Telegram channels your articles mention that are not

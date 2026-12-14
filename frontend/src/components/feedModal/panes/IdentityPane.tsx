@@ -1,6 +1,7 @@
 import { useCategories } from "@/hooks/useFeeds";
 import type { Feed } from "@/api/types";
 import type { FeedForm } from "../useFeedForm";
+import { Select } from "@/components/primitives";
 import styles from "../fields.module.css";
 
 /**
@@ -46,11 +47,11 @@ export function IdentityPane({
           <label className={styles.label} htmlFor="feed-category">
             Category
           </label>
-          <select
+          <Select
             id="feed-category"
             className={styles.select}
             value={values.category_id}
-            onChange={(e) => set("category_id", e.target.value)}
+            onChange={(v) => set("category_id", v)}
           >
             <option value="">Uncategorized</option>
             {categories?.map((cat) => (
@@ -58,7 +59,7 @@ export function IdentityPane({
                 {cat.name}
               </option>
             ))}
-          </select>
+          </Select>
           <span className={styles.hint}>
             Which group it sits under in your sidebar.
           </span>

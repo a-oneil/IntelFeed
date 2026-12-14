@@ -213,22 +213,25 @@ class Settings(BaseSettings):
     translation_default_target: str = "en"
     translation_timeout_seconds: float = 30.0
 
-    # Text-to-speech (Piper sidecar) — server-side read-aloud audio.
-    # When enabled, "Read aloud" synthesizes a consistent voice once, caches the
-    # MP3 on disk, and plays it everywhere (vs the per-OS browser Web Speech voice).
+    # Text-to-speech (Google Gemini TTS) — server-side read-aloud audio.
+    # "Read aloud" synthesizes one voice through the Gemini API, caches the MP3
+    # on disk, and plays it everywhere (vs the per-OS browser Web Speech voice).
+    # It runs only when tts_enabled is on and an API key is set; an admin sets
+    # both under Settings > System > Read aloud.
     tts_enabled: bool = True
-    piper_url: str = "http://piper:5000"  # Piper sidecar HTTP endpoint
-    # medium ≈6x faster than -high on CPU; -high times out on long articles.
-    # lessac over ryan: ryan-medium's duration predictor rushes sentences that
-    # combine spoken domains ("x dot org") with version numbers to ~2x speed.
-    piper_voice: str = "en_US-lessac-medium"
-    piper_timeout_seconds: float = 600.0  # headroom for long summaries under CPU contention (background)
+    gemini_tts_api_key: str = ""
+    # Flash-Lite is Google's pick for read-aloud; gemini-3.8-flash-tts is the
+    # higher-fidelity, slower, costlier model with the same API.
+    gemini_tts_model: str = "gemini-3.8-flash-lite-tts"
+    gemini_tts_voice: str = "Charon"  # a prebuilt voice name, or a custom voice_... id
+    gemini_tts_style: str = ""  # optional delivery direction, e.g. "calm, measured newsreader"
+    gemini_tts_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    gemini_tts_timeout_seconds: float = 180.0  # per request (one chunk of text)
     tts_media_dir: str = "/app/data/tts_media"  # generated MP3s (bind-mount, shared api+worker)
     tts_cache_ttl_days: int = 30  # evict audio not accessed within this window
     tts_cache_max_bytes: int = 2 * 1024 * 1024 * 1024  # 2GB LRU cap (disk is the binding constraint)
-    # Cap synthesizable text: ~25k chars ≈ ~24 min audio / ~63MB WAV — bounds synth
-    # time and keeps the piper WAV under the sidecar's 512M limit. Longer articles
-    # are truncated (a multi-hour read-aloud helps no one, and a huge WAV OOMs piper).
+    # Cap synthesizable text: ~25k chars ≈ ~24 min of audio. Longer articles are
+    # truncated (a multi-hour read-aloud helps no one, and each character is billed).
     tts_max_text_chars: int = 25_000
 
     # Intelligence thresholds
@@ -273,6 +276,11 @@ class Settings(BaseSettings):
     # them and the adjudicator checks that call. Disable to restore instant
     # linking for dictionary-word names.
     autolink_pending_tier_enabled: bool = True
+    # Vulnerability nicknames ("Log4Shell"): a name becomes a CVE alias, and so
+    # links articles that never write the id, once this many different feeds
+    # have tied the name to the id in the last 14 days.
+    cve_nickname_learning_enabled: bool = True
+    cve_nickname_min_feeds: int = 3
     observables_decay_enabled: bool = True
     observables_candidate_max: int = 200
     observables_ai_capture_mode: str = "capture"
@@ -429,6 +437,7 @@ class Settings(BaseSettings):
     thread_window_days: int = 21  # how far back an entry can still join a thread
     thread_dormancy_days: int = 14  # silence after which a thread stops accepting
     thread_gap_days: int = 7  # max quiet days between an article and the thread it joins
+    thread_max_span_days: int = 30  # a story's longest run, first article to last; later coverage starts a new one
     thread_min_body_chars: int = 400  # below this an entry is a bulletin row, not an article
     thread_join_similarity: float = 0.84  # cosine to the nearest article already in the thread
     thread_join_similarity_no_entity: float = 0.90  # required when no entity is shared

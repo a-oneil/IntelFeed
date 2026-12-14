@@ -1,3 +1,4 @@
+import { IconAlignLeft, IconFile, IconFileUpload, IconGitBranch, IconLink, IconX } from "@tabler/icons-react";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import {
   useAddIngestFile,
@@ -23,9 +24,9 @@ type IngestMode = "urls" | "files" | "paste";
 const MANUAL_FEED_URL = "manual://uploads";
 
 const MODE_OPTIONS = [
-  { value: "urls" as const, label: "URLs", title: "One link per line; GitHub repo links expand into one item per file" },
-  { value: "files" as const, label: "Files", title: "Drop many files at once; .zip expands into its members" },
-  { value: "paste" as const, label: "Paste", title: "A report body, an advisory, a chat log, an indicator list" },
+  { value: "urls" as const, label: "URLs", title: "URLs", hint: { body: "One link per line. GitHub repo links expand into one item per file." } },
+  { value: "files" as const, label: "Files", title: "Files", hint: { body: "Drop many files at once. A .zip expands into its members." } },
+  { value: "paste" as const, label: "Paste", title: "Paste", hint: { body: "Paste text: a report body, an advisory, a chat log or an indicator list." } },
 ];
 
 /** A file still traveling to the server — shown in the queue before its item row exists. */
@@ -214,9 +215,9 @@ export function IngestModal({ onClose }: Props) {
       >
         <div className={styles.header}>
           <h2>Ingest Content</h2>
-          <button onClick={onClose} className={styles.closeBtn} aria-label="Close">
-            &times;
-          </button>
+          <Hint title="Close"><button onClick={onClose} className={styles.closeBtn} aria-label="Close">
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
 
         <div className={styles.body}>
@@ -292,12 +293,7 @@ export function IngestModal({ onClose }: Props) {
               aria-label="Drop files or click to browse"
             >
               <div className={styles.dropZoneIcon}>
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="12" y1="18" x2="12" y2="12" />
-                  <polyline points="9 15 12 12 15 15" />
-                </svg>
+                <IconFileUpload size={32} stroke={1.75} aria-hidden />
               </div>
               <p className={styles.dropZoneText}>Drop files here or click to browse</p>
               <p className={styles.dropZoneHint}>
@@ -396,13 +392,13 @@ export function IngestModal({ onClose }: Props) {
                     </span>
                   </span>
                   {p.error ? (
-                    <button
+                    <Hint title={`Dismiss ${p.name}`}><button
                       className={styles.rowBtn}
                       onClick={() => setPending((x) => x.filter((y) => y.key !== p.key))}
                       aria-label={`Dismiss ${p.name}`}
                     >
-                      &times;
-                    </button>
+                      <IconX size={14} stroke={1.75} aria-hidden />
+                    </button></Hint>
                   ) : (
                     <span className={styles.uploading}>
                       <Spinner size="sm" /> uploading
@@ -509,9 +505,9 @@ function QueueRow({
           </button>
         )}
         {onRemove && (
-          <button className={styles.rowBtn} onClick={onRemove} aria-label={`Remove ${rowName(item)}`}>
-            &times;
-          </button>
+          <Hint title={`Remove ${rowName(item)}`}><button className={styles.rowBtn} onClick={onRemove} aria-label={`Remove ${rowName(item)}`}>
+            <IconX size={14} stroke={1.75} aria-hidden />
+          </button></Hint>
         )}
       </span>
     </div>
@@ -520,39 +516,24 @@ function QueueRow({
 
 function FileGlyph() {
   return (
-    <svg className={styles.queueIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <polyline points="14 2 14 8 20 8" />
-    </svg>
+    <IconFile size={16} stroke={1.75} className={styles.queueIcon} aria-hidden />
   );
 }
 
 function LinkGlyph() {
   return (
-    <svg className={styles.queueIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-    </svg>
+    <IconLink size={16} stroke={1.75} className={styles.queueIcon} aria-hidden />
   );
 }
 
 function RepoGlyph() {
   return (
-    <svg className={styles.queueIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M6 3v12" />
-      <circle cx="18" cy="6" r="3" />
-      <circle cx="6" cy="18" r="3" />
-      <path d="M18 9a9 9 0 0 1-9 9" />
-    </svg>
+    <IconGitBranch size={16} stroke={1.75} className={styles.queueIcon} aria-hidden />
   );
 }
 
 function TextGlyph() {
   return (
-    <svg className={styles.queueIcon} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <line x1="4" y1="6" x2="20" y2="6" />
-      <line x1="4" y1="12" x2="20" y2="12" />
-      <line x1="4" y1="18" x2="14" y2="18" />
-    </svg>
+    <IconAlignLeft size={16} stroke={1.75} className={styles.queueIcon} aria-hidden />
   );
 }

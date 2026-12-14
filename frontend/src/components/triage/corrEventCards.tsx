@@ -1,22 +1,5 @@
 import { useState } from "react";
-import {
-  IconAlertCircle,
-  IconAlertTriangle,
-  IconBomb,
-  IconChartBar,
-  IconClipboardCheck,
-  IconClockExclamation,
-  IconFileSearch,
-  IconFlag,
-  IconLink,
-  IconShieldExclamation,
-  IconShieldOff,
-  IconTargetArrow,
-  IconTrendingUp,
-  IconUrgent,
-  IconVirus,
-  type TablerIcon,
-} from "@tabler/icons-react";
+import { IconAlertCircle, IconAlertTriangle, IconBomb, IconChartBar, IconChevronRight, IconClipboardCheck, IconClockExclamation, IconFileSearch, IconFlag, IconLink, IconShieldExclamation, IconShieldOff, IconTargetArrow, IconTrendingUp, IconUrgent, IconVirus, type TablerIcon } from "@tabler/icons-react";
 import { Chip } from "@/components/primitives/Chip";
 import { getEntityCssVar, getEntityLabel } from "@/utils/entityTheme";
 import type { CorrelationEvent, GroupedCorrelationEventsEntry } from "@/api/types";
@@ -51,7 +34,7 @@ export const CORR_EVENT_ICONS: Record<string, TablerIcon> = {
 /** The event type's icon, falling back to a warning triangle for a type this map doesn't name. */
 export function CorrEventIcon({ type, className }: { type: string; className?: string }) {
   const Icon = CORR_EVENT_ICONS[type] ?? IconAlertTriangle;
-  return <Icon className={className} size="1em" stroke={1.75} aria-hidden />;
+  return <Icon className={className} size={14} stroke={1.75} aria-hidden />;
 }
 
 export const CORR_EVENT_LABELS: Record<string, string> = {
@@ -243,9 +226,7 @@ export function CorrArticleGroup({
       <button className={styles.corrGroupHeader} onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
         <div className={styles.corrGroupLeft}>
           <span className={`${styles.corrExpandIcon} ${expanded ? styles.corrExpandOpen : ""}`}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-              <path d="M9 18l6-6-6-6" />
-            </svg>
+            <IconChevronRight size={10} stroke={2} aria-hidden />
           </span>
           <Chip
             tone="toned"

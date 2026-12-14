@@ -24,7 +24,7 @@
 .body h4,
 .body h5,
 .body h6 {
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   margin: 1em 0 0.4em;
   line-height: 1.25;
 }
@@ -45,11 +45,11 @@
 .body li { margin: var(--sp-1) 0; }
 .body li::marker { color: var(--accent); }
 
-/* :where() gives `.body` zero specificity here so the entity/article link classes from EntityLinkedMarkdown (e.g. the 2px dotted .entityLink) win over this general anchor rule. Plain note links still match it. */
+/* :where() gives `.body` zero specificity here so the entity/article link classes from EntityLinkedMarkdown (e.g. the 1.5px solid .entityLink) win over this general anchor rule. Plain note links still match it. */
 :where(.body) a {
   color: var(--accent);
   text-decoration: none;
-  border-bottom: 1px solid transparent;
+  border-bottom: 1.5px solid transparent;
 }
 :where(.body) a:hover {
   color: var(--accent-hover);
@@ -60,14 +60,14 @@
   font-family: var(--font-mono);
   font-size: var(--fs-base);
   background: var(--bg-tertiary);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--border);
   border-radius: var(--r-sm);
   padding: 1px 5px;
 }
 
 .body pre {
   background: var(--sidebar-bg);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--border);
   border-radius: var(--r-md);
   padding: 12px 14px;
   overflow-x: auto;
@@ -91,7 +91,7 @@
 
 .body hr {
   border: none;
-  border-top: 1px solid var(--border);
+  border-top: 1.5px solid var(--border);
   margin: 1em 0;
 }
 
@@ -103,7 +103,7 @@
 }
 .body th,
 .body td {
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--border);
   padding: 5px 10px;
   text-align: left;
 }

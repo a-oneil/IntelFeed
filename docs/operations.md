@@ -32,8 +32,8 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 | AI worker | `celery-worker-ai`, one task at a time | Same, plus child restart after 20 tasks |
 | Enrichment worker | `celery-worker-enrichment`, one task at a time, child restart after 200 tasks | Same, plus child restart at 250 MB |
 | Redis | 512 MB cap, `allkeys-lru`, no password | 1 GB cap, `volatile-lru`, password, append-only file |
-| Health checks | db, redis, meilisearch, libretranslate, piper | Same, plus api and frontend |
-| Host ports | 8000, 3001, 5433, 6380, 7700, 5050, 5060 | 80 and 443 only (Caddy) |
+| Health checks | db, redis, meilisearch, libretranslate | Same, plus api and frontend |
+| Host ports | 8000, 3001, 5433, 6380, 7700, 5050 | 80 and 443 only (Caddy) |
 | Memory limits | None | Per service (below) |
 | Restart policy | `unless-stopped` | Same |
 
@@ -41,7 +41,7 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 - **The enrichment worker** (`celery-worker-enrichment`) drains the `enrichment` queue, one task at a time: the enrichment dispatcher, which beat queues every 30 seconds to run due lookups from `enrichment_jobs`. If it is down, lookups wait in that table and nothing is lost; ticks queued meanwhile expire after 30 seconds.
 - **LibreTranslate** is off by default, behind the `translate` profile, since its models hold about 740 MB. Start: `docker compose -f docker-compose.prod.yml --profile translate up -d libretranslate`. While off, auto-translate skips; `retry-untranslated-entries` (every 30 minutes) catches up later.
 - **Startup seeders** (AI tasks, enrichment sources) take a Postgres advisory lock so the three API workers don't collide.
-- **OOM order.** `oom_score_adj` sets what the kernel kills first: workers (+600) and piper (+300); db (−900), redis (−800), api (−700) and caddy (−500) are protected. Add host swap so a memory spike slows the host instead of killing a container.
+- **OOM order.** `oom_score_adj` sets what the kernel kills first: workers (+600); db (−900), redis (−800), api (−700) and caddy (−500) are protected. Add host swap so a memory spike slows the host instead of killing a container.
 - **Container logs**: `json-file` driver, 3 × 20 MB per container.
 
 **Memory limits (prod):**
@@ -52,7 +52,6 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 | redis | 1500M |
 | meilisearch | 1536M |
 | libretranslate | 2G |
-| piper | 1536M |
 | api | 1500M |
 | celery-worker | 2G |
 | celery-worker-ai | 1G |
@@ -80,7 +79,6 @@ See [diagrams/operations-service-topology.md](./diagrams/operations-service-topo
 | `redis` | 6380 | internal 6379 | backend | Celery broker, caches, locks, rate-limit counters |
 | `meilisearch` | 7700 | internal 7700 | backend | Full-text search |
 | `libretranslate` (v1.9.6) | 5050 | internal 5000, `translate` profile | backend | Article translation |
-| `piper` | 5060 | internal 5000 | backend | Read-aloud TTS |
 | `api` | 8000 | internal 8000 | backend, frontend | FastAPI app |
 | `celery-worker` | — | — | backend | Background jobs (`celery` queue) |
 | `celery-worker-ai` | — | — | backend | AI tasks and copilot turns (`ai` queue), serially |
@@ -157,7 +155,7 @@ Most settings live in the database and are edited in the Settings UI; saved valu
 
 - **Table:** `system_settings`, one row (`id = 1`) with `settings` and `secrets` JSONB columns and `updated_at`.
 - **Keys:** `CONFIGURABLE_KEYS` in `backend/app/services/system_settings.py`, described in [engine-settings.md](engine-settings.md).
-- **Secrets:** `github_token`, `nvd_api_key`, `sentry_dsn`, `registration_invite_code` and `observables_publish_token` are encrypted and masked in API responses. AI-provider and enrichment keys have their own tables.
+- **Secrets:** `github_token`, `nvd_api_key`, `sentry_dsn`, `registration_invite_code`, `observables_publish_token`, `smtp_password` and `gemini_tts_api_key` are encrypted and masked in API responses. AI-provider and enrichment keys have their own tables.
 - **Job schedules:** Jobs UI overrides are stored under `_job_schedule_overrides` (`app/api/job_schedules.py`) and copied to Redis for beat.
 - **API (admin):** `GET`, `PATCH /api/system-settings`, `DELETE /api/system-settings/{key}`.
 
@@ -465,7 +463,6 @@ Prod named volumes:
 | `meilidata` | `/meili_data` | Search index and snapshots | Yes, then rebuild |
 | `image_cache` | `/app/data/image_cache` | Cached article images | Yes, refetched |
 | `libretranslate_models` | `/home/libretranslate/.local` | Translation models | Yes, redownloaded on start |
-| `piper_voices` | `/voices` | TTS voice models | Yes, redownloaded on start |
 | `claude_cli` | `/home/appuser/.claude` | Claude CLI login (AI worker only) | No, you'd have to sign in again |
 | `caddy_data` | `/data` (caddy) | TLS certificates | No, re-requesting can hit Let's Encrypt rate limits |
 | `caddy_config` | `/config` (caddy) | Caddy config | Yes |
@@ -697,7 +694,7 @@ Run by hand with `./update.sh`. Each run:
 
 | Changed path | Action |
 |---|---|
-| `backend/**`, `frontend/**`, `db/**`, `piper/**`, `docker-compose*.yml` | Build the images, then `up -d` |
+| `backend/**`, `frontend/**`, `db/**`, `docker-compose*.yml` | Build the images, then `up -d` |
 | `Caddyfile` | `caddy reload` in place (TLS stays up) |
 | Anything else | Pull only; nothing restarts |
 

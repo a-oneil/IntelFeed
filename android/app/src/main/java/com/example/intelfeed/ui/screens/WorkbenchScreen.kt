@@ -82,6 +82,7 @@ import com.example.intelfeed.ui.workbench.ReviewCard
 import com.example.intelfeed.ui.workbench.ReportCard
 import com.example.intelfeed.ui.workbench.ReportSheet
 import com.example.intelfeed.ui.workbench.TelemetryNoteCard
+import com.example.intelfeed.ui.workbench.UserNoteCard
 import com.example.intelfeed.ui.workbench.ThreatCard
 import com.example.intelfeed.ui.workbench.WorkbenchQueryBar
 import com.example.intelfeed.ui.workbench.loadWorkbenchFilters
@@ -238,6 +239,7 @@ fun WorkbenchScreen(uiState: IntelFeedUiState, viewModel: IntelFeedViewModel, mo
                                     is WorkbenchRow.Entity -> DirectoryRow(row.item, onClick = { viewModel.openEntity(row.item.ref) })
                                     is WorkbenchRow.Report -> ReportCard(row.item) { selectedReport = row.key }
                                     is WorkbenchRow.Note -> TelemetryNoteCard(row.item)
+                                    is WorkbenchRow.UserNote -> UserNoteCard(row, onEntry = { id -> viewModel.openEntry(id) }, onEntity = { ref -> viewModel.openEntity(ref) })
                                     is WorkbenchRow.Threat -> ThreatCard(row.item, row.key in busyThreats,
                                         onState = { state ->
                                             busyThreats = busyThreats + row.key

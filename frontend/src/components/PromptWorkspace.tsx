@@ -1,3 +1,4 @@
+import { IconArrowRight, IconChevronDown, IconChevronUp, IconPencil, IconPlayerPlayFilled, IconPlus } from "@tabler/icons-react";
 import {
   useState,
   useMemo,
@@ -40,7 +41,7 @@ import { formatDate } from "@/utils/formatDate";
 import { NON_ENTRY_CATEGORIES } from "./AIAnalysisSection";
 import { ResultContent } from "./AIResultsDisplay";
 import AssignmentSelect from "./AssignmentSelect";
-import { Chip } from "./primitives";
+import { Chip, Select, Hint } from "./primitives";
 import styles from "./PromptWorkspace.module.css";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
@@ -83,9 +84,9 @@ const promptHighlight = HighlightStyle.define([
 
 const promptTheme = EditorView.theme(
   {
-    "&": { backgroundColor: "transparent", fontSize: "0.75rem" },
+    "&": { backgroundColor: "transparent", fontSize: "var(--fs-base)" },
     ".cm-content": {
-      fontFamily: "var(--font-mono, monospace)",
+      fontFamily: "var(--font-mono)",
       lineHeight: "1.65",
       padding: "0.6rem 0.85rem",
       caretColor: "var(--text-primary)",
@@ -433,12 +434,13 @@ export default function PromptWorkspace() {
     <div className={styles.workspace}>
       {/* Narrow-mode fallback when the rail is hidden */}
       <div className={styles.taskPicker}>
-        <select
+        <Select
           aria-label="Select task"
+          fullWidth
           value={selected?.id ?? ""}
-          onChange={(e) => {
+          onChange={(v) => {
             setCreateSeed(null);
-            setSelectedId(e.target.value);
+            setSelectedId(v);
           }}
         >
           {grouped.map((g) => (
@@ -450,7 +452,7 @@ export default function PromptWorkspace() {
               ))}
             </optgroup>
           ))}
-        </select>
+        </Select>
       </div>
 
       {/* The rail's width is set through a custom property rather than inline grid columns: the shell is a grid, and below 1160px it drops to a single column, which the stylesheet can only do if the width is not fixed inline. */}
@@ -472,7 +474,7 @@ export default function PromptWorkspace() {
               onClick={() => setCreateSeed({ ...EMPTY_SEED })}
               title="Create a custom task"
             >
-              + New
+              <IconPlus size={14} stroke={2} aria-hidden /> New
             </button>
           </div>
           <div className={styles.railList}>
@@ -500,10 +502,12 @@ export default function PromptWorkspace() {
                         }
                       }}
                     >
-                      <span
-                        className={`${styles.visDot} ${visible ? "" : styles.visDotOff}`}
-                        title={visible ? "Shown in article actions" : "Hidden from article actions"}
-                      />
+                      <Hint title={visible ? "Shown in article actions" : "Hidden from article actions"}>
+                        <span
+                          className={`${styles.visDot} ${visible ? "" : styles.visDotOff}`}
+                          aria-label={visible ? "Shown in article actions" : "Hidden from article actions"} role="img"
+                        />
+                      </Hint>
                       <span className={styles.taskRowName}>{task.display_name}</span>
                       {task.is_deprecated ? (
                         <Chip size="sm" className={styles.microTag} {...MUTED_OUTLINE}>
@@ -635,16 +639,16 @@ function CreateTaskPane({
           onChange={(e) => setForm({ ...form, description: e.target.value })}
         />
         <label className={styles.fieldLabel}>Category</label>
-        <select
+        <Select
           className={styles.createSelect}
           value={form.category}
-          onChange={(e) => setForm({ ...form, category: e.target.value })}
+          onChange={(v) => setForm({ ...form, category: v })}
         >
           <option value="analysis">Analysis</option>
           <option value="generation">Generation</option>
           <option value="extraction">Extraction</option>
           <option value="custom">Custom</option>
-        </select>
+        </Select>
         <label className={styles.fieldLabel}>
           System prompt <span className={styles.fieldHint}>(optional, sent once per call)</span>
         </label>
@@ -1278,11 +1282,11 @@ function TestBench({
     <section className={styles.panel}>
       <div className={styles.testBar}>
         <label htmlFor="bench-entry">Render against</label>
-        <select
+        <Select
           id="bench-entry"
           className={styles.benchSelect}
           value={entrySel}
-          onChange={(e) => setEntrySel(e.target.value)}
+          onChange={(v) => setEntrySel(v)}
         >
           <option value="latest">
             {entries?.[0] ? `Latest entry: "${entries[0].title.slice(0, 60)}"` : "Latest entry"}
@@ -1293,7 +1297,7 @@ function TestBench({
             </option>
           ))}
           <option value="sample">Built-in sample entry</option>
-        </select>
+        </Select>
         <button className={styles.ghostBtn} onClick={handleRender} disabled={preview.isPending}>
           {preview.isPending ? "Rendering…" : "Render preview"}
         </button>
@@ -1309,7 +1313,7 @@ function TestBench({
                 : "Run the saved prompt against this entry"
           }
         >
-          {runOnce.isPending ? "Running…" : "▶ Run once"}
+          {runOnce.isPending ? "Running…" : <><IconPlayerPlayFilled size={12} aria-hidden />{" Run once"}</>}
         </button>
         {tokenEstimate != null && (
           <Chip pill className={styles.tokenChip}>
@@ -1492,7 +1496,7 @@ function AgentToolsRow({
                 />
                 <span>
                   {t.name}
-                  {t.mutating ? " ✎" : ""}
+                  {t.mutating ? <IconPencil size={14} stroke={1.75} aria-hidden /> : ""}
                 </span>
               </label>
             ))}
@@ -1769,10 +1773,10 @@ function RoutingPanel({
             <>
               <div className={styles.orderCtl}>
                 <button aria-label={`Move ${task.display_name} up`} onClick={() => move(-1)}>
-                  ▲
+                  <IconChevronUp size={14} stroke={1.75} aria-hidden />
                 </button>
                 <button aria-label={`Move ${task.display_name} down`} onClick={() => move(1)}>
-                  ▼
+                  <IconChevronDown size={14} stroke={1.75} aria-hidden />
                 </button>
                 <span className={styles.orderPos}>
                   {visiblePosition >= 0
@@ -1842,16 +1846,16 @@ function RoutingPanel({
               {GROUP_LABELS[task.category ?? ""] ?? task.category ?? "—"} (fixed for system tasks)
             </span>
           ) : (
-            <select
+            <Select
               className={styles.benchSelect}
               value={task.category ?? "custom"}
-              onChange={(e) => updateTask.mutate({ taskId: task.id, category: e.target.value })}
+              onChange={(v) => updateTask.mutate({ taskId: task.id, category: v })}
             >
               <option value="analysis">Analysis</option>
               <option value="generation">Generation</option>
               <option value="extraction">Extraction</option>
               <option value="custom">Custom</option>
-            </select>
+            </Select>
           )}
         </div>
       </div>
@@ -1936,7 +1940,7 @@ function HistoryPanel({
             <div className={styles.diffBox}>
               <div className={styles.diffHead}>
                 <span>
-                  Comparing <b>v{selected.version}</b> → <b>v{activePrompt.version} (active)</b>
+                  Comparing <b>v{selected.version}</b> <IconArrowRight size={12} stroke={2} role="img" aria-label="to" /> <b>v{activePrompt.version} (active)</b>
                 </span>
                 <button className={styles.restoreBtn} onClick={() => onRestore(selected)}>
                   Restore v{selected.version} as new version

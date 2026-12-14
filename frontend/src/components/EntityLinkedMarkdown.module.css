@@ -9,15 +9,14 @@
 }
 
 .entityLink {
-  /* border-bottom-color is set inline per entity type so one class supports every color in ENTITY_COLOR_MAP. 2px dotted to match the entity underline in the AI summary and the entry body. */
+  /* border-bottom-color is set inline per entity type so one class supports every color in ENTITY_COLOR_MAP. 1.5px solid to match the entity underline in the AI summary and the entry body. */
   color: inherit;
   text-decoration: none;
-  border-bottom: 2px dotted currentColor;
+  border-bottom: 1.5px solid currentColor;
   padding-bottom: 1px;
-  transition: background 0.12s, border-bottom-style 0.12s;
+  transition: background 0.12s;
 }
 .entityLink:hover {
-  border-bottom-style: solid;
   background: color-mix(in srgb, var(--text-primary) 8%, transparent);
   border-radius: var(--r-sm);
 }

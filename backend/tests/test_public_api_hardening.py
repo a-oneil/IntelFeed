@@ -4,7 +4,7 @@ Each test pins one fix from the pre-publication review of the unauthenticated
 and visitor APIs (share links, query-token routes, visitor counts).
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -55,6 +55,23 @@ async def test_a_share_link_shows_only_the_sharers_notes(
     resp = await client.get(f"/api/shared/{share.token}")
     assert resp.status_code == 200, resp.text
     assert [n["title"] for n in resp.json()["notes"]] == ["Sharer's note"]
+
+
+async def test_a_share_link_hides_notes_written_after_it_was_made(
+    client: AsyncClient, db_session: AsyncSession, share: SharedEntry, test_entry: Entry, test_user
+):
+    later = datetime.now(UTC) + timedelta(days=1)
+    db_session.add_all(
+        [
+            Note(created_by=test_user.id, entry_id=test_entry.id, title="Before", content_markdown="x"),
+            Note(created_by=test_user.id, entry_id=test_entry.id, title="After", created_at=later),
+        ]
+    )
+    await db_session.flush()
+
+    resp = await client.get(f"/api/shared/{share.token}")
+    assert resp.status_code == 200
+    assert [n["title"] for n in resp.json()["notes"]] == ["Before"]
 
 
 async def test_a_share_link_made_by_a_deleted_user_shows_no_notes(

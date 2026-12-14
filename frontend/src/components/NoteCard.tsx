@@ -1,4 +1,4 @@
-import { IconPin } from "@tabler/icons-react";
+import { IconDownload, IconPencil, IconPin, IconTrash } from "@tabler/icons-react";
 /**
  * NoteCard: the one note card used in the sidebar, entry panel and entity profiles. The read state renders the note's saved content as formatted text (via <NoteBody>) with an optional title, author/time and hover actions. Clicking Edit switches the card to the shared markdown editor.
  *
@@ -11,6 +11,7 @@ import { isRichHtml, toMarkdownSource } from "@/utils/noteContent";
 import { exportMarkdownNote } from "@/hooks/useExport";
 import styles from "./NoteCard.module.css";
 
+import { Hint } from "@/components/primitives";
 interface NoteCardProps {
   title?: string | null;
   /** Raw stored content shown in the read view. */
@@ -38,6 +39,8 @@ interface NoteCardProps {
   /** Render straight into the editor (create flow). */
   startInEdit?: boolean;
   onExitCreate?: () => void;
+  /** Sit flush in a side panel: no card border or fill, icon-only actions, and an editor without split view. */
+  flush?: boolean;
 }
 
 export function NoteCard({
@@ -60,6 +63,7 @@ export function NoteCard({
   submitLabel = "Save",
   startInEdit = false,
   onExitCreate,
+  flush = false,
 }: NoteCardProps) {
   const [editing, setEditing] = useState(startInEdit);
   const [saving, setSaving] = useState(false);
@@ -117,17 +121,20 @@ export function NoteCard({
         error={error}
         onSubmit={handleSubmit}
         onCancel={handleCancel}
+        flush={flush}
       />
     );
   }
 
   return (
-    <div className={styles.card}>
+    <div className={`${styles.card} ${flush ? styles.flush : ""}`}>
       <div className={styles.top}>
         {isPinned && (
-          <span className={styles.pinIcon} title="Pinned">
-            <IconPin size="1em" stroke={1.75} aria-hidden />
-          </span>
+          <Hint title="Pinned">
+            <span className={styles.pinIcon} aria-label="Pinned" role="img">
+              <IconPin size={12} stroke={2} aria-hidden />
+            </span>
+          </Hint>
         )}
         {showTitle && title && <span className={styles.title}>{title}</span>}
         <div className={styles.meta}>
@@ -135,10 +142,33 @@ export function NoteCard({
           {author && time && <span className={styles.metaSep}>·</span>}
           {time && <span className={styles.time}>{time}</span>}
         </div>
+        {flush ? (
+          <div className={styles.actions}>
+            {editable && (
+              <Hint title="Edit note">
+                <button className={styles.flushBtn} onClick={() => setEditing(true)} aria-label="Edit note">
+                  <IconPencil size={14} stroke={1.75} aria-hidden />
+                </button>
+              </Hint>
+            )}
+            <Hint title="Export as Markdown">
+              <button className={styles.flushBtn} onClick={handleExport} aria-label="Export as Markdown">
+                <IconDownload size={14} stroke={1.75} aria-hidden />
+              </button>
+            </Hint>
+            {onDelete && (
+              <Hint title="Delete note">
+                <button className={`${styles.flushBtn} ${styles.danger}`} onClick={onDelete} aria-label="Delete note">
+                  <IconTrash size={14} stroke={1.75} aria-hidden />
+                </button>
+              </Hint>
+            )}
+          </div>
+        ) : (
         <div className={styles.actions}>
           {editable && (
             <button className={styles.iconBtn} onClick={() => setEditing(true)}>
-              &#9998; Edit
+              <IconPencil size={14} stroke={1.75} aria-hidden /> Edit
             </button>
           )}
           <button className={styles.iconBtn} onClick={handleExport} title="Export as markdown">
@@ -150,6 +180,7 @@ export function NoteCard({
             </button>
           )}
         </div>
+        )}
       </div>
 
       {linkedLabel && (

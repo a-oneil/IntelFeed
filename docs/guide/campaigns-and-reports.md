@@ -35,8 +35,8 @@ an AI provider.
 
 Add things as you find them:
 
-- **An article:** in the reader, open the intel panel (`w`) and click
-  **+ Campaign**, then pick the campaign.
+- **An article:** in the reader, open the **Campaign** panel and click
+  a campaign's name, or type a new name and click **Create and add**.
 - **An entity:** on its profile, open the **⋯** menu and choose
   **Add to campaign**.
 - **A steady stream:** on the campaign's profile, **Add intake** follows a

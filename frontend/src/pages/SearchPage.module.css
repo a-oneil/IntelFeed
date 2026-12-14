@@ -18,6 +18,13 @@
   transition: width 0.2s, min-width 0.2s, visibility 0.2s;
 }
 
+/* The drag handle beside this pane draws the edge line; a border here as well sat 2px from it as a double line. The handle is hidden on phones, so the border stays there. */
+@media (min-width: 768px) {
+  .facetRail {
+    border-right: none;
+  }
+}
+
 .facetRailCollapsed {
   width: 0 !important;
   min-width: 0 !important;
@@ -86,8 +93,8 @@
 
 .sheetTitle {
   font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.09em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
 }

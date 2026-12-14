@@ -1,6 +1,7 @@
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowRight, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { openLinkedEntryAt } from "@/utils/openEntry";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import Markdown, { type Components } from "react-markdown";
@@ -24,6 +25,7 @@ import { ResizeHandle } from "@/components/ResizeHandle";
 import { ToolTraceChip, type ToolTrace } from "@/components/ToolTraceChip";
 import { ConfirmCard, type ConfirmState } from "@/components/ConfirmCard";
 import { ContextPill } from "@/components/ContextPill";
+import { removedItemKey, withoutContextItems } from "@/utils/copilotContext";
 import { SlashCommandMenu } from "@/components/SlashCommandMenu";
 import {
   filterCopilotCommands,
@@ -35,6 +37,7 @@ import { formatUsd } from "@/utils/format";
 import styles from "./CopilotDockPanel.module.css";
 import { Chip, RailToggle } from "@/components/primitives";
 
+import { Hint } from "@/components/primitives";
 /** An assistant turn can interleave tool-trace chips with streamed text. */
 interface CopilotMessage extends AskAgentMessage {
   traces?: ToolTrace[];
@@ -67,6 +70,7 @@ export function CopilotDockPanel() {
   const ambientContext = useCopilotContext();
   const isMobile = useIsMobile();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   // The copilot prompt asks the model to cite IntelFeed objects as relative links (/?entry=…, /workbench/cve/…). Route those through the SPA router so pivoting doesn't reload the app; everything else opens in a new tab.
   const markdownComponents = useMemo<Components>(
@@ -80,7 +84,10 @@ export function CopilotDockPanel() {
               href={href}
               onClick={(e) => {
                 e.preventDefault();
-                navigate(href);
+                // An article citation docks beside what is being read, like any other link from inside an article; other internal links navigate.
+                const entryId = /^\/\?entry=([\w-]+)$/.exec(href)?.[1];
+                if (entryId) openLinkedEntryAt(pathname, entryId, navigate);
+                else navigate(href);
                 if (isMobile) closeCopilot();
               }}
             >
@@ -95,7 +102,7 @@ export function CopilotDockPanel() {
         );
       },
     }),
-    [navigate, isMobile, closeCopilot],
+    [navigate, pathname, isMobile, closeCopilot],
   );
 
   const [contextDismissed, setContextDismissed] = useState(false);
@@ -105,8 +112,14 @@ export function CopilotDockPanel() {
   );
   // Human-readable name for the pinned entity/entry/campaign (from the seed), so the ContextPill shows "Threat Actor: Qilin" instead of a raw UUID.
   const [lockedLabel, setLockedLabel] = useState<string | undefined>(undefined);
-  // Effective context: the locked (seeded) context wins; otherwise the ambient route context. Null once the user dismisses it for this thread.
-  const context = contextDismissed ? null : (lockedContext ?? ambientContext);
+  // Items the user removed one at a time from the context bar, for this thread.
+  const [removedContext, setRemovedContext] = useState<ReadonlySet<string>>(() => new Set());
+  // Effective context: the locked (seeded) context wins; otherwise the ambient route context, minus removed items. Null once the user dismisses it for this thread.
+  const baseContext = lockedContext ?? ambientContext;
+  const context = useMemo(
+    () => (contextDismissed ? null : withoutContextItems(baseContext, removedContext)),
+    [contextDismissed, baseContext, removedContext],
+  );
 
   // Copilot Claude sign-in health: shows an inline re-auth banner when the OAuth session has expired (admin-only, since only admins can re-auth). Only checked when copilot runs on the Claude Code CLI; other providers (e.g. Ollama) have no OAuth session, so the status check and banner are skipped for them.
   const isAdmin = useAuthStore((s) => s.user?.role === "admin");
@@ -296,6 +309,7 @@ export function CopilotDockPanel() {
       setLockedContext(pinned);
       setLockedLabel(label);
       setContextDismissed(false);
+      setRemovedContext(new Set());
     } else {
       setLockedContext(null);
       setLockedLabel(undefined);
@@ -475,8 +489,10 @@ export function CopilotDockPanel() {
     setInput("");
     setSlashOpen(false);
     setContextDismissed(false);
+    setRemovedContext(new Set());
     setLockedContext(null);
     setLockedLabel(undefined);
+    useUIStore.getState().setCopilotPinnedKey(null);
     inputRef.current?.focus();
   }, [setConversationId]);
 
@@ -495,6 +511,7 @@ export function CopilotDockPanel() {
         setConversationId(id);
         setLockedContext(null);
         setLockedLabel(undefined);
+        useUIStore.getState().setCopilotPinnedKey(null);
       } catch {
         toast.error("Failed to load conversation");
       }
@@ -542,7 +559,7 @@ export function CopilotDockPanel() {
           />
           <div className={styles.header}>
             <span className={styles.headerTitleWrap}>
-              <span className={styles.headerTitle}>✦ Copilot</span>
+              <span className={styles.headerTitle}><IconSparkles size={12} stroke={2} aria-hidden /> Copilot</span>
               {copilotConfig?.configured && copilotConfig.provider_name && (
                 <Chip
                   size="sm"
@@ -571,7 +588,7 @@ export function CopilotDockPanel() {
                 onClick={startNewThread}
                 title="Start a new thread"
               >
-                + New
+                <IconPlus size={14} stroke={2} aria-hidden /> New
               </button>
               <button
                 className={`${styles.headerBtn} ${showHistory ? styles.headerBtnActive : ""}`}
@@ -592,14 +609,14 @@ export function CopilotDockPanel() {
               >
                 Share
               </button>
-              <button
+              <Hint title="Close"><button
                 className={styles.iconBtn}
                 onClick={closeCopilot}
-                title="Close"
+
                 aria-label="Close copilot"
               >
-                &times;
-              </button>
+                <IconX size={14} stroke={1.75} aria-hidden />
+              </button></Hint>
             </div>
           </div>
 
@@ -618,7 +635,7 @@ export function CopilotDockPanel() {
           {needsReauth && (
             <div className={styles.reauthBanner}>
               <span className={styles.reauthText}>
-                <IconAlertTriangle size="1em" stroke={1.75} aria-hidden /> Copilot sign-in expired. Responses will fail until you re-authenticate.
+                <IconAlertTriangle size={14} stroke={1.75} aria-hidden /> Copilot sign-in expired. Responses will fail until you re-authenticate.
               </span>
               <button className={styles.reauthBtn} onClick={() => setReauthOpen(true)}>
                 Re-authenticate
@@ -649,13 +666,13 @@ export function CopilotDockPanel() {
                     <span className={styles.historyRowMeta}>
                       {c.message_count} msgs
                     </span>
-                    <button
+                    <Hint title="Delete conversation"><button
                       className={styles.historyDeleteBtn}
                       onClick={(e) => handleDelete(c.id, e)}
-                      title="Delete conversation"
+                      aria-label="Delete conversation"
                     >
-                      &times;
-                    </button>
+                      <IconX size={14} stroke={1.75} aria-hidden />
+                    </button></Hint>
                   </div>
                 ))
               )}
@@ -667,7 +684,7 @@ export function CopilotDockPanel() {
               context={context}
               // The seed label only describes the locked context; when the effective context is the route-derived ambient one, omit it so the pill falls back to the id/type.
               labels={
-                lockedLabel && context === lockedContext
+                lockedLabel && baseContext === lockedContext
                   ? {
                       entity: context.entity_id ? lockedLabel : undefined,
                       entry: context.entry_id ? lockedLabel : undefined,
@@ -675,6 +692,10 @@ export function CopilotDockPanel() {
                     }
                   : undefined
               }
+              onRemove={(key) => {
+                const item = removedItemKey(context, key);
+                if (item) setRemovedContext((prev) => new Set(prev).add(item));
+              }}
               onDismiss={() => setContextDismissed(true)}
             />
           )}
@@ -778,14 +799,14 @@ export function CopilotDockPanel() {
               rows={1}
               disabled={streaming || hasUnresolvedConfirm}
             />
-            <button
+            <Hint title="Send"><button
               className={styles.sendBtn}
               onClick={() => submitQuestion(input)}
               disabled={!input.trim() || streaming || hasUnresolvedConfirm}
-              title="Send"
+              aria-label="Send"
             >
-              &rarr;
-            </button>
+              <IconArrowRight size={14} stroke={1.75} aria-hidden />
+            </button></Hint>
           </div>
         </div>
       )}

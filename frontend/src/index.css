@@ -22,10 +22,15 @@
   --sidebar-width: calc(280px * var(--ui-scale));
   --reader-min-width: calc(400px * var(--ui-scale));
 
-  /* D1: Typography */
-  --font-display: 'JetBrains Mono', monospace;
-  /* Alias. Many call sites ask for --font-mono; without this definition they would fall back to the platform's default monospace instead of the app's mono face (JetBrains Mono, used by headings and --font-display). Aliased rather than renamed so the existing call sites keep working. */
-  --font-mono: var(--font-display);
+  /* D1: Typography. Four roles, picked by what the text is (utils/fonts.ts). Each analyst can change each one in Settings → Reading, which overrides these on <html>.
+       --font-ui       the interface: lists, menus, buttons, forms, prose
+       --font-heading  card and panel titles (page titles and uppercase labels use --font-ui)
+       --font-reader   the article body in the reader
+       --font-mono     data and code: IDs, hashes, URLs, counts, dates, queries, rules, keys */
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-heading: "JetBrains Mono Variable", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-reader: var(--font-ui);
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   /* ===================================================================
      Legacy token aliases.
@@ -47,13 +52,10 @@
   /* NOT aliased: --color-accent/-success/-info/-campaign/-status/-danger/-warning. Nothing in the app references them. They were timeline event categories, not entities, so if a timeline that needs them is added, give it its own --timeline-* family rather than aliasing them onto the entity colors. */
   --accent-primary: var(--accent-intel);
   --accent-blue: var(--accent-intel);
-  --font-sans: var(--font-body);
 
   /* Both follow the theme accent; --accent-bg is a 12% tint of it for selected or highlighted backgrounds. */
   --accent-color: var(--accent);
   --accent-bg: color-mix(in srgb, var(--accent) 12%, transparent);
-
-  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   /* D2: Domain accent colors */
   --accent-feeds: #f78166;
@@ -172,10 +174,8 @@
   --fs-2xl: calc(26px * var(--ui-scale));  /* hero, narrow viewports */
   --fs-3xl: calc(34px * var(--ui-scale));  /* profile page hero */
 
-  /* Disclosure carets. Relative, not a step on the scale: a caret looks right when it scales with the label beside it, and expanders sit next to everything from 9px table meta to 16px section headings.
-     --fs-caret is for the ▸/▾/▴ glyphs, which only fill about 40% of their em box and so need a font size well above their label to match its weight.
-     --sz-caret is for the stroke-drawn SVG chevrons, which fill their whole box and so sit just under the cap height of the label. */
-  --fs-caret: 1.5em;
+  /* Disclosure carets that scale with their label (relative, not a step on the scale: expanders sit next to everything from 9px table meta to 16px section headings).
+     --sz-caret is for a chevron drawn across its whole box, sitting just under the label's cap height. A Tabler chevron draws in the middle half of its box, so a box holding one is 1.6x this (see Sidebar.module.css). */
   --sz-caret: 0.85em;
 
   /* Space: 4px grid. --sp-3 (8px) is the default gap. */
@@ -217,7 +217,7 @@ html, body, #root {
 }
 
 body {
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   background-color: var(--bg-primary);
   color: var(--text-primary);
   font-size: var(--fs-md);
@@ -225,23 +225,28 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* D1: Typographic hierarchy: display font for headings */
+/* D1: Typographic hierarchy */
 h1, h2, h3 {
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
+}
+
+/* The browser's own stylesheet gives these its default monospace (usually Courier); use the app's. */
+code, pre, kbd, samp {
+  font-family: var(--font-mono);
 }
 
 h1 {
-  font-size: calc(22px * var(--ui-scale));
+  font-size: var(--fs-xl);
   font-weight: 700;
 }
 
 h2 {
-  font-size: calc(15px * var(--ui-scale));
+  font-size: var(--fs-lg);
   font-weight: 600;
 }
 
 h3 {
-  font-size: calc(14px * var(--ui-scale));
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 
@@ -254,17 +259,19 @@ a:hover {
   color: var(--accent-hover);
 }
 
+/* Buttons take their parent's type, like inputs below; otherwise any button without its own font-size renders at the browser's 13.33px. */
 button {
   cursor: pointer;
   font-family: inherit;
+  font-size: inherit;
 }
 
-/* Disclosure caret glyph. Expanders that put a ▸/▾ inside a label ("read more ▾", "Columns ▾") would otherwise inherit that label's small font size and render a nearly invisible triangle. Global rather than per-module so every expander in the app sizes from --fs-caret. */
+/* Disclosure caret wrapper inside a label ("read more", "Columns"): holds a Tabler chevron, centred on the label's middle rather than sitting on its baseline. */
 .caret-glyph {
-  display: inline-block;
-  font-size: var(--fs-caret);
-  line-height: 1;
-  vertical-align: -0.1em;
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+  vertical-align: middle;
 }
 
 /* Every Tabler icon renders an svg.tabler-icon. Inline in a line of text it would sit on the baseline and look too low; this centers it like a glyph, and stops a flex row from shrinking it. */
@@ -276,6 +283,42 @@ button {
 input, textarea, select {
   font-family: inherit;
   font-size: inherit;
+}
+
+/* Native form controls (date pickers, Firefox's number spinners, checkboxes) draw in the browser's light or dark palette. applyTheme() sets --color-scheme from the theme's background so they match it. */
+:root {
+  color-scheme: var(--color-scheme, dark);
+}
+
+/* Number-input steppers. Every browser draws its own spinner and Firefox's can't be restyled, so the native one is hidden and a chevron pair in the theme's text color is painted at the right edge instead. utils/numberStepper.ts makes that area step the value (upper half up, lower half down, repeating while held) and sets data-stepper-hover while the pointer is over it. applyTheme() redraws both icons from the theme's text colors. The !important rules are there because component styles set the `background` shorthand and their own padding, which would otherwise erase the icon or put the value under it. */
+:root {
+  --number-stepper-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%208%2014%27%3E%3Cpath%20d%3D%27M1%205.5%204%202.5%207%205.5M1%208.5%204%2011.5%207%208.5%27%20fill%3D%27none%27%20stroke%3D%27%238b949e%27%20stroke-width%3D%271.5%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E");
+  --number-stepper-icon-hover: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%208%2014%27%3E%3Cpath%20d%3D%27M1%205.5%204%202.5%207%205.5M1%208.5%204%2011.5%207%208.5%27%20fill%3D%27none%27%20stroke%3D%27%23e6edf3%27%20stroke-width%3D%271.5%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E");
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  padding-right: 24px !important;
+  background-image: var(--number-stepper-icon) !important;
+  background-repeat: no-repeat !important;
+  background-position: right 8px center !important;
+  background-size: 8px 14px !important;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"][data-stepper-hover]:not(:disabled):not(:read-only) {
+  background-image: var(--number-stepper-icon-hover) !important;
+  cursor: pointer;
+}
+
+input[type="number"]:disabled {
+  background-image: none !important;
 }
 
 /* ─── Scrollbars ───────────────────────────────────────────

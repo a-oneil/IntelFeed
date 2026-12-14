@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import raiseload
 
+from app.intelligence.cve_ids import normalize_cve_id
 from app.models.cve import CVE, EntryCVE
 from app.models.detection_rule import DetectionRule
 from app.models.entry import Entry
@@ -907,7 +908,7 @@ async def link_entry_cves(
 
     linked: list[CVE] = []
     for cve_id in cve_ids:
-        cve_id = cve_id.strip().upper()
+        cve_id = normalize_cve_id(cve_id)
         if not cve_id:
             continue
 

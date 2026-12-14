@@ -36,11 +36,11 @@
 }
 
 .cardTitle {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--text-secondary);
 }
 
@@ -67,7 +67,7 @@
 
 .feedPath {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--text-primary);
 }
 
@@ -80,7 +80,7 @@
 
 .copyBtn {
   flex: none;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-secondary);
   background: transparent;

@@ -211,7 +211,7 @@ These filter articles.
 | `feed.reliability:` | `feed.reliability:B` | Source grade (Admiralty code). Also `feed.timeliness:` and `feed.relevance:` |
 | `sort:` | `sort:newest` | `relevance`, `newest`, `oldest`, `radar`, `title_asc`, `title_desc`, `shortest`, `longest` |
 
-`sort:radar` orders by the signal engine's priority score, the same ranking as the Priority Queue. It leaves out unscored articles and ignores text relevance.
+`sort:radar` orders by the signal engine's priority score, the same ranking as the Priority sort. It leaves out unscored articles and ignores text relevance.
 
 Notes:
 
@@ -359,7 +359,7 @@ Source: `backend/app/tools/read.py`.
 | `get_source_reliability` | Feeds ranked by how much intelligence they produce. | `limit` | read |
 | `get_entry_insights` | Detection gaps, campaign and requirement matches, and critical CVEs among one article's entities. | **`entry_id`** | read |
 | `get_triage_queue` | Scored review queue. Unlike `get_priority_queue`, it does not group story threads. | `days`, `limit` | read |
-| `get_priority_queue` | The reading queue as the Priority Queue page shows it, with each story thread grouped into one row. | `limit`, `unread_only`, `with_threads`, `cursor` | read |
+| `get_priority_queue` | The ranked reading queue, the rows the reader's Priority sort puts at the top of each day, with each story thread grouped into one row. | `limit`, `unread_only`, `with_threads`, `cursor` | read |
 | `get_requirement_coverage` | Requirement counts by status, priority, category and staleness. | none | read |
 
 ### Pivots, graphs and coverage checks

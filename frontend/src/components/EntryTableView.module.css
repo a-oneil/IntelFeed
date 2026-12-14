@@ -39,21 +39,11 @@
   font-weight: 500;
 }
 
-/* A story thread shown in an ordinary table row. The left accent matches the one ThreadRow uses in the compact list, so a thread looks the same in either view. There is no background tint, because DataTable's .rowSelected / .rowChecked set the row background and a second background here would conflict with them. The class is doubled to out-specify .rowSelected's own inset shadow: a selected thread keeps its accent color and shows the selection through the background instead. */
-.threadRow.threadRow {
-  box-shadow: inset 3px 0 0 var(--accent-intel);
-}
-
 .threadTitle {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
-}
-
-.threadGlyph {
-  flex: none;
-  color: var(--accent-intel);
 }
 
 .summaryCell {

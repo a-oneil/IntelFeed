@@ -142,8 +142,10 @@ class ApiContractTest {
 
     @Test
     fun entityNoteBody() = runTest {
-        ok("""{ "id": "n", "content": "c" }""")
-        api.createEntityNote(CreateEntityNoteRequest("cve", "c1", null, "c"))
+        ok("""{ "id": "n", "content": "c", "user_id": "u1" }""")
+        val note = api.createEntityNote(CreateEntityNoteRequest("cve", "c1", null, "c"))
+        // The author comes back as user_id; the app's edit/delete check reads it.
+        assertEquals("u1", note.createdBy)
         val body = bodyOf(server.takeRequest())
         assertEquals("cve", body["entity_type"]!!.jsonPrimitive.content)
         assertEquals("c", body["content"]!!.jsonPrimitive.content)

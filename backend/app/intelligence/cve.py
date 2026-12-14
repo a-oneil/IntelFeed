@@ -12,6 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.enrichment.gateway import MAX_TOKEN_WAIT, GatewayError, SourceGateway
 from app.intelligence.cpe_resolver import CPEIndex, build_cpe_index
+from app.intelligence.cve_ids import (  # noqa: F401  (is_plausible_cve_id is re-exported: callers import it from here)
+    CVE_MAX_SEQUENCE_DIGITS,
+    canonicalize_cve_text,
+    is_plausible_cve_id,
+)
 from app.models.cve import CVE, EntryCVE
 from app.models.cve_affected import CVEAffected
 from app.models.cwe import CWE, CVEWeakness
@@ -22,10 +27,6 @@ CVE_PATTERN = re.compile(r"CVE-\d{4}-\d{4,}")
 # A CVE id with a decimal glued on: a table's CVSS column run into the id
 # column by HTML stripping ("CVE-2026-103849" + "10.0" → "CVE-2026-10384910.0").
 _CVE_GLUED_SCORE_RE = re.compile(r"CVE-(\d{4})-(\d{4,})(?=\.\d)")
-# Real sequence numbers run to six digits, seven in the 1000000+ block the
-# DWF and a few CNAs issue. Eight or more is two numbers glued together.
-CVE_MAX_SEQUENCE_DIGITS = 7
-
 NVD_API_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 # Seconds per request inside NVD's rolling window: 5 req/30s unkeyed, 50 req/30s
 # with an API key. The NVD source's gateway enforces the window; these only
@@ -75,20 +76,6 @@ async def nvd_gateway(db: AsyncSession, max_wait: float = MAX_TOKEN_WAIT) -> tup
     return await gateway_for(db, "nvd", max_wait=max_wait)
 
 
-def is_plausible_cve_id(cve_id: str) -> bool:
-    """Whether a ``CVE-YYYY-N`` string can be a real id.
-
-    Rejects sequences longer than seven digits and five-plus-digit sequences
-    with a leading zero (the CVE syntax only zero-pads to four)."""
-    m = re.fullmatch(r"CVE-(\d{4})-(\d{4,})", cve_id or "")
-    if not m:
-        return False
-    seq = m.group(2)
-    if len(seq) > CVE_MAX_SEQUENCE_DIGITS:
-        return False
-    return not (len(seq) > 4 and seq.startswith("0"))
-
-
 def _strip_glued_score(seq: str, after_dot: str) -> str | None:
     """The real sequence when a CVSS score's integer part was glued onto it.
 
@@ -103,7 +90,8 @@ def _strip_glued_score(seq: str, after_dot: str) -> str | None:
 
 
 def extract_cve_ids(text: str) -> list[str]:
-    """Extract CVE IDs from text using regex.
+    """Extract CVE IDs from text using regex, in canonical spelling whatever
+    spelling the text uses (see ``canonicalize_cve_text``).
 
     An id followed by ``.<digit>`` is a CVSS score glued onto it (a table
     whose cells lost their separator): the score's integer part is dropped
@@ -112,6 +100,7 @@ def extract_cve_ids(text: str) -> list[str]:
     glued score digit)."""
     if not text:
         return []
+    text = canonicalize_cve_text(text)
     ids: set[str] = set()
     glued_at: set[int] = set()
     for m in _CVE_GLUED_SCORE_RE.finditer(text):

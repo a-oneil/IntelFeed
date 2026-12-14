@@ -1,3 +1,4 @@
+import { IconArrowLeft, IconChevronDown, IconChevronRight, IconDownload, IconLock } from "@tabler/icons-react";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useDetectionRule, useUpdateDetectionRule, useDeleteDetectionRule } from "@/hooks/useIntelligence";
@@ -27,7 +28,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { Breadcrumb } from "@/components/Breadcrumb";
 import { useIntelStore } from "@/stores/intelStore";
 import { toast } from "sonner";
-import { type SegmentedOption } from "@/components/primitives";
+import { Select, type SegmentedOption } from "@/components/primitives";
 import {
   RuleAIActions,
   RuleChatPanel,
@@ -754,16 +755,15 @@ export default function RuleDetailPage() {
           {!isCreateMode && (
             <div className={styles.edHeadline}>
               <span className={`${styles.edFmt} ${styles[`edFmt_${ruleType}`] || ""}`}>{RULE_TYPE_LABELS[ruleType] || ruleType}</span>
-              <select
+              <Select
                 className={styles.sevSelect}
-                data-sev={severity || undefined}
                 value={severity}
                 aria-label="Severity"
-                onChange={(e) => { setSeverity(e.target.value); setHasChanges(true); }}
+                onChange={(v) => { setSeverity(v); setHasChanges(true); }}
               >
                 <option value="">severity</option>
                 {SEVERITY_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
+              </Select>
               {renameLocked ? (
                 <span
                   className={styles.titleLocked}
@@ -771,10 +771,7 @@ export default function RuleDetailPage() {
                 >
                   <span className={styles.titleText}>{title}</span>
                   <span className={styles.lockHint}>
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                      <rect x="4" y="11" width="16" height="10" rx="2" />
-                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                    </svg>
+                    <IconLock size={11} stroke={2} aria-hidden />
                     upstream · rename locked
                   </span>
                 </span>
@@ -789,22 +786,22 @@ export default function RuleDetailPage() {
               )}
               <div className={styles.edHeadlineActions}>
                 <button className={styles.metaToggle} onClick={handleCopyRule}>{copiedRule ? "Copied!" : "Copy"}</button>
-                <button className={styles.metaToggle} onClick={handleExportRule}>Export ↧</button>
+                <button className={styles.metaToggle} onClick={handleExportRule}>Export <IconDownload size={12} stroke={2} aria-hidden /></button>
                 <button className={styles.metaToggle} onClick={handleSaveCopy} disabled={createRule.isPending}>Save a copy</button>
               </div>
             </div>
           )}
           {isCreateMode && (
             <div className={styles.createHeadline}>
-              <select
+              <Select
                 className={styles.createType}
                 value={ruleType}
-                onChange={(e) => { setRuleType(e.target.value); setHasChanges(true); }}
+                onChange={(v) => { setRuleType(v); setHasChanges(true); }}
               >
                 {Object.entries(RULE_TYPE_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>{v}</option>
                 ))}
-              </select>
+              </Select>
               <input
                 className={styles.createTitle}
                 placeholder="Untitled detection rule"
@@ -835,7 +832,7 @@ export default function RuleDetailPage() {
                 className={styles.metaToggle}
                 onClick={() => navigate(`/workbench/${seed.entityType}/${seed.entityKey}?tab=detection`)}
               >
-                ← Back to set
+                <IconArrowLeft size={14} stroke={2} aria-hidden /> Back to set
               </button>
             </div>
           )}
@@ -845,7 +842,7 @@ export default function RuleDetailPage() {
               <button className={styles.upstreamHead} onClick={() => setUpstreamOpen((v) => !v)}>
                 UPSTREAM · read-only · {upstream.source_repo ?? "local"}
                 {upstream.license ? ` · ${upstream.license}` : ""}{" "}
-                <span className="caret-glyph">{upstreamOpen ? "▾" : "▸"}</span>
+                <span className="caret-glyph">{upstreamOpen ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span>
               </button>
               {upstreamOpen && <pre className={styles.upstreamCode}>{upstream.rule_content}</pre>}
             </div>

@@ -22,11 +22,6 @@
   border-color: var(--text-muted);
 }
 
-.inputRowActive {
-  border-color: var(--accent);
-  background: var(--bg-primary);
-}
-
 .searchIcon {
   flex-shrink: 0;
   opacity: 0.5;
@@ -41,6 +36,11 @@
   color: var(--text-primary);
   min-width: 0;
   cursor: text;
+}
+
+/* The global `:focus-visible` outline has the same specificity as `.input` and wins on order, drawing a themed box inside the field. The caret already shows focus. */
+.input:focus-visible {
+  outline: none;
 }
 
 .input::placeholder {
@@ -174,7 +174,7 @@
   padding: 2px 7px;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
-  background: var(--bg-primary);
+  background: var(--bg-secondary);
   color: var(--text-secondary);
   font-size: var(--fs-sm);
   line-height: 16px;
@@ -192,9 +192,9 @@
   outline-offset: 1px;
 }
 
+/* The "in:" label takes the theme accent; the scope value beside it stays plain text. */
 .scopeChipKey {
-  color: var(--text-muted);
-  opacity: 0.8;
+  color: var(--accent);
 }
 
 /* Results dropdown — entity groups, then ENTRIES, then COMMANDS. */
@@ -232,7 +232,7 @@
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 

@@ -31,10 +31,12 @@ grouped into a thread.
 
 ## Where you'll see one
 
-- **The Priority Queue.** A thread is one row in place of its articles. It
-  ranks by the score of its best *unread* article, in the same highest-first
-  list as single articles. Once you have read the whole thread, it leaves the
-  queue.
+- **The Unread list, under every sort.** A thread is one row in place of its
+  articles. Sorted by date it sits where its newest article would; sorted by
+  title, under its own title; sorted by read time, by all its articles
+  together. Under the Priority sort it ranks by the score of its best article,
+  in the same highest-first list as single articles. With Hide read on, it
+  leaves the list once nothing new in it is unread.
 - **The reader.** Open a thread row and the reader shows the thread (see
   below).
 - **The Threats board.** The board counts *stories*, not outlets, so a wave of
@@ -46,7 +48,7 @@ grouped into a thread.
 - **Briefings and scoring.** Daily briefings count each story once, so eight
   outlets covering one zero-day count as one development. An article grouped
   as a repeat is scored as one too (the *feed echo* signal in
-  [Priority Queue and watching](priority-queue.md)).
+  [Priority sort and watching](priority-queue.md)).
 
 A thread has no page of its own. Its link, `/priority-queue?thread=<slug>`,
 opens it directly, so you can bookmark it or paste it into a note.
@@ -69,27 +71,49 @@ not one per article. Each line has a tag:
 | **Update** | A later development |
 
 Repeats are not listed on the timeline. Each line says how many repeats it
-groups.
+groups, and names the article it rests on with that article's score. "*N*
+more articles" under a line opens the other articles from that part of the
+story.
 
-You may see **"Timeline grouped by day. Summary not written yet."** Every
-thread starts with a simple timeline that groups articles by day and uses the
-top-scoring article as each day's headline. If an AI provider is set up, a
-nightly pass replaces it with a written title, a one-line summary and one line
-per update. The simple timeline is accurate but shorter.
+**New for you**, above the timeline, lists the articles you have not read,
+strongest first, each with its score. It says when an article joined after the
+timeline was written. The block is not shown once the story is read.
 
-**Coverage** lists the thread's articles. The one that reported first is
-tagged **first**. Repeats are collapsed under "*N* re-reports grouped".
+Every thread starts with a simple timeline that groups
+articles by day and uses the top-scoring article as each day's headline. If an
+AI provider is set up, a nightly pass replaces it with a written title, a
+one-line summary and one line per update.
 
-**Nearest threads**, at the bottom, are similar stories. They open in the same
+A story that runs three weeks or more also shows a bar per week, sized by
+that week's articles. A blue bar is a week with a timeline entry; a grey bar
+is a week with none.
+
+**Coverage** lists the thread's articles with their scores, newest first and
+grouped by week. Every week starts closed; click a week to open or close it. **Strongest** and **By outlet** show one
+list in that order, and **Unread only** hides what you have read. The article
+that reported first is tagged **first**. Repeats sit under the article they
+repeat: click "+*N* re-reports" on its row to list them.
+
+**Related stories**, at the bottom, are similar stories. They open in the same
 pane.
 
+Opening an article from a story puts **Story: …** at the start of the
+article's bar, which leads back to the story. The arrows beside it step
+through the story's unread articles, strongest first.
+
 **Mark as read** at the top marks every article in the thread as read. That is
-also how you clear a thread from the queue.
+also how you clear a thread from the Priority sort.
+
+**Share** in the **⋯** menu copies a public link to the story, the same as
+**Share** on an article. Anyone with the link can read the story and each of
+its articles without logging in. See [Notes and sharing](notes-and-sharing.md#share-links).
 
 ## "N new"
 
-A thread row shows how many articles are new since you last opened it.
-Opening the thread resets the count.
+A thread row shows how many of its articles you have not read, leaving out
+repeats. Beside the count it names the strongest of them, with that article's
+own score and outlet. The score at the start of the row is the story's best
+article, read or not.
 
 ## Why an article isn't in a thread
 

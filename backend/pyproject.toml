@@ -41,6 +41,7 @@ dependencies = [
     "weasyprint>=70.0",
     "wikipedia-api>=0.16.0",
     "pymupdf>=2.2",
+    "lameenc>=1.9.0",  # MP3 encoding for read-aloud audio (Gemini TTS returns PCM)
     "telethon>=1.45.0",
     "googlenewsdecoder>=0.2.1",
     "jsonschema>=4.26.0",

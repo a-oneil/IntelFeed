@@ -30,11 +30,11 @@ describe("WhyRankedCard", () => {
 
   it("collapses to the score plus the top reason", () => {
     renderCard();
-    expect(screen.getByText("◆ 1.5")).toBeInTheDocument();
+    expect(screen.getByText("1.5")).toBeInTheDocument();
     expect(
       screen.getByText("First-ever observed pairing: Salt Typhoon ↔ Puerto Rico")
     ).toBeInTheDocument();
-    expect(screen.getByText("+3 more")).toBeInTheDocument();
+    expect(screen.getByText("Why ranked · 4 signals")).toBeInTheDocument();
   });
 
   it("orders the ledger by real contribution, not raw strength", async () => {
@@ -65,7 +65,8 @@ describe("WhyRankedCard", () => {
     await expand();
     await userEvent.click(screen.getByRole("button", { name: "Show the math" }));
     expect(screen.getByText("At today’s weights")).toBeInTheDocument();
-    expect(screen.getByText("6.60 → ◆ 9.1", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("6.60 9.1", { exact: false })).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "becomes" }).length).toBeGreaterThan(0);
     expect(screen.getByText(/computed with earlier weights/)).toBeInTheDocument();
   });
 
@@ -74,7 +75,7 @@ describe("WhyRankedCard", () => {
     await expand();
     await userEvent.click(screen.getByRole("button", { name: "Show the math" }));
     expect(screen.queryByText("At today’s weights")).not.toBeInTheDocument();
-    expect(screen.getByText("1.47 → ◆ 8.7", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("1.47 8.7", { exact: false })).toBeInTheDocument();
   });
 
   it("keeps the personal lift to one footer line", async () => {
@@ -97,10 +98,14 @@ describe("WhyRankedCard", () => {
         missing_data_sources: [],
       },
     });
-    await expand();
+    // Exposure leads here, so the ranking row says it once; expanded, the ledger lists it again with its lift.
     expect(
       screen.getByText("Fortinet is on your watched stack · CVE-2018-13379 has no detection rule yet")
     ).toBeInTheDocument();
+    await expand();
+    expect(
+      screen.getAllByText("Fortinet is on your watched stack · CVE-2018-13379 has no detection rule yet")
+    ).toHaveLength(2);
     expect(screen.queryByRole("button", { name: /draft one/ })).not.toBeInTheDocument();
   });
 

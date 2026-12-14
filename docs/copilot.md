@@ -135,7 +135,7 @@ A provider with tool calling turned off streams plain text. The dock's header sa
 
 The Claude Code CLI needs its OAuth credentials (`~/.claude/.credentials.json`). Only the **`celery-worker-ai`** container mounts them, through the `claude_cli` volume. It is the one process that refreshes the tokens; a second container refreshing them at the same time would corrupt the file. The prod api container has no CLI, no credentials and no MCP mount.
 
-`copilot_worker_dispatch` (`backend/app/config.py:489`, default `true`) picks where the CLI runs. It only matters for the `claude_code` provider:
+`copilot_worker_dispatch` (`backend/app/config.py:498`, default `true`) picks where the CLI runs. It only matters for the `claude_code` provider:
 
 - **Worker dispatch (default)**: the api queues `run_copilot_stream` on the `ai` queue with a new `run_id`, then reads events from a Redis list while the worker runs the CLI.
 - **In-process (`false`)**: the api calls `provider.stream_agent()` itself. This only works where the api container has the CLI and credentials. The dev compose mounts `./intelfeed-mcp` into the api for this case.
@@ -229,8 +229,8 @@ Two details:
 
 **Opening it:**
 
-- The header copilot button (`frontend/src/components/AppHeader.tsx`) and `Cmd/Ctrl+Shift+K` (`frontend/src/hooks/useGlobalShortcuts.ts`) toggle the dock. Plain `Cmd/Ctrl+K` opens the command palette, which also has an "Ask Copilot" action.
-- **"Ask Copilot" buttons** call `openCopilotWith(seed)`: on entity profile headers, the entry reader, the entry AI panel, AI results, the bulk-selection toolbar (which pins several articles) and the detection workbench. A `CopilotSeed` can carry a starter `prompt` (sent at once), a `context` to pin, a `label`, and `lockContext`. When a seed arrives, the dock stops any running stream, starts a new thread, pins the context for that thread, and sends the prompt.
+- The header copilot button (`frontend/src/components/AppHeader.tsx`) and `Cmd/Ctrl+Shift+K` (`frontend/src/hooks/useGlobalShortcuts.ts`) toggle the dock through `useOpenCopilotForPage` (`frontend/src/hooks/useOpenCopilotForPage.ts`). Opening it on a page with one subject (the open article, else an entity profile, else a campaign) starts a thread pinned to that subject, the same seed an "Ask Copilot" button sends. When the open thread is already pinned to that subject (`copilotPinnedKey` in `uiStore`), the thread is kept. On other pages, and when collapsing, it is a plain toggle. Plain `Cmd/Ctrl+K` puts the header search field in command mode, which also has an "Ask Copilot" action.
+- **"Ask Copilot" buttons** call `openCopilotWith(seed)`: on entity profile headers, AI results in the entry AI panel, the bulk-selection toolbar (which pins several articles) and the detection workbench. A `CopilotSeed` can carry a starter `prompt` (sent at once), a `context` to pin, a `label`, and `lockContext`. When a seed arrives, the dock stops any running stream, starts a new thread, pins the context for that thread, and sends the prompt.
 
 **Page context.** `useCopilotContext` (`frontend/src/hooks/useCopilotContext.ts`) builds the request `context` from the route and stores: the selected entry, the entity from workbench URLs (`actor` becomes `threat_actor`), the campaign, the search query and the path. The copilot embedded in the documentation pages (`DocsCopilot.tsx`) sends `route: "/documentation"`, the `doc_slug` of the page being read, and `read_only: true`. A pinned (seeded) context replaces it. The `ContextPill` (`frontend/src/components/ContextPill.tsx`) shows what is pinned; dismiss it to ask about the whole instance.
 
@@ -313,7 +313,7 @@ Celery results share Redis with the copilot, so they expire after one hour (`res
 
 | Knob | Where | Value and effect |
 |---|---|---|
-| `copilot_worker_dispatch` | `backend/app/config.py:489` | `true` (default): run the CLI in `celery-worker-ai`. `false`: run it in the api. The Anthropic API, OpenAI-compatible and Ollama always run in the api |
+| `copilot_worker_dispatch` | `backend/app/config.py:498` | `true` (default): run the CLI in `celery-worker-ai`. `false`: run it in the api. The Anthropic API, OpenAI-compatible and Ollama always run in the api |
 | `allowed_tools`, `timeout_seconds` | Copilot assignment config (Settings → AI Configuration) | `["IntelFeed"]`, 240 s |
 | `agent_tools` | Copilot assignment config (Prompt Workspace → Routing & Visibility) | Limits the copilot on the Anthropic API, OpenAI-compatible and Ollama to exactly these tools. Unset (default): the everyday tools plus `find_tools` / `call_tool` for the rest |
 | `copilot_auto_approve_tools` | **Skip Confirm for**, the copilot's Routing & Visibility tab in the Prompt Workspace | Writes that run without the click. Empty (default): every write waits for Confirm. Admin tools and deletes always wait |

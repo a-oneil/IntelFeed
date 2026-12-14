@@ -1,3 +1,4 @@
+import { IconCaretDownFilled, IconCaretUpFilled } from "@tabler/icons-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useWatchlistPulse } from "@/hooks/useWidgetBoardData";
@@ -5,6 +6,7 @@ import { useIntelStore, type EntityType } from "@/stores/intelStore";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import { Sparkline, clampDays, entityColorVar } from "./boardShared";
 import styles from "./widgets.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   config: Record<string, unknown>;
@@ -14,7 +16,7 @@ export default function WatchlistPulseWidget({ config }: Props) {
   const { data, isLoading } = useWatchlistPulse(clampDays(config.days, 1, 365));
   const [showQuiet, setShowQuiet] = useState(false);
   const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
   const setActiveSection = useIntelStore((s) => s.setActiveSection);
 
   // Watchable types are a superset of the types with profiles: ransomware victims have no entity profile, so they open the tracker instead.
@@ -34,10 +36,10 @@ export default function WatchlistPulseWidget({ config }: Props) {
 
   function openWatch(entityType: string, entityId: string, name: string) {
     if ((PROFILED as string[]).includes(entityType)) {
-      selectEntity(entityType as EntityType, entityId, name);
-    } else {
-      setActiveSection("ransomware");
+      openEntityPanel(entityType as EntityType, entityId, name);
+      return;
     }
+    setActiveSection("ransomware");
     navigate("/workbench/explore");
   }
 
@@ -77,7 +79,7 @@ export default function WatchlistPulseWidget({ config }: Props) {
             style={{ width: 40, textAlign: "right" }}
             title={`${row.total} mentions in ${data.window_days}d`}
           >
-            {row.delta > 0 ? "▲" : row.delta < 0 ? "▼" : "—"} {Math.abs(row.delta)}
+            {row.delta > 0 ? <IconCaretUpFilled size={14} aria-hidden /> : row.delta < 0 ? <IconCaretDownFilled size={14} aria-hidden /> : "—"} {Math.abs(row.delta)}
           </span>
         </button>
       ))}

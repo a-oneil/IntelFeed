@@ -1,4 +1,4 @@
-/** ProfileTabs — config-driven tab bar. The tab list scrolls horizontally for high-tab-count types; the trailing control sits outside the tablist and sticks to the bar's right edge, so on a phone it stays in reach while the tabs scroll under it. */
+/** ProfileTabs — config-driven tab bar. The tab list scrolls horizontally when the profile is narrow; the trailing control sits outside the tablist, beside it, so it stays in reach without covering a tab. */
 import type { ReactNode } from "react";
 import { TAB_HINTS, TAB_LABELS, type TabKey } from "./entityProfileConfig";
 import { Hint } from "@/components/primitives";
@@ -15,7 +15,7 @@ export function ProfileTabs({
   active: TabKey;
   counts?: Partial<Record<TabKey, number>>;
   onChange: (tab: TabKey) => void;
-  /** A control for the active tab, pinned to the bar's right edge (outside the tablist). */
+  /** A control for the active tab, at the bar's right end (outside the tablist). */
   trailing?: ReactNode;
 }) {
   return (

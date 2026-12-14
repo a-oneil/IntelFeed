@@ -1,3 +1,4 @@
+import { IconArrowRight } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -10,6 +11,7 @@ import { QUERY_LANGUAGES } from "@/utils/queryLanguage";
 import bench from "./bench.module.css";
 import styles from "./RuleConvertPanel.module.css";
 
+import { Hint } from "@/components/primitives";
 export interface RuleConversion {
   content: string;
   converted_at: string;
@@ -187,7 +189,9 @@ export function RuleConvertPanel({
                 disabled={converting !== null}
                 title={q.label}
               >
-                <span>{isConverting(target) ? "Converting…" : `→ ${q.short}`}</span>
+                <span className={styles.optionName}>
+                  {isConverting(target) ? "Converting…" : <><IconArrowRight size={12} stroke={2} aria-hidden />{q.short}</>}
+                </span>
                 <small className={q.value === preferred ? styles.preferred : undefined}>
                   {q.value === preferred ? "preferred" : q.label.replace(/^[^(]*\(|\)$/g, "")}
                 </small>
@@ -211,7 +215,9 @@ export function RuleConvertPanel({
                   onClick={() => onConvert(target, notes)}
                   disabled={converting !== null}
                 >
-                  <span>{isConverting(target) ? "Converting…" : `→ ${v}`}</span>
+                  <span className={styles.optionName}>
+                    {isConverting(target) ? "Converting…" : <><IconArrowRight size={12} stroke={2} aria-hidden />{v}</>}
+                  </span>
                 </button>
               );
             })}
@@ -249,7 +255,9 @@ export function RuleConvertPanel({
                 onClick={() => onSelect(activeKey === c.key ? null : c.key)}
               >
                 {c.label}
-                {c.legacy && <span className={styles.legacyDot} title="Not yet a rule of its own" />}
+                {c.legacy && <Hint title="Not yet a rule of its own">
+                               <span className={styles.legacyDot} aria-label="Not yet a rule of its own" role="img" />
+                             </Hint>}
               </button>
             ))}
           </div>

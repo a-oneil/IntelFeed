@@ -1,10 +1,10 @@
+import { IconBan, IconCheck, IconExternalLink, IconX } from "@tabler/icons-react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import api from "@/api/client";
 
-import { entityProfilePath } from "@/components/entityProfile/entityProfileConfig";
 import { useAllRelationships, useEntityLinks, useUnlink } from "@/hooks/useAutolinking";
 import { useEntryAdjudication, type EntryAdjudicationVerdict } from "@/hooks/useEngine";
 import { useConfirmExtraction, useDeleteExtractionEntity, useExtractionEntities } from "@/hooks/useExtraction";
@@ -13,13 +13,14 @@ import {
   useDeleteRelationship,
   useRejectRelationship,
 } from "@/hooks/useRelationships";
-import type { EntityType } from "@/stores/intelStore";
 import { getEntityCssVar, getEntityLabel } from "@/utils/entityTheme";
 
 import styles from "./EngineMatrix.module.css";
 import { skipReason } from "./adjudicationCopy";
 import { confirmDialog } from "@/utils/dialog";
 
+import { Hint, Spinner } from "@/components/primitives";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 const SOURCE_LABELS: Record<string, string> = {
   auto_link: "Autolinker",
   ai: "AI extraction",
@@ -38,13 +39,13 @@ function srcClass(source: string | null): string {
 }
 
 function EntityChip({ type, id, name }: { type: string; id: string; name: string | null | undefined }) {
-  const navigate = useNavigate();
+  const openEntityPanel = useOpenEntity();
   return (
     <button
       type="button"
       className={styles.entChip}
       title={`Open ${getEntityLabel(type)} profile`}
-      onClick={() => navigate(entityProfilePath(type as EntityType, id))}
+      onClick={(e) => openEntityPanel(type, id, name ?? undefined, e)}
     >
       <span className={styles.entDot} style={{ background: getEntityCssVar(type) }} />
       <span className={styles.entName}>{name ?? "(unknown)"}</span>
@@ -199,7 +200,7 @@ export function EntryOutputs({ entryId }: { entryId: string }) {
   return (
     <div className={styles.outputsZone}>
       {adjSummary && <p className={styles.ozAdj}>{adjSummary}</p>}
-      <p className={styles.ozSub}>Links: entry → entity ({linksQ.data?.total ?? "…"})</p>
+      <p className={styles.ozSub}>Links from this entry to entities ({linksQ.data?.total ?? <Spinner size="sm" />})</p>
       {links.map((l) => (
         <div key={`${l.entity_type}|${l.entity_id}`} className={styles.orow}>
           <EntityChip type={l.entity_type} id={l.entity_id} name={l.entity_name} />
@@ -210,21 +211,23 @@ export function EntryOutputs({ entryId }: { entryId: string }) {
           </span>
           {l.confidence && <span className={styles.popMuted}>{l.confidence}</span>}
           <span className={styles.oActs}>
-            <button
-              type="button"
-              className={`${styles.iact} ${styles.iactDanger}`}
-              title="Unlink from this entry"
-              onClick={async () => {
-                await unlink.mutateAsync({
-                  entity_type: l.entity_type,
-                  entity_id: l.entity_id,
-                  entry_id: l.entry_id,
-                });
-                toast.success("Link removed");
-              }}
-            >
-              ✕
-            </button>
+            <Hint title="Unlink from this entry">
+              <button
+                type="button"
+                className={`${styles.iact} ${styles.iactDanger}`}
+                aria-label="Unlink from this entry"
+                onClick={async () => {
+                  await unlink.mutateAsync({
+                    entity_type: l.entity_type,
+                    entity_id: l.entity_id,
+                    entry_id: l.entry_id,
+                  });
+                  toast.success("Link removed");
+                }}
+              >
+                <IconX size={14} stroke={1.75} aria-hidden />
+              </button>
+            </Hint>
           </span>
         </div>
       ))}
@@ -233,7 +236,7 @@ export function EntryOutputs({ entryId }: { entryId: string }) {
         <div className={styles.ozMore}>+{(linksQ.data?.total ?? 0) - LIST_LIMIT} more. Open the Links view to see all.</div>
       )}
 
-      <p className={styles.ozSub}>Relationships that cite this entry ({relsQ.data?.total ?? "…"})</p>
+      <p className={styles.ozSub}>Relationships that cite this entry ({relsQ.data?.total ?? <Spinner size="sm" />})</p>
       {rels.map((r) => (
         <div key={r.id} className={styles.orow}>
           <EntityChip type={r.source_type} id={r.source_id} name={r.source_name} />
@@ -244,45 +247,51 @@ export function EntryOutputs({ entryId }: { entryId: string }) {
             {SOURCE_LABELS[r.source ?? ""] ?? r.source ?? "unattributed"}
           </span>
           <span className={styles.oActs}>
-            <button
-              type="button"
-              className={`${styles.iact} ${styles.iactGood}`}
-              title="Confirm relationship"
-              onClick={async () => {
-                await confirmRel.mutateAsync(r.id);
-                toast.success("Relationship confirmed");
-              }}
-            >
-              ✓
-            </button>
-            <button
-              type="button"
-              className={styles.iact}
-              title="Reject relationship"
-              onClick={async () => {
-                await rejectRel.mutateAsync(r.id);
-                toast.success("Relationship rejected");
-              }}
-            >
-              ∅
-            </button>
-            <button
-              type="button"
-              className={`${styles.iact} ${styles.iactDanger}`}
-              title="Delete relationship"
-              onClick={async () => {
-                await deleteRel.mutateAsync(r.id);
-                toast.success("Relationship deleted");
-              }}
-            >
-              ✕
-            </button>
+            <Hint title="Confirm relationship">
+              <button
+                type="button"
+                className={`${styles.iact} ${styles.iactGood}`}
+                aria-label="Confirm relationship"
+                onClick={async () => {
+                  await confirmRel.mutateAsync(r.id);
+                  toast.success("Relationship confirmed");
+                }}
+              >
+                <IconCheck size={14} stroke={1.75} aria-hidden />
+              </button>
+            </Hint>
+            <Hint title="Reject relationship">
+              <button
+                type="button"
+                className={styles.iact}
+                aria-label="Reject relationship"
+                onClick={async () => {
+                  await rejectRel.mutateAsync(r.id);
+                  toast.success("Relationship rejected");
+                }}
+              >
+                <IconBan size={14} stroke={1.75} aria-hidden />
+              </button>
+            </Hint>
+            <Hint title="Delete relationship">
+              <button
+                type="button"
+                className={`${styles.iact} ${styles.iactDanger}`}
+                aria-label="Delete relationship"
+                onClick={async () => {
+                  await deleteRel.mutateAsync(r.id);
+                  toast.success("Relationship deleted");
+                }}
+              >
+                <IconX size={14} stroke={1.75} aria-hidden />
+              </button>
+            </Hint>
           </span>
         </div>
       ))}
       {!loading && rels.length === 0 && <div className={styles.ozEmpty}>No relationships cite this entry.</div>}
 
-      <p className={styles.ozSub}>Entities created by this entry ({createdQ.data?.total ?? "…"})</p>
+      <p className={styles.ozSub}>Entities created by this entry ({createdQ.data?.total ?? <Spinner size="sm" />})</p>
       {created.map((e) => (
         <div key={e.id} className={styles.orow}>
           <EntityChip type={e.entity_type} id={e.id} name={e.name} />
@@ -294,58 +303,66 @@ export function EntryOutputs({ entryId }: { entryId: string }) {
           </span>
           <span className={styles.oActs}>
             {e.needs_review && (
+              <Hint title="Confirm entity">
+                <button
+                  type="button"
+                  className={`${styles.iact} ${styles.iactGood}`}
+                  aria-label="Confirm entity"
+                  onClick={async () => {
+                    await confirmEntity.mutateAsync({ entityType: e.entity_type, ids: [e.id] });
+                    toast.success(`Confirmed "${e.name}"`);
+                  }}
+                >
+                  <IconCheck size={14} stroke={1.75} aria-hidden />
+                </button>
+              </Hint>
+            )}
+            <Hint title="Open profile">
               <button
                 type="button"
-                className={`${styles.iact} ${styles.iactGood}`}
-                title="Confirm entity"
+                className={styles.iact}
+                aria-label="Open profile"
+                onClick={() => navigate(`/workbench/${e.entity_type}/${e.id}`)}
+              >
+                <IconExternalLink size={14} stroke={1.75} aria-hidden />
+              </button>
+            </Hint>
+            <Hint title={e.entity_type === "observable"
+                  ? "Remove this article's sighting (the observable stays in the observables list)"
+                  : "Delete entity and all its links"}>
+              <button
+                type="button"
+                className={`${styles.iact} ${styles.iactDanger}`}
+                aria-label={
+                  e.entity_type === "observable"
+                    ? "Remove this article's sighting (the observable stays in the observables list)"
+                    : "Delete entity and all its links"
+                }
                 onClick={async () => {
-                  await confirmEntity.mutateAsync({ entityType: e.entity_type, ids: [e.id] });
-                  toast.success(`Confirmed "${e.name}"`);
+                  // Per-entry context: an observable ✕ removes this article's sighting only. Deleting the observable everywhere is done on the ledger row (Extraction tab / profile), where it is clear that it affects every article.
+                  const obs = e.entity_type === "observable";
+                  if (
+                    !(await confirmDialog({
+                      title: obs ? "Remove sighting" : "Delete entity",
+                      message: obs
+                        ? `Remove this article's sighting of "${e.name}"? The observable and its other sightings stay in the observables list.`
+                        : `Delete "${e.name}"? This removes the entity and all links. This cannot be undone.`,
+                      confirmLabel: obs ? "Remove sighting" : "Delete",
+                      destructive: true,
+                    }))
+                  )
+                    return;
+                  try {
+                    await deleteEntity.mutateAsync({ entityType: e.entity_type, id: e.id, entryId });
+                    toast.success(obs ? `Removed the sighting of "${e.name}"` : `Deleted "${e.name}"`);
+                  } catch {
+                    toast.error(obs ? "No sighting to remove for this article" : `Failed to delete "${e.name}"`);
+                  }
                 }}
               >
-                ✓
+                <IconX size={14} stroke={1.75} aria-hidden />
               </button>
-            )}
-            <button
-              type="button"
-              className={styles.iact}
-              title="Open profile"
-              onClick={() => navigate(`/workbench/${e.entity_type}/${e.id}`)}
-            >
-              ↗
-            </button>
-            <button
-              type="button"
-              className={`${styles.iact} ${styles.iactDanger}`}
-              title={
-                e.entity_type === "observable"
-                  ? "Remove this article's sighting (the observable stays in the observables list)"
-                  : "Delete entity and all its links"
-              }
-              onClick={async () => {
-                // Per-entry context: an observable ✕ removes this article's sighting only. Deleting the observable everywhere is done on the ledger row (Extraction tab / profile), where it is clear that it affects every article.
-                const obs = e.entity_type === "observable";
-                if (
-                  !(await confirmDialog({
-                    title: obs ? "Remove sighting" : "Delete entity",
-                    message: obs
-                      ? `Remove this article's sighting of "${e.name}"? The observable and its other sightings stay in the observables list.`
-                      : `Delete "${e.name}"? This removes the entity and all links. This cannot be undone.`,
-                    confirmLabel: obs ? "Remove sighting" : "Delete",
-                    destructive: true,
-                  }))
-                )
-                  return;
-                try {
-                  await deleteEntity.mutateAsync({ entityType: e.entity_type, id: e.id, entryId });
-                  toast.success(obs ? `Removed the sighting of "${e.name}"` : `Deleted "${e.name}"`);
-                } catch {
-                  toast.error(obs ? "No sighting to remove for this article" : `Failed to delete "${e.name}"`);
-                }
-              }}
-            >
-              ✕
-            </button>
+            </Hint>
           </span>
         </div>
       ))}

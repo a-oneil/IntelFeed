@@ -655,7 +655,7 @@ CONTRACT — every rule here is load-bearing:
 - Produce a TITLE: the story's name, not a headline. 3-9 words, no outlet voice, no verbs of reporting. "Shai-Hulud npm supply-chain worm", not "Researchers warn of npm worm".
 - Produce a SUMMARY: one sentence stating what this story is.
 - Produce BEATS, oldest first, one per WAVE of coverage — never one per article. A wave is a moment where the story changed: first disclosure, a new technique or payload, a scope jump, a vendor response, an arrest. Articles that merely restate a previous wave do not earn a beat.
-- Most stories have two to five beats. Fewer is normal. Do not manufacture a beat to fill the shape.
+- Most stories have two to five beats. Fewer is normal. Do not manufacture a beat to fill the shape. A story whose articles span several weeks has more, up to ten: cover the whole span, and make sure the most recent articles are in a beat.
 - Each beat carries: `kind`, a `headline` (one line under 15 words, what changed), a `body` (one or two sentences, **40 words maximum** — the payload name, the access vector, the affected count, the concrete artifact), and `entry_indexes` listing the numbered articles that carry it.
 - LENGTH IS A HARD LIMIT, not a style note: title 8 words maximum, summary ONE sentence of 30 words maximum. A local model asked for "a summary" writes six sentences and overruns its token budget mid-JSON, which throws the whole answer away.
 - `kind` is one of: `first_disclosure` (the story breaking), `new_tradecraft` (technique, tooling or payload not previously reported), `peak` (the wave where coverage converged), `update` (everything else).
@@ -690,7 +690,7 @@ Write the spine now, under the contract in your instructions.""",
                 "summary": {"type": "string", "maxLength": 200},
                 "beats": {
                     "type": "array",
-                    "maxItems": 6,
+                    "maxItems": 10,
                     "items": {
                         "type": "object",
                         "properties": {

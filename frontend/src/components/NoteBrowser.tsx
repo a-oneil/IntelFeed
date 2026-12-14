@@ -1,5 +1,6 @@
+import { IconPlus } from "@tabler/icons-react";
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   useNotes,
   useDeleteNote,
@@ -17,6 +18,7 @@ import {
   useUpdateTelemetryNote,
 } from "@/hooks/useTelemetrySources";
 import { useUIStore } from "@/stores/uiStore";
+import { useIntelStore } from "@/stores/intelStore";
 import { useAuthStore } from "@/stores/authStore";
 import { NoteCard } from "./NoteCard";
 import type { Note, EntityNote, TelemetrySourceNote } from "@/api/types";
@@ -24,6 +26,8 @@ import type { InlineNoteSubmit } from "./InlineNoteEditor";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { formatDate } from "@/utils/formatDate";
 import styles from "./NoteBrowser.module.css";
+import workbench from "@/pages/WorkbenchPage.module.css";
+import { PageHeader, Select } from "./primitives";
 import { AsyncStateLoading } from "@/components/AsyncState";
 
 type UnifiedNote =
@@ -68,6 +72,16 @@ type SourceFilter = "all" | "notes_only" | "entity_only" | "telemetry_only" | "p
 export function NoteBrowser() {
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // ?create=true (the "Create note" command) opens the new-note editor, then the param is removed so a reload doesn't reopen it.
+  useEffect(() => {
+    if (searchParams.get("create") !== "true") return;
+    setCreating(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   // Filter state
   const [search, setSearch] = useState("");
@@ -147,8 +161,6 @@ export function NoteBrowser() {
   const currentUser = useAuthStore((s) => s.user);
   const canEdit = (authorId?: string | null) =>
     currentUser?.role === "admin" || (!!authorId && authorId === currentUser?.id);
-  const setSelectedEntry = useUIStore((s) => s.setSelectedEntry);
-  const setActivePanel = useUIStore((s) => s.setActivePanel);
   const setActiveReaderPanel = useUIStore((s) => s.setActiveReaderPanel);
 
   // Build unified list
@@ -184,10 +196,10 @@ export function NoteBrowser() {
     setEntityTypeFilter("");
   };
 
+  // The note browser is a workbench page, so an article opens in the workbench's docked reader with its Notes panel showing.
   const openEntry = (entryId: string) => {
-    setActivePanel("entries");
-    setSelectedEntry(entryId);
     setActiveReaderPanel?.("notes");
+    useIntelStore.getState().openWorkbenchReader(entryId);
   };
 
   const handleCreate = async (d: InlineNoteSubmit) => {
@@ -202,54 +214,58 @@ export function NoteBrowser() {
 
   return (
     <div className={styles.browser}>
-      <div className={styles.toolbar}>
-        <input
-          className={styles.searchInput}
-          type="text"
-          placeholder="Search notes..."
-          value={search}
-          onChange={(e) => handleSearchChange(e.target.value)}
-        />
-        <select
-          className={styles.toolbarSelect}
-          value={sourceFilter}
-          onChange={(e) => setSourceFilter(e.target.value as SourceFilter)}
-        >
-          <option value="all">All Sources</option>
-          <option value="notes_only">Notes Only</option>
-          <option value="entity_only">Entity Notes Only</option>
-          <option value="telemetry_only">Telemetry Source Notes Only</option>
-          <option value="pinned">Pinned Only</option>
-        </select>
-        {showEntity && (
-          <select
-            className={styles.toolbarSelect}
-            value={entityTypeFilter}
-            onChange={(e) => setEntityTypeFilter(e.target.value)}
-          >
-            <option value="">All Entity Types</option>
-            {Object.entries(ENTITY_TYPE_LABELS).map(([val, label]) => (
-              <option key={val} value={val}>
-                {label}
-              </option>
-            ))}
-          </select>
-        )}
-        {hasActiveFilters && (
-          <button className={styles.clearBtn} onClick={clearFilters}>
-            Clear
+      <PageHeader
+        title="Notes"
+        count={allLoading ? undefined : unified.length}
+        actions={
+          <button className={`${workbench.btn} ${workbench.btnPrimary}`} onClick={() => setCreating(true)}>
+            <IconPlus size={14} stroke={2} aria-hidden /> New
           </button>
-        )}
-        <button className={styles.newBtn} onClick={() => setCreating(true)}>
-          + New Note
-        </button>
-      </div>
-
-      {hasActiveFilters && !allLoading && (
-        <div className={styles.resultCount}>
-          {unified.length} result{unified.length !== 1 ? "s" : ""}
-        </div>
-      )}
+        }
+        controls={
+          <>
+            <input
+              className={workbench.searchInput}
+              type="text"
+              placeholder="Search notes…"
+              value={search}
+              onChange={(e) => handleSearchChange(e.target.value)}
+            />
+            <Select
+              className={styles.filterSelect}
+              value={sourceFilter}
+              onChange={(v) => setSourceFilter(v as SourceFilter)}
+              aria-label="Note source"
+            >
+              <option value="all">All notes</option>
+              <option value="notes_only">Article notes</option>
+              <option value="entity_only">Entity notes</option>
+              <option value="telemetry_only">Telemetry source notes</option>
+              <option value="pinned">Pinned</option>
+            </Select>
+            {showEntity && (
+              <Select
+                className={styles.filterSelect}
+                value={entityTypeFilter}
+                onChange={setEntityTypeFilter}
+                aria-label="Entity type"
+              >
+                <option value="">All entity types</option>
+                {Object.entries(ENTITY_TYPE_LABELS).map(([val, label]) => (
+                  <option key={val} value={val}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            )}
+            {hasActiveFilters && (
+              <button className={workbench.btn} onClick={clearFilters}>
+                Clear
+              </button>
+            )}
+          </>
+        }
+      />
 
       {allLoading ? (
         <AsyncStateLoading label="Loading notes…" />

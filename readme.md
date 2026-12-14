@@ -14,7 +14,7 @@ generate detection rules or reports.
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/reader.png" alt="The IntelFeed reader: today's articles in magazine view, with CVE and detection-opportunity chips inline" width="900">
+  <img src="docs/assets/screenshots/reader.png" alt="The IntelFeed reader: today's articles and story cards in magazine view, with the day's most-mentioned entities above them" width="900">
 </p>
 
 ---
@@ -39,7 +39,7 @@ your data.
 - Adapters for RSS/Atom, YouTube, podcasts, Reddit, GitHub releases and repos, the NVD CVE feed,
   Mastodon, Bluesky, Telegram channels, and a generic web scraper
 - Conditional GET, content dedup, full-article fetch for truncated feeds, OPML import/export
-- Optional article translation (LibreTranslate) and server-side read-aloud (Piper TTS)
+- Optional article translation (LibreTranslate) and server-side read-aloud (Google Gemini TTS, with your API key)
 
 **Intelligence extraction**
 - Aho–Corasick autolinking of entries against a live vocabulary of actors, malware, tools, CVEs,
@@ -53,7 +53,7 @@ your data.
 - Correlation and pivots across entity types via shared entries, with paragraph-proximity scoring
 - Entity dossiers, campaigns, timelines, and an interactive relationship graph
 - A signal engine that scores every entry (IDF-weighted novelty, CVE exploitation events, source
-  convergence) and produces a ranked priority queue instead of a newest-first list
+  convergence) and can sort the reading list by priority instead of newest first
 - Ransomware leak-site victim tracking, CVE enrichment (NVD, EPSS, affected CPE products), and
   exposure views
 
@@ -74,8 +74,8 @@ your data.
 - An in-app copilot with streaming tool traces that can query and act on your own instance
 
 **Working with it**
-- Meilisearch-backed full-text search with a purpose-built query language, saved searches, and a
-  command palette
+- Meilisearch-backed full-text search with a purpose-built query language, saved searches, and
+  VS Code-style `>` commands in the same search box
 - Configurable dashboards and widgets, a three-panel reader, runtime-switchable themes
 - Export to CSV and Markdown; outbound observable feeds (EDL blocklists, SIEM lookups, TAXII 2.1); token-gated public RSS re-publishing; shareable public links to articles and copilot conversations
 - REST API covering every feature, plus a zero-dependency CLI (196 tools) for scripting and agents
@@ -85,22 +85,22 @@ your data.
 **Read, and keep what you read.** Open an article and the entities it mentions (actors, malware,
 CVEs, techniques) are already linked, with an extracted summary above the text.
 
-![An open article in the reader, with autolinked entities underlined in the body and CVE and detection-opportunity chips under the title](docs/assets/screenshots/reader-article.png)
+![An open article in the reader: an AI summary with CVE and KEV chips, autolinked entities underlined in the body, and the reader's panels down the right edge](docs/assets/screenshots/reader-article.png)
 
-**A queue that ranks stories, not outlets.** The Priority Queue groups duplicate coverage of the
+**A ranking of stories, not outlets.** The Priority sort groups duplicate coverage of the
 same event into one story card, scored by how likely it is to matter to you.
 
-![The Priority Queue mixing article and story cards, each with a 0–10 score, outlet and article counts, and entity chips](docs/assets/screenshots/priority-queue.png)
+![The list sorted by Priority, mixing story and article cards, each with a 0–10 score; story cards show how many new articles they have](docs/assets/screenshots/priority-queue.png)
 
 **Entity profiles that build up.** Every article that mentions an actor adds to its profile: claims
 ranked by evidence, a coverage sparkline, detection gaps, and the most important articles.
 
-![The Lazarus Group threat actor profile, showing aliases, best-evidenced claims, an AI assessment, latest developments and next steps](docs/assets/screenshots/entity-profile.png)
+![The Lazarus Group threat actor profile, showing aliases, tags, an activity chart, an AI assessment, key facts and next steps with detection coverage](docs/assets/screenshots/entity-profile.png)
 
 **A board of current threats.** Threats ranks recent activity by how many stories report it and by
 new techniques, with one click from a threat to a drafted detection rule.
 
-![The Threats board listing ranked threats with story and outlet counts and draft-detection-rule actions](docs/assets/screenshots/threats-board.png)
+![The Threats board listing ranked threats with AI summaries or lead headlines, story and outlet counts, and next-step actions](docs/assets/screenshots/threats-board.png)
 
 **One search box over everything.** Articles and entities in one result set, with a facet rail to
 narrow by type, malware family, actor, or detection rule.
@@ -110,7 +110,7 @@ narrow by type, malware family, actor, or detection rule.
 **A detection rule library.** Rules across nine formats (the six above, plus CrowdStrike QL, Nuclei
 and Panther), filterable by the telemetry you collect, with coverage gaps listed.
 
-![The Rules Library listing Sigma and Nuclei detection rules with severity, source, ATT&CK and telemetry columns](docs/assets/screenshots/detection-rules.png)
+![The Rules Library listing Elastic EQL detection rules with severity, source, ATT&CK and telemetry columns](docs/assets/screenshots/detection-rules.png)
 
 **A dashboard you arrange.** Widgets for triage flow, the morning briefing, under-the-radar items, and
 entity counts, on a grid you lay out yourself.
@@ -252,7 +252,6 @@ teams below. Articles shown in IntelFeed belong to the sites that published them
 
 - [Meilisearch](https://github.com/meilisearch/meilisearch) provides search
 - [pgvector](https://github.com/pgvector/pgvector) groups related articles into story threads
-- [Piper](https://github.com/OHF-Voice/piper1-gpl) reads articles aloud
 - [LibreTranslate](https://github.com/LibreTranslate/LibreTranslate) translates foreign-language articles
 - [Ollama](https://github.com/ollama/ollama) runs AI models locally
 - [PostgreSQL](https://www.postgresql.org), [Redis](https://redis.io) and [Caddy](https://caddyserver.com) are the database, task queue and web server

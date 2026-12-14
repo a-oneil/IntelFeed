@@ -1,9 +1,10 @@
+import { IconArrowRight, IconChevronDown, IconChevronRight, IconDots, IconExternalLink, IconSparkles } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { AsyncStateLoading } from "@/components/AsyncState";
-import { Segmented } from "@/components/primitives";
+import { Segmented, Hint } from "@/components/primitives";
 import { useCoverageWorkspace } from "@/hooks/useCoverageWorkspace";
 import { HuntPackPanel, huntApiMessage } from "@/components/hunt/HuntPackPanel";
 import { PROFILE_SCOPE, downloadHuntPackage, useHuntPack } from "@/hooks/useHuntPacks";
@@ -19,6 +20,7 @@ import {
 import { useIntelStore } from "@/stores/intelStore";
 import { useOpenThread } from "@/utils/openEntry";
 import styles from "./ThreatBoard.module.css";
+import { openEntityInPanel } from "@/components/sidePanel/entityOpen";
 
 /** The Threats board: one briefing row per resolved threat.
 
@@ -42,7 +44,7 @@ type StateFilter = (typeof STATE_FILTERS)[number]["value"];
 
 const EMPTY_TEXT: Record<StateFilter, string> = {
   open: "No threats with enough coverage in this window.",
-  tracked: "Nothing pinned. Track a row from its ⋯ menu to keep it above the ranking.",
+  tracked: "Nothing pinned. Track a row from its row menu to keep it above the ranking.",
   handled: "Nothing marked handled yet.",
   muted: "Nothing dismissed. Dismissed rows stay here until you reopen them.",
 };
@@ -98,21 +100,24 @@ const FACET_LABEL: Record<string, string> = {
   story: "story",
 };
 
+/** The actions whose button opens a page for the job; they end in an arrow. */
+const ACTIONS_THAT_OPEN = new Set(["write", "extend", "diff", "audit", "adopt", "collect"]);
+
 /** The button names the next job (the server derives `action` from the counts), in plain words rather than shorthand. */
 function actionLabel(item: ThreatBoardItem): string {
   switch (item.action) {
     case "write":
-      return "Draft detection rule →";
+      return "Draft detection rule";
     case "extend":
-      return `Extend ${item.prior_rules_strong} rule${item.prior_rules_strong === 1 ? "" : "s"} →`;
+      return `Extend ${item.prior_rules_strong} rule${item.prior_rules_strong === 1 ? "" : "s"}`;
     case "diff":
-      return `Review ${item.prior_rules} rule${item.prior_rules === 1 ? "" : "s"} →`;
+      return `Review ${item.prior_rules} rule${item.prior_rules === 1 ? "" : "s"}`;
     case "audit":
-      return `Audit ${item.on_record} known TTP${item.on_record === 1 ? "" : "s"} →`;
+      return `Audit ${item.on_record} known TTP${item.on_record === 1 ? "" : "s"}`;
     case "adopt":
-      return `Adopt ${item.prior_rules} ready rule${item.prior_rules === 1 ? "" : "s"} →`;
+      return `Adopt ${item.prior_rules} ready rule${item.prior_rules === 1 ? "" : "s"}`;
     case "collect":
-      return item.is_story ? "Read the story →" : "Rules need telemetry →";
+      return item.is_story ? "Read the story" : "Rules need telemetry";
     case "merge":
       return "Merge duplicate";
     default:
@@ -167,7 +172,7 @@ function captionText(item: ThreatBoardItem): string {
   return "";
 }
 
-/** Story line: the AI brief, else the lead headline, else nothing (generic-word rows get an exclusion notice instead). Never a computed template sentence, which is what this row replaces. */
+/** Story line: the AI brief (marked with a sparkle), else the lead headline (quoted, with its outlet), else nothing (generic-word rows get an exclusion notice instead). Never a computed template sentence, which is what this row replaces. */
 function Story({ item }: { item: ThreatBoardItem }) {
   if (item.is_generic) {
     return (
@@ -179,7 +184,15 @@ function Story({ item }: { item: ThreatBoardItem }) {
   }
   if (item.brief) {
     return (
-      <p className={styles.story} title={`AI summary of ${item.brief_sources.length || "the"} articles from this window. Expand the row to see the sources.`}>
+      <p className={`${styles.story} ${styles.storyBrief}`}>
+        <Hint
+          title="AI summary"
+          body={`Written by AI from ${item.brief_sources.length || "the"} articles in this window. Expand the row to see them.`}
+        >
+          <span className={styles.aiMark} role="img" aria-label="AI summary">
+            <IconSparkles size={14} stroke={1.75} aria-hidden />
+          </span>
+        </Hint>
         {item.brief}
       </p>
     );
@@ -258,7 +271,7 @@ function StoryDrawer({
           <div className={styles.dmore}>+ {item.echoes_folded} more article{item.echoes_folded === 1 ? "" : "s"} in the story</div>
         )}
         <button className={styles.dlinkQuiet} onClick={() => onOpenStory(item.entity_key)}>
-          Open the story timeline ↗
+          Open the story timeline <IconExternalLink size={12} stroke={2} aria-hidden />
         </button>
       </div>
 
@@ -408,16 +421,18 @@ function ThreatDrawer({
                 .join(" · ")}
             </i>
             {a.url && (
-              <a
-                className={styles.dext}
-                href={a.url}
-                target="_blank"
-                rel="noreferrer"
-                title="Open the original"
-                onClick={(e) => e.stopPropagation()}
-              >
-                ↗
-              </a>
+              <Hint title="Open the original">
+                <a
+                  className={styles.dext}
+                  href={a.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Open the original"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <IconExternalLink size={14} stroke={1.75} aria-hidden />
+                </a>
+              </Hint>
             )}
           </div>
         ))}
@@ -597,12 +612,8 @@ export default function ThreatBoard({ facet = "all" }: { facet?: string }) {
       toast.info(`"${item.label}" is flagged as a generic word, not a threat. Resolve it in Engine review.`);
       return;
     }
-    // CVE rows open the CVE profile's Detection tab, the same view the workspace's cluster strip opens, so the board and the profile show the same thing.
-    if (item.entity_type === "cve") {
-      navigate(`/workbench/cve/${item.profile_id ?? item.entity_key}?tab=detection`);
-      return;
-    }
-    navigate(`/workbench/${item.entity_type}/${item.entity_key}`);
+    // The profile opens in the side panel beside the board, so the board keeps its place.
+    openEntityInPanel(item.entity_type, item.profile_id ?? item.entity_key, item.label);
   };
 
   const mark = (item: ThreatBoardItem, next: ThreatState) => {
@@ -619,9 +630,6 @@ export default function ThreatBoard({ facet = "all" }: { facet?: string }) {
   return (
     <div className={styles.board}>
       <div className={styles.head}>
-        <div className={styles.headText}>
-          <span className={styles.sub}>{data ? `${items.length} shown · ${window}` : "…"}</span>
-        </div>
         <div className={styles.controls}>
           {facet === "vulns" && (
             <Segmented<VulnFilter>
@@ -668,7 +676,6 @@ export default function ThreatBoard({ facet = "all" }: { facet?: string }) {
               <div key={key}>
               <div
                 className={`${styles.row} ${item.is_generic ? styles.generic : ""} ${isOpen ? styles.rowOpen : ""}`}
-                style={{ borderLeftColor: ENTITY_COLOR[item.entity_type] ?? "var(--text-muted)" }}
               >
                 <div
                   className={styles.rowBody}
@@ -778,7 +785,7 @@ export default function ThreatBoard({ facet = "all" }: { facet?: string }) {
                           </b>
                         </>
                       )}
-                      <span className={styles.why}>why ranked <span className="caret-glyph">{isOpen ? "▾" : "▸"}</span></span>
+                      <span className={styles.why}>why ranked <span className="caret-glyph">{isOpen ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span></span>
                     </span>
                   </div>
 
@@ -793,6 +800,7 @@ export default function ThreatBoard({ facet = "all" }: { facet?: string }) {
                         onClick={() => openThreat(item)}
                       >
                         {actionLabel(item)}
+                        {ACTIONS_THAT_OPEN.has(item.action) && <IconArrowRight size={12} stroke={2} aria-hidden />}
                       </button>
                       {!item.is_generic && (
                         <span className={styles.menuWrap} data-rowmenu>
@@ -810,7 +818,7 @@ export default function ThreatBoard({ facet = "all" }: { facet?: string }) {
                               setMenuFor({ key, top: r.bottom + 4, right: globalThis.innerWidth - r.right });
                             }}
                           >
-                            ⋯
+                            <IconDots size={14} stroke={1.75} aria-hidden />
                           </button>
                           {menuFor?.key === key &&
                             createPortal(

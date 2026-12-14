@@ -1,3 +1,4 @@
+import { IconChevronDown, IconChevronUp, IconRefresh } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -150,7 +151,7 @@ function AIResultCard({
   };
 
   return (
-    <div className={`${styles.resultCard} ${fallbackText ? styles.resultCardFallback : ""}`}>
+    <div className={styles.resultCard}>
       <div className={styles.resultHeader}>
         <button className={styles.resultToggle} onClick={() => setCollapsed(!collapsed)}>
           <strong>{displayName}</strong>
@@ -196,7 +197,7 @@ function AIResultCard({
             <span>{formatDate(result.created_at)}</span>
             {result.cost_estimate && <span>{formatUsd(result.cost_estimate, 3)}</span>}
           </span>
-          <span className={styles.resultArrow}>{collapsed ? "\u25BE" : "\u25B4"}</span>
+          <span className={styles.resultArrow}>{collapsed ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronUp size={14} stroke={1.75} aria-hidden />}</span>
         </button>
         {!hideActions && (
           <div className={styles.resultActions}>
@@ -206,7 +207,7 @@ function AIResultCard({
                 onClick={() => setShowTurnInto((v) => !v)}
                 title="Turn this result into a campaign, report, rules, or note via the copilot"
               >
-                Turn into &#9662;
+                Turn into <IconChevronDown size={14} stroke={1.75} aria-hidden />
               </button>
               {showTurnInto && (
                 <>
@@ -247,14 +248,16 @@ function AIResultCard({
                 Ask a follow-up
               </button>
             )}
-            <button
-              className={styles.rerunBtn}
-              onClick={onRerun}
-              disabled={isRerunning}
-              title="Re-run this task"
-            >
-              {isRerunning ? <span className={styles.spinner} /> : "\u21BB"}
-            </button>
+            <Hint title="Re-run this task">
+              <button
+                className={styles.rerunBtn}
+                onClick={onRerun}
+                disabled={isRerunning}
+                aria-label="Re-run this task"
+              >
+                {isRerunning ? <span className={styles.spinner} /> : <IconRefresh size={14} stroke={1.75} aria-hidden />}
+              </button>
+            </Hint>
             <button
               className={`${styles.historyBtn} ${showHistory ? styles.historyBtnActive : ""}`}
               onClick={() => setShowHistory(!showHistory)}

@@ -16,7 +16,11 @@ data class EntryNote(
     @SerialName("created_by") val createdBy: String? = null,
     @SerialName("creator_username") val creatorUsername: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
-    @SerialName("updated_at") val updatedAt: String? = null
+    @SerialName("updated_at") val updatedAt: String? = null,
+    // Set when listed from GET /api/notes: the article (or story) the note is on.
+    @SerialName("thread_id") val threadId: String? = null,
+    @SerialName("entry_title") val entryTitle: String? = null,
+    @SerialName("feed_title") val feedTitle: String? = null
 ) {
     /** Readable body. The web editor stores HTML even in content_markdown. */
     val displayText: String
@@ -177,3 +181,17 @@ enum class FocusWindow(val label: String, val hours: Long?) {
     D30("30 days", 24 * 30),
     ALL("All time", null)
 }
+
+/** POST /api/entries/daily-summary: writes the day's AI summary (or returns the saved one). Same scope as the GET. */
+@Serializable
+data class DailySummaryRequest(
+    @SerialName("day_key") val dayKey: String,
+    val since: String,
+    val before: String,
+    @SerialName("feed_id") val feedId: String? = null,
+    @SerialName("category_id") val categoryId: String? = null,
+    @SerialName("is_starred") val isStarred: Boolean? = null,
+    @SerialName("is_bookmarked") val isBookmarked: Boolean? = null,
+    val dedup: Boolean = true,
+    val force: Boolean = false
+)

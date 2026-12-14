@@ -28,15 +28,6 @@
   color: var(--text-secondary);
 }
 
-.filterSelect {
-  padding: var(--sp-3) 10px;
-  font-size: var(--fs-md);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-}
-
 .resultCount {
   font-size: var(--fs-md);
   color: var(--text-muted);
@@ -77,10 +68,11 @@
 }
 
 .summaryLabel {
-  font-size: var(--fs-base);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
 }
 
 .healthy .summaryCount {
@@ -106,13 +98,13 @@
 .sectionHint {
   margin: 0 0 var(--space-3, 0.75rem);
   color: var(--text-secondary);
-  font-size: 0.85rem;
+  font-size: var(--fs-md);
 }
 
 /* "· 45d" next to an error count: how long the streak has lasted. */
 .errorAge {
   color: var(--text-muted);
-  font-size: 0.8em;
+  font-size: var(--fs-xs);
   font-weight: normal;
 }
 
@@ -123,10 +115,11 @@
 
 /* Section label: this view only renders embedded in the Engine console, where these <h2>s act as group labels above a table, not as page headings. */
 .sectionTitle {
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   margin-bottom: var(--sp-3);
 }
@@ -144,11 +137,11 @@
   padding: var(--sp-3) var(--sp-4);
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border);
-  font-size: var(--fs-base);
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
 }
 
 .row {
@@ -374,11 +367,11 @@
 
 .table th {
   padding: var(--sp-3) var(--sp-4);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
   text-align: left;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -590,9 +583,11 @@
 }
 
 .reviewChevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   color: var(--text-muted);
-  font-size: var(--fs-caret);
-  line-height: 1;
 }
 
 .reviewHint {
@@ -672,14 +667,6 @@
   border-bottom: none;
   padding: 0 0 10px;
 }
-.embedded .filterSelect {
-  padding: 5px 10px;
-  font-size: var(--fs-md);
-  border-radius: var(--r-md);
-  background: var(--bg-tertiary);
-  color: var(--text-secondary);
-}
-
 .embedded .content {
   padding: 0;
 }
@@ -706,7 +693,7 @@
   padding-left: 20px;
 }
 .embedded .summaryCount {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-md);
   font-weight: 600;
   font-variant-numeric: tabular-nums;

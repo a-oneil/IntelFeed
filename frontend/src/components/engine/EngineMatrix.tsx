@@ -1,4 +1,4 @@
-import { IconLink, IconScissors, IconSearch } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowForwardUp, IconArrowRight, IconArrowsExchange, IconBan, IconCheck, IconChevronDown, IconChevronRight, IconDiamondFilled, IconExternalLink, IconHourglass, IconLink, IconScissors, IconSearch, IconTarget, IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,7 +24,7 @@ import {
 import { useExtractionStats } from "@/hooks/useExtraction";
 import { useHygieneStats } from "@/hooks/useHygiene";
 import { Chip } from "@/components/primitives/Chip";
-import { Hint } from "@/components/primitives";
+import { Hint, Select, Spinner } from "@/components/primitives";
 import { useFeeds } from "@/hooks/useFeeds";
 import { useUIStore } from "@/stores/uiStore";
 
@@ -196,12 +196,12 @@ function cellSkipCode(cell: ProcessingStageCell | undefined): string | null {
 
 /** Verdict glyphs for the adjudicate stage's Output cell. Keys match the `detail.verdicts` counters the task returns (see pipeline_logging). */
 const VERDICT_GLYPHS: { key: string; glyph: ReactNode; title: string }[] = [
-  { key: "remove", glyph: <IconScissors size="1em" stroke={1.75} aria-hidden />, title: "links removed" },
-  { key: "reclassify", glyph: "↷", title: "links flagged for reclassification" },
-  { key: "veto", glyph: "⊘", title: "new entities vetoed" },
-  { key: "merge", glyph: "⇄", title: "new entities merged into existing ones" },
-  { key: "demote", glyph: "↓", title: "relationship edges demoted" },
-  { key: "drop", glyph: "✕", title: "observables dropped" },
+  { key: "remove", glyph: <IconScissors size={12} stroke={2} aria-hidden />, title: "links removed" },
+  { key: "reclassify", glyph: <IconArrowForwardUp size={12} stroke={2} aria-hidden />, title: "links flagged for reclassification" },
+  { key: "veto", glyph: <IconBan size={12} stroke={2} aria-hidden />, title: "new entities vetoed" },
+  { key: "merge", glyph: <IconArrowsExchange size={12} stroke={2} aria-hidden />, title: "new entities merged into existing ones" },
+  { key: "demote", glyph: <IconArrowDown size={12} stroke={2} aria-hidden />, title: "relationship edges demoted" },
+  { key: "drop", glyph: <IconX size={12} stroke={2} aria-hidden />, title: "observables dropped" },
 ];
 
 /** Output-lens cell for the adjudicate stage: what the review decided. Reads the run's detail (verdict counters, mode, skip reason). */
@@ -213,9 +213,11 @@ function AdjudicateOutputCell({ cell }: { cell: ProcessingStageCell | undefined 
   if (!cell) return <span className={`${m.outCell} ${m.outZero}`}>·</span>;
   if (cell.status === "queued") {
     return (
-      <span className={`${m.outCell} ${m.outQueued}`} title={`queued: ${waitingOn(cell)}`}>
-        …
-      </span>
+      <Hint title={`queued: ${waitingOn(cell)}`}>
+        <span className={`${m.outCell} ${m.outQueued}`} aria-label={`queued: ${waitingOn(cell)}`} role="img">
+          <IconHourglass size={12} stroke={2} aria-hidden />
+        </span>
+      </Hint>
     );
   }
   const skip = cellSkipCode(cell);
@@ -234,7 +236,7 @@ function AdjudicateOutputCell({ cell }: { cell: ProcessingStageCell | undefined 
   if (!shown.length) {
     return (
       <span className={`${m.outCell} ${m.outKept}`} title={`all ${detail.items ?? 0} items kept`}>
-        ✓ {detail.items ?? 0}
+        <IconCheck size={12} stroke={2} aria-hidden /> {detail.items ?? 0}
       </span>
     );
   }
@@ -263,23 +265,23 @@ function OutputCell({ stage, outputs }: { stage: string; outputs: ProcessingOutp
       {
         n: outputs.links_auto + outputs.links_other,
         cls: m.outLinks,
-        glyph: <IconLink size="1em" stroke={1.75} aria-hidden />,
+        glyph: <IconLink size={12} stroke={2} aria-hidden />,
         title: "entity links (dictionary + unattributed CVE/TTP links)",
       },
     ];
   } else if (stage === "analyze") {
     parts = [
-      { n: outputs.entities_created, cls: m.outEnts, glyph: "◆", title: "entities created by AI" },
-      { n: outputs.links_ai, cls: m.outLinks, glyph: <IconLink size="1em" stroke={1.75} aria-hidden />, title: "AI-validated links" },
+      { n: outputs.entities_created, cls: m.outEnts, glyph: <IconDiamondFilled size={12} aria-hidden />, title: "entities created by AI" },
+      { n: outputs.links_ai, cls: m.outLinks, glyph: <IconLink size={12} stroke={2} aria-hidden />, title: "AI-validated links" },
     ];
   } else if (stage === "observables") {
     // Per entry: judged sightings recorded, and candidates staged but not yet judged.
     parts = [
-      { n: outputs.observables ?? 0, cls: m.outEnts, glyph: "◎", title: "observable sightings recorded" },
+      { n: outputs.observables ?? 0, cls: m.outEnts, glyph: <IconTarget size={12} stroke={2} aria-hidden />, title: "observable sightings recorded" },
       { n: outputs.observable_candidates ?? 0, cls: m.outLinks, glyph: "cand", title: "candidates staged (not yet judged)" },
     ];
   } else if (stage === "cooccurrence") {
-    parts = [{ n: outputs.rels_cooc, cls: m.outRels, glyph: "⇄", title: "co-occurrence relationship edges" }];
+    parts = [{ n: outputs.rels_cooc, cls: m.outRels, glyph: <IconArrowsExchange size={12} stroke={2} aria-hidden />, title: "co-occurrence relationship edges" }];
   } else if (stage === "score") {
     parts = [{ n: outputs.signals, cls: m.outSigs, glyph: "sig", title: "signals fired" }];
   } else {
@@ -690,12 +692,13 @@ export function EngineMatrix({
     <div className={styles.wrap}>
       {/* top bar: the status dot and ingest sparkline (is anything stuck, is ingest flowing), the browse views, the time window and the setting finder. The counts are on the table card, next to what they count. */}
       <div className={m.topbar}>
-        <span
-          className={`${m.hdot} ${dotCls}`}
-          role="img"
-          aria-label={lightLabel}
-          title={lightLabel}
-        />
+        <Hint title={lightLabel}>
+          <span
+            className={`${m.hdot} ${dotCls}`}
+            role="img"
+            aria-label={lightLabel}
+          />
+        </Hint>
         {stats?.ingest_series && <Sparkline series={stats.ingest_series} className={m.hspark} />}
         <div className={m.attnTools}>
           <button type="button" className={m.browseBtn} onClick={() => onBrowse("jobs")}>
@@ -738,18 +741,20 @@ export function EngineMatrix({
             <div className={m.popHead}>
               <h4 className={m.popName}>{peek.stage.replace(/_/g, " ")}</h4>
               <span className={m.popKind}>{(peekInfo?.kind ?? "").replace(/_/g, " ")}</span>
-              <button type="button" className={m.popClose} onClick={() => setPeek(null)} title="Close">
-                ✕
-              </button>
+              <Hint title="Close">
+                <button type="button" className={m.popClose} onClick={() => setPeek(null)} aria-label="Close">
+                  <IconX size={14} stroke={1.75} aria-hidden />
+                </button>
+              </Hint>
             </div>
             <div className={m.popBody}>
               <p className={m.popDesc}>{peekInfo?.description}</p>
               <div className={m.popRow}>
                 <span className={m.popStat}>
-                  24h: <b>{peekInfo?.runs_24h.success.toLocaleString() ?? "n/a"}</b> ✓
+                  24h: <b>{peekInfo?.runs_24h.success.toLocaleString() ?? "n/a"}</b> <IconCheck size={12} stroke={2} aria-hidden />
                 </span>
                 {(peekInfo?.runs_24h.error ?? 0) > 0 && (
-                  <span className={`${m.popStat} ${m.popErrStat}`}>{peekInfo?.runs_24h.error} ✕</span>
+                  <span className={`${m.popStat} ${m.popErrStat}`}>{peekInfo?.runs_24h.error} <IconX size={14} stroke={1.75} aria-hidden /></span>
                 )}
                 {(peekInfo?.runs_24h.retry ?? 0) > 0 && (
                   <span className={m.popStat}>{peekInfo?.runs_24h.retry} retrying</span>
@@ -832,7 +837,7 @@ export function EngineMatrix({
                   else setOpenStage(peek.stage);
                 }}
               >
-                {peek.stage === "enrich" ? "Open Enrichment →" : "Full stage settings →"}
+                {peek.stage === "enrich" ? <>{"Open Enrichment "}<IconArrowRight size={12} stroke={2} aria-hidden /></> : <>{"Full stage settings "}<IconArrowRight size={12} stroke={2} aria-hidden /></>}
               </button>
               <button
                 type="button"
@@ -904,10 +909,10 @@ export function EngineMatrix({
                     Output
                   </button>
                 </div>
-                <select
-                  className={styles.stageSelect}
+                <Select
+                  size="sm"
                   value={feedId ?? ""}
-                  onChange={(e) => setFeedId(e.target.value || undefined)}
+                  onChange={(v) => setFeedId(v || undefined)}
                   title="Filter to one feed"
                 >
                   <option value="">Feed: all</option>
@@ -916,9 +921,9 @@ export function EngineMatrix({
                       {f.custom_title || f.title}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <div className={`${styles.search} ${m.msearch}`}>
-                  <IconSearch size="1em" stroke={1.75} aria-hidden />
+                  <IconSearch size={14} stroke={1.75} aria-hidden />
                   <input
                     placeholder="Search title…"
                     value={searchInput}
@@ -951,16 +956,16 @@ export function EngineMatrix({
                     </span>
                   )}
                   <span>
-                    <b>{stats?.ingested?.toLocaleString() ?? "…"}</b> entries
+                    <b>{stats?.ingested?.toLocaleString() ?? <Spinner size="sm" />}</b> entries
                   </span>
                   <span>
-                    <b>{stats?.complete?.toLocaleString() ?? "…"}</b> complete
+                    <b>{stats?.complete?.toLocaleString() ?? <Spinner size="sm" />}</b> complete
                   </span>
                   <span>
-                    <b className={stats?.errored ? m.cErr : ""}>{stats?.errored?.toLocaleString() ?? "…"}</b> errored
+                    <b className={stats?.errored ? m.cErr : ""}>{stats?.errored?.toLocaleString() ?? <Spinner size="sm" />}</b> errored
                   </span>
                   <span>
-                    <b className={stats?.processing ? m.cProc : ""}>{stats?.processing?.toLocaleString() ?? "…"}</b>{" "}
+                    <b className={stats?.processing ? m.cProc : ""}>{stats?.processing?.toLocaleString() ?? <Spinner size="sm" />}</b>{" "}
                     in flight
                   </span>
                 </div>
@@ -990,12 +995,12 @@ export function EngineMatrix({
                   <span className={m.achipN}>{a.n?.toLocaleString()}</span> {a.label}
                   {a.away && (
                     <span className={m.achipAway} aria-hidden="true">
-                      ↗
+                      <IconExternalLink size={14} stroke={1.75} aria-hidden />
                     </span>
                   )}
                   {a.active && (
                     <span className={m.achipX} aria-hidden="true">
-                      ✕
+                      <IconX size={12} stroke={2} aria-hidden />
                     </span>
                   )}
                 </button>
@@ -1143,9 +1148,14 @@ export function EngineMatrix({
                             {SHORT_LABEL[s.name] ?? s.name}
                           </span>
                           <span className={m.sthCounts}>
-                            {info ? `${info.runs_24h.success.toLocaleString()}✓` : ""}
+                            {info && (
+                              <>
+                                {info.runs_24h.success.toLocaleString()}
+                                <IconCheck size={12} stroke={2} aria-hidden />
+                              </>
+                            )}
                             {info && info.runs_24h.error > 0 && (
-                              <span className={m.sthErr}> {info.runs_24h.error}✕</span>
+                              <span className={m.sthErr}> {info.runs_24h.error}<IconX size={12} stroke={2} aria-hidden /></span>
                             )}
                           </span>
                         </button>
@@ -1214,19 +1224,19 @@ export function EngineMatrix({
               <>
                 <span className={styles.li}>
                   <span className={m.outCell}>
-                    <span className={m.outLinks}>3<IconLink size="1em" stroke={1.75} aria-hidden /></span>
+                    <span className={m.outLinks}>3<IconLink size={12} stroke={2} aria-hidden /></span>
                   </span>{" "}
                   entity links created
                 </span>
                 <span className={styles.li}>
                   <span className={m.outCell}>
-                    <span className={m.outEnts}>1◆</span>
+                    <span className={m.outEnts}>1<IconDiamondFilled size={12} aria-hidden /></span>
                   </span>{" "}
                   entities created
                 </span>
                 <span className={styles.li}>
                   <span className={m.outCell}>
-                    <span className={m.outRels}>2⇄</span>
+                    <span className={m.outRels}>2<IconArrowsExchange size={12} stroke={2} aria-hidden /></span>
                   </span>{" "}
                   relationship edges
                 </span>
@@ -1398,7 +1408,7 @@ function Row({
         </td>
         <td>
           <button className={styles.expander} onClick={onToggle}>
-            <span className="caret-glyph">{open ? "▾" : "▸"}</span>
+            <span className="caret-glyph">{open ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span>
           </button>
         </td>
       </tr>
@@ -1471,7 +1481,7 @@ function Row({
                   <dt>Open</dt>
                   <dd>
                     <button className={styles.readerLink} onClick={() => onOpenReader(entry.id)}>
-                      Reader ↗
+                      Reader <IconExternalLink size={12} stroke={2} aria-hidden />
                     </button>
                   </dd>
                 </dl>

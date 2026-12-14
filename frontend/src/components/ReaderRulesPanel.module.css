@@ -1,0 +1,59 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.empty {
+  padding: var(--sp-4);
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: 14px var(--sp-4);
+  font-size: var(--fs-md);
+}
+
+.lead {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.detail {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.actions,
+.footer {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.footer {
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+}
+
+.primaryBtn {
+  height: 30px;
+  padding: 0 var(--sp-4);
+  background: var(--accent);
+  border: none;
+  border-radius: var(--r-sm);
+  color: var(--accent-text);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primaryBtn:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

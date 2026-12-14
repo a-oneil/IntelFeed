@@ -26,7 +26,8 @@
 .statLabel {
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
 }
 
@@ -50,13 +51,8 @@
   font-weight: 600;
 }
 
-.modelRow select {
-  padding: 4px 8px;
+.modelRow [data-select] {
   font-size: var(--fs-base);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
 }
 
 .tokenInput {

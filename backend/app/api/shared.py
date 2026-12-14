@@ -13,7 +13,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import false, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
 from app.database import get_db
@@ -157,10 +156,10 @@ async def create_share_link(
     # instead of waiting for the first viewer to click Listen. ttl_days=1 keeps this
     # share-scoped: the audio lapses after ~24h of no plays, then regenerates on
     # demand. Best-effort: a failure to enqueue synthesis must not fail the share.
-    if settings.tts_enabled:
-        try:
-            from app.services import tts
+    from app.services import tts
 
+    if await tts.is_available(db):
+        try:
             await tts.get_or_enqueue(
                 db, source="entry", ref_id=str(entry.id), text=_entry_tts_text(entry), ttl_days=1.0
             )
@@ -246,13 +245,32 @@ async def get_shared_entry(
     if share.expires_at and share.expires_at < datetime.now(UTC):
         raise AppError(code="expired", message="Share link has expired", status_code=410)
 
-    entry_id = share.entry_id
-
     # Fetch entry
-    entry_result = await db.execute(select(Entry).where(Entry.id == entry_id))
+    entry_result = await db.execute(select(Entry).where(Entry.id == share.entry_id))
     entry = entry_result.scalar_one_or_none()
     if not entry:
         raise AppError(code="not_found", message="Entry not found", status_code=404)
+
+    return await build_shared_entry_response(db, entry, sharer_id=share.created_by, shared_at=share.created_at)
+
+
+async def build_shared_entry_response(
+    db: AsyncSession,
+    entry: Entry,
+    *,
+    sharer_id: uuid.UUID | None,
+    shared_at: datetime,
+    with_ai_tasks: bool = True,
+) -> SharedEntryResponse:
+    """The public article view: the entry plus its linked intelligence.
+
+    Used by an article's own share link and by a story's share link for each of
+    its member articles, so both pages get the same shape. Notes are the
+    sharer's own notes on the article written before ``shared_at`` (when the
+    link was made); a link whose sharer was deleted shows none.
+    ``with_ai_tasks=False`` skips the AI-task list (a story link runs none).
+    """
+    entry_id = entry.id
 
     # Feed info
     feed_result = await db.execute(select(Feed.title, Feed.feed_type).where(Feed.id == entry.feed_id))
@@ -474,13 +492,16 @@ async def get_shared_entry(
         for t, link in tool_result.all()
     ]
 
-    # Notes: only the sharer's own. Other analysts' notes on the article are
-    # team-internal, and a link made before they wrote them shouldn't publish them.
+    # Notes: only the sharer's own, and only ones written before the link was
+    # made. Other analysts' notes are team-internal, and a note written after
+    # sharing was never part of what the sharer chose to publish. A story link
+    # also covers articles that join the story later, so this matters most there.
     note_result = await db.execute(
         select(Note)
         .where(
             Note.entry_id == entry_id,
-            Note.created_by == share.created_by if share.created_by is not None else false(),
+            Note.created_by == sharer_id if sharer_id is not None else false(),
+            Note.created_at <= shared_at,
         )
         .order_by(Note.is_pinned.desc(), Note.created_at.desc())
     )
@@ -622,31 +643,9 @@ async def get_shared_entry(
     # AI Tasks (available analysis/generation tasks). Honors the per-task
     # "show in article actions" setting, mirroring the authenticated reader.
     EXCLUDED_SHARED_TASKS = {"detection_engineering_summary", "report_section", "detection_rules"}
-    ai_tasks_query = await db.execute(
-        select(AITask)
-        .where(
-            AITask.category.in_(["analysis", "generation"]),
-            AITask.show_in_entry_actions.is_(True),
-        )
-        .order_by(AITask.name)
-    )
-    ai_tasks_list = [
-        {
-            "id": str(t.id),
-            "name": t.name,
-            "display_name": t.display_name,
-            "description": t.description,
-            "category": t.category,
-            "variables": t.variables or [],
-            "is_system": t.is_system,
-            "show_in_entry_actions": t.show_in_entry_actions,
-            "entry_action_order": t.entry_action_order,
-            "show_in_entity_actions": t.show_in_entity_actions,
-            "created_at": t.created_at.isoformat() if t.created_at else None,
-        }
-        for t in ai_tasks_query.scalars().all()
-        if t.name not in EXCLUDED_SHARED_TASKS
-    ]
+    ai_tasks_list: list[dict] = []
+    if with_ai_tasks:
+        ai_tasks_list = await _shared_ai_tasks(db, EXCLUDED_SHARED_TASKS)
 
     # Glossary matches
     glossary_matches: list[GlossaryMatchResponse] = []
@@ -715,7 +714,7 @@ async def get_shared_entry(
         referenced_urls=referenced_urls_list,
         ai_results=ai_results_list,
         ai_tasks=ai_tasks_list,
-        shared_at=share.created_at,
+        shared_at=shared_at,
     )
 
 
@@ -741,8 +740,7 @@ async def prepare_shared_tts(
     """Public read-aloud prepare — authorized by the share token, not a JWT."""
     from app.services import tts as _tts
 
-    if not settings.tts_enabled:
-        raise AppError(code="tts_disabled", message="Server-side read-aloud is disabled.", status_code=503)
+    await _tts.require_config(db)
 
     entry = await _resolve_active_share_entry(token, db)
     # Same cache key as the authed reader (source="entry"), so audio is shared.
@@ -1189,3 +1187,32 @@ async def get_shared_conversation(
         "scope_type": conv.scope_type,
         "messages": conv.messages or [],
     }
+
+
+async def _shared_ai_tasks(db: AsyncSession, excluded: set[str]) -> list[dict]:
+    """The AI tasks a shared article offers: analysis and generation tasks shown in article actions."""
+    result = await db.execute(
+        select(AITask)
+        .where(
+            AITask.category.in_(["analysis", "generation"]),
+            AITask.show_in_entry_actions.is_(True),
+        )
+        .order_by(AITask.name)
+    )
+    return [
+        {
+            "id": str(t.id),
+            "name": t.name,
+            "display_name": t.display_name,
+            "description": t.description,
+            "category": t.category,
+            "variables": t.variables or [],
+            "is_system": t.is_system,
+            "show_in_entry_actions": t.show_in_entry_actions,
+            "entry_action_order": t.entry_action_order,
+            "show_in_entity_actions": t.show_in_entity_actions,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+        }
+        for t in result.scalars().all()
+        if t.name not in excluded
+    ]

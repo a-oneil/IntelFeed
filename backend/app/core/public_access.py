@@ -66,7 +66,9 @@ ANONYMOUS_WRITE_PATHS = frozenset(
         "/api/auth/logout",
     }
 )
-_SHARED_POST = re.compile(r"^/api/shared/[^/]+/(ask-agent|run-ai-task|tts/prepare)$")
+_SHARED_POST = re.compile(
+    r"^/api/shared/(?:[^/]+/(?:ask-agent|run-ai-task|tts/prepare)|story/[^/]+/entries/[^/]+/tts/prepare)$"
+)
 
 # Read-only POSTs the visitor UI uses. Each takes a list of ids or names and
 # returns counts or matches — nothing is stored. Keep this list short, and

@@ -1,3 +1,4 @@
+import { IconArrowRight, IconBookmarkFilled, IconChevronDown, IconFileFilled, IconFilesFilled, IconStarFilled } from "@tabler/icons-react";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -5,6 +6,7 @@ import type { EntryTag } from "@/api/types";
 import type { EntryIntelCounts, PIRMatch } from "@/hooks/useEntryIntelBadges";
 import { TagChips, chipTags } from "@/components/TagChips";
 import { useUIStore } from "@/stores/uiStore";
+import { Hint } from "@/components/primitives";
 import styles from "./EntryIntelBadges.module.css";
 
 interface EntryIntelBadgesProps {
@@ -19,36 +21,30 @@ interface EntryIntelBadgesProps {
   tags?: EntryTag[];
   /** Lets a chip's × take its tag off this entry. */
   entryId?: string;
+  /** Leave out the analyst-note marker (the reader has a Notes tab for that). */
+  hideNotes?: boolean;
 }
 
 const CATEGORY_ORDER = ["tactical", "operational", "technical", "strategic"] as const;
 
 const StarIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <path d="M12 2.5l2.9 6.1 6.6.6-5 4.4 1.5 6.5L12 16.9 6 20.1l1.5-6.5-5-4.4 6.6-.6z" />
-  </svg>
+  <IconStarFilled aria-hidden />
 );
 
 const BookmarkIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <path d="M6.5 2.5h11a1 1 0 0 1 1 1v18l-6.5-3.9L5.5 21.5v-18a1 1 0 0 1 1-1z" />
-  </svg>
+  <IconBookmarkFilled aria-hidden />
 );
 
 const NoteIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <path d="M5 2.5h9.5L20 8v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1zm9 1.6V8h3.9z" />
-  </svg>
+  <IconFileFilled aria-hidden />
 );
 
 const EchoIcon = () => (
-  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <path d="M8.5 2.5h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H16V9a2.5 2.5 0 0 0-2.5-2.5H7.5v-4a1 1 0 0 1 1-1z" />
-    <rect x="3.5" y="6.5" width="12" height="15" rx="1.5" />
-  </svg>
+  <IconFilesFilled aria-hidden />
 );
 
-function PirSummary({ pirs }: { pirs: PIRMatch[] }) {
+/** The PIR count with its category bar; clicking opens the list of matched requirements. `plain` draws it as text for the entry list's one-line intel line instead of as a boxed chip. */
+export function PirSummary({ pirs, plain = false }: { pirs: PIRMatch[]; plain?: boolean }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLSpanElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -100,7 +96,7 @@ function PirSummary({ pirs }: { pirs: PIRMatch[] }) {
     <>
       <span className={styles.pirSummaryWrap} ref={triggerRef}>
         <span
-          className={`${styles.chip} ${styles.pirChip}`}
+          className={plain ? styles.pirPlain : `${styles.chip} ${styles.pirChip}`}
           onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
           role="button"
           tabIndex={0}
@@ -125,7 +121,7 @@ function PirSummary({ pirs }: { pirs: PIRMatch[] }) {
               );
             })}
           </span>
-          <span className={styles.caret} aria-hidden="true">▾</span>
+          {!plain && <span className={styles.caret} aria-hidden="true"><IconChevronDown size={14} stroke={1.75} aria-hidden /></span>}
         </span>
       </span>
       {open && createPortal(
@@ -188,7 +184,7 @@ function PirSummary({ pirs }: { pirs: PIRMatch[] }) {
               }
             }}
           >
-            Edit requirements →
+            Edit requirements <IconArrowRight size={12} stroke={2} aria-hidden />
           </span>
         </div>,
         document.body
@@ -197,10 +193,10 @@ function PirSummary({ pirs }: { pirs: PIRMatch[] }) {
   );
 }
 
-export function EntryIntelBadges({ counts, starred, bookmarked, echo, tags, entryId }: EntryIntelBadgesProps) {
+export function EntryIntelBadges({ counts, starred, bookmarked, echo, tags, entryId, hideNotes }: EntryIntelBadgesProps) {
   const pirMatches = counts?.pir_matches;
   const hasPirs = !!pirMatches && pirMatches.length > 0;
-  const noteCount = counts?.notes ?? 0;
+  const noteCount = hideNotes ? 0 : (counts?.notes ?? 0);
 
   // Personal state markers ("I flagged this"). Note presence comes from the intel note count, so it shows here as a marker rather than as an evidence chip.
   const hasState = !!echo || !!starred || !!bookmarked || noteCount > 0;
@@ -250,23 +246,28 @@ export function EntryIntelBadges({ counts, starred, bookmarked, echo, tags, entr
       {hasChips && (hasState || hasIntel) && <span className={styles.divider} aria-hidden="true" />}
       {/* Personal state markers — icon chips */}
       {echo && (
-        <span
-          className={`${styles.chip} ${styles.stateChip} ${styles.echo}`}
-          title="Echo: near-duplicate of an earlier article"
-          aria-label="Echo: near-duplicate of an earlier article"
-        >
-          <EchoIcon />
-        </span>
+        <Hint title="Echo" body="A near-duplicate of an earlier article: the same story, reposted or lightly rewritten.">
+          <span
+            className={`${styles.chip} ${styles.stateChip} ${styles.echo}`}
+            aria-label="Echo: near-duplicate of an earlier article"
+          >
+            <EchoIcon />
+          </span>
+        </Hint>
       )}
       {starred && (
-        <span className={`${styles.chip} ${styles.stateChip} ${styles.starred}`} title="Starred" aria-label="Starred">
-          <StarIcon />
-        </span>
+        <Hint title="Starred">
+          <span className={`${styles.chip} ${styles.stateChip} ${styles.starred}`} aria-label="Starred">
+            <StarIcon />
+          </span>
+        </Hint>
       )}
       {bookmarked && (
-        <span className={`${styles.chip} ${styles.stateChip} ${styles.bookmarked}`} title="Bookmarked" aria-label="Bookmarked">
-          <BookmarkIcon />
-        </span>
+        <Hint title="Bookmarked">
+          <span className={`${styles.chip} ${styles.stateChip} ${styles.bookmarked}`} aria-label="Bookmarked">
+            <BookmarkIcon />
+          </span>
+        </Hint>
       )}
       {noteCount > 0 && (
         <span
@@ -307,30 +308,29 @@ export function EntryIntelBadges({ counts, starred, bookmarked, echo, tags, entr
       ))}
       {/* Detection opportunity chip, always last in the row */}
       {hotOpportunity ? (
-        <span
-          className={`${styles.chip} ${counts?.has_kev_cve ? styles.kev : styles.hot}`}
-          title={
+        <Hint
+          title={counts?.has_kev_cve ? "KEV opportunity" : "High-risk opportunity"}
+          body={
             counts?.has_kev_cve
-              ? "A CISA KEV CVE (actively exploited) in this article has no detection rule."
-              : "A high-risk CVE (high EPSS or weaponized) in this article has no detection rule."
+              ? "A CVE in this article is on the CISA KEV list (actively exploited) and no detection rule covers it."
+              : "A high-risk CVE in this article (high EPSS score or a public exploit) has no detection rule."
           }
         >
-          {counts?.has_kev_cve ? "KEV opportunity" : "high-risk opportunity"}
-        </span>
+          <span className={`${styles.chip} ${counts?.has_kev_cve ? styles.kev : styles.hot}`}>
+            {counts?.has_kev_cve ? "KEV opportunity" : "high-risk opportunity"}
+          </span>
+        </Hint>
       ) : opportunity === "actionable_gap" ? (
-        <span
-          className={`${styles.chip} ${styles.gap}`}
-          title="No detection rule covers the TTPs or CVEs in this article."
-        >
-          detection opportunity
-        </span>
+        <Hint title="Detection opportunity" body="No detection rule covers the techniques or CVEs in this article.">
+          <span className={`${styles.chip} ${styles.gap}`}>detection opportunity</span>
+        </Hint>
       ) : opportunity === "telemetry_gap" ? (
-        <span
-          className={`${styles.chip} ${styles.tel}`}
-          title="Library rules exist for the TTPs in this article, but their required data sources are not in your telemetry inventory."
+        <Hint
+          title="Telemetry gap"
+          body="Library rules exist for the techniques in this article, but the data sources they need aren't in your telemetry list."
         >
-          telemetry gap
-        </span>
+          <span className={`${styles.chip} ${styles.tel}`}>telemetry gap</span>
+        </Hint>
       ) : null}
     </span>
   );

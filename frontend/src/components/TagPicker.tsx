@@ -3,6 +3,7 @@
  *
  * With `presentation`, a tag that doesn't exist yet also gets a color, a "show as chip" switch, a "visible to everyone" switch and a tooltip, so a rule author sets the tag's look and scope when they create it. Existing tags are never restyled or re-scoped from here; the tag's own record is the source of truth.
  */
+import { IconPlus, IconX } from "@tabler/icons-react";
 import { useMemo, useRef, useState } from "react";
 import { useTags } from "@/hooks/useTags";
 import { Chip } from "@/components/primitives/Chip";
@@ -145,7 +146,7 @@ export function TagPicker({ value, onChange, placeholder = "Add or create tag…
                 }}
                 aria-label={`remove ${name}`}
               >
-                ×
+                <IconX size={14} stroke={1.75} aria-hidden />
               </button>
             </span>
           );
@@ -200,7 +201,7 @@ export function TagPicker({ value, onChange, placeholder = "Add or create tag…
                 add(input);
               }}
             >
-              + Create “{input.trim()}”
+              <IconPlus size={14} stroke={2} aria-hidden /> Create “{input.trim()}”
             </button>
           )}
         </div>

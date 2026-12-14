@@ -5,11 +5,12 @@
   overflow: hidden;
 }
 
-
 .layout {
   display: flex;
   flex: 1;
   overflow: hidden;
+  /* The expanded app side panel (AppSidePanel) is positioned against this row. */
+  position: relative;
 }
 
 .skipLink {
@@ -71,13 +72,43 @@
   overflow: hidden;
 }
 
-
-
-
-
-.fullPanel {
-  flex: 1;
+/* The article docked beside a story. Width comes from the persisted rail (useRailWidth "story-article"). Hidden, not auto: the reader scrolls its own pane and keeps its bar pinned. */
+.storyDock {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   overflow: hidden;
+  border-left: 1px solid var(--border);
+  background: var(--bg-primary);
+}
+
+/* The drag handle beside this pane draws the edge line; a border here as well sat 2px from it as a double line. The handle is hidden on phones, so the border stays there. */
+@media (min-width: 768px) {
+  .storyDock {
+    border-left: none;
+  }
+}
+
+/* Expanded from its rail, the docked article fills the row and the story behind it is hidden (not unmounted, so it keeps its place). */
+.storyDockExpanded {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.readerHidden {
+  display: none;
+}
+
+/* Too narrow for two readers side by side: the article covers the story from the right, and Close returns to it. */
+@media (max-width: 1100px) {
+  .storyDock {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(640px, 100vw);
+    z-index: 95;
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
+  }
 }
 
 .outerLayout.withPlayer {
@@ -144,7 +175,6 @@
     pointer-events: none;
   }
 
-
   .main {
     flex: 1;
     min-height: 0;
@@ -177,8 +207,8 @@
     box-sizing: border-box;
   }
 
-
   .outerLayout.withPlayer {
     height: calc(100dvh - 64px);
   }
 }
+

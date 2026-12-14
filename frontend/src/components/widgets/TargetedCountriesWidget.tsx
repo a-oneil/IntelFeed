@@ -1,9 +1,8 @@
-import { useNavigate } from "react-router-dom";
 import { useTargetedCountries } from "@/hooks/useWidgetEntityData";
-import { useIntelStore } from "@/stores/intelStore";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import { Chip } from "@/components/primitives";
 import styles from "./widgets.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   config: Record<string, unknown>;
@@ -16,8 +15,7 @@ export default function TargetedCountriesWidget({ config }: Props) {
     ? { date_from, ...(date_to ? { date_to } : {}), limit: 10 }
     : { limit: 10 };
   const { data, isLoading } = useTargetedCountries(params);
-  const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
 
   if (isLoading) return <WidgetListSkeleton />;
   if (!data || data.length === 0) return <div className={styles.noData}>No targeted countries</div>;
@@ -28,7 +26,7 @@ export default function TargetedCountriesWidget({ config }: Props) {
         <button
           key={country.id}
           className={styles.listItemClickable}
-          onClick={() => { selectEntity("country", country.id, country.name); navigate("/workbench/explore"); }}
+          onClick={() => { openEntityPanel("country", country.id, country.name); }}
         >
           <div className={styles.listItemMain}>
             <span className={styles.actorName}>{country.name}</span>

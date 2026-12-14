@@ -1,3 +1,4 @@
+import { IconPlus } from "@tabler/icons-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import {
@@ -160,8 +161,6 @@ export default function ThemeSwitcher() {
 
   return (
     <div className={styles.container}>
-      <h3 className={styles.title}>Appearance</h3>
-
       {/* System Themes */}
       <div className={styles.sectionHeader}>
         <span className={styles.sectionLabel}>System Themes</span>
@@ -188,7 +187,7 @@ export default function ThemeSwitcher() {
       <div className={styles.sectionHeader}>
         <span className={styles.sectionLabel}>My Themes</span>
         <button className={styles.createBtn} onClick={handleCreate}>
-          + Create Theme
+          <IconPlus size={14} stroke={2} aria-hidden /> Create Theme
         </button>
       </div>
       {myThemes.length > 0 ? (

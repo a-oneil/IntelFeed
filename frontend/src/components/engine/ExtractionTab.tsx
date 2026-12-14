@@ -1,5 +1,5 @@
+import { IconChevronDown, IconChevronLeft, IconChevronRight, IconChevronUp, IconDots, IconSearch, IconX } from "@tabler/icons-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import { EntityMergeIntoModal } from "@/components/EntityMergeIntoModal";
@@ -26,8 +26,10 @@ import {
 } from "@/hooks/useExtraction";
 
 import { EntityEvidencePanel } from "./EvidencePanel";
+import { Select, Hint } from "@/components/primitives";
 import styles from "./ExtractionTab.module.css";
 import { confirmDialog, promptDialog } from "@/utils/dialog";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 const ALL_TYPES: ExtractionType[] = ["threat_actor", "malware", "cve", "tool", "ttp", "observable"];
 type EntityStatus = "all" | "review" | "orphan" | "dupe";
@@ -58,7 +60,7 @@ export function ExtractionTab({
     counts: Partial<Record<ReviewEntityStatus, number>>;
   };
 }) {
-  const navigate = useNavigate();
+  const openEntityPanel = useOpenEntity();
   const [entityType, setEntityType] = useState<ExtractionType | "">("");
   const [searchInput, setSearchInput] = useState("");
   const [q, setQ] = useState("");
@@ -146,7 +148,7 @@ export function ExtractionTab({
   }
 
   function pivot(e: ExtractionEntity) {
-    navigate(`/workbench/${e.entity_type}/${e.id}`);
+    openEntityPanel(e.entity_type, e.id, e.name ?? undefined);
   }
 
   async function doDelete(rows: ExtractionEntity[]) {
@@ -434,11 +436,10 @@ export function ExtractionTab({
           </span>
         )}
 
-        <select
-          className={styles.filt}
+        <Select
           aria-label="Entity type"
           value={entityType}
-          onChange={(e) => resetTo(() => setEntityType(e.target.value as ExtractionType | ""))}
+          onChange={(v) => resetTo(() => setEntityType(v as ExtractionType | ""))}
         >
           <option value="">All entity types</option>
           {ALL_TYPES.map((t) => (
@@ -448,13 +449,10 @@ export function ExtractionTab({
               {status === "all" && ` (${(stats?.by_type[t] ?? 0).toLocaleString()})`}
             </option>
           ))}
-        </select>
+        </Select>
 
         <label className={styles.search}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-            <circle cx="7" cy="7" r="5" />
-            <path d="M11 11l3.5 3.5" />
-          </svg>
+          <IconSearch size={14} stroke={1.75} aria-hidden />
           <input
             aria-label="Search created entities"
             placeholder="Search created entities, aliases…"
@@ -577,7 +575,7 @@ export function ExtractionTab({
                         onClick={() => setOpenEvidence((cur) => (cur === e.id ? null : e.id))}
                         title="Show the articles and the paragraphs naming it"
                       >
-                        {openEvidence === e.id ? "▾" : "▸"} {e.source_entry_title ?? "articles"}
+                        {openEvidence === e.id ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />} {e.source_entry_title ?? "articles"}
                       </button>
                     </td>
                     <td className={`${styles.hideSm} ${styles.when}`}>{relTime(e.first_seen_at)}</td>
@@ -628,14 +626,15 @@ export function ExtractionTab({
                           onAddAlias={() => doAddAlias(e)}
                           onConvert={(target) => doConvert(e, target)}
                         />
-                        <button
-                          className={`${styles.iact} ${styles.iactDanger}`}
-                          aria-label={e.entity_type === "observable" ? "Deny" : "Delete"}
-                          title={e.entity_type === "observable" ? "Deny: never capture this value again" : "Delete"}
-                          onClick={() => doDelete([e])}
-                        >
-                          ✕
-                        </button>
+                        <Hint title={e.entity_type === "observable" ? "Deny: never capture this value again" : "Delete"}>
+                          <button
+                            className={`${styles.iact} ${styles.iactDanger}`}
+                            aria-label={e.entity_type === "observable" ? "Deny" : "Delete"}
+                            onClick={() => doDelete([e])}
+                          >
+                            <IconX size={14} stroke={1.75} aria-hidden />
+                          </button>
+                        </Hint>
                       </div>
                     </td>
                   </tr>
@@ -673,15 +672,29 @@ export function ExtractionTab({
           </span>
           {pageCount > 1 && (
             <div className={styles.pager}>
-              <button disabled={currentPage === 1} onClick={() => setOffset(offset - PAGE_SIZE)}>
-                ‹
-              </button>
+              <Hint title="Previous page">
+                <button
+                  type="button"
+                  aria-label="Previous page"
+                  disabled={currentPage === 1}
+                  onClick={() => setOffset(offset - PAGE_SIZE)}
+                >
+                  <IconChevronLeft size={14} stroke={2} aria-hidden />
+                </button>
+              </Hint>
               <span className={styles.pageInfo}>
                 {currentPage} / {pageCount}
               </span>
-              <button disabled={currentPage === pageCount} onClick={() => setOffset(offset + PAGE_SIZE)}>
-                ›
-              </button>
+              <Hint title="Next page">
+                <button
+                  type="button"
+                  aria-label="Next page"
+                  disabled={currentPage === pageCount}
+                  onClick={() => setOffset(offset + PAGE_SIZE)}
+                >
+                  <IconChevronRight size={14} stroke={2} aria-hidden />
+                </button>
+              </Hint>
             </div>
           )}
         </div>
@@ -723,7 +736,7 @@ function SortTh({
   return (
     <th className={`${styles.sortable} ${className ?? ""}`} onClick={() => onSort(col)}>
       {label}
-      {active && <span className={styles.arr}>{sortOrder === "asc" ? "▲" : "▼"}</span>}
+      {active && <span className={styles.arr}>{sortOrder === "asc" ? <IconChevronUp size={14} stroke={1.75} aria-hidden /> : <IconChevronDown size={14} stroke={1.75} aria-hidden />}</span>}
     </th>
   );
 }
@@ -814,9 +827,11 @@ function RowActionsMenu({
 
   return (
     <>
-      <button ref={btnRef} className={styles.iact} title="Manage entity" onClick={toggle}>
-        ⋯
-      </button>
+      <Hint title="Manage entity">
+        <button ref={btnRef} className={styles.iact} aria-label="Manage entity" onClick={toggle}>
+          <IconDots size={14} stroke={1.75} aria-hidden />
+        </button>
+      </Hint>
       {open && pos && (
         <div
           ref={menuRef}
@@ -841,7 +856,7 @@ function RowActionsMenu({
           )}
           {canConvert && (
             <button className={styles.menuitem} onClick={() => setConvertOpen((o) => !o)}>
-              Convert type <span className="caret-glyph">{convertOpen ? "▾" : "▸"}</span>
+              Convert type <span className="caret-glyph">{convertOpen ? <IconChevronDown size={14} stroke={1.75} aria-hidden /> : <IconChevronRight size={14} stroke={1.75} aria-hidden />}</span>
             </button>
           )}
           {convertOpen && (

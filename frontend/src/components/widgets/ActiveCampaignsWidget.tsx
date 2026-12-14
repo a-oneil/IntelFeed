@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useActiveCampaigns } from "@/hooks/useWidgetEntityData";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import { getTLPColor } from "@/utils/colorSchemes";
-import { Chip } from "@/components/primitives";
+import { Chip, Hint } from "@/components/primitives";
 import styles from "./widgets.module.css";
 
 interface Props {
@@ -30,19 +30,20 @@ export default function ActiveCampaignsWidget({ config }: Props) {
           onClick={() => navigate(`/workbench/campaign/${campaign.id}`)}
         >
           <div className={styles.listItemMain}>
-            <span
-              aria-label={campaign.tlp_marking}
-              title={campaign.tlp_marking}
-              style={{
-                display: "inline-block",
-                width: 8,
-                height: 8,
-                borderRadius: "50%",
-                background: getTLPColor(campaign.tlp_marking, "var(--color-text-muted, #9ca3af)"),
-                marginRight: 6,
-                flexShrink: 0,
-              }}
-            />
+            <Hint title={campaign.tlp_marking}>
+              <span
+                aria-label={campaign.tlp_marking}
+                style={{
+                  display: "inline-block",
+                  width: 8,
+                  height: 8,
+                  borderRadius: "50%",
+                  background: getTLPColor(campaign.tlp_marking, "var(--color-text-muted, #9ca3af)"),
+                  marginRight: 6,
+                  flexShrink: 0,
+                }}
+              />
+            </Hint>
             <span className={styles.actorName}>{campaign.name}</span>
             <Chip className={styles.tagSmall}>{campaign.status}</Chip>
           </div>

@@ -15,10 +15,11 @@
 }
 
 .headLabel {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-muted);
   margin-right: auto;
 }
@@ -69,9 +70,10 @@
 
 .caret {
   flex: none;
-  width: 10px;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
   color: var(--text-muted);
 }
 
@@ -79,13 +81,13 @@
   flex: none;
   width: 20px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
 .title {
   min-width: 0;
-  font-size: 12.6px;
+  font-size: var(--fs-base);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -93,8 +95,8 @@
 
 .tactic {
   flex: none;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -104,15 +106,15 @@
   max-width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: var(--fs-sm);
   color: var(--severity-high);
   white-space: nowrap;
 }
 
 .lineBtn {
   flex: none;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   padding: 3px 8px;
   background: none;
   border: 1px solid var(--border);
@@ -138,7 +140,7 @@
 
 .hypothesis {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-base);
   line-height: 1.5;
   color: var(--text-secondary);
 }
@@ -147,22 +149,25 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  font-size: 12px;
+  font-size: var(--fs-base);
   color: var(--text-primary);
 }
 
 .techLink {
+  /* The entity underline used everywhere else: solid 1.5px in the TTP color. */
   color: var(--text-primary);
-  text-decoration: underline dotted var(--text-muted);
+  text-decoration: underline solid var(--entity-ttp) 1.5px;
   text-underline-offset: 3px;
+  border-radius: var(--r-sm);
+  transition: background 0.12s;
 }
 
 .techLink:hover {
-  color: var(--accent);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
 
 .reads {
-  font-size: 12px;
+  font-size: var(--fs-base);
   color: var(--text-secondary);
 }
 
@@ -177,7 +182,7 @@
   border: 1px solid var(--bg-tertiary);
   border-radius: var(--r-md);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   line-height: 1.55;
   color: var(--text-primary);
   white-space: pre;
@@ -189,16 +194,17 @@
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
   gap: 8px 14px;
-  font-size: 11.8px;
+  font-size: var(--fs-base);
   line-height: 1.5;
   color: var(--text-primary);
 }
 
 .k {
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-muted);
 }
 
@@ -207,7 +213,7 @@
   background: none;
   padding: 0;
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--text-secondary);
   text-decoration: underline dotted var(--text-muted);
   text-underline-offset: 3px;
@@ -221,8 +227,8 @@
 
 .btn {
   flex: none;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   padding: 4px 9px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
@@ -246,23 +252,23 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--fs-base);
   color: var(--text-secondary);
 }
 
 .muted {
-  font-size: 12px;
+  font-size: var(--fs-base);
   color: var(--text-secondary);
 }
 
 .error {
-  font-size: 12px;
+  font-size: var(--fs-base);
   color: var(--danger);
 }
 
 .footer {
   border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
   padding-top: 10px;
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--text-secondary);
 }

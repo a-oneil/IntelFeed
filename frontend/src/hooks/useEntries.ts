@@ -1,5 +1,5 @@
-import { useInfiniteQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import { currentReadingPrefs } from "@/hooks/useReadingPrefs";
+import { useInfiniteQuery, useMutation, useQueryClient, keepPreviousData, type QueryClient } from "@tanstack/react-query";
+import { currentReadingPrefs, useReadingPrefs } from "@/hooks/useReadingPrefs";
 import { useCallback, useMemo } from "react";
 import api from "@/api/client";
 import { isVisitorNow, useIsVisitor } from "@/stores/authStore";
@@ -7,10 +7,20 @@ import type {
   CursorPaginatedResponse,
   Entry,
   EntryDetail,
-  PriorityQueueResponse,
+  ReadingListResponse,
   TranslateEntryResponse,
+  UnifiedSearchResponse,
 } from "@/api/types";
 import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+
+/** Caches built from read state outside the ["entries"] lists: the priority unread badge, the thread lists with their unread counts, and the open story page. Anything that changes read state must refresh these too, or a marked story keeps its unread count. */
+function invalidateQueueCaches(queryClient: QueryClient) {
+  queryClient.invalidateQueries({ queryKey: ["priority-unread-count"] });
+  queryClient.invalidateQueries({ queryKey: ["threads"] });
+  // The open story page lists its unread articles, so it has to follow read state too, or it disagrees with its own row until its cache ages out.
+  queryClient.invalidateQueries({ queryKey: ["thread"] });
+}
 
 /**
  * Debounced read-state reconcile. Mark-read/unread fires on every article opened (and on scroll with markReadOnScroll), and the optimistic update has already put the new state on screen, so the refetch that reconciles with the server waits until the clicking stops. Otherwise each click refetches every loaded list page, the sidebar's five counts, the list's total count and the feeds, and quickly clicking through a dozen articles queues hundreds of requests on the API.
@@ -28,6 +38,7 @@ function useDebouncedReadReconcile(delayMs = 1500) {
       queryClient.invalidateQueries({ queryKey: ["entries-count"] });
       queryClient.invalidateQueries({ queryKey: ["entry"] });
       queryClient.invalidateQueries({ queryKey: ["feeds"] });
+      invalidateQueueCaches(queryClient);
     }, delayMs);
   }, [queryClient, delayMs]);
 }
@@ -78,31 +89,43 @@ export function useEntries(filters: EntryFilters, { enabled = true }: { enabled?
   });
 }
 
+/** Second element of the reading list's query key, under `["entries"]`. Its pages hold rows (an article or a story), not bare articles. */
+const READING_LIST_KEY = "reading-list";
+
 /**
- * The Priority Queue: radar-ranked entries with story threads folded in as single rows. One request rather than the list plus a threads call merged in the client: the server owns the order, so what an analyst reads here is what an agent asking "what should I read next" gets back.
+ * The reader's main list: every feed's articles with open stories among them, assembled by the server. A story is one row and its articles are withheld on every page, so nothing here folds or filters.
  *
- * `excludeThreadIds` are threads this reader cleared: the thread row is removed, and its members come back as standalone entries rather than disappearing with it.
+ * `sort` is by date, title or read time (a story sorts by its newest article, its own title, or the read time of all its articles), or "priority": the ranked queue first (section "ranked", grouped by local day), then every article the queue does not hold, newest first (section "rest"). The first page carries the list's row count (`total`, date sorts) or, under priority, each day's counts (`days`).
  */
-export function usePriorityQueue(
-  {
-    enabled = true,
-    unreadOnly = true,
-    excludeThreadIds = [],
-    withThreads = true,
-  }: { enabled?: boolean; unreadOnly?: boolean; excludeThreadIds?: string[]; withThreads?: boolean } = {},
-) {
+export function useReadingList({
+  enabled = true,
+  sort,
+  unreadOnly,
+  excludeThreadIds = [],
+  priorityFloor = null,
+}: {
+  /** The reader's own cut-off for what counts as priority (0–10), in place of the system threshold. Null follows the system. */
+  priorityFloor?: number | null;
+  enabled?: boolean;
+  sort: "newest" | "oldest" | "title_asc" | "title_desc" | "shortest" | "longest" | "priority";
+  unreadOnly: boolean;
+  excludeThreadIds?: string[];
+}) {
   const excluded = [...excludeThreadIds].sort();
   return useInfiniteQuery({
-    queryKey: ["priority-queue", { unreadOnly, withThreads, excluded }],
+    // Under the entries key, so everything that refreshes or patches the article lists (read state, stars, new articles) reaches this one too.
+    queryKey: ["entries", READING_LIST_KEY, { sort, unreadOnly, excluded, priorityFloor }],
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams({
-        limit: "50",
+        sort,
+        limit: String(currentReadingPrefs().entries_per_page),
         unread_only: String(unreadOnly),
-        with_threads: String(withThreads),
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
       for (const id of excluded) params.append("exclude_thread_ids", id);
+      if (priorityFloor != null) params.set("priority_floor", String(priorityFloor));
       if (pageParam) params.set("cursor", pageParam);
-      const res = await api.get<PriorityQueueResponse>(`/entries/priority-queue?${params}`);
+      const res = await api.get<ReadingListResponse>(`/entries/reading-list?${params}`);
       return res.data;
     },
     enabled,
@@ -116,7 +139,9 @@ export function useEntriesCount(filters: EntryFilters, enabled = true) {
     queryKey: ["entries-count", filters],
     enabled,
     queryFn: async () => {
-      const { sort: _sort, ...rest } = filters;
+      // A count has no order, so the sort is left off the request.
+      const rest: EntryFilters = { ...filters };
+      delete rest.sort;
       const res = await api.get<{ total: number }>("/entries/count", { params: rest });
       return res.data.total;
     },
@@ -126,40 +151,25 @@ export function useEntriesCount(filters: EntryFilters, enabled = true) {
   });
 }
 
-/** Unread counts for the sidebar's Articles quick-view chips (last 24h, this week, watched, bookmarked, starred). Each is a small /entries/count query; the time anchors are rounded to the hour so the query keys stay stable for the cache. Returns a folder → count map (undefined while a count is still loading). */
-export function useVirtualFolderCounts() {
-  // Round the window anchors down to the start of the current hour so the query keys stay identical across sidebar remounts; a fresh Date.now() on each mount would create a new key every time, bypass the cache, and make the chip counts flicker.
+/** Article count for the last 24 hours, shown to visitors in the sidebar hero in place of an unread total (a visitor has read nothing). The anchor is rounded to the hour so the query key stays stable across sidebar remounts. */
+export function useVisitorArticleCount(enabled: boolean) {
   const hourStart = Math.floor(Date.now() / 3_600_000) * 3_600_000;
   const since24h = useMemo(() => new Date(hourStart - 24 * 60 * 60 * 1000).toISOString(), [hourStart]);
-  const sinceWeek = useMemo(() => new Date(hourStart - 7 * 24 * 60 * 60 * 1000).toISOString(), [hourStart]);
-  const last24h = useEntriesCount({ is_read: false, since: since24h, dedup: true });
-  const thisWeek = useEntriesCount({ is_read: false, since: sinceWeek, dedup: true });
-  // Watched, bookmarked and starred are a person's own; a visitor has none.
-  const personal = !useIsVisitor();
-  const watched = useEntriesCount({ is_read: false, watched: true, dedup: true }, personal);
-  const bookmarked = useEntriesCount({ is_read: false, is_bookmarked: true, dedup: true }, personal);
-  const starred = useEntriesCount({ is_read: false, is_starred: true, dedup: true }, personal);
-  return useMemo<Record<string, number | undefined>>(
-    () => ({
-      last_24h: last24h.data,
-      this_week: thisWeek.data,
-      watched: watched.data,
-      bookmarked: bookmarked.data,
-      starred: starred.data,
-    }),
-    [last24h.data, thisWeek.data, watched.data, bookmarked.data, starred.data],
-  );
+  return useEntriesCount({ since: since24h, dedup: true }, enabled).data;
 }
 
-/** Unread, radar-surfaced entry count for the sidebar's Priority Queue badge. Returns 0 when signal surfacing is disabled (the backend returns early). */
-export function usePriorityUnreadCount() {
-  // The sidebar shows a visitor an arrow, not a count.
+/** How many unread rows clear the priority threshold: articles at or above it, and stories whose best article is (a story's articles are not counted on their own). The number beside "Priority" in the list's sort menu. 0 when signal surfacing is off. */
+export function usePriorityUnreadCount(priorityFloor: number | null = null) {
+  // A visitor has read nothing, so the number would mean nothing.
   const isVisitor = useIsVisitor();
   return useQuery({
-    queryKey: ["priority-unread-count"],
+    queryKey: ["priority-unread-count", priorityFloor],
     enabled: !isVisitor,
     queryFn: async () => {
-      const res = await api.get<{ unread_count: number }>("/entries/priority-unread-count");
+      const res = await api.get<{ unread_count: number }>("/entries/priority-unread-count", {
+        // `priority_floor` is the reader's own cut-off; without it the count follows the system threshold.
+        params: { ranked_only: true, ...(priorityFloor != null ? { priority_floor: priorityFloor } : {}) },
+      });
       return res.data.unread_count;
     },
     staleTime: 30_000,
@@ -167,21 +177,55 @@ export function usePriorityUnreadCount() {
   });
 }
 
-/** Total count for the sidebar's Priority Queue badge, matching the rows the queue renders: unread radar-surfaced entries with live story threads folded in (computed by GET /api/entries/priority-unread-count). */
-export function usePriorityQueueCount() {
-  const { data: radarUnread } = usePriorityUnreadCount();
+export function usePriorityQueueCount(priorityFloor: number | null = null) {
+  const { data: radarUnread } = usePriorityUnreadCount(priorityFloor);
   return radarUnread ?? 0;
 }
 
+/** The signed-in reader's own priority cut-off (0–10), or null on Automatic. A visitor has no account, so none. */
+function currentPriorityFloor(): number | null {
+  return isVisitorNow() ? null : currentReadingPrefs().priority_floor;
+}
+
+/**
+ * Query key of one article's detail. The article's score, chips and "why ranked" signals depend on the reader's priority cut-off, so a cut-off of their own is part of the key: moving the slider gives the open reader a new key and it reloads. On Automatic the key is the plain one.
+ */
+export function entryDetailKey(entryId: string | null, priorityFloor: number | null = currentPriorityFloor()) {
+  return priorityFloor == null ? ["entry", entryId] : ["entry", entryId, { priority_floor: priorityFloor }];
+}
+
 export function useEntry(entryId: string | null) {
+  const isVisitor = useIsVisitor();
+  const prefFloor = useReadingPrefs().priority_floor;
+  const priorityFloor = isVisitor ? null : prefFloor;
   return useQuery({
-    queryKey: ["entry", entryId],
+    queryKey: entryDetailKey(entryId, priorityFloor),
     queryFn: async () => {
-      const res = await api.get<EntryDetail>(`/entries/${entryId}`);
+      // Sent only when the reader has a cut-off of their own, so the article shows the score its row showed in their list. On Automatic the request is the plain one.
+      const res = await api.get<EntryDetail>(`/entries/${entryId}`, {
+        params: priorityFloor != null ? { priority_floor: priorityFloor } : undefined,
+      });
       return res.data;
     },
     enabled: !!entryId,
+    // Keep the same article on screen while it reloads for a new cut-off. A different article still starts empty.
+    placeholderData: (previous: EntryDetail | undefined) => (previous?.id === entryId ? previous : undefined),
   });
+}
+
+/**
+ * Articles marked unread by hand since they were last opened. Auto-read marks an article read when the selection leaves it; an article in this set is spared that once, so "Unread" in the reader header sticks when the reader is closed or the next article is opened. Marking it read again (by hand) takes it out of the set.
+ */
+const keptUnread = new Set<string>();
+
+/** True if the article was marked unread by hand since it was opened; clears the mark. */
+export function consumeKeptUnread(entryId: string): boolean {
+  return keptUnread.delete(entryId);
+}
+
+/** Forget a stale "kept unread" mark, e.g. when the article is opened again. */
+export function clearKeptUnread(entryId: string): void {
+  keptUnread.delete(entryId);
 }
 
 /**
@@ -200,6 +244,8 @@ function useReadStateMutation(read: boolean) {
     },
     onMutate: async (entryId: string) => {
       if (isVisitorNow()) return undefined;
+      if (read) keptUnread.delete(entryId);
+      else keptUnread.add(entryId);
       // Stop in-flight refetches from overwriting the optimistic write.
       await queryClient.cancelQueries({ queryKey: ["entries"] });
       await queryClient.cancelQueries({ queryKey: ["entry", entryId] });
@@ -207,10 +253,30 @@ function useReadStateMutation(read: boolean) {
       const prevEntries = queryClient.getQueriesData<{
         pages?: CursorPaginatedResponse<Entry>[];
       }>({ queryKey: ["entries"] });
-      const prevDetail = queryClient.getQueryData<EntryDetail>(["entry", entryId]);
+      const prevDetail = queryClient.getQueryData<EntryDetail>(entryDetailKey(entryId));
 
       // Update every cached entries list, reading each query's own filter to decide what to do. A list scoped to a single read state (the Hide-Read list keys on `is_read: false`) must DROP the entry once its new state no longer matches the filter; otherwise a just-read article stays as a dimmed row instead of disappearing. Lists with no read filter flip the flag in place. Removing optimistically (rather than relying on the onSettled refetch) is essential under rapid auto-read navigation, where each onMutate's cancelQueries would otherwise cancel the previous mutation's reconciling refetch and let read rows pile up.
       for (const [key] of prevEntries) {
+        if (key[1] === READING_LIST_KEY) {
+          // The reading list's pages hold rows. An unread-only list drops the article's row once it is read; any other flips the flag in place. Story rows are left for the reconcile: whether a story still has something new is the server's count.
+          const unreadOnly = !!(key[2] as { unreadOnly?: boolean } | undefined)?.unreadOnly;
+          queryClient.setQueryData<{ pages?: ReadingListResponse[] } | undefined>(key, (old) => {
+            if (!old?.pages) return old;
+            return {
+              ...old,
+              pages: old.pages.map((p) => ({
+                ...p,
+                items:
+                  unreadOnly && read
+                    ? p.items.filter((row) => row.entry?.id !== entryId)
+                    : p.items.map((row) =>
+                        row.entry?.id === entryId ? { ...row, entry: { ...row.entry, is_read: read } } : row,
+                      ),
+              })),
+            };
+          });
+          continue;
+        }
         const filterIsRead = (key[1] as EntryFilters | undefined)?.is_read;
         const drops = filterIsRead !== undefined && filterIsRead !== read;
         queryClient.setQueryData<{ pages?: CursorPaginatedResponse<Entry>[] } | undefined>(
@@ -231,18 +297,37 @@ function useReadStateMutation(read: boolean) {
           },
         );
       }
-      queryClient.setQueryData<EntryDetail>(["entry", entryId], (old) =>
+      queryClient.setQueryData<EntryDetail>(entryDetailKey(entryId), (old) =>
         old ? { ...old, is_read: read } : old,
       );
 
-      return { prevEntries, prevDetail, entryId };
+      // The search page lists hits from its own cache; flip the flag there too so its rows follow the reader. A Hide-read search filters on the flag client-side, so a hit marked unread comes back.
+      const prevSearch = queryClient.getQueriesData<UnifiedSearchResponse>({ queryKey: ["unified-search"] });
+      for (const [key] of prevSearch) {
+        queryClient.setQueryData<UnifiedSearchResponse | undefined>(key, (old) =>
+          old?.entries
+            ? {
+                ...old,
+                entries: {
+                  ...old.entries,
+                  hits: old.entries.hits.map((h) => (h.id === entryId ? { ...h, is_read: read } : h)),
+                },
+              }
+            : old,
+        );
+      }
+
+      return { prevEntries, prevDetail, prevSearch, entryId };
     },
     onError: (_err, _entryId, ctx) => {
       if (!ctx) return;
       for (const [key, data] of ctx.prevEntries) {
         queryClient.setQueryData(key, data);
       }
-      queryClient.setQueryData(["entry", ctx.entryId], ctx.prevDetail);
+      queryClient.setQueryData(entryDetailKey(ctx.entryId), ctx.prevDetail);
+      for (const [key, data] of ctx.prevSearch) {
+        queryClient.setQueryData(key, data);
+      }
     },
     onSettled: () => {
       // Nothing changed for a visitor, and refetching would only use up their rate-limit budget.
@@ -309,23 +394,64 @@ export function useToggleBookmark() {
   });
 }
 
+/** The scope of a bulk mark-read: what the current view lists. */
+export interface MarkAllReadScope {
+  feed_id?: string;
+  category_id?: string;
+  since?: string;
+  before?: string;
+  radar_only?: boolean;
+  is_starred?: boolean;
+  is_bookmarked?: boolean;
+  watched?: boolean;
+  change_type?: string;
+}
+
+function invalidateReadCaches(queryClient: QueryClient) {
+  queryClient.invalidateQueries({ queryKey: ["entries"] });
+  queryClient.invalidateQueries({ queryKey: ["entries-count"] });
+  queryClient.invalidateQueries({ queryKey: ["feeds"] });
+  invalidateQueueCaches(queryClient);
+}
+
+/** "Marked N entries read" with an Undo button. `undo` resolves once the entries are unread again. */
+export function toastMarkedRead(count: number, undo?: () => Promise<unknown>) {
+  if (count <= 0) return;
+  toast(`Marked ${count.toLocaleString()} ${count === 1 ? "entry" : "entries"} read`, {
+    duration: 10_000,
+    action: undo
+      ? {
+          label: "Undo",
+          onClick: () => {
+            undo().then(
+              () => toast(`${count === 1 ? "Entry is" : "Entries are"} unread again`),
+              () => toast.error("Couldn’t undo. It may have expired."),
+            );
+          },
+        }
+      : undefined,
+  });
+}
+
 export function useMarkAllRead() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (data: {
-      feed_id?: string;
-      category_id?: string;
-      since?: string;
-      before?: string;
-      radar_only?: boolean;
-    }) => {
-      const res = await api.post("/entries/mark-all-read", data);
+    mutationFn: async (data: MarkAllReadScope) => {
+      const res = await api.post<{ marked: number; undo_token?: string | null }>("/entries/mark-all-read", data);
       return res.data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["entries"] });
-      queryClient.invalidateQueries({ queryKey: ["entries-count"] });
-      queryClient.invalidateQueries({ queryKey: ["feeds"] });
+    onSuccess: (data) => {
+      invalidateReadCaches(queryClient);
+      const token = data?.undo_token;
+      toastMarkedRead(
+        data?.marked ?? 0,
+        token
+          ? async () => {
+              await api.post("/entries/mark-all-read/undo", { undo_token: token });
+              invalidateReadCaches(queryClient);
+            }
+          : undefined,
+      );
     },
   });
 }
@@ -344,6 +470,7 @@ export function useBulkAction() {
       queryClient.invalidateQueries({ queryKey: ["entries"] });
       queryClient.invalidateQueries({ queryKey: ["entries-count"] });
       queryClient.invalidateQueries({ queryKey: ["feeds"] });
+      invalidateQueueCaches(queryClient);
     },
   });
 }
@@ -402,7 +529,7 @@ export function useTranslateEntry() {
       return res.data;
     },
     onSuccess: (data, { entryId }) => {
-      queryClient.setQueryData<EntryDetail>(["entry", entryId], (prev) =>
+      queryClient.setQueryData<EntryDetail>(entryDetailKey(entryId), (prev) =>
         prev
           ? {
               ...prev,

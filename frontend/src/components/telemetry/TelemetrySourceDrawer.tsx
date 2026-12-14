@@ -1,3 +1,4 @@
+import { IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { TelemetrySourceNote } from "@/api/types";
@@ -98,7 +99,7 @@ export function TelemetrySourceDrawer({ source, onClose }: { source: TelemetrySo
             {meta && <div className={styles.meta}>{meta}</div>}
           </div>
           <button className={styles.close} onClick={onClose} aria-label="Close">
-            ×
+            <IconX size={14} stroke={1.75} aria-hidden />
           </button>
         </header>
 

@@ -79,7 +79,6 @@
 .corrPanel {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent-intel);
   border-radius: var(--r-md);
   display: flex;
   flex-direction: column;
@@ -144,8 +143,9 @@
   gap: 3px;
   padding: var(--sp-1) var(--sp-3);
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
+  letter-spacing: 0.05em;
   border-radius: var(--r-sm);
   cursor: pointer;
   border: 1px solid transparent;
@@ -204,6 +204,11 @@
 .corrSelect:focus {
   outline: none;
   border-color: var(--accent-intel);
+}
+
+/* The entity-type Select in the browser's advanced filter row. */
+.corrEntitySelect {
+  max-width: 160px;
 }
 
 .corrClearBtn {
@@ -283,7 +288,7 @@
   font-size: var(--fs-xs);
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -467,6 +472,8 @@
 /* Severity and entity-type badges are Chips (see CORR_SEVERITY_COLORS in corrEventCards.tsx). Only the casing is set here, because Chip never sets it. */
 .corrSeverity {
   text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
 }
 
 .corrTime {
@@ -494,7 +501,8 @@
 
 .corrEntity {
   text-transform: uppercase;
-  letter-spacing: 0.02em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
 
 .corrActions {
@@ -647,7 +655,8 @@
 }
 
 @media (max-width: 767px) {
-  .corrSelect {
+  .corrSelect,
+  .corrEntitySelect {
     min-height: 44px;
     font-size: var(--fs-lg);
   }

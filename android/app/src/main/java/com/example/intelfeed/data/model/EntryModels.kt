@@ -107,10 +107,12 @@ data class EntryItem(
     @SerialName("top_signals") val topSignals: List<Signal> = emptyList(),
     // A re-report of an earlier article; the web list de-emphasizes these.
     @SerialName("is_echo") val isEcho: Boolean = false,
-    // Client-side only: set on Priority Queue story rows (the id is then "thread:<slug>").
+    // Client-side only: set on story rows of the reading list and the priority queue (the id is then "thread:<slug>").
     @Transient val thread: StoryThread? = null,
     // Client-side only: a Priority Queue article the server hasn't checked against story threads yet. It may still fold into a story, so its alert waits (PriorityAlerts).
-    @Transient val awaitingStory: Boolean = false
+    @Transient val awaitingStory: Boolean = false,
+    // Client-side only: the reading list's section under the Priority sort, "ranked" or "rest" (lower priority). Null under the other sorts.
+    @Transient val listSection: String? = null
 ) {
     val isThread: Boolean get() = thread != null
     val displayTitle: String get() = translatedTitle?.takeIf { it.isNotBlank() } ?: title
@@ -176,7 +178,47 @@ data class MarkAllReadRequest(
     val before: String? = null,
     // Only what the Priority Queue shows (the web sends this from its Priority Queue view).
     @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
-    @SerialName("radar_only") val radarOnly: Boolean? = null
+    @SerialName("radar_only") val radarOnly: Boolean? = null,
+    // The Starred / Bookmarked / Watched views mark only what they list.
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("is_starred") val isStarred: Boolean? = null,
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("is_bookmarked") val isBookmarked: Boolean? = null,
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val watched: Boolean? = null
+)
+
+/** POST /api/entries/mark-all-read. [undoToken] puts exactly these entries back to unread for 15 minutes (POST /mark-all-read/undo); absent when nothing was marked. */
+@Serializable
+data class MarkAllReadResponse(
+    val marked: Int = 0,
+    @SerialName("undo_token") val undoToken: String? = null
+)
+
+@Serializable
+data class MarkReadUndoRequest(@SerialName("undo_token") val undoToken: String)
+
+/** One row of GET /api/entries/reading-list: an article, or a story standing for the articles it folded. */
+@Serializable
+data class ReadingListRow(
+    val kind: String = "entry",
+    // Priority sort only: "ranked" clears the priority threshold, "rest" is a lower-priority row listed after them by date.
+    val section: String? = null,
+    val score: Double? = null,
+    val entry: EntryItem? = null,
+    val thread: StoryThread? = null,
+    @SerialName("absorbed_entry_ids") val absorbedEntryIds: List<String> = emptyList(),
+    @SerialName("awaiting_story") val awaitingStory: Boolean = false
+)
+
+/** GET /api/entries/reading-list: the web's main list (every feed, stories among the articles). */
+@Serializable
+data class ReadingListResponse(
+    val items: List<ReadingListRow> = emptyList(),
+    @SerialName("next_cursor") val nextCursor: String? = null,
+    @SerialName("has_more") val hasMore: Boolean = false,
+    @SerialName("radar_threshold") val radarThreshold: Double? = null,
+    val total: Int? = null
 )
 
 @Serializable
@@ -408,4 +450,25 @@ data class DiscoveredFeed(
     val type: String? = null
 ) {
     val typeLabel: String? get() = (feedType ?: type)?.takeIf { it.isNotBlank() }?.uppercase()
+}
+
+/** One saved AI result (GET /api/ai/results/{target_type}/{target_id}). The reader reads the current entry_analysis's summary from it. */
+@Serializable
+data class AiResult(
+    @SerialName("task_name") val taskName: String? = null,
+    @SerialName("is_current") val isCurrent: Boolean = true,
+    @SerialName("model_name") val modelName: String? = null,
+    @SerialName("parsed_result") val parsedResult: JsonObject? = null,
+    @Serializable(with = FlexibleStringSerializer::class)
+    @SerialName("created_at") val createdAt: String? = null
+)
+
+/** The article's AI summary, as the web reader's summary card shows it. */
+data class ArticleSummary(val text: String, val model: String?, val createdAt: String?)
+
+/** The current entry_analysis result's summary, or null when there is none (never ran, failed, or empty), like the web's useArticleSummary. */
+fun List<AiResult>.articleSummary(): ArticleSummary? = firstNotNullOfOrNull { r ->
+    if (!r.isCurrent || r.taskName != "entry_analysis") return@firstNotNullOfOrNull null
+    val text = (r.parsedResult?.get("summary") as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+    if (text.isNullOrEmpty()) null else ArticleSummary(text, r.modelName, r.createdAt)
 }

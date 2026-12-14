@@ -68,7 +68,7 @@ export function ActionableInsights({ entryId, includeTypes, excludeTypes }: Acti
     <div className={styles.container}>
       <div className={styles.list}>
         {filtered.map((insight, i) => (
-          <div key={i} className={`${styles.card} ${styles[`severity_${insight.severity}`] || ""}`}>
+          <div key={i} className={styles.card}>
             <span className={styles.icon}>{SEVERITY_ICONS[insight.severity] || "i"}</span>
             <div className={styles.content}>
               <span className={styles.typeBadge}>{TYPE_LABELS[insight.type] || insight.type.replace(/_/g, " ")}</span>

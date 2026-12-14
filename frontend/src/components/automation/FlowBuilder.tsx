@@ -1,3 +1,4 @@
+import { IconArrowLeft, IconPlus } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
@@ -263,7 +264,7 @@ export function FlowBuilder({ rule, onClose }: FlowBuilderProps) {
     <div className={styles.container}>
       <div className={styles.header}>
         <button onClick={onClose} className={styles.backBtn}>
-          &larr; Back
+          <IconArrowLeft size={14} stroke={1.75} aria-hidden /> Back
         </button>
         <div className={styles.nameGroup}>
           <input
@@ -320,13 +321,13 @@ export function FlowBuilder({ rule, onClose }: FlowBuilderProps) {
           />
           <Panel position="top-left" className={styles.addPanel}>
             <button onClick={addConditionNode} className={styles.addNodeBtn}>
-              + Condition
+              <IconPlus size={14} stroke={2} aria-hidden /> Condition
             </button>
             <button onClick={addBranchNode} className={styles.addNodeBtn}>
-              + Branch
+              <IconPlus size={14} stroke={2} aria-hidden /> Branch
             </button>
             <button onClick={addActionNode} className={styles.addNodeBtn}>
-              + Action
+              <IconPlus size={14} stroke={2} aria-hidden /> Action
             </button>
           </Panel>
           <Panel position="top-right" className={styles.legend}>

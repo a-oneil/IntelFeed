@@ -1,5 +1,6 @@
+import { IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipBackFilled, IconPlayerSkipForwardFilled, IconRewindBackward15, IconRewindForward30, IconVolume, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Chip } from "@/components/primitives";
+import { Chip, Select, Hint } from "@/components/primitives";
 import { usePlayerStore } from "@/stores/playerStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useUpdatePlayback, useMarkPlaybackComplete } from "@/hooks/usePlayback";
@@ -242,8 +243,8 @@ function AudioMode() {
 
       <button
         className={styles.trackInfo}
-        onClick={() => setSelectedEntry(currentTrack.entryId)}
-        title="Open article"
+        onClick={() => currentTrack.entryId && setSelectedEntry(currentTrack.entryId)}
+        title={currentTrack.entryId ? "Open article" : undefined}
       >
         {currentTrack.thumbnailUrl && (
           <img
@@ -259,19 +260,23 @@ function AudioMode() {
       </button>
 
       <div className={styles.controls}>
-        <button className={styles.controlBtn} onClick={skipBack} title="Back 15s" aria-label="Skip back 15 seconds">
-          -15
-        </button>
+        <Hint title="Back 15s">
+          <button className={styles.controlBtn} onClick={skipBack} aria-label="Skip back 15 seconds">
+            <IconRewindBackward15 size={20} stroke={1.75} aria-hidden />
+          </button>
+        </Hint>
         <button
           className={`${styles.controlBtn} ${styles.playBtn}`}
           onClick={() => (isPlaying ? pause() : resume())}
           aria-label={isPlaying ? "Pause" : "Play"}
         >
-          {isPlaying ? "||" : "\u25B6"}
+          {isPlaying ? <IconPlayerPauseFilled size={14} aria-hidden /> : <IconPlayerPlayFilled size={14} aria-hidden />}
         </button>
-        <button className={styles.controlBtn} onClick={skipForward} title="Forward 30s" aria-label="Skip forward 30 seconds">
-          +30
-        </button>
+        <Hint title="Forward 30s">
+          <button className={styles.controlBtn} onClick={skipForward} aria-label="Skip forward 30 seconds">
+            <IconRewindForward30 size={20} stroke={1.75} aria-hidden />
+          </button>
+        </Hint>
       </div>
 
       <div className={styles.progressSection}>
@@ -290,9 +295,11 @@ function AudioMode() {
       </div>
 
       <div className={styles.extras}>
-        <select
+        <Select
+          variant="ghost"
+          size="sm"
           value={playbackRate}
-          onChange={(e) => setPlaybackRate(Number(e.target.value))}
+          onChange={(v) => setPlaybackRate(Number(v))}
           className={styles.rateSelect}
           aria-label="Playback speed"
         >
@@ -301,7 +308,7 @@ function AudioMode() {
               {r}x
             </option>
           ))}
-        </select>
+        </Select>
 
         <input
           type="range"
@@ -317,17 +324,18 @@ function AudioMode() {
 
         {queue.length > 0 && <Chip pill>{queue.length} in queue</Chip>}
 
-        <button
-          className={styles.controlBtn}
-          onClick={() => {
-            saveAndStop();
-            stop();
-          }}
-          title="Close player"
-          aria-label="Close player"
-        >
-          x
-        </button>
+        <Hint title="Close player">
+          <button
+            className={`${styles.controlBtn} ${styles.closeBtn}`}
+            onClick={() => {
+              saveAndStop();
+              stop();
+            }}
+            aria-label="Close player"
+          >
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button>
+        </Hint>
       </div>
     </div>
   );
@@ -794,11 +802,7 @@ function SpeechMode() {
         title="Open article"
       >
         <div className={styles.speechIcon} aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-          </svg>
+          <IconVolume size={20} stroke={1.75} aria-hidden />
         </div>
         <div className={styles.trackText}>
           <span className={styles.trackTitle}>{speechTrack.title}</span>
@@ -807,19 +811,23 @@ function SpeechMode() {
       </button>
 
       <div className={styles.controls}>
-        <button className={styles.controlBtn} onClick={handlePrev} title="Previous paragraph" aria-label="Previous paragraph">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-        </button>
+        <Hint title="Previous paragraph">
+          <button className={styles.controlBtn} onClick={handlePrev} aria-label="Previous paragraph">
+            <IconPlayerSkipBackFilled size={14} aria-hidden />
+          </button>
+        </Hint>
         <button
           className={`${styles.controlBtn} ${styles.playBtn}`}
           onClick={() => (speechPaused ? handleResume() : handlePause())}
           aria-label={speechPaused ? "Resume" : "Pause"}
         >
-          {speechPaused ? "\u25B6" : "||"}
+          {speechPaused ? <IconPlayerPlayFilled size={14} aria-hidden /> : <IconPlayerPauseFilled size={14} aria-hidden />}
         </button>
-        <button className={styles.controlBtn} onClick={handleNext} title="Next paragraph" aria-label="Next paragraph">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-        </button>
+        <Hint title="Next paragraph">
+          <button className={styles.controlBtn} onClick={handleNext} aria-label="Next paragraph">
+            <IconPlayerSkipForwardFilled size={14} aria-hidden />
+          </button>
+        </Hint>
       </div>
 
       <div className={styles.progressSection}>
@@ -837,9 +845,11 @@ function SpeechMode() {
       </div>
 
       <div className={styles.extras}>
-        <select
+        <Select
+          variant="ghost"
+          size="sm"
           value={playbackRate}
-          onChange={(e) => setPlaybackRate(Number(e.target.value))}
+          onChange={(v) => setPlaybackRate(Number(v))}
           className={styles.rateSelect}
           aria-label="Speech speed"
         >
@@ -848,12 +858,14 @@ function SpeechMode() {
               {r}x
             </option>
           ))}
-        </select>
+        </Select>
 
-        <select
+        <Select
+          variant="ghost"
+          size="sm"
           className={`${styles.rateSelect} ${styles.voiceSelect}`}
           value={selectedVoiceURI || ""}
-          onChange={(e) => handleVoiceChange(e.target.value)}
+          onChange={handleVoiceChange}
           aria-label="Voice"
           title="Voice"
         >
@@ -876,16 +888,17 @@ function SpeechMode() {
                 ))}
             </optgroup>
           )}
-        </select>
+        </Select>
 
-        <button
-          className={styles.controlBtn}
-          onClick={handleStop}
-          title="Close player"
-          aria-label="Close player"
-        >
-          x
-        </button>
+        <Hint title="Close player">
+          <button
+            className={`${styles.controlBtn} ${styles.closeBtn}`}
+            onClick={handleStop}
+            aria-label="Close player"
+          >
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button>
+        </Hint>
       </div>
     </div>
   );

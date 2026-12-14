@@ -1,14 +1,15 @@
-import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useWatchlist, useUpsertWatch, useDeleteWatch, type EntityWatch } from "@/hooks/useWatchlist";
 import { Chip, PageHeader } from "@/components/primitives";
-import { entityProfilePath, ENTITY_PROFILE_CONFIG } from "@/components/entityProfile/entityProfileConfig";
+import { ENTITY_PROFILE_CONFIG } from "@/components/entityProfile/entityProfileConfig";
 import { getEntityCssVar } from "@/utils/entityTheme";
 import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
 import { NameCell, ActionsCell, RowActionButton } from "@/components/table/cells";
 import type { EntityType } from "@/stores/intelStore";
 import styles from "./WatchlistPanel.module.css";
+import workbench from "@/pages/WorkbenchPage.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 const ENTITY_TYPE_LABEL: Record<string, string> = {
   threat_actor: "Threat Actor",
@@ -26,8 +27,9 @@ function isKnownEntityType(t: string): t is EntityType {
 }
 
 export function WatchlistPanel() {
-  const navigate = useNavigate();
+  const openEntityPanel = useOpenEntity();
   const { data: watches, isLoading, isError } = useWatchlist();
+  const [tableControlsSlot, setTableControlsSlot] = useState<HTMLSpanElement | null>(null);
   const upsertWatch = useUpsertWatch();
   const deleteWatch = useDeleteWatch();
 
@@ -53,7 +55,7 @@ export function WatchlistPanel() {
   };
 
   const openEntity = (w: EntityWatch) => {
-    if (isKnownEntityType(w.entity_type)) navigate(entityProfilePath(w.entity_type, w.entity_id));
+    if (isKnownEntityType(w.entity_type)) openEntityPanel(w.entity_type, w.entity_id, w.entity_name ?? undefined);
   };
 
   // Mutations are captured per render, so the column set is rebuilt when the delete's pending state flips; otherwise Remove stays enabled mid-delete.
@@ -139,7 +141,8 @@ export function WatchlistPanel() {
       <PageHeader
         title="Watchlist"
         count={`${watchedCount} watched · ${mutedCount} muted`}
-        subtitle="Watched entities rank higher in the Priority Queue. Muted entities are hidden from it. Use the eye icon on an entity profile to add one."
+        subtitle="Articles about a watched entity rank higher when the list is sorted by Priority. Articles about a muted entity are left out of that ranking. Use the eye icon on an entity profile to add one."
+        actions={<span ref={setTableControlsSlot} className={workbench.tableControlsSlot} />}
       />
       <DataTable<EntityWatch>
         tableId="watchlist"
@@ -150,6 +153,9 @@ export function WatchlistPanel() {
         isLoading={isLoading}
         noun="entity"
         nounPlural="entities"
+        barSlot={tableControlsSlot}
+        barButtonClassName={workbench.btn}
+        topBorder
         emptyMessage="Nothing watched or muted yet. Use the eye icon on an entity profile to add one."
       />
     </>

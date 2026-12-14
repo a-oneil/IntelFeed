@@ -40,8 +40,8 @@ export function WatchToggleButton({
         await upsertWatch.mutateAsync({ entity_type: entityType, entity_id: entityId, mode: "watch" });
         toast.success(
           onBoard
-            ? `Watching ${displayName}. Boosted in the Priority Queue and pinned to Threats.`
-            : `Watching ${displayName}. Boosted in the Priority Queue.`
+            ? `Watching ${displayName}. Ranked higher under the Priority sort and pinned to Threats.`
+            : `Watching ${displayName}. Ranked higher under the Priority sort.`
         );
       }
     } catch {
@@ -56,10 +56,10 @@ export function WatchToggleButton({
       disabled={isMuted || upsertWatch.isPending || deleteWatch.isPending}
       title={
         isMuted
-          ? "Muted. Remove the mute in the ⋯ menu to watch."
+          ? "Muted. Remove the mute in the More actions menu to watch."
           : isWatching
             ? "Stop watching (removes the boost and the Threats pin)"
-            : "Watch this entity. It is boosted in the Priority Queue and pinned to the Threats board."
+            : "Watch this entity. Articles about it rank higher under the Priority sort, and it is pinned to the Threats board."
       }
     >
       {isWatching ? "Watching" : "Watch"}

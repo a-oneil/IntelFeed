@@ -1,6 +1,8 @@
+import { IconChevronDown, IconChevronUp, IconX } from "@tabler/icons-react";
 import { useState, useEffect, useCallback, useRef } from "react";
 import styles from "./FindInArticle.module.css";
 
+import { Hint } from "@/components/primitives";
 interface FindInArticleProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
   onClose: () => void;
@@ -169,39 +171,38 @@ export function FindInArticle({ containerRef, onClose }: FindInArticleProps) {
           {matchCount === 0 ? "No matches" : `${currentMatch} / ${matchCount}`}
         </span>
       )}
-      <button
-        className={styles.findNavBtn}
-        onClick={() => goToMatch("prev")}
-        disabled={matchCount === 0}
-        title="Previous (Shift+Enter)"
-      >
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="18 15 12 9 6 15" />
-        </svg>
-      </button>
-      <button
-        className={styles.findNavBtn}
-        onClick={() => goToMatch("next")}
-        disabled={matchCount === 0}
-        title="Next (Enter)"
-      >
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
-      </button>
-      <button
-        className={styles.findCloseBtn}
-        onClick={() => {
-          clearHighlights();
-          onClose();
-        }}
-        title="Close (Esc)"
-      >
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
+      <Hint title="Previous" aside={<kbd>Shift+Enter</kbd>}>
+        <button
+          className={styles.findNavBtn}
+          onClick={() => goToMatch("prev")}
+          disabled={matchCount === 0}
+          aria-label="Previous (Shift+Enter)"
+        >
+          <IconChevronUp size={12} stroke={2} aria-hidden />
+        </button>
+      </Hint>
+      <Hint title="Next" aside={<kbd>Enter</kbd>}>
+        <button
+          className={styles.findNavBtn}
+          onClick={() => goToMatch("next")}
+          disabled={matchCount === 0}
+          aria-label="Next (Enter)"
+        >
+          <IconChevronDown size={12} stroke={2} aria-hidden />
+        </button>
+      </Hint>
+      <Hint title="Close" aside={<kbd>Esc</kbd>}>
+        <button
+          className={styles.findCloseBtn}
+          onClick={() => {
+            clearHighlights();
+            onClose();
+          }}
+          aria-label="Close (Esc)"
+        >
+          <IconX size={12} stroke={2} aria-hidden />
+        </button>
+      </Hint>
     </div>
   );
 }

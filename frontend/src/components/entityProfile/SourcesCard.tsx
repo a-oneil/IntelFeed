@@ -3,6 +3,7 @@
  *
  * Website is deliberately not a chip here: it is an editable identity field in the header (vendor/product), and showing the same URL in two places is the duplication this layout avoids.
  */
+import { IconArrowRight, IconChevronUp, IconExternalLink } from "@tabler/icons-react";
 import { useState } from "react";
 import type { EntitySearchResult } from "@/api/types";
 import type { EntityProfileConfig } from "./entityProfileConfig";
@@ -53,7 +54,7 @@ export function SourcesCard({
         <div className={styles.extLinkRow}>
           {chips.map((c) => (
             <a key={c.url} className={styles.extLink} href={c.url} target="_blank" rel="noopener noreferrer" title={c.url}>
-              {c.label} ↗
+              {c.label} <IconExternalLink size={14} stroke={1.75} aria-hidden />
             </a>
           ))}
         </div>
@@ -64,7 +65,7 @@ export function SourcesCard({
           <div className={styles.extLinkRow}>
             {(refsExpanded ? links : links.slice(0, REFS_CAP)).map((r) => (
               <a key={r.url} className={styles.extLink} href={r.url} target="_blank" rel="noopener noreferrer" title={r.url}>
-                {refDomain(r.url)} ↗
+                {refDomain(r.url)} <IconExternalLink size={14} stroke={1.75} aria-hidden />
               </a>
             ))}
           </div>
@@ -72,12 +73,12 @@ export function SourcesCard({
       ))}
       {refTotal > refShown && !refsExpanded && (
         <button className={styles.refsToggle} onClick={() => setRefsExpanded(true)}>
-          all {refTotal} references →
+          all {refTotal} references <IconArrowRight size={12} stroke={2} aria-hidden />
         </button>
       )}
       {refsExpanded && refTotal > refShown && (
         <button className={styles.refsToggle} onClick={() => setRefsExpanded(false)}>
-          show fewer <span className="caret-glyph">▴</span>
+          show fewer <span className="caret-glyph"><IconChevronUp size={14} stroke={1.75} aria-hidden /></span>
         </button>
       )}
       {!entity.wikipedia_content && onFindWikipedia && !isVisitor && (

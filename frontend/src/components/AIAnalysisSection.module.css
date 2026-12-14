@@ -4,8 +4,8 @@
 
 .groupLabel {
   font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.1em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   padding: var(--sp-3) var(--sp-4) var(--sp-2);
@@ -13,17 +13,16 @@
 
 .taskRow {
   display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin: 0 0.5rem 0.3rem;
-  padding: 0.35rem 0.6rem 0.35rem 0.4rem;
+  align-items: stretch;
+  margin: 0 var(--sp-3) var(--sp-2);
+  min-height: 40px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--bg-secondary);
+  overflow: hidden;
 }
 
 .taskRow:hover {
-  background: var(--bg-tertiary);
   border-color: var(--bg-hover);
 }
 
@@ -32,7 +31,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  padding: 0;
+  padding: var(--sp-2) var(--sp-4);
   border: none;
   background: none;
   color: var(--text-primary);
@@ -40,6 +39,15 @@
   text-align: left;
   cursor: pointer;
   min-width: 0;
+}
+
+.taskRowBtn:hover:not(:disabled) {
+  background: var(--bg-tertiary);
+}
+
+.taskRowBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .taskRowBtn:disabled {
@@ -50,25 +58,28 @@
   opacity: 0.65;
 }
 
-.taskIcon {
-  flex: none;
-  /* One step under the .taskRow container's --r-md so the inner tile's corners are never rounder than its row's. */
-  width: 22px;
-  height: 22px;
-  border-radius: var(--r-sm);
-  background: var(--bg-tertiary);
-  display: grid;
-  place-items: center;
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
+.taskText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .taskName {
-  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
+}
+
+/* The steer a run will use, so a closed field still shows what it holds. */
+.taskFocus {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--accent);
 }
 
 .hint {
@@ -86,13 +97,16 @@
 }
 
 .check {
+  flex: none;
+  display: grid;
+  place-items: center;
   color: var(--success);
-  font-size: var(--fs-base);
 }
 
 .spinner {
-  width: 10px;
-  height: 10px;
+  flex: none;
+  width: 14px;
+  height: 14px;
   border: 2px solid var(--border);
   border-top-color: var(--accent);
   border-radius: 50%;
@@ -107,32 +121,39 @@
   .spinner { animation-duration: 2s; }
 }
 
-.focusToggle {
+/* The steer control: a full-height segment of the row, not a chip inside it. */
+.focusBtn {
   flex: none;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  padding: 0.1rem 0.35rem;
+  padding: 0 var(--sp-4);
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  border: none;
+  border-left: 1px solid var(--border);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: var(--fs-sm);
-  white-space: nowrap;
 }
 
-.focusToggle:hover {
-  color: var(--text-secondary);
-  border-color: var(--border);
+.focusBtn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
 }
 
-.focusToggleActive {
+.focusBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.focusBtnActive {
   color: var(--accent);
-  border-color: var(--border);
 }
 
 .focusInput {
   display: block;
-  width: calc(100% - 1rem);
-  margin: 0 0.5rem 0.35rem;
+  width: calc(100% - 2 * var(--sp-3));
+  margin: calc(-1 * var(--sp-1)) var(--sp-3) var(--sp-2);
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--bg-hover);
   border-radius: var(--r-md);
@@ -152,7 +173,7 @@
 }
 
 .error {
-  margin: 0 0.5rem 0.35rem;
+  margin: 0 var(--sp-3) var(--sp-2);
   padding: 0.35rem 0.6rem;
   border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
   border-radius: var(--r-md);

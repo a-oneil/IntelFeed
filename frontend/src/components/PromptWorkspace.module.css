@@ -81,8 +81,8 @@
 
 .railGroup {
   font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   padding: 0.75rem 0.75rem 0.3rem;
@@ -137,7 +137,7 @@
 
 .taskRowModel {
   grid-column: 2 / 4;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--text-muted);
   white-space: nowrap;
@@ -151,8 +151,9 @@
 
 /* Small uppercase tag (Custom / Deprecated / Active / System). Chip provides the box and the color comes from its `tint` + `fg` props; only letter spacing and uppercase are set here, and Chip declares neither property, so no extra specificity is needed. */
 .microTag {
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
+  font-weight: 700;
 }
 
 .railFoot {
@@ -182,13 +183,7 @@
 
 .assignAllSelect {
   width: 100%;
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  color: var(--text-primary);
-  font: inherit;
   font-size: var(--fs-base);
-  padding: 0.3rem 0.4rem;
 }
 
 /* narrow-mode task picker (replaces the rail on small screens) */
@@ -197,15 +192,8 @@
   margin-bottom: 0.6rem;
 }
 
-.taskPicker select {
-  width: 100%;
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  color: var(--text-primary);
-  font: inherit;
+.taskPicker [data-select] {
   font-size: var(--fs-md);
-  padding: 0.4rem 0.5rem;
 }
 
 /* ─── Workspace pane ─────────────────────────────────── */
@@ -253,6 +241,7 @@
 .badge {
   letter-spacing: 0.05em;
   text-transform: uppercase;
+  font-weight: 700;
 }
 
 .spacer {
@@ -377,7 +366,7 @@
 }
 
 .verChip {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
@@ -437,8 +426,8 @@
   align-items: baseline;
   gap: 0.4rem;
   font-size: var(--fs-sm);
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-secondary);
   margin: 0.8rem 0 0.3rem;
@@ -486,7 +475,7 @@
 }
 
 .schemaWarning code {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
 }
 
@@ -504,8 +493,8 @@
 .varsBox h4 {
   margin: 0 0 0.3rem;
   font-size: var(--fs-sm);
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-secondary);
 }
@@ -517,14 +506,14 @@
 }
 
 .varsHint code {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
 }
 
 .varGroupLabel {
   font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   margin: 0.6rem 0 0.3rem;
@@ -538,7 +527,7 @@
 
 /* Variable-insert chips: Chip's box with the monospace font. The hover selector is doubled (.varChip.varChip) so it beats Chip's own .clickable:hover regardless of which stylesheet loads first. */
 .varChip {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 .varChip.varChip:hover {
@@ -562,13 +551,7 @@
 }
 
 .benchSelect {
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  color: var(--text-primary);
-  font: inherit;
   font-size: var(--fs-md);
-  padding: 0.32rem 0.5rem;
   max-width: 100%;
 }
 
@@ -609,7 +592,7 @@
 }
 
 .tokenChip {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 .fits {
@@ -641,8 +624,8 @@
 
 .paneTitle {
   font-size: var(--fs-sm);
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-secondary);
   margin: 0 0 0.35rem;
@@ -651,7 +634,7 @@
 .subPaneTitle {
   font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   margin: 0.5rem 0 0.25rem;
@@ -661,7 +644,7 @@
   background: var(--bg-primary);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   line-height: 1.65;
   color: var(--text-primary);
@@ -713,7 +696,7 @@
   gap: 0.8rem;
   margin-top: 0.45rem;
   flex-wrap: wrap;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
@@ -776,7 +759,7 @@
   align-items: center;
   gap: 0.4rem;
   font-size: var(--fs-base);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--text-secondary);
   cursor: pointer;
   white-space: nowrap;
@@ -892,7 +875,7 @@
 }
 
 .orderPos {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -933,7 +916,7 @@
 }
 
 .histVer {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-weight: 700;
   color: var(--text-primary);
 }
@@ -959,7 +942,7 @@
   background: var(--bg-primary);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   line-height: 1.6;
   overflow-x: auto;
@@ -974,7 +957,7 @@
   justify-content: space-between;
   gap: 1rem;
   align-items: center;
-  font-family: var(--font-ui, inherit);
+  font-family: var(--font-mono);
 }
 
 .diffPre {
@@ -1037,16 +1020,7 @@
 
 .createInput,
 .createSelect {
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 0.4rem 0.6rem;
-  color: var(--text-primary);
-  font: inherit;
   font-size: var(--fs-md);
-}
-
-.createSelect {
   align-self: flex-start;
 }
 
@@ -1056,7 +1030,7 @@
   border-radius: var(--r-md);
   padding: 0.6rem 0.85rem;
   color: var(--text-primary);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
   line-height: 1.6;
   resize: vertical;
@@ -1081,9 +1055,7 @@
 .assignAllLink:focus-visible,
 .railSearch:focus-visible,
 .promptNameInput:focus-visible,
-.benchSelect:focus-visible,
 .createInput:focus-visible,
-.createSelect:focus-visible,
 .createTextarea:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;

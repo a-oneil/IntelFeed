@@ -68,6 +68,16 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
         "category": "intelligence",
         "default_schedule": {"type": "crontab", "minute": "*/30"},
     },
+    "learn-cve-nicknames": {
+        "settings_keys": ["cve_nickname_learning_enabled", "cve_nickname_min_feeds"],
+        "task": "app.workers.intel_feed_tasks.learn_cve_nicknames",
+        "description": (
+            "Add the vulnerability nicknames several feeds agree on (e.g. Log4Shell) to their CVEs "
+            "and link the articles that use the name"
+        ),
+        "category": "intelligence",
+        "default_schedule": {"type": "crontab", "minute": "40"},
+    },
     "rebuild-entity-profiles": {
         "task": "app.workers.intel_feed_tasks.rebuild_entity_profiles",
         "description": "Reconstruct entity correlation profiles",
@@ -115,6 +125,7 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
             "thread_window_days",
             "thread_dormancy_days",
             "thread_gap_days",
+            "thread_max_span_days",
             "thread_min_body_chars",
             "thread_join_similarity",
             "thread_join_similarity_no_entity",
@@ -274,7 +285,7 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
             "tts_cache_max_bytes",
         ],
         "task": "app.workers.maintenance.evict_tts_cache",
-        "description": "Evict server-side read-aloud (Piper) audio past TTL or over the size cap",
+        "description": "Evict server-side read-aloud audio past TTL or over the size cap",
         "category": "maintenance",
         "default_schedule": {"type": "crontab", "minute": "15", "hour": "4"},
     },

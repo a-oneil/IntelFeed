@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useMarkRead } from "@/hooks/useEntries";
+import { useMarkRead, consumeKeptUnread, clearKeptUnread } from "@/hooks/useEntries";
 import { useUIStore } from "@/stores/uiStore";
 import { usePlayerStore } from "@/stores/playerStore";
 import { useIsMobile } from "@/hooks/useMediaQuery";
@@ -10,20 +10,15 @@ import { Sidebar } from "@/components/Sidebar";
 import { EntryList } from "@/components/EntryList";
 import { ThreadReader } from "@/components/ThreadReader";
 import { EntryReader } from "@/components/EntryReader";
-import { NoteBrowser } from "@/components/NoteBrowser";
-import { CommandPalette } from "@/components/CommandPalette";
 import { AppHeader } from "@/components/AppHeader";
 import { ResizeHandle } from "@/components/ResizeHandle";
+import { useRailWidth } from "@/hooks/useRailWidth";
 import { RailToggle } from "@/components/primitives";
+import { AppSidePanel } from "@/components/sidePanel/AppSidePanel";
 import styles from "./MainLayout.module.css";
-import { isVisitorNow, useIsVisitor } from "@/stores/authStore";
+import { isVisitorNow } from "@/stores/authStore";
 
-interface MainLayoutProps {
-  // Priority Queue mode: renders the same list + reader shell, but pins the entry list to the signal-engine "radar" sort and always shows entries (never the search/notes panels).
-  priorityMode?: boolean;
-}
-
-export function MainLayout({ priorityMode = false }: MainLayoutProps = {}) {
+export function MainLayout() {
   const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUIStore((s) => s.toggleSidebar);
   const sidebarWidth = useUIStore((s) => s.sidebarWidth);
@@ -31,10 +26,16 @@ export function MainLayout({ priorityMode = false }: MainLayoutProps = {}) {
   const readerOpen = useUIStore((s) => s.readerOpen);
   const selectedEntryId = useUIStore((s) => s.selectedEntryId);
   const selectedThreadSlug = useUIStore((s) => s.selectedThreadSlug);
+  // An article opened from the story page docks beside it.
+  const storyDockEntryId = useUIStore((s) => s.storyDockEntryId);
+  const storyDockRail = useRailWidth("story-article", { default: 640, min: 420, max: 1100 });
+  // As in the workbench's docked reader: the rail beside the docked article expands it over the story, and restores it.
+  const [storyDockFullscreen, setStoryDockFullscreen] = useState(false);
+  useEffect(() => {
+    if (!storyDockEntryId) setStoryDockFullscreen(false);
+  }, [storyDockEntryId]);
   const setSelectedThread = useUIStore((s) => s.setSelectedThread);
   const hasActiveTrack = usePlayerStore((s) => !!s.currentTrack || (s.mode === "speech" && !!s.speechTrack && s.isPlaying));
-  const activePanel = useUIStore((s) => s.activePanel);
-  const setActivePanel = useUIStore((s) => s.setActivePanel);
   const setSelectedEntry = useUIStore((s) => s.setSelectedEntry);
   const entryListWidth = useUIStore((s) => s.entryListWidth);
   const setEntryListWidth = useUIStore((s) => s.setEntryListWidth);
@@ -43,20 +44,28 @@ export function MainLayout({ priorityMode = false }: MainLayoutProps = {}) {
   const markReadOnScroll = useUIStore((s) => s.markReadOnScroll);
   const markRead = useMarkRead();
 
-  // Auto-read (when markReadOnScroll is on): mark the previous entry read when the selection moves on. This lives in MainLayout (always mounted while reading) rather than in EntryList, because collapsing the entry list unmounts EntryList, and reader navigation (Next/Prev, j/k) would then change the selection with no mounted effect to catch it, leaving articles unread. Covers every navigation path: list clicks, reader nav, and closing the reader / switching scope (→ null).
+  // Auto-read (when markReadOnScroll is on): mark the previous entry read when the selection moves on. This lives in MainLayout (always mounted while reading) rather than in EntryList, because collapsing the entry list unmounts EntryList, and reader navigation (Next/Prev, j/k) would then change the selection with no mounted effect to catch it, leaving articles unread. Covers every navigation path: list clicks, reader nav, and closing the reader / switching scope (→ null). An article marked unread by hand while open is skipped (see consumeKeptUnread).
   const prevEntryIdRef = useRef<string | null>(null);
+  // The article being read is the one docked beside a story, when there is one.
+  const readingEntryId = storyDockEntryId ?? selectedEntryId;
   useEffect(() => {
-    if (markReadOnScroll && prevEntryIdRef.current && prevEntryIdRef.current !== selectedEntryId) {
-      markRead.mutate(prevEntryIdRef.current);
+    const prev = prevEntryIdRef.current;
+    if (prev && prev !== readingEntryId) {
+      // An article the reader marked unread while it was open stays unread.
+      const keptUnread = consumeKeptUnread(prev);
+      if (markReadOnScroll && !keptUnread) markRead.mutate(prev);
     }
-    prevEntryIdRef.current = selectedEntryId;
-  }, [selectedEntryId, markReadOnScroll, markRead]);
+    // A mark-unread made before this article was opened (e.g. from the list) doesn't exempt this visit.
+    if (readingEntryId && readingEntryId !== prev) clearKeptUnread(readingEntryId);
+    prevEntryIdRef.current = readingEntryId;
+  }, [readingEntryId, markReadOnScroll, markRead]);
 
   const isMobile = useIsMobile();
+  // With no article or story open, an entity in the side panel takes the reader's place beside the list (and its rails), as a docked article does when the article beside it closes.
+  const sidePanelOpen = useUIStore((s) => s.sidePanelStack.length > 0);
+  const panelAsReader = !readerOpen && sidePanelOpen && !isMobile;
+  const listBeside = readerOpen || panelAsReader;
   const [searchParams, setSearchParams] = useSearchParams();
-  const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
-  // No command palette in public read-only mode: most of what it does writes.
-  const isVisitor = useIsVisitor();
 
   // On mobile, ensure sidebar starts collapsed and stays collapsed on navigation
   useEffect(() => {
@@ -69,31 +78,29 @@ export function MainLayout({ priorityMode = false }: MainLayoutProps = {}) {
   useEffect(() => {
     const entryParam = searchParams.get("entry");
     if (entryParam) {
-      setActivePanel("entries");
       setSelectedEntry(entryParam);
       setSearchParams({}, { replace: true });
     }
-  }, [searchParams, setActivePanel, setSelectedEntry, setSearchParams]);
+  }, [searchParams, setSelectedEntry, setSearchParams]);
 
   // Open a story thread from ?thread=<slug>. Threads have no page of their own (they are read in this reader), so this is how one is linked to or bookmarked.
   useEffect(() => {
     const threadParam = searchParams.get("thread");
     if (threadParam) {
-      setActivePanel("entries");
       setSelectedThread(threadParam);
       setSearchParams({}, { replace: true });
     }
-  }, [searchParams, setActivePanel, setSelectedThread, setSearchParams]);
+  }, [searchParams, setSelectedThread, setSearchParams]);
 
   // Global keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      // A visitor has no palette, AI, notes, tags or export: those keys do nothing for them (the help lists only what works).
+      // A visitor has no commands, AI, notes, tags or export: those keys do nothing for them (the help lists only what works).
       const visitor = isVisitorNow();
-      // Cmd+K / Ctrl+K — command palette (Shift is reserved for the copilot)
+      // Cmd+K / Ctrl+K: command mode in the header search field (Shift is reserved for the copilot)
       if (!visitor && (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        useUIStore.getState().toggleCommandPalette();
+        useUIStore.getState().requestCommandMode();
         return;
       }
 
@@ -101,18 +108,25 @@ export function MainLayout({ priorityMode = false }: MainLayoutProps = {}) {
       const isInput =
         target.tagName === "INPUT" ||
         target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        !!target.closest?.("[data-select]") ||
         target.isContentEditable;
+      // A modified key (⌘A, Ctrl+N) belongs to the browser, not to a panel shortcut.
+      const modified = e.metaKey || e.ctrlKey || e.altKey;
 
       if (e.key === "Escape") {
         if (useUIStore.getState().shortcutsHelpOpen) {
           useUIStore.getState().closeShortcutsHelp();
           return;
         }
-        if (readerOpen) useUIStore.getState().setSelectedEntry(null);
+        // An open side panel closes first; then the article docked beside a story; then the story or article.
+        if (readerOpen && useUIStore.getState().activeReaderPanel) useUIStore.getState().setActiveReaderPanel(null);
+        else if (useUIStore.getState().storyDockEntryId) useUIStore.getState().closeStoryDock();
+        else if (readerOpen) useUIStore.getState().setSelectedEntry(null);
       }
 
-      // Shortcuts that only work when an entry reader is open and not in an input
-      if (!isInput && readerOpen && selectedEntryId) {
+      // Panel shortcuts work the same with an article or a story open (not while typing).
+      if (!isInput && !modified && readerOpen && (selectedEntryId || selectedThreadSlug)) {
         const currentPanel = useUIStore.getState().activeReaderPanel;
         if (e.key === "w") {
           e.preventDefault();
@@ -128,7 +142,7 @@ export function MainLayout({ priorityMode = false }: MainLayoutProps = {}) {
         } else if (e.key === "t") {
           e.preventDefault();
           useUIStore.getState().setActiveReaderPanel(currentPanel === "tag" ? null : "tag");
-        } else if (e.key === "e") {
+        } else if (e.key === "e" && selectedEntryId) {
           e.preventDefault();
           exportEntry(selectedEntryId);
         }
@@ -141,41 +155,74 @@ export function MainLayout({ priorityMode = false }: MainLayoutProps = {}) {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [readerOpen, selectedEntryId]);
+  }, [readerOpen, selectedEntryId, selectedThreadSlug]);
+
+  // An article docks on the right of whatever the reader pane shows, a story or an article, but never of itself.
+  const showDock = readerOpen && !!storyDockEntryId && (!!selectedThreadSlug || (!!selectedEntryId && selectedEntryId !== storyDockEntryId));
+  const storyDockExpanded = showDock && storyDockFullscreen && !isMobile;
 
   const renderEntryListAndReader = (listContent: React.ReactNode) => (
     <>
       {!entryListCollapsed && (
         <div
-          className={`${styles.entryList} ${readerOpen ? styles.withReader : ""}`}
-          style={readerOpen && !isMobile ? { width: entryListWidth, flex: "none" } : undefined}
+          className={`${styles.entryList} ${listBeside ? styles.withReader : ""}`}
+          style={listBeside && !isMobile ? { width: entryListWidth, flex: "none" } : undefined}
         >
           {listContent}
         </div>
       )}
-      {readerOpen && !entryListCollapsed && !isMobile && (
+      {listBeside && !entryListCollapsed && !isMobile && (
         <ResizeHandle
           onResize={(delta) => setEntryListWidth(entryListWidth + delta)}
         />
       )}
-      {readerOpen && !isMobile && (
+      {listBeside && !isMobile && (
         <RailToggle
-          side="both"
+          // With the list open, the resize handle just before this already draws the line on its left; a second one beside it reads as a double border.
+          side={entryListCollapsed ? "both" : "left"}
           collapsed={entryListCollapsed}
           onToggle={() => setEntryListCollapsed(!entryListCollapsed)}
           label="entry list"
           verbs={["Show", "Hide"]}
         />
       )}
+      {panelAsReader && <AppSidePanel asReader />}
       {readerOpen && selectedThreadSlug && (
-        <div className={styles.reader}>
+        <div className={`${styles.reader} ${storyDockExpanded ? styles.readerHidden : ""}`}>
           <ThreadReader slug={selectedThreadSlug} />
         </div>
       )}
       {readerOpen && !selectedThreadSlug && selectedEntryId && (
-        <div className={styles.reader}>
+        <div className={`${styles.reader} ${storyDockExpanded ? styles.readerHidden : ""}`}>
           <EntryReader entryId={selectedEntryId} />
         </div>
+      )}
+      {/* The docked article: opened from a story or from a link inside an open article, it reads on the right while the story or article stays on the left, with the workbench reader's expand rail and resize handle. */}
+      {showDock && !isMobile && (
+        <RailToggle
+          side="right"
+          collapsed={!storyDockFullscreen}
+          onToggle={() => setStoryDockFullscreen((v) => !v)}
+          label="article"
+          verbs={["Expand", "Restore"]}
+        />
+      )}
+      {showDock && !isMobile && !storyDockExpanded && (
+        <ResizeHandle
+          label="article"
+          onResize={(delta) => storyDockRail.handleProps.onResize(-delta)}
+          onResizeStart={storyDockRail.handleProps.onResizeStart}
+          onResizeEnd={storyDockRail.handleProps.onResizeEnd}
+          onReset={storyDockRail.handleProps.onReset}
+        />
+      )}
+      {showDock && (
+        <aside
+          className={`${styles.storyDock} ${storyDockExpanded ? styles.storyDockExpanded : ""}`}
+          style={isMobile || storyDockExpanded ? undefined : storyDockRail.style}
+        >
+          <EntryReader entryId={storyDockEntryId!} />
+        </aside>
       )}
     </>
   );
@@ -226,22 +273,12 @@ export function MainLayout({ priorityMode = false }: MainLayoutProps = {}) {
           />
         )}
         <main id="main-content" className={styles.main} role="main" ref={mainSwipeRef}>
-          {priorityMode ? (
-            renderEntryListAndReader(<EntryList sortOverride="radar" withThreads priorityMode />)
-          ) : activePanel === "notes" ? (
-            <div className={styles.fullPanel}>
-              <NoteBrowser />
-            </div>
-          ) : (
-            renderEntryListAndReader(<EntryList />)
-          )}
+          {renderEntryListAndReader(<EntryList />)}
         </main>
+        {/* Entity profiles (and articles opened from them) open here, beside the reader, from a link anywhere on the page. With no reader open it takes the reader's place inside the list pane instead. */}
+        {!panelAsReader && <AppSidePanel />}
       </div>
       <div aria-live="polite" aria-atomic="true" className={styles.srOnly} />
-      <CommandPalette
-        open={commandPaletteOpen && !isVisitor}
-        onClose={useUIStore.getState().closeCommandPalette}
-      />
     </div>
   );
 }

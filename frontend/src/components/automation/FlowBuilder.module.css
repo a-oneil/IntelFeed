@@ -90,6 +90,11 @@
   min-height: 0;
 }
 
+/* React Flow keeps its own styles in a cascade layer, which the app's global reset (unlayered `* { margin: 0 }`) beats, so its panels would sit flush against the canvas edges. Put the space back here. */
+.flowWrapper :global(.react-flow__panel) {
+  margin: 12px;
+}
+
 /* Panel buttons */
 .addPanel {
   display: flex;
@@ -97,6 +102,9 @@
 }
 
 .addNodeBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   color: var(--text-secondary);
@@ -115,8 +123,9 @@
 /* Legend */
 .legend {
   display: flex;
+  align-items: center;
   gap: 0.75rem;
-  padding: 0.25rem 0.5rem;
+  padding: 0.375rem 0.625rem;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);

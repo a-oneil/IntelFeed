@@ -20,11 +20,11 @@
 }
 
 .chatTitle {
-  font-size: var(--fs-base);
+  font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--accent-intel);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.04em;
 }
 
 .chatHeaderActions {
@@ -92,7 +92,8 @@
 .chatMsgRole {
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   margin-bottom: var(--sp-1);
 }
@@ -153,7 +154,7 @@
   background: rgba(0, 0, 0, 0.3);
   padding: 1px 5px;
   border-radius: var(--r-sm);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-base);
 }
 

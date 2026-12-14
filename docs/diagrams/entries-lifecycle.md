@@ -158,7 +158,7 @@ flowchart TD
         SIG_SCORE --> ENQ["enqueue_entry_analysis()<br/>→ one-pass AI batch queue<br/>(ai_one_pass_enabled + budget)"]
         ENQ -.->|"analysis lands"| ADJ["adjudicate_entry_task<br/>(ai queue) — AI review of what the<br/>analysis wrote; adjudication_mode"]
         SIG_SCORE --> TRIAGE["Triage queue (services/triage.py)<br/>composite score, or the stored<br/>priority_score when<br/>signal_engine_surface is on"]
-        SIG_SCORE --> PQ["Priority Queue<br/>GET /entries/priority-queue —<br/>radar-ranked unread with open<br/>story threads folded in as rows"]
+        SIG_SCORE --> PQ["Ranked queue<br/>GET /entries/priority-queue —<br/>radar-ranked unread with open<br/>story threads folded in as rows"]
     end
 
     subgraph DAILY["⑭ Daily Summaries (Celery Beat)"]

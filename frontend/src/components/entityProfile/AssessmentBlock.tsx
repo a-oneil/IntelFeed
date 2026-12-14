@@ -1,7 +1,7 @@
 /** AssessmentBlock — the entity description shown as a prominent, analyst-editable narrative with an AI refresh. The Overview's opening module; the key facts follow it, then LatestDevelopments (dated items from the What's-New engine, exported below). */
+import { IconChevronDown, IconChevronUp, IconPlayerPlayFilled, IconRefresh } from "@tabler/icons-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Link } from "react-router-dom";
 import { InlineEditField } from "@/components/InlineEditField";
 import { useGenerateEntitySummary } from "@/hooks/useEntityProfile";
 import { useEntityProvenance } from "@/hooks/useEntityProvenance";
@@ -10,10 +10,10 @@ import type { WhatsNewItem } from "@/hooks/useEngine";
 import { formatDate } from "@/utils/formatDate";
 import type { EntityType } from "@/stores/intelStore";
 import type { EntitySearchResult } from "@/api/types";
-import { entityProfilePath } from "./entityProfileConfig";
 import { FieldProvenance } from "./FieldProvenance";
 import styles from "./entityProfile.module.css";
 import { useIsVisitor } from "@/stores/authStore";
+import { EntityLink } from "@/components/sidePanel/entityOpen";
 
 const DEVELOPMENTS_LIMIT = 4;
 /** Past this, the prose starts folded to its opening lines with a toggle: the first few sentences are the bottom line, and the history behind them should not push the facts and lenses off the first screen. */
@@ -100,7 +100,7 @@ export function AssessmentBlock({
             disabled={ttsPreparing}
             title="Read this assessment aloud"
           >
-            {ttsPreparing ? "Preparing…" : "▶ Listen"}
+            {ttsPreparing ? "Preparing…" : <><IconPlayerPlayFilled size={12} aria-hidden />{" Listen"}</>}
           </button>
         )}
         {editable && (
@@ -110,7 +110,7 @@ export function AssessmentBlock({
             disabled={runAI.isPending}
             title="Regenerate from linked articles and relationships with your assigned AI model. The result is saved as the description."
           >
-            {runAI.isPending ? "Refreshing…" : "↻ AI refresh"}
+            {runAI.isPending ? "Refreshing…" : <><IconRefresh size={12} stroke={2} aria-hidden />{" AI refresh"}</>}
           </button>
         )}
       </div>
@@ -140,7 +140,7 @@ export function AssessmentBlock({
           aria-expanded={unfolded}
         >
           {unfolded ? "Show less" : "Read the full assessment"}{" "}
-          <span className="caret-glyph">{unfolded ? "▴" : "▾"}</span>
+          <span className="caret-glyph">{unfolded ? <IconChevronUp size={14} stroke={1.75} aria-hidden /> : <IconChevronDown size={14} stroke={1.75} aria-hidden />}</span>
         </button>
       )}
 
@@ -201,12 +201,12 @@ export function LatestDevelopments({
                 {row.item.explanation || row.item.entry_title}
               </button>
               {row.item.subject?.id && (
-                <Link
+                <EntityLink
                   className={styles.developmentSubject}
-                  to={entityProfilePath(row.item.subject.type as EntityType, row.item.subject.id)}
+                  type={row.item.subject.type} id={row.item.subject.id}
                 >
                   {row.item.subject.name}
-                </Link>
+                </EntityLink>
               )}
               <span className={styles.developmentTag}>
                 {SIGNAL_LABELS[row.item.signal_type] || row.item.signal_type.replace(/_/g, " ")}

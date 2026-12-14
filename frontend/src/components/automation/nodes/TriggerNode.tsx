@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { useFeeds, useCategories } from "@/hooks/useFeeds";
 import { useSavedSearches } from "@/hooks/useSearch";
-import { Chip } from "@/components/primitives";
+import { Chip, Select } from "@/components/primitives";
 import styles from "./NodeStyles.module.css";
 
 const TRIGGER_TYPES = [
@@ -162,10 +162,10 @@ export const TriggerNode = memo(function TriggerNode({ data }: NodeProps) {
 
       <div className={styles.nodeBody}>
         <label className={styles.fieldLabel}>Event</label>
-        <select
+        <Select
           value={triggerType}
-          onChange={(e) => {
-            const next = e.target.value;
+          onChange={(v) => {
+            const next = v;
             // Saved-search match defaults to batch (digest) mode unless the user explicitly picks something else.
             if (next === "on_saved_search_match" && !triggerConfig?.execution_mode) {
               onUpdate?.({
@@ -176,28 +176,30 @@ export const TriggerNode = memo(function TriggerNode({ data }: NodeProps) {
               onUpdate?.({ triggerType: next });
             }
           }}
-          className={styles.select}
+          size="sm"
+          className="nodrag"
         >
           {TRIGGER_TYPES.map((t) => (
             <option key={t.value} value={t.value}>
               {t.label}
             </option>
           ))}
-        </select>
+        </Select>
 
         <label className={styles.fieldLabel}>Execution Mode</label>
-        <select
+        <Select
           value={(triggerConfig?.execution_mode as string) ?? "per_entry"}
-          onChange={(e) =>
+          onChange={(v) =>
             onUpdate?.({
-              triggerConfig: { ...triggerConfig, execution_mode: e.target.value },
+              triggerConfig: { ...triggerConfig, execution_mode: v },
             })
           }
-          className={styles.select}
+          size="sm"
+          className="nodrag"
         >
           <option value="per_entry">Per entry: actions run on each entry separately</option>
           <option value="batch">Batch: all entries processed together (digest or briefing)</option>
-        </select>
+        </Select>
         <span className={styles.hint}>
           {(triggerConfig?.execution_mode as string) === "batch"
             ? "AI tasks receive all entries at once. Notifications send one message."
@@ -240,15 +242,16 @@ export const TriggerNode = memo(function TriggerNode({ data }: NodeProps) {
             <span className={styles.hint}>min hour dom month dow (UTC)</span>
 
             <label className={styles.fieldLabel}>Scan Entries From</label>
-            <select
+            <Select
               value={(entryFilter.since as string) ?? ""}
-              onChange={(e) => updateEntryFilter("since", e.target.value)}
-              className={styles.select}
+              onChange={(v) => updateEntryFilter("since", v)}
+              size="sm"
+              className="nodrag"
             >
               {LOOKBACK_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
-            </select>
+            </Select>
 
             {(entryFilter.since as string) && (
               <>
@@ -316,21 +319,22 @@ export const TriggerNode = memo(function TriggerNode({ data }: NodeProps) {
         {triggerType === "on_cve_detected" && (
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Min Severity</label>
-            <select
+            <Select
               value={(triggerConfig?.min_severity as string) ?? ""}
-              onChange={(e) =>
+              onChange={(v) =>
                 onUpdate?.({
-                  triggerConfig: { ...triggerConfig, min_severity: e.target.value || undefined },
+                  triggerConfig: { ...triggerConfig, min_severity: v || undefined },
                 })
               }
-              className={styles.select}
+              size="sm"
+              className="nodrag"
             >
               <option value="">Any</option>
               <option value="low">Low</option>
               <option value="medium">Medium</option>
               <option value="high">High</option>
               <option value="critical">Critical</option>
-            </select>
+            </Select>
           </div>
         )}
 
@@ -432,14 +436,15 @@ export const TriggerNode = memo(function TriggerNode({ data }: NodeProps) {
         {triggerType === "on_saved_search_match" && (
           <div className={styles.fieldGroup}>
             <label className={styles.fieldLabel}>Saved Search</label>
-            <select
+            <Select
               value={(triggerConfig?.saved_search_id as string) ?? ""}
-              onChange={(e) =>
+              onChange={(v) =>
                 onUpdate?.({
-                  triggerConfig: { ...triggerConfig, saved_search_id: e.target.value },
+                  triggerConfig: { ...triggerConfig, saved_search_id: v },
                 })
               }
-              className={styles.select}
+              size="sm"
+              className="nodrag"
             >
               <option value="">Select a saved search…</option>
               {savedSearches.map((s) => (
@@ -447,7 +452,7 @@ export const TriggerNode = memo(function TriggerNode({ data }: NodeProps) {
                   {s.display_name || s.name}
                 </option>
               ))}
-            </select>
+            </Select>
 
             <label className={styles.fieldLabel}>Max Matches Per Run</label>
             <input

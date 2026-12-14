@@ -21,6 +21,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Bookmark
@@ -648,7 +653,29 @@ fun EntryGridCard(
     }
 }
 
-/** A story in the grid layout: one cell, shaped like [EntryGridCard], with a tinted header in place of the thumbnail. Opens the story. */
+/** The web's story kicker: a stack icon and "Story" in the intel accent, where an article shows its feed name. */
+@Composable
+private fun StoryKicker(fontSize: androidx.compose.ui.unit.TextUnit = 12.sp) {
+    val intel = ThemeEngine.domainAccentColor("intel")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Default.Layers, contentDescription = null, tint = intel, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(5.dp))
+        Text("STORY", fontSize = fontSize, fontWeight = FontWeight.SemiBold, letterSpacing = 0.9.sp, color = intel, maxLines = 1)
+    }
+}
+
+/** "41 outlets · 73 articles · 6 new": the story's signal line under its title. */
+private fun storyStats(thread: StoryThread): String = listOfNotNull(
+    thread.sourceCount.takeIf { it > 0 }?.let { "$it ${if (it == 1) "outlet" else "outlets"}" },
+    thread.entryCount.takeIf { it > 0 }?.let { "$it ${if (it == 1) "article" else "articles"}" },
+    thread.unreadCount.takeIf { it > 0 }?.let { "$it new" }
+).joinToString(" · ")
+
+/**
+ * A story in the grid: built like an article card ([EntryGridCard]), as on the web. "Story" stands where the feed
+ * name goes and "updated …" where the date goes; with no image, its summary shows. Two offset edges under the card
+ * show it holds several articles. Opens the story.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StoryGridCard(
@@ -658,69 +685,83 @@ fun StoryGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = ThemeEngine.domainAccentColor("ai")
-    Surface(
-        color = SlateDark800,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .height(GRID_CARD_HEIGHT)
-            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-            .clip(RoundedCornerShape(12.dp))
-            .combinedClickable(onClick = onClick)
-            .semantics { contentDescription = "Story: $title, ${thread.sourceCount} outlets, ${thread.unreadCount} unread" }
-    ) {
-        Column {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.28f), accent.copy(alpha = 0.08f))))
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
-            ) {
-                if (thread.unreadCount > 0) {
-                    Box(Modifier.size(8.dp).background(CyberBlue, CircleShape))
-                    Spacer(Modifier.width(6.dp))
+    val unread = thread.unreadCount > 0
+    val edge = SlateDark700.copy(alpha = 0.6f)
+    val shape = RoundedCornerShape(12.dp)
+    Column(modifier.fillMaxWidth().height(GRID_CARD_HEIGHT), horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(
+            color = SlateDark800,
+            shape = shape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .border(1.dp, edge, shape)
+                .clip(shape)
+                .combinedClickable(onClick = onClick)
+                .semantics { contentDescription = "Story: $title, ${thread.sourceCount} outlets, ${thread.unreadCount} unread" }
+        ) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (unread) {
+                        Box(Modifier.size(8.dp).background(CyberBlue, CircleShape))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    StoryKicker(fontSize = 11.sp)
+                    Spacer(Modifier.weight(1f))
+                    DateUtils.formatRelativeTime(thread.lastSeen).takeIf { it.isNotBlank() }?.let {
+                        Text(it, fontSize = 11.sp, color = TextMuted, maxLines = 1)
+                    }
                 }
-                Text(
-                    "STORY · ${thread.sourceCount} OUTLETS",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp,
-                    color = accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                score?.takeIf { it > 0 }?.let { ScoreBadge(it) }
-            }
-            Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)) {
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = title,
                     fontSize = 13.5.sp,
-                    fontWeight = if (thread.unreadCount > 0) FontWeight.Bold else FontWeight.Medium,
-                    color = if (thread.unreadCount > 0) TextPrimary else TextSecondary,
+                    fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
+                    color = if (unread) TextPrimary else TextSecondary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 18.sp
                 )
-                thread.keyEntities.take(3).forEach { ke ->
-                    val color = EntityType.fromKey(ke.entityType)?.color() ?: TextSecondary
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                        Box(Modifier.size(7.dp).background(color, CircleShape))
-                        Spacer(Modifier.width(5.dp))
-                        Text(ke.label, fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                thread.summary?.takeIf { it.isNotBlank() }?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, fontSize = 12.sp, color = TextSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
                 }
-                DateUtils.formatRelativeTime(thread.lastSeen).takeIf { it.isNotBlank() }?.let {
-                    Text("updated $it", fontSize = 11.sp, color = TextMuted, modifier = Modifier.padding(top = 6.dp))
+                Spacer(Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    score?.takeIf { it > 0 }?.let { ScoreBadge(it); Spacer(Modifier.width(8.dp)) }
+                    Text(storyStats(thread), fontSize = 12.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
+        // The stacked edges: two narrower card bottoms peeking out below, in the card's own border color.
+        StackEdge(widthFraction = 0.95f, edge = edge)
+        StackEdge(widthFraction = 0.90f, edge = edge)
     }
 }
 
-/** A story (one event many outlets covered) in the list: a tinted row with the outlet count, the score, the title and the story's key entities. Opens the story. */
+@Composable
+private fun StackEdge(widthFraction: Float, edge: Color) {
+    Box(
+        Modifier
+            .fillMaxWidth(widthFraction)
+            .height(5.dp)
+            .drawBehind {
+                val stroke = 1.dp.toPx()
+                val r = 8.dp.toPx()
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(stroke / 2, 0f)
+                    lineTo(stroke / 2, size.height - r)
+                    quadraticTo(stroke / 2, size.height - stroke / 2, r, size.height - stroke / 2)
+                    lineTo(size.width - r, size.height - stroke / 2)
+                    quadraticTo(size.width - stroke / 2, size.height - stroke / 2, size.width - stroke / 2, size.height - r)
+                    lineTo(size.width - stroke / 2, 0f)
+                }
+                drawPath(path, edge, style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke))
+            }
+    )
+}
+
+/** A story in the list: laid out like an article row, as on the web, with "Story" where the feed name goes. Opens the story. */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun StoryCard(
@@ -730,34 +771,31 @@ fun StoryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val unread = thread.unreadCount > 0
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(SlateDark800.copy(alpha = 0.6f))
             .combinedClickable(onClick = onClick)
             .semantics { contentDescription = "Story: $title, ${thread.sourceCount} outlets, ${thread.unreadCount} unread" }
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        RowMarker(unread = thread.unreadCount > 0, selectionMode = false, selected = false)
+        RowMarker(unread = unread, selectionMode = false, selected = false)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "STORY · ${thread.sourceCount} OUTLETS",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
-                    color = ThemeEngine.domainAccentColor("ai"),
-                    modifier = Modifier.weight(1f)
-                )
+                StoryKicker()
+                DateUtils.formatRelativeTime(thread.lastSeen).takeIf { it.isNotBlank() }?.let {
+                    Text(" · updated $it", fontSize = 13.sp, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.weight(1f))
                 score?.takeIf { it > 0 }?.let { ScoreBadge(it) }
             }
             Spacer(Modifier.height(4.dp))
             Text(
                 text = title,
                 fontSize = 15.sp,
-                fontWeight = if (thread.unreadCount > 0) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (thread.unreadCount > 0) TextPrimary else TextMuted,
+                fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (unread) TextPrimary else TextMuted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 lineHeight = 21.sp
@@ -776,24 +814,27 @@ fun StoryCard(
                         Text(ke.label, fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
                     }
                 }
-                val updated = DateUtils.formatRelativeTime(thread.lastSeen).takeIf { it.isNotBlank() }
-                Text(
-                    listOfNotNull("${thread.unreadCount} unread".takeIf { thread.unreadCount > 0 }, updated?.let { "updated $it" }).joinToString(" · "),
-                    fontSize = 12.sp,
-                    color = TextMuted
-                )
+                Text(storyStats(thread), fontSize = 12.sp, color = TextMuted)
             }
         }
     }
 }
 
 /** One chip under a day divider; [focus] is the list filter it applies (null: nothing to filter by). */
+/**
+ * One day chip, drawn like the web's DayIntelChips: [kind] is the small uppercase tag in the entity's color, [name]
+ * stays in the text color, [extra] (a count or CVSS score) is muted. [signal] is the red "actively exploited" chip,
+ * [isNew] the dashed newly-tracked one, [mono] sets the name in the code font (technique and CVE ids).
+ */
 private data class DayChip(
     val kind: String,
     val name: String,
     val extra: String?,
     val color: Color,
-    val focus: com.example.intelfeed.data.model.DayFocus?
+    val focus: com.example.intelfeed.data.model.DayFocus?,
+    val signal: Boolean = false,
+    val isNew: Boolean = false,
+    val mono: String? = null
 )
 
 /** The web shows at most this many chips per day. */
@@ -801,29 +842,29 @@ private const val MAX_DAY_CHIPS = 5
 
 /** The website's day chips, in its order: exploited count, newly tracked, technique, sector, CVE, actor, malware, product, country (at most five). Each one filters the list to that day's articles that mention it, like the web; tapping it again shows the whole list. */
 private fun dayChips(intel: DayIntel, dayKey: String): List<DayChip> = buildList {
-    fun times(count: Int) = if (count > 1) "$count" else null
+    fun times(count: Int) = if (count > 1) "×$count" else null
     fun focus(chip: String, label: String, vararg params: Pair<String, String?>): com.example.intelfeed.data.model.DayFocus? {
         if (params.any { it.second.isNullOrBlank() }) return null
         return com.example.intelfeed.data.model.DayFocus(dayKey, chip, label, params.associate { it.first to it.second!! })
     }
     intel.signals.activelyExploited.takeIf { it > 0 }?.let { n ->
-        add(DayChip("", "$n actively exploited", null, CyberRed, focus("signal", "articles mentioning an actively-exploited CVE", "exploited_cves" to "true")))
+        add(DayChip("", "$n actively exploited", null, CyberRed, focus("signal", "articles mentioning an actively-exploited CVE", "exploited_cves" to "true"), signal = true))
     }
     intel.signals.new?.let { n ->
         val type = EntityType.fromKey(n.type)
-        val kind = if (type == EntityType.MALWARE) "★ new malware" else "★ new actor"
-        add(DayChip(kind, n.name, if (n.total > 1) "+${n.total - 1}" else null, CyberGreen,
-            focus("new", "articles mentioning ${n.name}", "entity_type" to n.type, "entity_id" to n.id)))
+        val kind = if (type == EntityType.MALWARE) "new malware" else "new actor"
+        // The web draws every new-today chip in the actor color with a dashed border.
+        add(DayChip(kind, n.name, if (n.total > 1) "+${n.total - 1}" else null, EntityType.THREAT_ACTOR.color(),
+            focus("new", "articles mentioning ${n.name}", "entity_type" to n.type, "entity_id" to n.id), isNew = true))
     }
     intel.ttp?.let { t ->
-        val label = listOfNotNull(t.techniqueId, t.name.takeIf { it.isNotBlank() }).joinToString(" ")
-        add(DayChip("ttp", label, times(t.count), EntityType.TTP.color(),
-            focus("ttp", "articles mentioning ${t.techniqueId ?: t.name}", "entity_type" to "ttp", "entity_id" to t.id)))
+        add(DayChip("ttp", t.name, times(t.count), EntityType.TTP.color(),
+            focus("ttp", "articles mentioning ${t.techniqueId ?: t.name}", "entity_type" to "ttp", "entity_id" to t.id), mono = t.techniqueId))
     }
     intel.sector?.let { add(DayChip("sector", it.name, times(it.count), ThemeEngine.entityColor("sector"), focus("sector", "articles targeting ${it.name}", "sector" to it.slug))) }
     intel.cve?.let { c ->
-        add(DayChip(if (c.kev) "cve · kev" else "cve", c.name, c.cvssScore?.let { String.format(Locale.US, "%.1f", it) } ?: times(c.count),
-            if (c.kev) CyberRed else EntityType.CVE.color(), focus("cve", "articles mentioning ${c.name}", "entity_type" to "cve", "entity_id" to c.id)))
+        add(DayChip(if (c.kev) "cve · kev" else "cve", "", c.cvssScore?.let { String.format(Locale.US, "%.1f", it) } ?: times(c.count),
+            EntityType.CVE.color(), focus("cve", "articles mentioning ${c.name}", "entity_type" to "cve", "entity_id" to c.id), mono = c.name))
     }
     listOf(
         Triple("threat_actor", "actor", intel.threatActor),
@@ -835,9 +876,9 @@ private fun dayChips(intel: DayIntel, dayKey: String): List<DayChip> = buildList
         add(DayChip(kind, e.name, times(e.count), EntityType.fromKey(type)?.color() ?: TextSecondary,
             focus(type, "articles mentioning ${e.name}", "entity_type" to type, "entity_id" to e.id)))
     }
-}.filter { it.name.isNotBlank() }.take(MAX_DAY_CHIPS)
+}.filter { it.name.isNotBlank() || !it.mono.isNullOrBlank() }.take(MAX_DAY_CHIPS)
 
-/** Day divider for date-ordered lists: the day's most-mentioned entities (from the server's day-intel, tap to open a profile) and the saved AI briefing, which only loads when asked for. Reading a saved briefing doesn't generate anything or use AI tokens. */
+/** Day divider: the day's most-mentioned entities (from the server's day-intel, tap to filter the list) and, as on the web, the saved AI summary's TL;DR inline with "Read the full summary" for the rest. The saved summary loads as the day scrolls into view; reading it doesn't generate anything or use AI tokens. */
 @Composable
 fun DayHeader(
     label: String,
@@ -852,6 +893,12 @@ fun DayHeader(
     summaryFailed: Boolean,
     onRequestSummary: () -> Unit,
     serverUrl: String?,
+    // "Summarize day" for a day without a saved summary; null hides it (a day with fewer than two articles, as on the web).
+    onGenerateSummary: (() -> Unit)? = null,
+    summaryGenerating: Boolean = false,
+    // Listen: reads the whole summary aloud; [listening] while it is being read.
+    onListen: ((String) -> Unit)? = null,
+    listening: Boolean = false,
     onOpenLink: (String) -> Unit,
     // The day chip filtering the list, if any, and what tapping a chip does.
     activeFocus: com.example.intelfeed.data.model.DayFocus? = null,
@@ -863,10 +910,13 @@ fun DayHeader(
     var expanded by rememberSaveable(dayKey) { mutableStateOf(false) }
     // Runs when the divider scrolls into view (off-screen days cost nothing), and again after a refresh or scope change clears the day's data while the divider stays on screen.
     LaunchedEffect(dayKey, dayIntelKnown) { if (!dayIntelKnown) onLoadDayIntel() }
+    // The saved summary, the same way (GET only: a day with none shows nothing).
+    LaunchedEffect(dayKey, summaryChecked) { if (!summaryChecked && !summaryLoading && !summaryFailed) onRequestSummary() }
 
-    val hasSummary = dailySummary?.summary?.isNotBlank() == true
-    val noSummary = summaryChecked && !hasSummary
-    val aiAccent = ThemeEngine.domainAccentColor("ai")
+    val summary = dailySummary?.summary?.takeIf { it.isNotBlank() }
+    val tldr = remember(summary) { summary?.let(::summaryTldr) }
+    val hasMore = summary != null && tldr != null && tldr.length < summary.trim().length
+    val minutes = remember(summary) { summary?.let { maxOf(1, Math.round(summaryWordCount(it) / 230f)) } ?: 1 }
 
     Column(
         modifier = modifier
@@ -889,19 +939,13 @@ fun DayHeader(
                     Icon(Icons.Default.DoneAll, contentDescription = "Mark $label as read", tint = TextMuted, modifier = Modifier.size(18.dp))
                 }
             }
-            val (summaryText, summaryColor) = when {
-                summaryLoading -> "Loading…" to TextMuted
-                summaryFailed -> "Retry summary" to CyberAmber
-                hasSummary && expanded -> "Hide summary" to CyberBlue
-                noSummary -> "No summary" to TextMuted
-                else -> "Day summary" to CyberBlue
-            }
-            androidx.compose.material3.TextButton(
-                onClick = { if (!summaryChecked) { onRequestSummary(); expanded = true } else expanded = !expanded },
-                enabled = !summaryLoading,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
-            ) {
-                Text(summaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = summaryColor)
+            if (summaryFailed) {
+                androidx.compose.material3.TextButton(
+                    onClick = onRequestSummary,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
+                ) {
+                    Text("Retry summary", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CyberAmber)
+                }
             }
         }
 
@@ -919,38 +963,69 @@ fun DayHeader(
             }
         }
 
-        if (expanded && (hasSummary || noSummary)) {
+        if (summary == null && summaryChecked && !summaryFailed && onGenerateSummary != null) {
             Spacer(Modifier.height(8.dp))
-            Surface(
-                color = SlateDark800,
-                shape = RoundedCornerShape(10.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, aiAccent.copy(alpha = if (hasSummary) 0.4f else 0.15f)),
-                modifier = Modifier.fillMaxWidth()
+            androidx.compose.material3.OutlinedButton(
+                onClick = onGenerateSummary,
+                enabled = !summaryGenerating,
+                shape = RoundedCornerShape(8.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, SlateDark700),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Column(Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Bolt, contentDescription = null, tint = aiAccent, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("AI daily briefing", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = aiAccent)
+                if (summaryGenerating) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = TextMuted)
+                } else {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        summaryGenerating -> "Summarizing…"
+                        DateUtils.dayDividerLabel(label, dayKey).startsWith("Today", ignoreCase = true) -> "Summarize today"
+                        else -> "Summarize day"
+                    },
+                    fontSize = 13.sp,
+                    color = TextPrimary
+                )
+            }
+        }
+        if (summary != null && tldr != null) {
+            Spacer(Modifier.height(8.dp))
+            // Collapsed, the web shows the TL;DR text without its own "## TL;DR" heading.
+            val shown = if (expanded) summary else tldr.replace(Regex("^##\\s+[^\\n]*\\n+"), "")
+            val blocks = remember(shown, serverUrl) { MarkdownText.parse(shown, serverUrl) }
+            Column(Modifier.padding(end = 8.dp)) {
+                ArticleContent(blocks = blocks, fontSize = ReaderFontSize.SMALL, onLinkClick = onOpenLink)
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (hasMore) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { expanded = !expanded },
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, SlateDark700),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                if (expanded) "Show less" else "Read the full summary · about $minutes min",
+                                fontSize = 13.sp,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    if (dailySummary != null && hasSummary) {
-                        val blocks = remember(dailySummary.summary, serverUrl) { MarkdownText.parse(dailySummary.summary.orEmpty(), serverUrl) }
-                        ArticleContent(blocks = blocks, fontSize = ReaderFontSize.SMALL, onLinkClick = onOpenLink)
-                        Spacer(Modifier.height(8.dp))
-                        val generated = DateUtils.formatRelativeTime(dailySummary.generatedAt).takeIf { it.isNotBlank() }
-                        Text(
-                            listOfNotNull(generated?.let { "Generated $it" }, "saved on the server, so reading it uses no AI tokens").joinToString(" · "),
-                            fontSize = 11.sp,
-                            color = TextMuted
-                        )
-                    } else {
-                        Text(
-                            "No briefing has been generated for this day yet. Briefings are created on the IntelFeed website; the app only shows saved ones, so it never spends AI tokens.",
-                            fontSize = 13.sp,
-                            color = TextSecondary,
-                            lineHeight = 18.sp
-                        )
+                    if (onListen != null) {
+                        // The web's Listen / Stop: reads the whole summary, not just the TL;DR.
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { onListen(summary) },
+                            shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, SlateDark700),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(if (listening) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (listening) "Stop" else "Listen", fontSize = 13.sp, color = TextPrimary)
+                        }
                     }
                 }
             }
@@ -958,42 +1033,99 @@ fun DayHeader(
     }
 }
 
+/** The summary's TL;DR: everything before its second top-level `## ` heading (the web's tldrOnly), without the rule (`---`) that closes the section, since the button below already separates it. A summary without sections is all TL;DR. */
+fun summaryTldr(summary: String): String {
+    val lines = summary.split("\n")
+    var seenH2 = 0
+    for ((i, line) in lines.withIndex()) {
+        if (Regex("^##\\s+").containsMatchIn(line)) {
+            seenH2++
+            if (seenH2 == 2) return lines.take(i).joinToString("\n").trim().replace(TRAILING_RULE, "").trim()
+        }
+    }
+    return summary
+}
+
+private val TRAILING_RULE = Regex("(\\n\\s*([-*_])(\\s*\\2){2,}\\s*)+$")
+
+/** Words in a markdown summary, ignoring link targets and markup (the web's wordCount, for "about N min" at 230 words a minute). */
+fun summaryWordCount(summary: String): Int =
+    summary.replace(Regex("\\]\\([^)]*\\)"), "]")
+        .replace(Regex("[#*_>`\\[\\]|]"), " ")
+        .split(Regex("\\s+"))
+        .count { w -> w.any { it.isLetterOrDigit() || it == '_' } }
+
 @Composable
 private fun DayChipView(chip: DayChip, active: Boolean, onDayFocus: (com.example.intelfeed.data.model.DayFocus) -> Unit) {
     val focus = chip.focus
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(50)
+    val c = chip.color
+    // The web's tints: 10% fill and a 35% border (40% and a full ring while the chip filters the list); the red signal chip is stronger.
+    val fill = c.copy(alpha = when { active -> 0.40f; chip.signal -> 0.20f; else -> 0.10f })
+    val border = c.copy(alpha = when { active -> 1f; chip.signal -> 0.65f; else -> 0.35f })
+    val dashed = chip.isNew && !active
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = Modifier
+            .heightIn(min = 30.dp)
             .clip(shape)
-            .background(chip.color.copy(alpha = if (active) 0.28f else 0.10f), shape)
-            .border(1.dp, chip.color.copy(alpha = if (active) 0.9f else 0.28f), shape)
+            .background(fill, shape)
+            .then(
+                if (dashed) Modifier.drawBehind {
+                    val stroke = 1.dp.toPx()
+                    drawRoundRect(
+                        color = border,
+                        topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
+                        size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = stroke,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+                        )
+                    )
+                } else Modifier.border(if (active) 2.dp else 1.dp, border, shape)
+            )
             .then(
                 if (focus != null) Modifier.clickable(
                     onClickLabel = if (active) "Show all articles again" else "Show only ${focus.label}",
                     onClick = { onDayFocus(focus) }
                 ) else Modifier
             )
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .padding(start = if (chip.signal) 10.dp else 6.dp, end = 10.dp, top = 3.dp, bottom = 3.dp)
     ) {
-        // Only "new" chips keep their kind; the rest read by name and count.
-        if (chip.kind.startsWith("★")) {
-            Text(chip.kind, fontSize = 11.sp, color = chip.color.copy(alpha = 0.8f), maxLines = 1)
-            Spacer(Modifier.width(4.dp))
+        if (chip.signal) {
+            Box(Modifier.size(7.dp).background(c, CircleShape))
         }
-        Text(
-            chip.name + (chip.extra?.let { " · $it" } ?: ""),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = chip.color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 240.dp)
-        )
-        if (active) {
-            Spacer(Modifier.width(4.dp))
-            Text("✕", fontSize = 10.sp, color = chip.color)
+        if (chip.isNew) Icon(Icons.Default.Star, contentDescription = null, tint = CyberAmber, modifier = Modifier.size(13.dp))
+        if (chip.kind.isNotEmpty()) {
+            Text(
+                chip.kind.uppercase(Locale.getDefault()),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
+                color = c,
+                maxLines = 1,
+                modifier = Modifier.background(c.copy(alpha = 0.18f), RoundedCornerShape(50)).padding(horizontal = 5.dp, vertical = 1.dp)
+            )
         }
+        chip.mono?.let {
+            Text(it, fontSize = 12.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, color = TextPrimary, maxLines = 1)
+        }
+        if (chip.name.isNotEmpty()) {
+            Text(
+                chip.name,
+                fontSize = 12.sp,
+                fontWeight = if (chip.signal || active) FontWeight.SemiBold else FontWeight.Medium,
+                // The signal chip's text leans red, as on the web; every other name stays in the text color.
+                color = if (chip.signal) androidx.compose.ui.graphics.lerp(TextPrimary, c, 0.75f) else TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 200.dp)
+            )
+        }
+        chip.extra?.let { Text(it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextMuted, maxLines = 1) }
+        if (active) Icon(Icons.Default.Close, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(12.dp))
     }
 }
 

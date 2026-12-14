@@ -1,3 +1,4 @@
+import { IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { useAuthStore } from "@/stores/authStore";
@@ -7,6 +8,7 @@ import {
   useUpdateNote,
   useCreateEntryNote,
 } from "@/hooks/useNotes";
+import type { Note } from "@/api/types";
 import { NoteCard } from "./NoteCard";
 import type { InlineNoteSubmit } from "./InlineNoteEditor";
 import { formatDate } from "@/utils/formatDate";
@@ -21,9 +23,33 @@ interface EntryNotePanelProps {
 
 export function EntryNotePanel({ entryId, onClose: _onClose, initialContent }: EntryNotePanelProps) {
   const { data: notes, isLoading } = useEntryNotes(entryId);
+  const createEntryNote = useCreateEntryNote();
+
+  return (
+    <div className={styles.panel}>
+      <NotesEditor
+        notes={notes}
+        isLoading={isLoading}
+        initialContent={initialContent}
+        onCreate={(data) => createEntryNote.mutateAsync({ entryId, data })}
+      />
+    </div>
+  );
+}
+
+interface NotesEditorProps {
+  notes: Note[] | undefined;
+  isLoading: boolean;
+  onCreate: (data: { title: string; content_markdown: string; is_pinned: boolean }) => Promise<unknown>;
+  initialContent?: string;
+}
+
+/**
+ * A list of the user's notes on one thing, with "+ New Note", editing and undoable delete. Shared by the article reader (notes on an article) and the story reader (notes on a story); only where a new note is saved differs.
+ */
+export function NotesEditor({ notes, isLoading, onCreate, initialContent }: NotesEditorProps) {
   const deleteNote = useDeleteNote();
   const updateNote = useUpdateNote();
-  const createEntryNote = useCreateEntryNote();
   const undoableDelete = useUndoableDelete();
   // The API only lets the author (or an admin) modify a note
   const currentUser = useAuthStore((s) => s.user);
@@ -32,29 +58,33 @@ export function EntryNotePanel({ entryId, onClose: _onClose, initialContent }: E
   const [creating, setCreating] = useState(!!initialContent);
 
   const hasNotes = !!notes && notes.length > 0;
-  // Open straight into the editor when the entry has no notes yet.
+  // Open straight into the editor when there are no notes yet.
   const showCreate = creating || (!isLoading && !hasNotes);
 
   const handleCreate = async (data: InlineNoteSubmit) => {
-    await createEntryNote.mutateAsync({
-      entryId,
-      data: {
-        title: data.title || "Untitled Note",
-        content_markdown: data.markdown || " ",
-        is_pinned: data.isPinned,
-      },
+    await onCreate({
+      title: data.title || "Untitled Note",
+      content_markdown: data.markdown || " ",
+      is_pinned: data.isPinned,
     });
   };
 
   return (
-    <div className={styles.panel}>
-      {hasNotes && !creating && (
-        <button className={styles.newBtn} onClick={() => setCreating(true)}>
-          + New Note
-        </button>
+    <>
+      {hasNotes && (
+        <div className={styles.bar}>
+          <span className={styles.count}>
+            {notes.length} {notes.length === 1 ? "note" : "notes"}
+          </span>
+          {!creating && (
+            <button className={styles.newBtn} onClick={() => setCreating(true)}>
+              <IconPlus size={14} stroke={2} aria-hidden /> New note
+            </button>
+          )}
+        </div>
       )}
 
-      {isLoading && <div className={styles.loading}>Loading...</div>}
+      {isLoading && <div className={styles.loading}>Loading…</div>}
 
       {showCreate && (
         <NoteCard
@@ -63,9 +93,10 @@ export function EntryNotePanel({ entryId, onClose: _onClose, initialContent }: E
           editorMarkdown={initialContent}
           showPin
           startInEdit
-          submitLabel="Create"
+          submitLabel="Save note"
           onSave={handleCreate}
           onExitCreate={() => setCreating(false)}
+          flush
         />
       )}
 
@@ -80,6 +111,7 @@ export function EntryNotePanel({ entryId, onClose: _onClose, initialContent }: E
             time={formatDate(note.updated_at)}
             isPinned={note.is_pinned}
             showPin
+            flush
             editable={canEdit(note.created_by)}
             onSave={(data) =>
               updateNote.mutateAsync({
@@ -103,6 +135,6 @@ export function EntryNotePanel({ entryId, onClose: _onClose, initialContent }: E
             }
           />
         ))}
-    </div>
+    </>
   );
 }

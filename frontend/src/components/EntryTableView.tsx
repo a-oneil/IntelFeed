@@ -1,22 +1,23 @@
+import { IconBookmarkFilled, IconStarFilled } from "@tabler/icons-react";
 import { useCallback, useMemo } from "react";
 import { formatDate } from "@/utils/formatDate";
 import { useIsVisitor } from "@/stores/authStore";
 import { useUIStore, type SortOrder } from "@/stores/uiStore";
-import type { Entry, PriorityQueueRow, StoryThread } from "@/api/types";
+import type { Entry, PriorityQueueRow, ReadingListRow, StoryThread } from "@/api/types";
 import type { EntryIntelCounts } from "@/hooks/useEntryIntelBadges";
 import { FeedTypeIcon } from "@/components/FeedTypeIcon";
 import { DataTable, type DataTableColumn, type SortDir } from "@/components/table/DataTable";
 import table from "@/components/table/DataTable.module.css";
 import { threadSummaryLine } from "@/utils/threads";
 import { SignalChip } from "./SignalChip";
-import { Chip } from "@/components/primitives";
+import { Chip, Hint } from "@/components/primitives";
 import { fileTypeLabel, formatBytes, ingestFileUrl, originalState, uploadMeta } from "@/utils/ingest";
 import styles from "./EntryTableView.module.css";
 
-/** A row is an article, or a story thread standing in for the articles it folded. The Priority Queue serves both, and the API withholds every member of a live thread from the entry page, so a table that only knew about entries would lose the thread row *and* the articles behind it. */
+/** A row is an article, or a story thread standing in for the articles it folded. The main list serves both, and the API withholds every member of a live thread from it, so a table that only knew about entries would lose the thread row *and* the articles behind it. */
 type TableRow =
   | { kind: "entry"; entry: Entry; counts?: EntryIntelCounts }
-  | { kind: "thread"; thread: StoryThread; score: number };
+  | { kind: "thread"; thread: StoryThread; score: number | null };
 
 /** Thread ids and entry ids are both UUIDs, so a thread row's id is namespaced to keep anything from mistaking one for the other. Keyed on the slug rather than the id because `selectedThreadSlug` is what the store holds, which makes the active-row highlight a comparison instead of a lookup. */
 const threadRowId = (slug: string) => `thread:${slug}`;
@@ -103,7 +104,7 @@ function CountCell({ value, tone }: { value: number; tone?: string }) {
 /**
  * Server-sortable columns and the SortOrder values they map to. Everything else sorts client-side over the loaded rows.
  *
- * These headers have no effect on the server in Priority Queue mode: /entries/priority-queue takes no sort order and always serves its own ranking, with the thread rows already placed by score. Clicking one moves the arrow and the stored preference but not the queue. What matters for threads is the client sorts below: every `sortValue` handles a thread row, so a client sort can neither throw on one nor drop it.
+ * A click on one of these sets the list's sort, and the list asks the server for that order. On the main list the server places the story rows too (GET /entries/reading-list): by newest article, by the story's own title, or by the read time of all its articles. The Priority sort is chosen in the toolbar's sort menu, not from a header. Every `sortValue` below also handles a thread row, so a client sort can neither throw on one nor drop it.
  */
 const SERVER_SORTS: Record<string, { asc: SortOrder; desc: SortOrder }> = {
   title: { asc: "title_asc", desc: "title_desc" },
@@ -122,8 +123,8 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
       { value: "all", label: "All" },
       { value: "unread", label: "Unread" },
       { value: "read", label: "Read" },
-      { value: "starred", label: "★" },
-      { value: "bookmarked", label: "⚑" },
+      { value: "starred", label: "Starred" },
+      { value: "bookmarked", label: "Bookmarked" },
     ],
     choiceMatch: (r, v) => {
       // A thread is unread while any member is; it is never starred or bookmarked, since those are marks an analyst puts on an article.
@@ -141,17 +142,25 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
     render: (r) => r.kind === "thread" ? (
       <span className={styles.statusCell}>
         {r.thread.unread_count > 0 && (
-          <span
-            className={styles.unreadDot}
-            title={`${r.thread.unread_count} unread in this story`}
-          />
+          <Hint title={`${r.thread.unread_count} unread in this story`}>
+            <span
+              className={styles.unreadDot}
+              aria-label={`${r.thread.unread_count} unread in this story`} role="img"
+            />
+          </Hint>
         )}
       </span>
     ) : (
       <span className={styles.statusCell}>
-        {!r.entry.is_read && <span className={styles.unreadDot} title="Unread" />}
-        {r.entry.is_starred && <span className={styles.star} title="Starred">★</span>}
-        {r.entry.is_bookmarked && <span className={styles.bookmark} title="Bookmarked">⚑</span>}
+        {!r.entry.is_read && <Hint title="Unread">
+                               <span className={styles.unreadDot} aria-label="Unread" role="img" />
+                             </Hint>}
+        {r.entry.is_starred && <Hint title="Starred">
+                                 <span className={styles.star} aria-label="Starred" role="img"><IconStarFilled size={14} aria-hidden /></span>
+                               </Hint>}
+        {r.entry.is_bookmarked && <Hint title="Bookmarked">
+                                    <span className={styles.bookmark} aria-label="Bookmarked" role="img"><IconBookmarkFilled size={14} aria-hidden /></span>
+                                  </Hint>}
       </span>
     ),
   },
@@ -177,13 +186,12 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
     serverSort: true,
     render: (r) => {
       if (r.kind === "thread") {
-        // The same ⟲ the compact list marks a thread with, so the row reads as the same object in either view. "11 outlets · 23 articles · 6 new" goes in the tooltip because the grid has no second line to put it on.
+        // "11 outlets · 23 articles · 6 new" goes in the tooltip because the grid has no second line to put it on.
         return (
           <span
             className={styles.threadTitle}
             title={`${r.thread.title}: ${threadSummaryLine(r.thread)}`}
           >
-            <span className={styles.threadGlyph} aria-hidden>⟲</span>
             <span className={`${table.strong} ${table.ellipsis}`}>{r.thread.title}</span>
           </span>
         );
@@ -216,12 +224,14 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
   },
   {
     key: "signal", label: "Signal", width: 76, minWidth: 56, hideable: true,
-    // This column is the signal engine's score for the row's own content, which for a thread is its best member (`top_score`), not the queue's ranking score, which can carry a read-time lift the entry column doesn't.
+    // This column is the signal engine's score for the row's own content, which for a thread is its best member (`top_score`), not the row's ranking score, which can carry a read-time lift the entry column doesn't. A row the server gave no score (none of the story's articles clears the threshold) shows none, as an article would.
     sortValue: (r) => r.kind === "thread"
-      ? (r.thread.top_score ?? r.score)
+      ? (r.score != null ? (r.thread.top_score ?? r.score) : -1)
       : (r.entry.priority_score ?? -1),
     render: (r) => {
-      if (r.kind === "thread") return <SignalChip score={r.thread.top_score ?? r.score} signals={[]} />;
+      if (r.kind === "thread") {
+        return r.score != null ? <SignalChip score={r.thread.top_score ?? r.score} signals={[]} /> : ZERO_CELL;
+      }
       return r.entry.priority_score != null
         ? <SignalChip score={r.entry.priority_score} signals={r.entry.top_signals ?? []} />
         : ZERO_CELL;
@@ -346,9 +356,11 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
   {
     key: "words", label: "Read time", width: 90, minWidth: 60, hideable: true, defaultHidden: true,
     serverSort: true,
-    render: (r) => r.kind === "entry" && r.entry.word_count
-      ? <span className={table.dateCell}>{Math.ceil(r.entry.word_count / 200)} min</span>
-      : ZERO_CELL,
+    // A story's read time is that of all its articles together, which is also what the server sorts it by.
+    render: (r) => {
+      const words = r.kind === "entry" ? r.entry.word_count : r.thread.word_count;
+      return words ? <span className={table.dateCell}>{Math.ceil(words / 200)} min</span> : ZERO_CELL;
+    },
   },
   /* Manual Uploads only. Hidden everywhere else by default; the uploads feed registers under its own table id (see `uploadsFeed`), whose default layout turns them on, so a feed of files shows as a file table without needing a page of its own. */
   {
@@ -420,14 +432,14 @@ const VISITOR_COLUMNS = COLUMNS.filter((c) => !VISITOR_HIDDEN_COLUMNS.has(c.key)
 
 const rowClass = (r: TableRow) =>
   (r.kind === "thread"
-    ? [styles.threadRow, r.thread.unread_count === 0 ? table.rowMuted : ""]
+    ? [r.thread.unread_count === 0 ? table.rowMuted : ""]
     : [r.entry.is_read ? table.rowMuted : "", r.entry.is_echo ? table.rowDim : ""]
   ).filter(Boolean).join(" ");
 
 interface EntryTableViewProps {
   entries: Entry[];
-  /** Priority Queue rows, when the list is in priority mode. The queue interleaves story threads with entries and the API withholds every article a live thread absorbed, so `entries` alone is missing both the thread row and the articles behind it. Omitted everywhere else: the plain /entries list never carries a thread. */
-  queueRows?: PriorityQueueRow[];
+  /** The main list's rows as the server assembled them: articles and story threads in list order. A story stands for the articles it holds, which the API withholds, so `entries` alone is missing both the story's row and the articles behind it. Omitted for a feed, category or folder, whose list is `entries`. */
+  queueRows?: Pick<PriorityQueueRow | ReadingListRow, "kind" | "score" | "entry" | "thread">[];
   intelBadges?: Record<string, EntryIntelCounts>;
   totalCount?: number;
   hasNextPage: boolean;
@@ -436,6 +448,9 @@ interface EntryTableViewProps {
   isLoading: boolean;
   /** The Manual Uploads feed is selected. The table registers under a second id so its layout (File / Size / Original on, Source off) is remembered separately from the ordinary entries table. */
   uploadsFeed?: boolean;
+  /** Element in the list toolbar that hosts the table's Columns / Clear filters controls; the table bar itself is not rendered. */
+  barSlot?: HTMLElement | null;
+  barButtonClassName?: string;
 }
 
 export function EntryTableView({
@@ -448,6 +463,8 @@ export function EntryTableView({
   fetchNextPage,
   isLoading,
   uploadsFeed = false,
+  barSlot,
+  barButtonClassName,
 }: EntryTableViewProps) {
   const tableId = uploadsFeed ? "entries-uploads" : "entries";
   const sortOrder = useUIStore((s) => s.sortOrder);
@@ -565,6 +582,8 @@ export function EntryTableView({
       noun="entry"
       nounPlural="entries"
       emptyMessage="No entries to display"
+      barSlot={barSlot}
+      barButtonClassName={barButtonClassName}
     />
   );
 }

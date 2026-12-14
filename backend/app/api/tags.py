@@ -5,11 +5,12 @@ from fastapi import APIRouter, Body, Depends, Path
 from sqlalchemy import and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.threads import _require_thread
 from app.core.exceptions import AppError
 from app.core.security import get_current_user, get_entry_viewer, get_viewer
 from app.database import get_db
 from app.models.entry import Entry
-from app.models.tag import EntryTag, Tag
+from app.models.tag import EntryTag, Tag, ThreadTag
 from app.models.user import User
 from app.schemas.tag import (
     BulkTagRequest,
@@ -28,6 +29,8 @@ from app.services.entry_tags import (
     sync_entry_tags_to_search,
     visible_to,
 )
+from app.services.thread_tags import add_tags_by_id as add_thread_tags_by_id
+from app.services.thread_tags import visible_to as thread_tag_visible_to
 
 logger = logging.getLogger(__name__)
 
@@ -219,7 +222,8 @@ async def delete_tag(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Delete a tag, detaching it from all entries and reindexing them in search."""
+    """Delete a tag, detaching it from all entries and story threads (the FK
+    cascades) and reindexing the entries in search."""
     result = await db.execute(select(Tag).where(Tag.id == tag_id))
     tag = result.scalar_one_or_none()
     if not tag:
@@ -346,6 +350,82 @@ async def remove_tag_from_entry(
     await _reindex_entries_tags(db, [entry_id])
 
 
+@router.get(
+    "/threads/{thread_id}",
+    response_model=list[TagResponse],
+    summary="List a story thread's tags",
+    description=(
+        "The tags on one story thread itself (not its member articles), as the caller sees them: "
+        "global tags plus the caller's own personal ones, ordered by name. 404 for a thread that "
+        "no longer exists."
+    ),
+)
+async def get_thread_tags(
+    thread_id: uuid.UUID = Path(..., description="Story thread UUID"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _require_thread(db, thread_id)
+    result = await db.execute(
+        select(Tag)
+        .join(ThreadTag, ThreadTag.tag_id == Tag.id)
+        .where(ThreadTag.thread_id == thread_id, thread_tag_visible_to(user.id))
+        .distinct()
+        .order_by(Tag.name)
+    )
+    return [_tag_response(tag, await _visible_entry_count(db, tag.id, user.id)) for tag in result.scalars().all()]
+
+
+@router.post(
+    "/threads/{thread_id}",
+    summary="Tag a story thread",
+    description=(
+        "Attach tags to one story thread, skipping ones it already has and unknown tag IDs. "
+        "Each assignment is the caller's own unless the tag is global. Member articles are not "
+        "tagged. Returns the number of tags added; 404 for a thread that no longer exists."
+    ),
+)
+async def add_tags_to_thread(
+    thread_id: uuid.UUID = Path(..., description="Story thread UUID"),
+    body: EntryTagsRequest = Body(...),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _require_thread(db, thread_id)
+    return {"added": await add_thread_tags_by_id(db, thread_id, body.tag_ids, user.id)}
+
+
+@router.delete(
+    "/threads/{thread_id}/{tag_id}",
+    status_code=204,
+    summary="Remove a tag from a story thread",
+    description=(
+        "Detach one tag from one story thread (404 if it isn't assigned). Removes what the caller "
+        "sees: their own assignment, or the shared one for a global tag."
+    ),
+)
+async def remove_tag_from_thread(
+    thread_id: uuid.UUID = Path(..., description="Story thread UUID"),
+    tag_id: uuid.UUID = Path(..., description="Tag UUID"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        delete(ThreadTag).where(
+            ThreadTag.thread_id == thread_id,
+            ThreadTag.tag_id == tag_id,
+            thread_tag_visible_to(user.id),
+        )
+    )
+    if not result.rowcount:
+        raise AppError(
+            code="not_found",
+            message="Tag assignment not found",
+            status_code=404,
+        )
+    await db.flush()
+
+
 @router.post("/merge", response_model=TagResponse)
 async def merge_tags(
     body: TagMergeRequest,
@@ -369,7 +449,8 @@ async def merge_tags(
         raise AppError(code="bad_request", message="No source tags to merge", status_code=400)
 
     affected = await merge_assignments(db, sources, target)
-    # Deleting the source tags cascades their EntryTag links (FK ondelete=CASCADE).
+    # Deleting the source tags cascades their EntryTag and ThreadTag links
+    # (FK ondelete=CASCADE).
     await db.execute(delete(Tag).where(Tag.id.in_(sources)))
     await db.flush()
 

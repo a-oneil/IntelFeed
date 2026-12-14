@@ -86,7 +86,6 @@
 .ttp { --c: var(--entity-ttp); }
 .cve { --c: var(--entity-cve); }
 .rule { --c: var(--entity-rule); }
-.note { --c: var(--text-secondary); }
 
 /* Worst-severity emphasis on the CVE chip */
 .cveHigh {
@@ -149,8 +148,10 @@
 .pirBarSeg[data-category="technical"] { background: var(--pir-technical); }
 
 .caret {
-  font-size: var(--fs-caret);
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   color: color-mix(in srgb, var(--c) 85%, transparent);
   margin-left: 1px;
 }
@@ -233,10 +234,10 @@
 }
 
 .pirPopoverCat {
-  font-size: var(--fs-2xs);
-  font-weight: 700;
+  font-size: var(--fs-xs);
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   padding: var(--sp-1) 6px;
   color: var(--text-muted);
 }
@@ -298,7 +299,7 @@
   font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.06em;
   background: var(--bg-hover);
 }
 
@@ -308,4 +309,39 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pirChip { transition: none; }
+}
+
+/* --- PIR as plain text (entry list intel line): coloured number, label, category bar; no box --- */
+.pirPlain {
+  --c: var(--entity-pir);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: var(--r-sm);
+}
+
+/* Outranks the global mobile `[role="button"] { min-height: 36px }` touch-target rule, which would make the one-line intel line taller than its row. */
+.pirPlain.pirPlain {
+  min-height: 0;
+}
+
+.pirPlain .chipLabel {
+  color: inherit;
+}
+
+.pirPlain .pirBar {
+  width: 34px;
+  height: 4px;
+}
+
+.pirPlain:hover .chipLabel {
+  color: var(--text-primary);
+}
+
+.pirPlain:focus-visible {
+  outline: 2px solid var(--entity-pir);
+  outline-offset: 2px;
 }

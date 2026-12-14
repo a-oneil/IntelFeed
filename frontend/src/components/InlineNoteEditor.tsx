@@ -3,11 +3,13 @@
  *
  * Rendered inline inside a NoteCard. The preview reuses <NoteBody> so it matches the saved read view exactly (entity scanning is disabled while typing).
  */
+import { IconBold, IconCode, IconHeading, IconItalic, IconLink, IconList, IconQuote, IconSourceCode } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { NoteBody } from "./NoteBody";
 import styles from "./InlineNoteEditor.module.css";
 import { promptDialog } from "@/utils/dialog";
 
+import { Hint } from "@/components/primitives";
 export interface InlineNoteSubmit {
   title: string;
   markdown: string;
@@ -26,6 +28,8 @@ interface InlineNoteEditorProps {
   autoFocus?: boolean;
   onSubmit: (data: InlineNoteSubmit) => void;
   onCancel: () => void;
+  /** Sit flush in a side panel: no box of its own, and Write / Preview only, since a narrow panel has no room to split. */
+  flush?: boolean;
 }
 
 type ViewMode = "write" | "split" | "preview";
@@ -42,11 +46,12 @@ export function InlineNoteEditor({
   autoFocus = true,
   onSubmit,
   onCancel,
+  flush = false,
 }: InlineNoteEditorProps) {
   const [title, setTitle] = useState(initialTitle);
   const [markdown, setMarkdown] = useState(initialMarkdown);
   const [isPinned, setIsPinned] = useState(initialPinned);
-  const [viewMode, setViewMode] = useState<ViewMode>("split");
+  const [viewMode, setViewMode] = useState<ViewMode>(flush ? "write" : "split");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const submit = () => {
@@ -113,7 +118,7 @@ export function InlineNoteEditor({
   };
 
   return (
-    <div className={styles.editor} onKeyDown={handleKeyDown}>
+    <div className={`${styles.editor} ${flush ? styles.flush : ""}`} onKeyDown={handleKeyDown}>
       <div className={styles.topbar}>
         {showTitle && (
           <input
@@ -132,7 +137,7 @@ export function InlineNoteEditor({
           </label>
         )}
         <div className={styles.viewModeGroup}>
-          {(["write", "split", "preview"] as const).map((mode) => (
+          {(flush ? (["write", "preview"] as const) : (["write", "split", "preview"] as const)).map((mode) => (
             <button
               key={mode}
               type="button"
@@ -147,32 +152,48 @@ export function InlineNoteEditor({
 
       {viewMode !== "preview" && (
         <div className={styles.mdToolbar}>
-          <button className={styles.mdBtn} onClick={() => wrap("**")} title="Bold">
-            B
-          </button>
-          <button className={styles.mdBtn} style={{ fontStyle: "italic" }} onClick={() => wrap("*")} title="Italic">
-            I
-          </button>
+          <Hint title="Bold">
+            <button className={styles.mdBtn} onClick={() => wrap("**")} aria-label="Bold">
+              <IconBold size={14} stroke={2} aria-hidden />
+            </button>
+          </Hint>
+          <Hint title="Italic">
+            <button className={styles.mdBtn} onClick={() => wrap("*")} aria-label="Italic">
+              <IconItalic size={14} stroke={2} aria-hidden />
+            </button>
+          </Hint>
           <span className={styles.mdSep} />
-          <button className={styles.mdBtn} onClick={() => prefixLines("## ")} title="Heading">
-            H
-          </button>
-          <button className={styles.mdBtn} onClick={() => prefixLines("- ")} title="Bullet list">
-            &#8226; List
-          </button>
-          <button className={styles.mdBtn} onClick={() => prefixLines("> ")} title="Quote">
-            &ldquo; Quote
-          </button>
+          <Hint title="Heading">
+            <button className={styles.mdBtn} onClick={() => prefixLines("## ")} aria-label="Heading">
+              <IconHeading size={14} stroke={2} aria-hidden />
+            </button>
+          </Hint>
+          <Hint title="Bullet list">
+            <button className={styles.mdBtn} onClick={() => prefixLines("- ")} aria-label="Bullet list">
+              <IconList size={14} stroke={2} aria-hidden />
+            </button>
+          </Hint>
+          <Hint title="Quote">
+            <button className={styles.mdBtn} onClick={() => prefixLines("> ")} aria-label="Quote">
+              <IconQuote size={14} stroke={2} aria-hidden />
+            </button>
+          </Hint>
           <span className={styles.mdSep} />
-          <button className={styles.mdBtn} onClick={() => wrap("`")} title="Inline code">
-            &lt;/&gt;
-          </button>
-          <button className={styles.mdBtn} onClick={() => wrap("\n```\n", "\n```\n")} title="Code block">
-            Code
-          </button>
-          <button className={styles.mdBtn} onClick={addLink} title="Link">
-            Link
-          </button>
+          <Hint title="Inline code">
+            <button className={styles.mdBtn} onClick={() => wrap("`")} aria-label="Inline code">
+              <IconCode size={14} stroke={2} aria-hidden />
+            </button>
+          </Hint>
+          <Hint title="Code block">
+            <button className={styles.mdBtn} onClick={() => wrap("\n```\n", "\n```\n")} aria-label="Code block">
+              <IconSourceCode size={14} stroke={2} aria-hidden />
+            </button>
+          </Hint>
+          <Hint title="Link">
+            <button className={styles.mdBtn} onClick={addLink} aria-label="Link">
+              <IconLink size={14} stroke={2} aria-hidden />
+            </button>
+          </Hint>
         </div>
       )}
 
@@ -209,7 +230,7 @@ export function InlineNoteEditor({
         <button className={styles.cancel} onClick={onCancel}>
           Cancel
         </button>
-        <span className={styles.hint}>⌘↵ / Ctrl+↵ to save · Esc to cancel</span>
+        <span className={styles.hint}><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels</span>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { IconArrowUpRight, IconBookmark, IconBrandGoogle, IconChevronDown, IconExternalLink, IconLink, IconMessage, IconNote, IconPlus, IconSearch, IconSparkles, IconTag, IconWorldSearch, IconX } from "@tabler/icons-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -8,6 +9,7 @@ import { useCreateSavedSearch } from "@/hooks/useSearch";
 import { getPivotLinks } from "@/utils/pivotLinks";
 import styles from "./SelectionContextMenu.module.css";
 
+import { Hint } from "@/components/primitives";
 interface SelectionContextMenuProps {
   containerRef: React.RefObject<HTMLElement | null> | React.RefObject<HTMLElement | null>[];
   /** Entry the selection lives in, when there is one. Omitted for entry-less contexts like the daily summary; the chat pivot and Link-to-entity action (both of which need an entry) are hidden in that case. */
@@ -235,27 +237,27 @@ export function SelectionContextMenu({
       {(aiResult || enrichResult) && (
         <div className={styles.result}>
           <pre className={styles.resultPre}>{aiResult ?? enrichResult}</pre>
-          <button className={styles.resultClose} onClick={() => { setAiResult(null); setEnrichResult(null); }}>
-            &#x2715;
-          </button>
+          <Hint title="Close"><button aria-label="Close" className={styles.resultClose} onClick={() => { setAiResult(null); setEnrichResult(null); }}>
+            <IconX size={14} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
       )}
 
       {!aiResult && !enrichResult && (
         <>
           <button className={styles.item} onClick={handleCreateEntity}>
-            <span className={styles.icon}>&#x2B;</span>
+            <span className={styles.icon}><IconPlus size={14} stroke={1.75} aria-hidden /></span>
             Create entity
           </button>
 
           <button className={styles.item} onClick={handleAddAlias}>
-            <span className={styles.icon}>&#x29BF;</span>
+            <span className={styles.icon}><IconTag size={14} stroke={1.75} aria-hidden /></span>
             Add alias to profile
           </button>
 
           {onLinkEntity && (
             <button className={styles.item} onClick={handleLinkEntity}>
-              <span className={styles.icon}>&#x21CC;</span>
+              <span className={styles.icon}><IconLink size={14} stroke={1.75} aria-hidden /></span>
               Link to entity
             </button>
           )}
@@ -265,9 +267,9 @@ export function SelectionContextMenu({
             className={`${styles.item} ${submenu === "ai_task" ? styles.itemActive : ""}`}
             onClick={() => toggleSubmenu("ai_task")}
           >
-            <span className={styles.icon}>&#x2605;</span>
+            <span className={styles.icon}><IconSparkles size={14} stroke={1.75} aria-hidden /></span>
             Run AI task
-            <span className={`${styles.chevron} ${submenu === "ai_task" ? styles.chevronOpen : ""}`}>&#x25BE;</span>
+            <span className={`${styles.chevron} ${submenu === "ai_task" ? styles.chevronOpen : ""}`}><IconChevronDown size={14} stroke={1.75} aria-hidden /></span>
           </button>
 
           {submenu === "ai_task" && (
@@ -296,9 +298,9 @@ export function SelectionContextMenu({
             className={`${styles.item} ${submenu === "enrich" ? styles.itemActive : ""}`}
             onClick={() => toggleSubmenu("enrich")}
           >
-            <span className={styles.icon}>&#x2316;</span>
+            <span className={styles.icon}><IconWorldSearch size={14} stroke={1.75} aria-hidden /></span>
             Enrich
-            <span className={`${styles.chevron} ${submenu === "enrich" ? styles.chevronOpen : ""}`}>&#x25BE;</span>
+            <span className={`${styles.chevron} ${submenu === "enrich" ? styles.chevronOpen : ""}`}><IconChevronDown size={14} stroke={1.75} aria-hidden /></span>
           </button>
 
           {submenu === "enrich" && (
@@ -328,9 +330,9 @@ export function SelectionContextMenu({
             className={`${styles.item} ${submenu === "pivot" ? styles.itemActive : ""}`}
             onClick={() => toggleSubmenu("pivot")}
           >
-            <span className={styles.icon}>&#x21D7;</span>
+            <span className={styles.icon}><IconArrowUpRight size={14} stroke={1.75} aria-hidden /></span>
             Pivot to
-            <span className={`${styles.chevron} ${submenu === "pivot" ? styles.chevronOpen : ""}`}>&#x25BE;</span>
+            <span className={`${styles.chevron} ${submenu === "pivot" ? styles.chevronOpen : ""}`}><IconChevronDown size={14} stroke={1.75} aria-hidden /></span>
           </button>
 
           {submenu === "pivot" && (
@@ -346,7 +348,7 @@ export function SelectionContextMenu({
                 >
                   <span className={styles.submenuDot} />
                   {link.platform}
-                  <span className={styles.extIcon}>&#x2197;</span>
+                  <span className={styles.extIcon}><IconExternalLink size={12} stroke={2} aria-hidden /></span>
                 </a>
               ))}
               {pivotLinks.length > 0 && <div className={styles.submenuDivider} />}
@@ -359,7 +361,7 @@ export function SelectionContextMenu({
               >
                 <span className={styles.submenuDot} />
                 GitHub
-                <span className={styles.extIcon}>&#x2197;</span>
+                <span className={styles.extIcon}><IconExternalLink size={12} stroke={2} aria-hidden /></span>
               </a>
               <a
                 className={styles.submenuItem}
@@ -370,23 +372,23 @@ export function SelectionContextMenu({
               >
                 <span className={styles.submenuDot} />
                 DuckDuckGo
-                <span className={styles.extIcon}>&#x2197;</span>
+                <span className={styles.extIcon}><IconExternalLink size={12} stroke={2} aria-hidden /></span>
               </a>
             </div>
           )}
 
           <button className={styles.item} onClick={handleGoogleSearch}>
-            <span className={styles.icon}>G</span>
+            <span className={styles.icon}><IconBrandGoogle size={14} stroke={1.75} aria-hidden /></span>
             Google search
           </button>
 
           <button className={styles.item} onClick={handleOpenInChat}>
-            <span className={styles.icon}>&#x25B6;</span>
+            <span className={styles.icon}><IconMessage size={14} stroke={1.75} aria-hidden /></span>
             Open in chat
           </button>
 
           <button className={styles.item} onClick={handleRunSearch}>
-            <span className={styles.icon}>&#x2315;</span>
+            <span className={styles.icon}><IconSearch size={14} stroke={1.75} aria-hidden /></span>
             Run search
           </button>
 
@@ -395,12 +397,12 @@ export function SelectionContextMenu({
             onClick={handleCreateSavedSearch}
             disabled={createSavedSearch.isPending}
           >
-            <span className={styles.icon}>&#x2665;</span>
+            <span className={styles.icon}><IconBookmark size={14} stroke={1.75} aria-hidden /></span>
             Save search
           </button>
 
           <button className={styles.item} onClick={handleCreateNote}>
-            <span className={styles.icon}>&#x270E;</span>
+            <span className={styles.icon}><IconNote size={14} stroke={1.75} aria-hidden /></span>
             Create note
           </button>
         </>

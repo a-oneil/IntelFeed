@@ -73,7 +73,7 @@ Prefer a precise filter over free text. `cve.kev:true` is a fact; "known exploit
 - `sector:` — Sector mentioned in the article (`sector:healthcare`)
 - `feed.reliability:` / `feed.timeliness:` / `feed.relevance:` — Source Admiralty grade, exact letter (`feed.reliability:B`; ranges are not supported)
 
-**`sort:radar`** orders by the signal engine's priority score, the same ranking as the Priority Queue. It reads from PostgreSQL, so it drops unscored entries and ignores free-text terms. Use it to read a *filtered queue*, not to rank a text search.
+**`sort:radar`** orders by the signal engine's priority score, the same ranking as the Priority sort. It reads from PostgreSQL, so it drops unscored entries and ignores free-text terms. Use it to read a *filtered queue*, not to rank a text search.
 
 ### Intelligence Filters
 
@@ -200,7 +200,7 @@ Chain several queries to build a complete picture.
 
 **Example: "What should I read right now?"**
 
-1. `get_priority_queue '{"limit": 20}'` — the Priority Queue: unread, signal-ranked, with each story thread grouped into one row
+1. `get_priority_queue '{"limit": 20}'` — the ranked queue (what the Priority sort puts at the top of each day): unread, signal-ranked, with each story thread grouped into one row
 2. `get_story_thread '{"slug": "<slug>", "include_members": true}'` — for any thread row, read its timeline before the articles
 3. `get_daily_summary` — the day's cached briefing, if one has been generated
 4. `get_correlation_events '{"unread_only": true}'` — what the engine noticed while the user was away
@@ -308,7 +308,7 @@ Everything that creates, changes or deletes data is refused when `INTELFEED_READ
 
 ### The Reading Queue (7 tools)
 
-- **get_priority_queue** — The Priority Queue page as data: unread entries over the radar threshold, signal-ranked, with each story thread grouped into one row (limit, unread_only, with_threads, cursor)
+- **get_priority_queue** — The reader's ranked queue as data: unread entries over the radar threshold, signal-ranked, with each story thread grouped into one row (limit, unread_only, with_threads, cursor)
 - **get_triage_queue** — Priority-scored entries for review over a window (days, limit). Uses the signal engine when `signal_engine_surface` is on, else the legacy composite heuristic
 - **get_story_threads** — Developing stories built from the articles that cover them, with re-reports grouped under each story (status, limit)
 - **get_story_thread** — One thread: its timeline (one update per wave of coverage), members with roles (`origin`/`beat`/`echo`), entities and outlets (slug, include_members)

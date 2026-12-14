@@ -67,7 +67,8 @@
 /* Additive only: color, size and shape come from the Chip primitive. Chip sets no text case or letter spacing, so these are the only declarations. */
 .tag {
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
 
 /* Doubled so it beats Chip's own `.chip { color: … }` regardless of the order the two modules land in the bundle. */

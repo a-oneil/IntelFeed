@@ -152,6 +152,17 @@ async def _submit_analysis_batches() -> dict | None:
         )
         for eid in missed:
             await enqueue_entry_analysis(db, eid)
+        # Analyses that failed while the provider was down go back in the
+        # queue once it answers again.
+        try:
+            from app.services.entry_analysis import requeue_outage_failures
+
+            async with db.begin_nested():
+                requeued = await requeue_outage_failures(db)
+            if requeued:
+                logger.info("Re-queued %d analyses that failed during a provider outage", requeued)
+        except Exception:
+            logger.warning("outage requeue failed", exc_info=True)
         # Matches held on articles that were analyzed before the hold (a
         # re-scan): the stored analysis settles them, and the article's
         # review is reopened so the adjudicator checks the result.
@@ -498,7 +509,7 @@ async def _run_entry_analysis(entry_id_str: str, force: bool = False):
     from app.ai.engine import run_task
     from app.models.ai_analysis import AIAnalysisRequest
     from app.models.entry import Entry
-    from app.services.entry_analysis import build_analysis_variables, store_entry_analysis
+    from app.services.entry_analysis import ANALYSIS_MAX_ATTEMPTS, build_analysis_variables, store_entry_analysis
 
     entry_id = uuid.UUID(entry_id_str)
     async with _get_worker_session() as db:
@@ -534,7 +545,7 @@ async def _run_entry_analysis(entry_id_str: str, force: bool = False):
             adjudicate_status = await enqueue_adjudication(db, entry_id, stored, result)
         elif request_row:
             request_row.attempts += 1
-            request_row.status = "failed" if request_row.attempts >= 3 else "pending"
+            request_row.status = "failed" if request_row.attempts >= ANALYSIS_MAX_ATTEMPTS else "pending"
             request_row.error = (result or {}).get("_error") if isinstance(result, dict) else None
             db.add(request_row)
         await db.commit()

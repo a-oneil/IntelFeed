@@ -21,7 +21,7 @@
 .rail {
   width: 210px;
   min-width: 210px;
-  border-right: 1px solid var(--border);
+  /* No right border: the drag handle beside the rail draws that line, and both together read as a double line. Rail and handle hide together below 860px. */
   background: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
   padding: 14px 0;
   overflow-y: auto;
@@ -42,33 +42,40 @@
   padding: 0 14px;
   margin-bottom: 18px;
 }
+/* Matches the facet group titles below it (FacetSection .groupTitle) and every other sidebar's section labels. */
 .railLabel {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  letter-spacing: 0.1em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   margin-bottom: var(--sp-3);
 }
+/* Styled like the facet checkbox rows below (FacetSection .row / .rowOn): full rail width, theme accent edge when selected. The negative margin cancels .railGroup's side padding. */
 .savedView {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  width: 100%;
-  padding: 5px var(--sp-3);
+  width: calc(100% + 28px);
+  margin: 0 -14px;
+  padding: 5px var(--sp-5);
   border: none;
+  border-left: 2px solid transparent;
   background: none;
-  border-radius: var(--r-sm);
   color: var(--text-secondary);
   font-size: var(--fs-md);
+  font-family: inherit;
   cursor: pointer;
   text-align: left;
+  transition: background 0.1s, color 0.1s;
 }
-.savedView:hover { background: var(--bg-tertiary); color: var(--text-primary); }
-.savedViewActive {
-  background: var(--accent-detect-bg);
+.savedView:hover { background: var(--bg-hover); color: var(--text-primary); }
+.savedViewActive,
+.savedViewActive:hover {
+  background: var(--bg-active);
   color: var(--text-primary);
-  box-shadow: inset 2px 0 0 var(--accent-detect);
+  border-left-color: var(--accent);
 }
 
 .clearFacet {
@@ -110,10 +117,11 @@
 }
 
 .groupHeader {
-  font-family: var(--font-display);
-  font-size: var(--fs-sm);
-  letter-spacing: 0.04em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-secondary);
   background: var(--bg-secondary);
   padding: 7px var(--sp-4);
@@ -124,18 +132,18 @@
 
 /* ---------- rich row cells ---------- */
 .ruleCell { display: flex; flex-direction: column; gap: 3px; min-width: 200px; }
-.ruleTitle { color: var(--text-primary); font-weight: 550; }
+.ruleTitle { color: var(--text-primary); font-weight: 500; }
 .ruleMeta {
   display: flex;
   gap: var(--sp-3);
   align-items: center;
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   color: var(--text-muted);
   flex-wrap: wrap;
 }
 .fmt {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
   padding: 1px 6px;
   border-radius: var(--r-sm);
@@ -146,11 +154,11 @@
 }
 
 .source { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-base); }
-.sourceRepo { color: var(--text-primary); font-family: var(--font-display); font-size: var(--fs-sm); }
+.sourceRepo { color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-sm); }
 .sourceAuthor { color: var(--text-muted); font-size: var(--fs-sm); }
-.authoredLocal { color: var(--accent-detect); font-family: var(--font-display); font-size: var(--fs-sm); }
+.authoredLocal { color: var(--accent-detect); font-family: var(--font-ui); font-size: var(--fs-sm); }
 .license {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-2xs);
   color: var(--text-muted);
   border: 1px solid var(--border);
@@ -161,7 +169,7 @@
 
 .attck { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 .tech {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
   padding: 1px 5px;
   border-radius: var(--r-sm);
@@ -173,7 +181,7 @@
 .techMore { background: none; color: var(--text-muted); border-color: var(--border); }
 
 .telemetry {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   color: var(--text-secondary);
   display: flex;
@@ -192,7 +200,7 @@
 }
 
 .ds {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   padding: 1px 5px;
   border-radius: var(--r-sm);
@@ -215,7 +223,7 @@
   border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
 }
 
-.added { font-family: var(--font-display); font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.added { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .addedNew { color: var(--accent-detect); }
 
 @media (max-width: 860px) {
@@ -283,7 +291,9 @@
 .source { gap: 3px; }
 .sourceRepo { font-size: var(--fs-base); }
 .repoName { max-width: 150px; }
-.sourceAuthor { display: inline-flex; align-items: center; gap: 0; }
+.sourceAuthor { display: inline-flex; align-items: center; gap: 0; min-width: 0; max-width: 100%; }
+/* One line, cut with an ellipsis: the cell's break-word rule would otherwise split a surname mid-word. The full name is in the title. */
+.authorName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .license { margin-left: 6px; }
 .added { white-space: nowrap; font-size: var(--fs-sm); }
 

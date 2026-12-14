@@ -1,9 +1,8 @@
-import { useNavigate } from "react-router-dom";
 import { usePlaybookDrift } from "@/hooks/useWidgetBoardData";
-import { useIntelStore } from "@/stores/intelStore";
 import { WidgetListSkeleton } from "@/components/Skeleton";
 import { Chip } from "@/components/primitives";
 import styles from "./widgets.module.css";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 
 interface Props {
   config: Record<string, unknown>;
@@ -13,8 +12,7 @@ export default function PlaybookDriftWidget({ config }: Props) {
   const date_from = config.date_from as string | undefined;
   const date_to = config.date_to as string | undefined;
   const { data, isLoading } = usePlaybookDrift({ date_from, date_to });
-  const navigate = useNavigate();
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  const openEntityPanel = useOpenEntity();
 
   if (isLoading) return <WidgetListSkeleton />;
   if (!data || data.items.length === 0) {
@@ -36,8 +34,7 @@ export default function PlaybookDriftWidget({ config }: Props) {
                 className={styles.boardPrimary}
                 style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 600 }}
                 onClick={() => {
-                  selectEntity("threat_actor", actor.actor_id, actor.actor_name);
-                  navigate("/workbench/explore");
+                  openEntityPanel("threat_actor", actor.actor_id, actor.actor_name);
                 }}
               >
                 {actor.actor_name}
@@ -52,7 +49,7 @@ export default function PlaybookDriftWidget({ config }: Props) {
                   tone="toned"
                   tint="var(--accent)"
                   title={`${add.report_count} report${add.report_count === 1 ? "" : "s"} in this window`}
-                  onClick={() => navigate(`/workbench/ttp/${add.ttp_id}`)}
+                  onClick={() => openEntityPanel("ttp", add.ttp_id, add.technique_id ?? undefined)}
                 >
                   + {add.technique_id ?? "?"}
                   {add.technique_name ? ` · ${add.technique_name}` : ""}

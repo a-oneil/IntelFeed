@@ -1,18 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  IconBell,
-  IconChartBar,
-  IconClipboardList,
-  IconPlug,
-  IconSearch,
-  IconShieldCheck,
-  IconSparkles,
-  type TablerIcon,
-} from "@tabler/icons-react";
+import { IconArrowRight, IconBell, IconChartBar, IconChevronRight, IconClipboardList, IconPlug, IconSearch, IconShieldCheck, IconSparkles, IconX, type TablerIcon } from "@tabler/icons-react";
 import api from "@/api/client";
 import styles from "./TemplateGallery.module.css";
 
+import { Hint } from "@/components/primitives";
 interface TemplateAction {
   type: string;
   config: Record<string, unknown>;
@@ -54,7 +46,7 @@ const CATEGORY_ICONS: Record<string, TablerIcon> = {
 
 function CategoryIcon({ category }: { category: string }) {
   const Icon = CATEGORY_ICONS[category];
-  return Icon ? <Icon size="1em" stroke={1.75} aria-hidden /> : null;
+  return Icon ? <Icon size={16} stroke={1.75} aria-hidden /> : null;
 }
 
 function formatTrigger(trigger: string): string {
@@ -170,7 +162,7 @@ export function TemplateGallery({ onClose, onUseTemplate }: Props) {
         >
           {isExpanded ? "Hide details" : "Show details"}
           <span className={styles.detailsArrow} data-expanded={isExpanded}>
-            &#9656;
+            <IconChevronRight size={14} stroke={1.75} aria-hidden />
           </span>
         </button>
 
@@ -218,7 +210,7 @@ export function TemplateGallery({ onClose, onUseTemplate }: Props) {
 
         <div className={styles.cardFooter}>
           <span className={styles.useHint}>
-            {isUsing ? "Opening…" : "Open in builder →"}
+            {isUsing ? "Opening…" : <>Open in builder <IconArrowRight size={12} stroke={2} aria-hidden /></>}
           </span>
         </div>
       </div>
@@ -234,9 +226,9 @@ export function TemplateGallery({ onClose, onUseTemplate }: Props) {
             {filtered.length} template{filtered.length !== 1 ? "s" : ""}
           </span>
         </div>
-        <button onClick={onClose} className={styles.closeBtn}>
-          &times;
-        </button>
+        <Hint title="Close"><button aria-label="Close" onClick={onClose} className={styles.closeBtn}>
+          <IconX size={16} stroke={1.75} aria-hidden />
+        </button></Hint>
       </div>
 
       <div className={styles.filters}>

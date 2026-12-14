@@ -10,6 +10,8 @@
   display: flex;
   flex: 1;
   overflow: hidden;
+  /* The expanded app side panel (AppSidePanel) is positioned against this row. */
+  position: relative;
 }
 
 .sidebar {
@@ -92,3 +94,4 @@
     height: calc(100dvh - 64px);
   }
 }
+

@@ -89,3 +89,17 @@ export function formatShortDateTime(input: DateInput, fallback = ""): string {
   if (isNaN(date.getTime())) return typeof input === "string" ? input : fallback;
   return date.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
+
+/** A short age for one-line rows ("5m", "3h", "2d", "6w", "2y"), whatever the date_format preference. Pair it with the full formatDate() in a title. */
+export function formatAge(input: DateInput, fallback = ""): string {
+  if (!input) return fallback;
+  const date = input instanceof Date ? input : new Date(input);
+  if (isNaN(date.getTime())) return fallback;
+  const diff = Date.now() - date.getTime();
+  if (diff < 60000) return "now";
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}m`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h`;
+  if (diff < 14 * 86400000) return `${Math.floor(diff / 86400000)}d`;
+  if (diff < 365 * 86400000) return `${Math.floor(diff / (7 * 86400000))}w`;
+  return `${Math.floor(diff / (365 * 86400000))}y`;
+}

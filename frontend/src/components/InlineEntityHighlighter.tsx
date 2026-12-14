@@ -1,8 +1,8 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import { EntityPopover } from "./EntityPopover";
+import { useOpenEntity } from "@/components/sidePanel/entityOpen";
 import { ENTITY_COLOR_MAP } from "@/utils/entityTheme";
-import { useIntelStore, type EntityType } from "@/stores/intelStore";
+import type { EntityType } from "@/stores/intelStore";
 import styles from "./InlineEntityHighlighter.module.css";
 
 /** Generic metadata attached to a highlighted entity so the popover can show a description plus a few key facts while reading, without a follow-up fetch. Populated for every entity type except CVE and TTP, which use the richer `cveMeta` / `ttpMeta`. */
@@ -73,6 +73,8 @@ interface InlineEntityHighlighterProps {
   disableNavigation?: boolean;
   /** Entry this content belongs to — lets the popover offer "report false positive". */
   entryId?: string;
+  /** Which mentions carry an underline: the first of each entity (repeats underline on hover), every one, or none (hover only). Default "all". */
+  underline?: "first" | "all" | "off";
 }
 
 function escapeRegExp(s: string): string {
@@ -91,8 +93,8 @@ export function InlineEntityHighlighter({
   enabled,
   disableNavigation,
   entryId,
+  underline = "all",
 }: InlineEntityHighlighterProps) {
-  const navigate = useNavigate();
   const [popover, setPopover] = useState<{
     entity: HighlightEntity;
     x: number;
@@ -237,6 +239,9 @@ export function InlineEntityHighlighter({
       entityMap.set(e.value.toLowerCase(), e);
     }
 
+    // Each entity's first mention in document order is marked, so "first" mode can drop the underline from the repeats with CSS alone (an alias counts as the same entity).
+    const seenEntityIds = new Set<string>();
+
     // Walk text nodes
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const textNodes: Text[] = [];
@@ -283,6 +288,9 @@ export function InlineEntityHighlighter({
         if (entity?.type === "observable") span.classList.add(styles.entityMono);
         span.dataset.entityId = entity?.id || "";
         span.dataset.entityType = entity?.type || "";
+        const mentionKey = entity?.id || match[0].toLowerCase();
+        span.dataset.mention = seenEntityIds.has(mentionKey) ? "repeat" : "first";
+        seenEntityIds.add(mentionKey);
         span.style.borderBottomColor = ENTITY_COLOR_MAP[entity?.type || "cve"];
         span.textContent = match[0];
         fragment.appendChild(span);
@@ -302,6 +310,16 @@ export function InlineEntityHighlighter({
 
   }, [containerRef, entities, enabled, domVersion]);
 
+  // The underline mode lives on the container as an attribute, so switching it restyles the existing highlights without re-walking the text.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    el.dataset.entityUnderline = underline;
+    return () => {
+      delete el.dataset.entityUnderline;
+    };
+  }, [containerRef, underline]);
+
   // Attach click + hover handlers separately so they survive re-renders even when the highlight effect returns early (highlights already present).
   useEffect(() => {
     const el = containerRef.current;
@@ -317,19 +335,16 @@ export function InlineEntityHighlighter({
     };
   }, [containerRef, enabled, handleEntityClick, handleEntityMouseOver, handleEntityMouseOut]);
 
-  const selectEntity = useIntelStore((s) => s.selectEntity);
+  // The hover card's Profile button opens the profile in a side panel (the reader's own Intel tab when inside an article); ⌘/Ctrl-click opens the full page in a new tab.
+  const openEntity = useOpenEntity();
 
   const handleNavigate = useCallback(
-    (entity: HighlightEntity) => {
+    (entity: HighlightEntity, e?: React.MouseEvent) => {
       setPopover(null);
       if (disableNavigation) return;
-      const entityTypes = ["cve", "cwe", "ttp", "threat_actor", "malware", "country", "vendor", "product", "tool", "mitigation", "observable"];
-      if (entityTypes.includes(entity.type)) {
-        selectEntity(entity.type as EntityType, entity.id, entity.value);
-        navigate("/workbench/explore");
-      }
+      openEntity(entity.type as EntityType, entity.id, entity.name || entity.value, e);
     },
-    [navigate, selectEntity, disableNavigation],
+    [openEntity, disableNavigation],
   );
 
   return (
@@ -340,7 +355,7 @@ export function InlineEntityHighlighter({
           x={popover.x}
           y={popover.y}
           onClose={() => setPopover(null)}
-          onNavigate={() => handleNavigate(popover.entity)}
+          onNavigate={(e) => handleNavigate(popover.entity, e)}
           readOnly={disableNavigation}
           entryId={entryId}
         />

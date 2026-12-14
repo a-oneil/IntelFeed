@@ -20,7 +20,7 @@
 
 .name {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--text-primary);
@@ -29,7 +29,7 @@
 .kind {
   font-size: var(--fs-xs);
   font-weight: 700;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--accent-intel);
   border: 1px solid color-mix(in srgb, var(--accent-intel) 40%, transparent);

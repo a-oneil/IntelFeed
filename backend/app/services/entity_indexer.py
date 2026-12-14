@@ -29,6 +29,7 @@ def _cve_to_doc(cve: CVE) -> dict:
     return {
         "id": str(cve.id),
         "cve_id": cve.cve_id,
+        "aliases": cve.aliases or [],
         "description": (cve.description or "")[:5000],
         "severity": cve.severity or "",
         "first_seen_at": cve.first_seen_at.isoformat() if cve.first_seen_at else "",

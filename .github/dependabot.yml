@@ -80,7 +80,6 @@ updates:
       - /backend
       - /frontend
       - /db
-      - /piper
     schedule:
       interval: weekly
       day: monday

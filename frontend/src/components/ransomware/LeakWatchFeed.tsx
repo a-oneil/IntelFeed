@@ -1,9 +1,11 @@
+import { IconCaretDownFilled, IconCaretUpFilled, IconCornerDownRight, IconExternalLink, IconX } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import { useDeleteWatch, useUpsertWatch } from "@/hooks/useWatchlist";
 import { type Disclosure, type RansomwareStats, useDisclosures } from "@/hooks/useRansomware";
 import { Chip } from "@/components/primitives/Chip";
+import { Select, Hint } from "@/components/primitives";
 import { ransomwareGroupColor } from "@/utils/ransomwareColors";
 
 import { ALL_TIME_DAYS, type LeakFilters, toDisclosureFilters } from "./leakFilters";
@@ -38,17 +40,18 @@ function WatchStar({ victimId, name, watched }: { victimId: string; name: string
     qc.invalidateQueries({ queryKey: ["ransomware"] });
   };
   return (
-    <button
-      className={watched ? styles.starOn : styles.star}
-      onClick={toggle}
-      disabled={busy}
-      title={watched ? `Unwatch ${name}` : `Watch ${name}`}
-      aria-label={watched ? "Unwatch organization" : "Watch organization"}
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill={watched ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
-        <path d="m12 2 3 6.5 7 .8-5 4.8 1.3 7L12 18l-6.6 3.1 1.3-7-5-4.8 7-.8Z" />
-      </svg>
-    </button>
+    <Hint title={watched ? `Unwatch ${name}` : `Watch ${name}`}>
+      <button
+        className={watched ? styles.starOn : styles.star}
+        onClick={toggle}
+        disabled={busy}
+        aria-label={watched ? "Unwatch organization" : "Watch organization"}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill={watched ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
+          <path d="m12 2 3 6.5 7 .8-5 4.8 1.3 7L12 18l-6.6 3.1 1.3-7-5-4.8 7-.8Z" />
+        </svg>
+      </button>
+    </Hint>
   );
 }
 
@@ -107,7 +110,7 @@ export function LeakWatchFeed({
             <b>{alert.group_name ?? "an unattributed group"}</b>&apos;s leak site <b>{rel(alert.posted_at)}</b>.
           </div>
           <button className={styles.alertX} onClick={() => setAlertDismissed(true)} aria-label="Dismiss">
-            ✕
+            <IconX size={14} stroke={1.75} aria-hidden />
           </button>
         </div>
       )}
@@ -119,7 +122,7 @@ export function LeakWatchFeed({
             <div className={styles.sv}>{stat.victims.toLocaleString()}</div>
             <div className={styles.ssub}>
               <span className={stat.victims_wow >= 0 ? styles.up : styles.dn}>
-                {stat.victims_wow >= 0 ? "▲" : "▼"} {Math.abs(stat.victims_wow)}%
+                {stat.victims_wow >= 0 ? <IconCaretUpFilled size={14} aria-hidden /> : <IconCaretDownFilled size={14} aria-hidden />} {Math.abs(stat.victims_wow)}%
               </span>{" "}
               vs prior
             </div>
@@ -149,11 +152,11 @@ export function LeakWatchFeed({
             </span>
             <span className={styles.sortWrap}>
               Sort
-              <select value={sort} onChange={(e) => onChange({ sort: e.target.value as LeakFilters["sort"] })}>
+              <Select variant="ghost" aria-label="Sort" value={sort} onChange={(v) => onChange({ sort: v as LeakFilters["sort"] })}>
                 <option value="recent">Newest first</option>
                 <option value="group">By group</option>
                 <option value="sector">By sector</option>
-              </select>
+              </Select>
             </span>
           </div>
 
@@ -276,12 +279,12 @@ function Row({
                       onPivotGroup(d.group_id as string, d.group_name ?? undefined);
                     }}
                   >
-                    ↳ Pivot to {d.group_name} profile
+                    <IconCornerDownRight size={12} stroke={2} aria-hidden /> Pivot to {d.group_name} profile
                   </button>
                 )}
                 {d.leak_site_url && (
                   <a className={styles.actBtn} href={d.leak_site_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
-                    ⤓ Leak site post
+                    <IconExternalLink size={12} stroke={2} aria-hidden /> Leak site post
                   </a>
                 )}
               </div>

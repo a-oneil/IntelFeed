@@ -36,10 +36,10 @@
   display: flex;
   align-items: baseline;
   gap: 9px;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.1em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--accent);
 }
@@ -51,7 +51,7 @@
   font-variant-numeric: tabular-nums;
 }
 .close {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   padding: 4px 9px;
   border-radius: var(--r-sm, 5px);
@@ -83,10 +83,10 @@
   gap: 8px;
   margin: 0;
   padding: 10px 14px 5px;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-secondary);
 }
@@ -123,10 +123,11 @@
 .railSkipped:hover { background: transparent; color: var(--text-muted); }
 .railWhy {
   margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.04em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  font-weight: 600;
   color: var(--text-muted);
   border: 1px solid var(--border);
   padding: 1px 5px;
@@ -145,7 +146,7 @@
 .logo { width: 52px; height: 52px; }
 
 .stepTitle {
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   font-size: var(--fs-lg);
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -174,7 +175,7 @@
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .chip {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   padding: 3px 8px;
   border-radius: var(--r-sm, 5px);
@@ -298,14 +299,14 @@
   font-weight: 600;
   color: var(--text-primary);
 }
-.cardMeta { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 500; color: var(--text-secondary); }
+.cardMeta { font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 500; color: var(--text-secondary); }
 .cardDesc { font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.45; }
 .cardWarn { font-size: var(--fs-xs); color: var(--warning); line-height: 1.45; }
 .badge {
-  font-family: var(--font-mono);
-  font-size: 9px;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
   font-weight: 700;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   padding: 2px 6px;
   border-radius: var(--r-sm, 4px);
@@ -362,9 +363,9 @@
 /* ------------------------------------------------------------ keyboard --- */
 .keyGroups { display: grid; gap: 14px; }
 .keySection {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
   margin: 0 0 6px;
@@ -398,7 +399,7 @@
 }
 .actions { margin-left: auto; display: flex; gap: 8px; }
 .btn {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   font-weight: 600;
   padding: 7px 15px;

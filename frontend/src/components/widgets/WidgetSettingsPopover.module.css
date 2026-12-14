@@ -17,10 +17,11 @@
 
 .label {
   display: block;
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   margin-bottom: 4px;
 }

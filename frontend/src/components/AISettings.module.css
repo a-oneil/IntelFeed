@@ -54,7 +54,7 @@
 
 .sectionHeader h3 {
   margin: 0;
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
@@ -138,8 +138,11 @@
   margin-bottom: var(--sp-5);
 }
 
+.addForm [data-select] {
+  font-size: var(--fs-md);
+}
+
 .addForm input,
-.addForm select,
 .addForm textarea {
   padding: var(--sp-3) var(--sp-4);
   font-size: var(--fs-md);
@@ -152,7 +155,6 @@
 }
 
 .addForm input:focus,
-.addForm select:focus,
 .addForm textarea:focus {
   border-color: var(--accent);
 }
@@ -356,16 +358,17 @@
 
 /* Chip supplies the box; the 12px font size, the darker background and the uppercase text are set here. The class is doubled so it outranks the properties Chip sets itself. */
 .providerType.providerType {
-  font-size: var(--fs-base);
+  font-size: var(--fs-xs);
   background: var(--bg-primary);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
 
 .providerUrl {
   font-size: var(--fs-base);
   color: var(--text-muted);
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
 }
 
 .modelCount {
@@ -416,7 +419,7 @@
   font-size: var(--fs-sm);
   color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.04em;
   font-weight: 600;
 }
 
@@ -449,7 +452,7 @@
   }
 
   .addForm input,
-  .addForm select,
+  .addForm [data-select],
   .addForm textarea {
     min-height: 44px;
     font-size: var(--fs-lg);
@@ -505,8 +508,12 @@
   padding: var(--sp-2) var(--sp-3);
 }
 
-.configTable input,
-.configTable select {
+.configTable [data-select] {
+  width: 100%;
+  max-width: 9rem;
+}
+
+.configTable input {
   width: 100%;
   max-width: 9rem;
   padding: 0.3rem var(--sp-3);
@@ -518,7 +525,7 @@
 }
 
 .configModelName {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: var(--fs-md);
   color: var(--text-primary);
   white-space: nowrap;
@@ -551,7 +558,7 @@
 }
 
 .serverTuning code {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   background: var(--bg-primary);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);

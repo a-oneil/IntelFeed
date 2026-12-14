@@ -231,7 +231,7 @@ describe("PromptWorkspace", () => {
   it("opens the create pane from + New", async () => {
     const user = userEvent.setup();
     renderWorkspace();
-    await user.click(screen.getByText("+ New"));
+    await user.click(screen.getByText("New"));
     expect(screen.getByText("New custom task")).toBeDefined();
     expect(screen.getByPlaceholderText("e.g. my_custom_analysis")).toBeDefined();
   });

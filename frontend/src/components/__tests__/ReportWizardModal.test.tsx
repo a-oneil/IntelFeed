@@ -308,7 +308,7 @@ describe("ReportWizardModal", () => {
     });
     render(<ReportWizardModal />);
 
-    await user.click(screen.getByText("×"));
+    await user.click(screen.getByRole("button", { name: "Close" }));
     expect(mockCloseWizard).toHaveBeenCalled();
   });
 });

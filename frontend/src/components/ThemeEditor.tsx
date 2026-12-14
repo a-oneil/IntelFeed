@@ -1,8 +1,10 @@
+import { IconX } from "@tabler/icons-react";
 import { useState, useMemo } from "react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import type { Theme } from "@/api/types";
 import styles from "./ThemeEditor.module.css";
 
+import { Hint } from "@/components/primitives";
 interface Props {
   theme?: Theme;
   onSave: (name: string, vars: Record<string, string>) => void;
@@ -152,9 +154,9 @@ export default function ThemeEditor({ theme, onSave, onClose }: Props) {
       <div className={styles.modal} onClick={(e) => e.stopPropagation()} ref={trapRef} role="dialog" aria-modal="true" aria-label={theme ? "Edit theme" : "Create theme"}>
         <div className={styles.header}>
           <h2>{theme ? "Edit Theme" : "Create Theme"}</h2>
-          <button onClick={onClose} className={styles.closeBtn} aria-label="Close">
-            &times;
-          </button>
+          <Hint title="Close"><button onClick={onClose} className={styles.closeBtn} aria-label="Close">
+            <IconX size={16} stroke={1.75} aria-hidden />
+          </button></Hint>
         </div>
 
         <div className={styles.body}>

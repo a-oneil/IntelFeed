@@ -13,7 +13,7 @@
 }
 .axis {
   font-size: var(--fs-xs);
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   fill: var(--text-muted);
 }
 .avg {
@@ -43,7 +43,7 @@
   z-index: 8;
   background: var(--text-primary);
   color: var(--bg-primary);
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-ui);
   font-size: var(--fs-sm);
   padding: 6px 9px;
   border-radius: var(--r-md);

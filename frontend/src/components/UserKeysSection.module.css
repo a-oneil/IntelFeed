@@ -49,10 +49,10 @@
   text-align: left;
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
   padding: 4px var(--sp-2);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .table td {

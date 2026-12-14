@@ -307,7 +307,7 @@ def evict_image_cache():
 
 @celery_app.task(name="app.workers.maintenance.evict_tts_cache", soft_time_limit=300, time_limit=360)
 def evict_tts_cache():
-    """Bound the server-side read-aloud (Piper) audio cache.
+    """Bound the server-side read-aloud audio cache.
 
     TTL first (drop audio not accessed within tts_cache_ttl_days), then an LRU
     size cap (delete oldest-accessed until under tts_cache_max_bytes). Disk is the

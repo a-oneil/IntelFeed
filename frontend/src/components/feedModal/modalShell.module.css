@@ -79,10 +79,10 @@
 
 .typeChip {
   flex-shrink: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--accent-feeds);
   background: var(--accent-feeds-bg);
@@ -93,10 +93,10 @@
 
 .pausedChip {
   flex-shrink: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--warning);
   background: color-mix(in srgb, var(--warning) 12%, transparent);

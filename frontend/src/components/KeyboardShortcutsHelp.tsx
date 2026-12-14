@@ -1,30 +1,33 @@
+import { IconX } from "@tabler/icons-react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useIsVisitor } from "@/stores/authStore";
 import styles from "./KeyboardShortcutsHelp.module.css";
 
+import { Hint } from "@/components/primitives";
 interface KeyboardShortcutsHelpProps {
   onClose: () => void;
 }
 
 const SHORTCUTS = [
   { section: "Navigation", items: [
-    { key: "j / \u2193", action: "Next entry" },
-    { key: "k / \u2191", action: "Previous entry" },
+    { key: "j / \u2193", action: "Next article or story" },
+    { key: "k / \u2191", action: "Previous article or story" },
     { key: "o / Enter", action: "Open original article" },
   ]},
   { section: "Actions", items: [
-    { key: "s", action: "Star / unstar entry" },
-    { key: "b", action: "Bookmark / unbookmark entry" },
+    { key: "s", action: "Star / unstar" },
+    { key: "b", action: "Bookmark / unbookmark" },
     { key: "m", action: "Toggle read / unread" },
     { key: "Shift+M", action: "Mark all above as read" },
-    { key: "t", action: "Add tag to current entry" },
+    { key: "x", action: "Select / deselect for bulk actions" },
+    { key: "t", action: "Toggle tags panel" },
     { key: "e", action: "Export current entry as markdown" },
   ]},
   { section: "Panels", items: [
     { key: "w", action: "Toggle intel panel" },
     { key: "a", action: "Toggle AI panel" },
     { key: "n", action: "Toggle notes panel" },
-    { key: "Ctrl+K / \u2318+K", action: "Command palette" },
+    { key: "Ctrl+K / \u2318+K", action: "Commands (or type > in search)" },
     { key: "/", action: "Open search" },
     { key: "Escape", action: "Close reader / search / panel" },
     { key: "?", action: "Show this help" },
@@ -37,7 +40,7 @@ const SHORTCUTS = [
   ]},
 ];
 
-/** The keys a visitor can use: moving through articles and the intel panel. Read state, stars, tags, export, AI, notes, search and the palette are signed-in only. */
+/** The keys a visitor can use: moving through articles and the intel panel. Read state, stars, tags, export, AI, notes, bulk selection, search and commands are signed-in only. */
 const VISITOR_KEYS = new Set(["j / \u2193", "k / \u2191", "o / Enter", "w", "Escape", "?"]);
 const VISITOR_SHORTCUTS = SHORTCUTS.map((section) => ({
   ...section,
@@ -53,7 +56,7 @@ export function KeyboardShortcutsHelp({ onClose }: KeyboardShortcutsHelpProps) {
       <div className={styles.modal} onClick={(e) => e.stopPropagation()} ref={trapRef} role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
         <div className={styles.header}>
           <h2>Keyboard Shortcuts</h2>
-          <button className={styles.closeBtn} onClick={onClose} aria-label="Close">&times;</button>
+          <Hint title="Close"><button className={styles.closeBtn} onClick={onClose} aria-label="Close"><IconX size={16} stroke={1.75} aria-hidden /></button></Hint>
         </div>
         <div className={styles.body}>
           {shortcuts.map((section) => (

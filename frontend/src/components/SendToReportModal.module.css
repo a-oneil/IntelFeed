@@ -49,10 +49,11 @@
 }
 
 .groupLabel {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-secondary);
   padding: var(--sp-2) var(--sp-3);
 }

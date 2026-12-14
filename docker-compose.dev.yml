@@ -81,24 +81,6 @@ services:
       retries: 5
       start_period: 120s
 
-  piper:
-    restart: unless-stopped
-    build:
-      context: ./piper
-      dockerfile: Dockerfile
-    ports:
-      - "${PIPER_PORT:-5060}:5000"
-    environment:
-      - PIPER_VOICE=${PIPER_VOICE:-en_US-lessac-medium}
-    volumes:
-      - piper_voices:/voices
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:5000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 90s
-
   api:
     restart: unless-stopped
     build:
@@ -306,4 +288,3 @@ volumes:
   telegram_media:
   libretranslate_models:
   tts_media:
-  piper_voices:

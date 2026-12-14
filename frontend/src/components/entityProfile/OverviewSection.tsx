@@ -3,6 +3,7 @@
  *
  * Which rows are open is the analyst's choice, remembered per entity type in uiStore; the Brief / Everything switch in the tab bar opens them all at once.
  */
+import { IconChevronRight } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { Segmented } from "@/components/primitives";
 import { useUIStore } from "@/stores/uiStore";
@@ -42,13 +43,7 @@ export function OverviewSection({
           aria-controls={bodyId}
           onClick={onToggle}
         >
-          <svg
-            className={`${styles.overviewRowCaret} ${open ? styles.overviewRowCaretOpen : ""}`}
-            viewBox="0 0 16 16"
-            aria-hidden="true"
-          >
-            <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <IconChevronRight stroke={1.75} className={`${styles.overviewRowCaret} ${open ? styles.overviewRowCaretOpen : ""}`} aria-hidden />
           <span id={nameId} className={styles.overviewRowName}>
             {title}
             {count != null && count !== "" && <span className={styles.overviewRowCount}>{count}</span>}
@@ -67,8 +62,8 @@ export function OverviewSection({
 }
 
 const DENSITY_OPTIONS = [
-  { value: "brief" as const, label: "Brief", title: "Only the sections you keep open" },
-  { value: "everything" as const, label: "Everything", title: "Every section open" },
+  { value: "brief" as const, label: "Brief", title: "Brief", hint: { body: "Only the sections you keep open." } },
+  { value: "everything" as const, label: "Everything", title: "Everything", hint: { body: "Every section open." } },
 ];
 
 /** The tab bar's switch for how much of the Overview is open. */

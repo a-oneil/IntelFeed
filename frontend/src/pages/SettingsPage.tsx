@@ -1,12 +1,23 @@
+import { IconBook, IconChevronRight } from "@tabler/icons-react";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "@/stores/authStore";
-import { useUIStore, type ReaderFontSize, type ReaderLineHeight, type ReaderMaxWidth, type ReadAloudEngine } from "@/stores/uiStore";
+import { useUIStore, type ReadAloudEngine, type ReaderEntityUnderline } from "@/stores/uiStore";
 import { useAppSidebarAutoCollapse } from "@/hooks/useAppSidebarAutoCollapse";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useUpdateProfile, useChangePassword } from "@/hooks/useAuth";
 import { QUERY_LANGUAGES } from "@/utils/queryLanguage";
-import { readingPrefs, type ReadingPrefs } from "@/hooks/useReadingPrefs";
+import {
+  READING_DEFAULTS,
+  readingPrefs,
+  saveReadingPrefs,
+  useReadingPrefs,
+  type ReaderFontSize,
+  type ReaderLineHeight,
+  type ReaderMaxWidth,
+  type ReadingPrefs,
+} from "@/hooks/useReadingPrefs";
+import { FONT_DEFAULTS, ROLE_FONTS, fontLabel, fontStack, type FontRole } from "@/utils/fonts";
 import { useSaveOnboardingProgress } from "@/hooks/useOnboarding";
 import { useExternalLinkSettings } from "@/hooks/useExternalLinkSettings";
 import { BUILT_IN_TRUSTED_DOMAINS, type ExternalLinkMode } from "@/utils/externalLinks";
@@ -20,6 +31,7 @@ import { ENGINE_ICON_PATH, ENGINE_ICON_VIEWBOX } from "@/components/EngineStatus
 import { TagManager } from "@/components/TagManager";
 import SystemSettings from "@/components/SystemSettings";
 import { TestEmailRow } from "@/components/TestEmailRow";
+import { TestVoiceRow } from "@/components/TestVoiceRow";
 import { EngineSection } from "@/components/engine/EngineSection";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import { FeedsImportPanel } from "@/components/FeedsImportPanel";
@@ -27,7 +39,7 @@ import { MyRadarCard } from "@/components/MyRadarCard";
 import { MyAISection } from "@/components/MyAISection";
 import type { JobRunRow } from "@/hooks/useEngine";
 import styles from "./SettingsPage.module.css";
-import { Chip, MobileNavSheet, RailToggle } from "@/components/primitives";
+import { Chip, MobileNavSheet, RailToggle, Select } from "@/components/primitives";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
 import { confirmDialog } from "@/utils/dialog";
@@ -63,7 +75,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
       { key: "account", keywords: ["password", "username", "profile", "security"],  label: "Account", icon: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" },
       { key: "appearance", keywords: ["theme", "dark mode", "light mode", "colors", "density", "font"],  label: "Appearance", icon: "M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0L12 2.69z" },
       { key: "myai", keywords: ["api key", "personal key", "own key", "byo", "openrouter", "ollama", "spend", "cap", "fallback", "routes"],  label: "My AI", icon: "M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1.07A7 7 0 0 1 14 23h-4a7 7 0 0 1-6.93-4H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2zM9 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm6 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z" },
-      { key: "reading", keywords: ["typography", "font size", "read aloud", "voice", "tts", "auto-read", "mark read", "view mode", "summaries", "translation"],  label: "Reading", icon: "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" },
+      { key: "reading", keywords: ["typography", "font", "underline", "highlight", "fonts", "typeface", "monospace", "serif", "font size", "read aloud", "voice", "tts", "auto-read", "mark read", "view mode", "summaries", "translation"],  label: "Reading", icon: "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" },
       { key: "tags", keywords: ["labels", "organize", "tag colors"],  label: "Tags", icon: "M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82zM7 7h.01" },
     ],
   },
@@ -170,10 +182,7 @@ export function SettingsPage() {
   const navFooter = (
       <div className={styles.navFooter}>
         <Link to="/documentation" className={styles.navFooterLink}>
-          <svg className={styles.navIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 7v14" />
-            <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
-          </svg>
+          <IconBook stroke={1.75} className={styles.navIcon} aria-hidden />
           <span>Documentation</span>
         </Link>
       </div>
@@ -382,7 +391,7 @@ function AccountSection() {
         <p className={styles.sectionDesc}>
           {canResumeTour
             ? "You closed the tour partway through. Pick it up where you left off, or start it again from the beginning."
-            : "Replay the setup and usage tour from the beginning. It covers the reading loop, the priority queue, entities and search. Admins also see what this instance still needs."}
+            : "Replay the setup and usage tour from the beginning. It covers the reading loop, the Priority sort, entities and search. Admins also see what this instance still needs."}
         </p>
         <div className={styles.cardActions}>
           {canResumeTour && (
@@ -517,14 +526,14 @@ function ReadingSection() {
               What a feed opens on. The list&apos;s Hide-read toggle changes it for this browser.
             </span>
           </div>
-          <select
+          <Select
             className={styles.select}
             value={prefs.default_view}
-            onChange={(e) => updateSetting("default_view", e.target.value)}
+            onChange={(v) => updateSetting("default_view", v)}
           >
             <option value="all">All entries</option>
             <option value="unread">Unread only</option>
-          </select>
+          </Select>
         </div>
 
         <div className={styles.settingRow}>
@@ -535,17 +544,17 @@ function ReadingSection() {
               formats, the copilot and detection summaries.
             </span>
           </div>
-          <select
+          <Select
             className={styles.select}
             value={prefs.query_language}
-            onChange={(e) => updateSetting("query_language", e.target.value)}
+            onChange={(v) => updateSetting("query_language", v)}
           >
             {QUERY_LANGUAGES.map((d) => (
               <option key={d.value} value={d.value}>
                 {d.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className={styles.settingRow}>
@@ -555,15 +564,15 @@ function ReadingSection() {
               Number of entries to load at a time.
             </span>
           </div>
-          <select
+          <Select
             className={styles.select}
             value={prefs.entries_per_page}
-            onChange={(e) => updateSetting("entries_per_page", Number(e.target.value))}
+            onChange={(v) => updateSetting("entries_per_page", Number(v))}
           >
             <option value={25}>25</option>
             <option value={50}>50</option>
             <option value={100}>100</option>
-          </select>
+          </Select>
         </div>
 
         <div className={styles.settingRow}>
@@ -573,14 +582,14 @@ function ReadingSection() {
               Order of the feed list on load. The list&apos;s sort menu changes it for this browser.
             </span>
           </div>
-          <select
+          <Select
             className={styles.select}
             value={prefs.default_sort}
-            onChange={(e) => updateSetting("default_sort", e.target.value)}
+            onChange={(v) => updateSetting("default_sort", v)}
           >
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
-          </select>
+          </Select>
         </div>
 
         <div className={styles.settingRow}>
@@ -590,15 +599,15 @@ function ReadingSection() {
               How timestamps are displayed throughout the app.
             </span>
           </div>
-          <select
+          <Select
             className={styles.select}
             value={prefs.date_format}
-            onChange={(e) => updateSetting("date_format", e.target.value)}
+            onChange={(v) => updateSetting("date_format", v)}
           >
             <option value="relative">Relative (2 hours ago)</option>
             <option value="absolute">Absolute (Mar 11, 2026)</option>
             <option value="both">Both</option>
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -677,6 +686,8 @@ function ReadingSection() {
 
       <ExternalLinksCard />
 
+      <FontSettings />
+
       <ReaderTypographySettings />
     </div>
   );
@@ -706,17 +717,17 @@ function ExternalLinksCard() {
             untrusted links, so they are the default scope.
           </span>
         </div>
-        <select
+        <Select
           className={styles.select}
           value={mode}
           disabled={saving}
           aria-label="Confirm before leaving IntelFeed"
-          onChange={(e) => run(() => setMode(e.target.value as ExternalLinkMode))}
+          onChange={(v) => run(() => setMode(v as ExternalLinkMode))}
         >
           <option value="article">Articles and summaries</option>
           <option value="all">All external links</option>
           <option value="off">Off</option>
-        </select>
+        </Select>
       </div>
 
       <div className={styles.settingRow}>
@@ -754,15 +765,104 @@ function ExternalLinksCard() {
   );
 }
 
+const FONT_ROLE_ROWS: { role: FontRole; key: "font_interface" | "font_heading" | "font_reader" | "font_mono"; label: string; hint: string; sample: string }[] = [
+  {
+    role: "interface",
+    key: "font_interface",
+    label: "Interface",
+    hint: "Lists, menus, buttons, forms and settings.",
+    sample: "Mark all as read · Add feed · Unread only",
+  },
+  {
+    role: "heading",
+    key: "font_heading",
+    label: "Headings",
+    hint: "Card and panel titles. Page titles and small labels use the interface font.",
+    sample: "Edge appliance exploitation",
+  },
+  {
+    role: "reader",
+    key: "font_reader",
+    label: "Article text",
+    hint: "The article body in the reader.",
+    sample: "The actor chained two flaws to gain a foothold on the VPN gateway.",
+  },
+  {
+    role: "mono",
+    key: "font_mono",
+    label: "Data and code",
+    hint: "IDs, hashes, URLs, counts, dates, queries and rules.",
+    sample: "CVE-2024-3400  T1190  9f86d081884c7d65",
+  },
+];
+
+function FontSettings() {
+  const prefs = useReadingPrefs();
+
+  const save = (patch: Partial<ReadingPrefs>) => {
+    saveReadingPrefs(patch).catch(() => toast.error("Couldn't save the font setting"));
+  };
+
+  return (
+    <div className={styles.card}>
+      <h3 className={styles.cardTitle}>Fonts</h3>
+
+      {FONT_ROLE_ROWS.map((row) => (
+        <div className={styles.settingRow} key={row.role}>
+          <div className={styles.settingInfo}>
+            <span className={styles.settingLabel}>{row.label}</span>
+            <span className={styles.settingHint}>{row.hint}</span>
+            <span className={styles.fontSample} style={{ fontFamily: fontStack(prefs[row.key]) }}>
+              {row.sample}
+            </span>
+          </div>
+          <Select
+            className={styles.select}
+            value={prefs[row.key]}
+            onChange={(v) => save({ [row.key]: v })}
+            aria-label={`${row.label} font`}
+          >
+            {ROLE_FONTS[row.role].map((id) => (
+              <option key={id} value={id}>
+                {fontLabel(id)}
+                {id === FONT_DEFAULTS[row.role] ? " (default)" : ""}
+              </option>
+            ))}
+          </Select>
+        </div>
+      ))}
+
+      <div className={styles.cardActions}>
+        <button
+          className={styles.btnSecondary}
+          onClick={() =>
+            save({
+              font_interface: READING_DEFAULTS.font_interface,
+              font_heading: READING_DEFAULTS.font_heading,
+              font_reader: READING_DEFAULTS.font_reader,
+              font_mono: READING_DEFAULTS.font_mono,
+            })
+          }
+        >
+          Reset fonts
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ReaderTypographySettings() {
-  const fontSize = useUIStore((s) => s.readerFontSize);
-  const lineHeight = useUIStore((s) => s.readerLineHeight);
-  const maxWidth = useUIStore((s) => s.readerMaxWidth);
-  const setFontSize = useUIStore((s) => s.setReaderFontSize);
-  const setLineHeight = useUIStore((s) => s.setReaderLineHeight);
-  const setMaxWidth = useUIStore((s) => s.setReaderMaxWidth);
+  const prefs = useReadingPrefs();
+  const highlightEntities = useUIStore((s) => s.readerHighlightEntities);
+  const setHighlightEntities = useUIStore((s) => s.setReaderHighlightEntities);
+  const entityUnderline = useUIStore((s) => s.readerEntityUnderline);
+  const setEntityUnderline = useUIStore((s) => s.setReaderEntityUnderline);
   const readAloudEngine = useUIStore((s) => s.readAloudEngine);
   const setReadAloudEngine = useUIStore((s) => s.setReadAloudEngine);
+
+  const save = (patch: Partial<ReadingPrefs>) => {
+    saveReadingPrefs(patch).catch(() => toast.error("Couldn't save the reader setting"));
+  };
 
   return (
     <div className={styles.card}>
@@ -775,10 +875,10 @@ function ReaderTypographySettings() {
             Text size in the article reader panel.
           </span>
         </div>
-        <select
+        <Select
           className={styles.select}
-          value={fontSize}
-          onChange={(e) => setFontSize(Number(e.target.value) as ReaderFontSize)}
+          value={prefs.reader_font_size}
+          onChange={(v) => save({ reader_font_size: Number(v) as ReaderFontSize })}
         >
           <option value={13}>13px (small)</option>
           <option value={14}>14px</option>
@@ -786,7 +886,7 @@ function ReaderTypographySettings() {
           <option value={16}>16px</option>
           <option value={18}>18px</option>
           <option value={20}>20px (large)</option>
-        </select>
+        </Select>
       </div>
 
       <div className={styles.settingRow}>
@@ -796,17 +896,17 @@ function ReaderTypographySettings() {
             Space between lines of text in articles.
           </span>
         </div>
-        <select
+        <Select
           className={styles.select}
-          value={lineHeight}
-          onChange={(e) => setLineHeight(Number(e.target.value) as ReaderLineHeight)}
+          value={prefs.reader_line_height}
+          onChange={(v) => save({ reader_line_height: Number(v) as ReaderLineHeight })}
         >
           <option value={1.4}>Tight (1.4)</option>
           <option value={1.6}>Normal (1.6)</option>
           <option value={1.7}>Relaxed (1.7, default)</option>
           <option value={1.8}>Loose (1.8)</option>
           <option value={2.0}>Double (2.0)</option>
-        </select>
+        </Select>
       </div>
 
       <div className={styles.settingRow}>
@@ -816,36 +916,91 @@ function ReaderTypographySettings() {
             Maximum width of article content for readability.
           </span>
         </div>
-        <select
+        <Select
           className={styles.select}
-          value={maxWidth}
-          onChange={(e) => setMaxWidth(Number(e.target.value) as ReaderMaxWidth)}
+          value={prefs.reader_max_width}
+          onChange={(v) => save({ reader_max_width: Number(v) as ReaderMaxWidth })}
         >
           <option value={600}>Narrow (600px)</option>
           <option value={720}>Medium (720px)</option>
           <option value={860}>Wide (860px)</option>
           <option value={1000}>Extra wide (1000px, default)</option>
           <option value={0}>Full width</option>
-        </select>
+        </Select>
       </div>
+
+      <div className={styles.settingRow}>
+        <div className={styles.settingInfo}>
+          <span className={styles.settingLabel}>Highlight entities</span>
+          <span className={styles.settingHint}>
+            Color known actors, malware, CVEs and other entities in article text.
+          </span>
+        </div>
+        <label className={styles.toggle}>
+          <input
+            type="checkbox"
+            checked={highlightEntities}
+            onChange={(e) => setHighlightEntities(e.target.checked)}
+          />
+          <span className={styles.toggleSlider} />
+        </label>
+      </div>
+
+      {highlightEntities && (
+        <div className={styles.settingRow}>
+          <div className={styles.settingInfo}>
+            <span className={styles.settingLabel}>Underline mentions</span>
+            <span className={styles.settingHint}>
+              Which highlighted mentions carry an underline. Hovering a mention shows its underline either way.
+            </span>
+          </div>
+          <Select
+            className={styles.select}
+            value={entityUnderline}
+            onChange={(v) => setEntityUnderline(v as ReaderEntityUnderline)}
+            aria-label="Underline mentions"
+          >
+            <option value="first">First mention of each entity (default)</option>
+            <option value="all">Every mention</option>
+            <option value="off">None</option>
+          </Select>
+        </div>
+      )}
 
       <div className={styles.settingRow}>
         <div className={styles.settingInfo}>
           <span className={styles.settingLabel}>Read-aloud voice</span>
           <span className={styles.settingHint}>
-            Natural voice synthesizes a consistent voice on the server (first play
-            takes a few seconds). Browser voice is instant and works offline, but
-            sounds different on each device.
+            Natural voice is made on the server and sounds the same on every device (first play
+            takes a few seconds). It needs an admin to set up read-aloud; until then the browser voice is used.
+            Browser voice is instant and works offline, but sounds different on each device.
           </span>
         </div>
-        <select
+        <Select
           className={styles.select}
           value={readAloudEngine}
-          onChange={(e) => setReadAloudEngine(e.target.value as ReadAloudEngine)}
+          onChange={(v) => setReadAloudEngine(v as ReadAloudEngine)}
         >
-          <option value="piper">Natural voice (server)</option>
+          <option value="server">Natural voice (server)</option>
           <option value="browser">Browser voice</option>
-        </select>
+        </Select>
+      </div>
+
+      <div className={styles.cardActions}>
+        <button
+          className={styles.btnSecondary}
+          onClick={() => {
+            save({
+              reader_font_size: READING_DEFAULTS.reader_font_size,
+              reader_line_height: READING_DEFAULTS.reader_line_height,
+              reader_max_width: READING_DEFAULTS.reader_max_width,
+            });
+            setHighlightEntities(true);
+            setEntityUnderline("first");
+          }}
+        >
+          Reset typography
+        </button>
       </div>
     </div>
   );
@@ -942,12 +1097,12 @@ function SystemSection() {
     <div className={styles.sectionContent}>
       <h2 className={styles.sectionTitle}>System</h2>
       <p className={styles.sectionDesc}>
-        Email, monitoring and search index maintenance.
+        Email, read-aloud, monitoring and search index maintenance.
       </p>
 
       <SystemSettings
-        filterGroups={["email", "monitoring"]}
-        renderAfterKey={{ smtp_max_per_hour: () => <TestEmailRow /> }}
+        filterGroups={["email", "read_aloud", "monitoring"]}
+        renderAfterKey={{ smtp_max_per_hour: () => <TestEmailRow />, gemini_tts_style: () => <TestVoiceRow /> }}
       />
 
       {isAdmin && (
@@ -1390,7 +1545,7 @@ function AutomationLogsPanel() {
                 onClick={() => toggleLogExpand(log.id)}
                 type="button"
               >
-                <span className={styles.alExpandIcon} data-expanded={isExpanded}>&#9656;</span>
+                <span className={styles.alExpandIcon} data-expanded={isExpanded}><IconChevronRight size={14} stroke={1.75} aria-hidden /></span>
                 <Chip
                   tone={AL_STATUS_TINT[log.status] ? "toned" : "default"}
                   tint={AL_STATUS_TINT[log.status]}
@@ -1604,17 +1759,18 @@ function LogsSection() {
               )}
             </div>
             <div className={styles.logToolbarRight}>
-              <select
+              <Select
                 className={styles.logSelect}
+                size="sm"
                 value={lineCount}
-                onChange={(e) => setLineCount(Number(e.target.value))}
+                onChange={(v) => setLineCount(Number(v))}
                 title="Number of lines to show"
               >
                 <option value={100}>100 lines</option>
                 <option value={500}>500 lines</option>
                 <option value={1000}>1,000 lines</option>
                 <option value={5000}>5,000 lines</option>
-              </select>
+              </Select>
               <label className={styles.logAutoRefresh} title="Refresh every 5 seconds">
                 <input
                   type="checkbox"
@@ -1816,7 +1972,7 @@ function UsersSection() {
                   {linkCopied ? "Copied!" : "Copy Invite Link"}
                 </button>
                 {linkCopied && (
-                  <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                  <span style={{ fontSize: "var(--fs-base)", color: "var(--text-muted)" }}>
                     Link copied to clipboard
                   </span>
                 )}
@@ -1853,15 +2009,16 @@ function UsersSection() {
                     />
                   </td>
                   <td>
-                    <select
+                    <Select
                       className={styles.selectSmall}
+                      size="sm"
                       value={editForm.role}
-                      onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
+                      onChange={(v) => setEditForm({ ...editForm, role: v })}
                       disabled={u.id === currentUser?.id}
                     >
                       <option value="user">user</option>
                       <option value="admin">admin</option>
-                    </select>
+                    </Select>
                   </td>
                   <td>
                     <label className={styles.toggle}>
@@ -1989,8 +2146,8 @@ function TelegramSection() {
       <div className={styles.card}>
         <h3 className={styles.cardTitle}>1. Create a Telegram API application</h3>
         <p className={styles.cardDesc}>
-          Visit <a href="https://my.telegram.org" target="_blank" rel="noopener noreferrer">my.telegram.org</a> →{" "}
-          <strong>API development tools</strong> → create an application. Save the
+          Sign in at <a href="https://my.telegram.org" target="_blank" rel="noopener noreferrer">my.telegram.org</a>, open{" "}
+          <strong>API development tools</strong> and create an application. Save the
           <code className={styles.inlineCode}>api_id</code> and{" "}
           <code className={styles.inlineCode}>api_hash</code>.
         </p>

@@ -1,3 +1,4 @@
+import { IconSparkles } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import Markdown, { type Components } from "react-markdown";
@@ -84,7 +85,7 @@ export function SharedCopilotPage() {
     return (
       <div style={page}>
         <div style={wrap}>
-          <h1 style={{ fontSize: 20 }}>Conversation not found</h1>
+          <h1 style={{ fontSize: "var(--fs-xl)" }}>Conversation not found</h1>
           <p style={{ color: "var(--text-muted, #999)" }}>
             This shared link is invalid or has been revoked.
           </p>
@@ -98,16 +99,17 @@ export function SharedCopilotPage() {
     <div style={wrap}>
       <div
         style={{
-          fontSize: 12,
-          letterSpacing: 1,
+          fontSize: "var(--fs-sm)",
+          fontWeight: 600,
+          letterSpacing: "0.04em",
           textTransform: "uppercase",
           color: "var(--accent, #f97316)",
           marginBottom: 6,
         }}
       >
-        ✦ IntelFeed Copilot
+        <IconSparkles size={12} stroke={2} aria-hidden /> IntelFeed Copilot
       </div>
-      <h1 style={{ fontSize: 22, margin: "0 0 24px" }}>
+      <h1 style={{ fontSize: "var(--fs-xl)", margin: "0 0 24px" }}>
         {data.title || "Shared conversation"}
       </h1>
       {data.messages.map((m, i) => (
@@ -125,9 +127,10 @@ export function SharedCopilotPage() {
         >
           <div
             style={{
-              fontSize: 11,
+              fontSize: "var(--fs-xs)",
+              fontWeight: 600,
               textTransform: "uppercase",
-              letterSpacing: 1,
+              letterSpacing: "0.06em",
               color: "var(--text-muted, #999)",
               marginBottom: 4,
             }}
@@ -143,7 +146,7 @@ export function SharedCopilotPage() {
           </div>
         </div>
       ))}
-      <p style={{ marginTop: 40, fontSize: 12, color: "var(--text-muted, #999)" }}>
+      <p style={{ marginTop: 40, fontSize: "var(--fs-base)", color: "var(--text-muted, #999)" }}>
         Read-only shared conversation · <a href="/">Open IntelFeed</a>
       </p>
     </div>

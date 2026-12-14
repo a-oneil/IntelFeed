@@ -99,9 +99,9 @@ async def subscribed_feed(db_session, test_user, test_feed):
     from app.services.feed_visibility import subscriptions_enabled
 
     if await subscriptions_enabled(db_session):
-        from app.models.feed import FeedSubscription
+        from app.models.user_feed_subscription import UserFeedSubscription
 
-        db_session.add(FeedSubscription(feed_id=test_feed.id, user_id=test_user.id))
+        db_session.add(UserFeedSubscription(feed_id=test_feed.id, user_id=test_user.id))
         await db_session.flush()
     return test_feed
 
@@ -192,7 +192,7 @@ class TestThreadFolding:
         assert titles(body) == ["Lone article", "Everyone covered it"]
         assert body["items"][1]["score"] == pytest.approx(5.0)
 
-    async def test_fully_read_thread_does_not_appear(
+    async def test_fully_read_thread_follows_the_read_filter(
         self, client, auth_headers, db_session, test_user, subscribed_feed
     ):
         members = [await make_entry(db_session, subscribed_feed, title="Beat", score=9.0)]
@@ -202,8 +202,13 @@ class TestThreadFolding:
         await db_session.commit()
 
         body = (await client.get("/api/entries/priority-queue", headers=auth_headers)).json()
-
         assert titles(body) == ["Still unread"]
+
+        # With read entries listed, the finished story is listed too, and its
+        # article stays folded under it rather than appearing alone.
+        body = (await client.get("/api/entries/priority-queue?unread_only=false", headers=auth_headers)).json()
+        assert kinds(body) == ["thread", "entry"]
+        assert titles(body) == ["Finished story", "Still unread"]
 
     async def test_thread_ranks_on_its_best_beat_not_an_echo(self, client, auth_headers, db_session, subscribed_feed):
         echo = await make_entry(db_session, subscribed_feed, title="Echo", score=9.0)
@@ -373,3 +378,115 @@ class TestPaging:
     async def test_rejects_a_malformed_cursor(self, client, auth_headers):
         resp = await client.get("/api/entries/priority-queue?cursor=not-base64", headers=auth_headers)
         assert resp.status_code == 400
+
+
+class TestDayGrouping:
+    """With ``tz`` the queue runs newest day first and ranks inside each day."""
+
+    async def test_newest_day_first_then_rank(self, client, auth_headers, db_session, subscribed_feed):
+        yesterday = NOW - timedelta(days=1)
+        await make_entry(db_session, subscribed_feed, title="Old loud", score=9.0, published=yesterday)
+        await make_entry(db_session, subscribed_feed, title="Old quiet", score=3.0, published=yesterday)
+        await make_entry(db_session, subscribed_feed, title="New quiet", score=2.0)
+        await make_entry(db_session, subscribed_feed, title="New loud", score=6.0)
+        await db_session.commit()
+
+        body = (await client.get("/api/entries/priority-queue?tz=UTC", headers=auth_headers)).json()
+        assert titles(body) == ["New loud", "New quiet", "Old loud", "Old quiet"]
+
+        # Without tz the queue stays one ranking.
+        body = (await client.get("/api/entries/priority-queue", headers=auth_headers)).json()
+        assert titles(body) == ["Old loud", "New loud", "Old quiet", "New quiet"]
+
+    async def test_thread_files_under_its_newest_article_day(self, client, auth_headers, db_session, subscribed_feed):
+        yesterday = NOW - timedelta(days=1)
+        await make_entry(db_session, subscribed_feed, title="Yesterday loud", score=9.0, published=yesterday)
+        await make_entry(db_session, subscribed_feed, title="Today loud", score=7.0)
+        members = [await make_entry(db_session, subscribed_feed, title="Beat", score=5.0)]
+        await make_thread(db_session, title="Today story", members=members, source_count=3)
+        await db_session.commit()
+
+        body = (await client.get("/api/entries/priority-queue?tz=UTC", headers=auth_headers)).json()
+        assert titles(body) == ["Today loud", "Today story", "Yesterday loud"]
+
+    async def test_pages_keep_day_order(self, client, auth_headers, db_session, subscribed_feed):
+        two_days = NOW - timedelta(days=2)
+        yesterday = NOW - timedelta(days=1)
+        await make_entry(db_session, subscribed_feed, title="D2", score=9.0, published=two_days)
+        await make_entry(db_session, subscribed_feed, title="D1 high", score=8.0, published=yesterday)
+        await make_entry(db_session, subscribed_feed, title="D1 low", score=3.0, published=yesterday)
+        await make_entry(db_session, subscribed_feed, title="D0", score=4.0)
+        await db_session.commit()
+
+        seen: list[str] = []
+        cursor = None
+        for _ in range(6):
+            url = "/api/entries/priority-queue?tz=UTC&limit=1" + (f"&cursor={cursor}" if cursor else "")
+            body = (await client.get(url, headers=auth_headers)).json()
+            seen += titles(body)
+            if not body["has_more"]:
+                break
+            cursor = body["next_cursor"]
+        assert seen == ["D0", "D1 high", "D1 low", "D2"]
+
+    async def test_unknown_time_zone_is_rejected(self, client, auth_headers):
+        resp = await client.get("/api/entries/priority-queue?tz=Not/AZone", headers=auth_headers)
+        assert resp.status_code == 400
+
+
+class TestMarkAllRead:
+    async def test_radar_only_clears_story_threads_and_leaves_the_rest(
+        self, client, auth_headers, db_session, subscribed_feed
+    ):
+        # A thread is listed whatever its members score, so "Mark all read" in the
+        # queue must clear its low-scoring members too, or the story stays put.
+        low_beat = await make_entry(db_session, subscribed_feed, title="Low beat", score=0.4)
+        high_beat = await make_entry(db_session, subscribed_feed, title="High beat", score=6.0)
+        await make_thread(db_session, title="Story", members=[low_beat, high_beat], source_count=2)
+        await make_entry(db_session, subscribed_feed, title="Surfaced", score=4.0)
+        noise = await make_entry(db_session, subscribed_feed, title="Noise", score=0.4)
+        await db_session.commit()
+
+        resp = await client.post("/api/entries/mark-all-read", json={"radar_only": True}, headers=auth_headers)
+        assert resp.status_code == 200
+        assert resp.json()["marked"] == 3
+
+        body = (await client.get("/api/entries/priority-queue", headers=auth_headers)).json()
+        assert body["items"] == []
+        count_body = (await client.get("/api/entries/priority-unread-count", headers=auth_headers)).json()
+        assert count_body["unread_count"] == 0
+
+        # Below-threshold entries outside any thread are not in the queue, so they stay unread.
+        unread = (await client.get("/api/entries", params={"is_read": "false"}, headers=auth_headers)).json()
+        assert [e["id"] for e in unread["items"]] == [str(noise.id)]
+
+    async def test_story_with_unread_only_in_an_unfollowed_feed_leaves_the_queue(
+        self, client, auth_headers, db_session, test_user, test_feed, monkeypatch
+    ):
+        # A member from a feed the reader doesn't follow is never shown to them
+        # and mark-all-read can't reach it, so it must not keep the story unread.
+        from app.config import settings as env_settings
+        from app.models.feed import Feed
+        from app.models.user_feed_subscription import UserFeedSubscription
+
+        monkeypatch.setattr(env_settings, "per_user_subscriptions_enabled", True)
+        db_session.add(UserFeedSubscription(feed_id=test_feed.id, user_id=test_user.id))
+        other = Feed(title="Unfollowed", url="https://other.test/feed.xml", feed_type="rss")
+        db_session.add(other)
+        await db_session.flush()
+
+        seen = await make_entry(db_session, test_feed, title="Followed beat", score=6.0)
+        hidden = await make_entry(db_session, other, title="Unfollowed beat", score=9.0)
+        await make_thread(db_session, title="Story", members=[seen, hidden], source_count=2)
+        await db_session.commit()
+
+        body = (await client.get("/api/entries/priority-queue", headers=auth_headers)).json()
+        assert titles(body) == ["Story"]
+
+        resp = await client.post("/api/entries/mark-all-read", json={"radar_only": True}, headers=auth_headers)
+        assert resp.json()["marked"] == 1
+
+        body = (await client.get("/api/entries/priority-queue", headers=auth_headers)).json()
+        assert body["items"] == []
+        count_body = (await client.get("/api/entries/priority-unread-count", headers=auth_headers)).json()
+        assert count_body["unread_count"] == 0

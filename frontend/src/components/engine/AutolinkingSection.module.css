@@ -18,18 +18,12 @@
   position: relative;
   overflow: hidden;
 }
-.kpi .strip {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-}
 .kpiCap {
   color: var(--text-secondary);
   font-size: var(--fs-sm);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   margin-bottom: 6px;
 }
 .kpiVal {
@@ -124,17 +118,6 @@
   width: 100%;
   outline: none;
 }
-.filt {
-  font: inherit;
-  font-size: var(--fs-base);
-  color: var(--text-primary);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 6px 10px;
-  cursor: pointer;
-}
-
 .grow {
   flex: 1;
 }
@@ -309,9 +292,9 @@
   text-align: left;
   font-weight: 600;
   color: var(--text-secondary);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-secondary);
@@ -367,12 +350,13 @@
   text-decoration: underline;
 }
 .entMono {
-  font-family: var(--font-display, ui-monospace, monospace);
+  font-family: var(--font-mono);
 }
 .etype {
   font-size: var(--fs-xs);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 
@@ -383,7 +367,7 @@
   max-width: 220px;
 }
 .surf {
-  font-family: var(--font-display, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   background: var(--bg-tertiary, var(--bg-secondary));
   border: 1px solid var(--border);
@@ -460,7 +444,7 @@
   font-variant-numeric: tabular-nums;
 }
 .para {
-  font-family: var(--font-display, ui-monospace, monospace);
+  font-family: var(--font-mono);
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 
 import { EntryIntelBadges } from "../EntryIntelBadges";
@@ -16,21 +16,23 @@ const baseCounts: EntryIntelCounts = {
 };
 
 describe("EntryIntelBadges detection opportunity tiers", () => {
-  it("shows the actionable opportunity badge when no rule exists", () => {
+  it("shows the actionable opportunity badge when no rule exists", async () => {
     render(
       <EntryIntelBadges counts={{ ...baseCounts, detection_opportunity: "actionable_gap" }} />
     );
     expect(screen.getByText("detection opportunity")).toBeInTheDocument();
-    expect(screen.getByText("detection opportunity").getAttribute("title")).toMatch(/No detection rule covers/);
+    fireEvent.mouseEnter(screen.getByText("detection opportunity"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/No detection rule covers/);
   });
 
-  it("shows the telemetry gap badge when library rules are blocked", () => {
+  it("shows the telemetry gap badge when library rules are blocked", async () => {
     render(
       <EntryIntelBadges counts={{ ...baseCounts, detection_opportunity: "telemetry_gap" }} />
     );
     expect(screen.getByText("telemetry gap")).toBeInTheDocument();
     expect(screen.queryByText("detection opportunity")).not.toBeInTheDocument();
-    expect(screen.getByText("telemetry gap").getAttribute("title")).toMatch(/telemetry inventory/);
+    fireEvent.mouseEnter(screen.getByText("telemetry gap"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/aren't in your telemetry list/);
   });
 
   it("shows no opportunity badge when techniques are covered", () => {

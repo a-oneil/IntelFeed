@@ -1,11 +1,11 @@
 /** ProfileHeader — the top of the entity profile: stacked identity (type chip, display name, aka line, signal badges + activity status, action row) with a portrait tile on the right, tinted with the entity's intel-panel color. The bottom row holds first / last seen, with the activity sparkline (`aside`) at its right end. Scrolls with the page; the tab bar below it is the sticky element. */
+import { IconPencil, IconPlus } from "@tabler/icons-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Breadcrumb } from "@/components/Breadcrumb";
-import { Chip } from "@/components/primitives";
+import { Chip, Hint } from "@/components/primitives";
 import { InlineEditAliases } from "@/components/InlineEditAliases";
 import { useUIStore } from "@/stores/uiStore";
-import { getEntityColor, getEntityLabel, getEntityPluralLabel } from "@/utils/entityTheme";
+import { getEntityColor, getEntityLabel } from "@/utils/entityTheme";
 import { formatDate } from "@/utils/formatDate";
 import type { EntityType } from "@/stores/intelStore";
 import type { EntitySearchResult } from "@/api/types";
@@ -55,6 +55,7 @@ export function ProfileHeader({
   onOpenArticle,
   onNavigateAway,
   aside,
+  actionsExtra,
 }: {
   entityType: EntityType;
   entityId: string;
@@ -70,6 +71,8 @@ export function ProfileHeader({
   onNavigateAway: () => void;
   /** Rendered at the right end of the header's bottom row (the activity sparkline). */
   aside?: ReactNode;
+  /** Extra controls at the end of the action row. */
+  actionsExtra?: ReactNode;
 }) {
   const accent = getEntityColor(entityType);
   const displayName = entityDisplayName(entity, entityId);
@@ -95,15 +98,6 @@ export function ProfileHeader({
 
   return (
     <div className={styles.header} style={headerWash}>
-      <div className={styles.breadcrumbRow}>
-        <Breadcrumb
-          items={[
-            { label: "Workbench", to: "/workbench/explore" },
-            { label: getEntityPluralLabel(entityType), to: "/workbench/explore" },
-            { label: displayName },
-          ]}
-        />
-      </div>
 
       <div className={styles.heroGrid}>
         <div className={styles.heroMain}>
@@ -156,7 +150,7 @@ export function ProfileHeader({
               </button>
             ) : (
               <button className={styles.akaGhost} onClick={() => setEditingAliases(true)}>
-                + add aliases
+                <IconPlus size={12} stroke={2} aria-hidden /> add aliases
               </button>
             ))}
 
@@ -211,21 +205,25 @@ export function ProfileHeader({
               entries={entries}
               onNavigateAway={onNavigateAway}
             />
+            {actionsExtra}
           </div>
           )}
+          {isVisitor && actionsExtra && <div className={styles.heroActions}>{actionsExtra}</div>}
         </div>
 
         {entity.wikipedia_image_url && (
           <div className={styles.portraitTile}>
-            <a
-              className={styles.portraitImageLink}
-              href={entity.wikipedia_url || "#"}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={entity.wikipedia_url ? "View on Wikipedia" : undefined}
-            >
-              <img src={entity.wikipedia_image_url} alt={displayName} />
-            </a>
+            <Hint title={entity.wikipedia_url ? "View on Wikipedia" : undefined}>
+              <a
+                className={styles.portraitImageLink}
+                href={entity.wikipedia_url || "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={entity.wikipedia_url ? "View on Wikipedia" : undefined}
+              >
+                <img src={entity.wikipedia_image_url} alt={displayName} />
+              </a>
+            </Hint>
           </div>
         )}
       </div>
@@ -330,7 +328,7 @@ function InlineEditableName({
       >
         {name}
         <span className={styles.heroNamePencil} aria-hidden="true">
-          ✎
+          <IconPencil size={14} stroke={1.75} aria-hidden />
         </span>
       </button>
     </h1>
