@@ -64,6 +64,7 @@ android/                       Native Android client (see docs/android-app.md)
 db/                            PostgreSQL 16 image with pgvector
 claude/skills/intelfeed/       Claude skill + CLI with every registry tool (196)
 claude/skills/intelfeed-lite/  Read-only skill + CLI (97 tools)
+claude/skills/<other>/         Claude skills: docs Q&A, new installs (see Skills, CLI & MCP)
 claude/agents/                 Claude subagent definitions (e.g. intelfeed-recap)
 intelfeed-mcp/                 MCP server for local models, over the same tool registry
 docs/                          Documentation (also shown in the app; mounted into the api container)
@@ -694,9 +695,11 @@ docker compose -f docker-compose.dev.yml exec api python scripts/maintenance/pur
 
 - **`claude/skills/intelfeed/`** — Claude skill and CLI with every tool in the registry (196).
 - **`claude/skills/intelfeed-lite/`** — the read-only version (97 tools).
+- **`.claude/skills/intelfeed-docs/`** — answers questions about IntelFeed from `docs/`, citing the page and section.
+- **`.claude/skills/new-install/`** — walks through setting up a local dev stack or a production instance; `fill-env.sh` writes `.env` secrets without printing them.
 - **`intelfeed-mcp/`** — the same registry served over MCP for local models. See [intelfeed-mcp/README.md](../intelfeed-mcp/README.md).
 
-Each skill has its own zero-dependency `scripts/intelfeed_cli.py`. Both CLIs and the MCP server's `registry.json` are generated from `backend/app/tools/`. Do not edit them by hand; run `python3 scripts/dev/sync_skill_clis.py` after changing a tool.
+Intelfeed CLI skills each have their own zero-dependency `scripts/intelfeed_cli.py`. Both CLIs and the MCP server's `registry.json` are generated from `backend/app/tools/`. Do not edit them by hand; run `python3 scripts/dev/sync_skill_clis.py` after changing a tool.
 
 Try a CLI on your machine:
 

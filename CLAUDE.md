@@ -213,11 +213,11 @@ Everything Claude-specific that ships with the repo lives under `claude/`, not a
 ```
 claude/skills/intelfeed/        Full skill + CLI (every registry tool, read and write)
 claude/skills/intelfeed-lite/   Read-only skill + CLI (query/search/pivot only)
+claude/skills/intelfeed-docs/   Answers questions about IntelFeed from docs/, citing page and section
+claude/skills/new-install/      Walks through a new dev stack or production install (with fill-env.sh)
 claude/agents/                  Subagent definitions (e.g. intelfeed-recap)
 claude/planning/                Active phase plans and one-off scripts (gitignored)
 ```
-
-`.claude/skills/` (dotted, at the root) holds the operator skills for this checkout — deploy, prod-status, review-queue-triage, detection-engineering, threat-intel-analyst.
 
 ## IntelFeed CLI
 
