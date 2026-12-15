@@ -1,80 +1,68 @@
-# Environment & secrets
+# Secrets
 .env
 .env*.local
 *.pem
 *.key
-# Android signing material (the shared debug key lives in the ANDROID_DEBUG_KEYSTORE secret)
+
+# Android signing keys and build output
 *.keystore
 *.jks
 *.p12
-
-# Android build output
 *.apk
 *.aab
 
-# Python
+# Python: bytecode, packaging, virtual environments, lint/test/coverage output
 __pycache__/
 *.pyc
 *.pyo
 *.egg-info/
-backend/.venv/
-backend/.pytest_cache/
-backend/.ruff_cache/
+.venv/
+venv/
 .ruff_cache/
-celerybeat-schedule*
+.pytest_cache/
+.coverage
+htmlcov/
 
-# Node
+# Node: dependencies and build output
 node_modules/
 frontend/.pnpm-store/
 frontend/dist/
 *.tsbuildinfo
 
-# Runtime data
-backend/data/
-# Image-proxy cache (IMAGE_PROXY_CACHE_DIR) and generated read-aloud audio.
-data/
-tts_media/
-# Original files behind manual uploads (INGEST_FILES_DIR bind-mount in prod)
-ingest_files/
-backend/backups/
-logs/
-
-# IDE & tools
-.DS_Store
+# Playwright: E2E results and HTML report, and Playwright MCP browser output
+frontend/test-results/
+frontend/playwright-report/
 .playwright-mcp/
 
-# Claude Code (local config)
-.claude/settings.local.json
+# Written by the running app: image-proxy cache, dev container data, logs, Celery beat schedule
+**/data/image_cache/
+/backend/data/
+logs/
+celerybeat-schedule*
+# Empty mount point Docker creates for the dev stack's skill CLIs
+backend/skill-clis/
 
-# Project-specific ignores
-claude/planning/
-notes.md
-claude/skills/intelfeed/intelfeed-workspace/
-claude/skills/intelfeed/evals/
-.claude/
+# Production bind mounts: read-aloud audio, Telegram session and media
+tts_media/
+telegram_data/
+telegram_media/
 
-# Backup Files
+# Database backups and dumps
 backups/
 *.gz
 *.gz.gpg
 
-# Telegram
-telegram_data/
-telegram_media/
-
-# Local validator state
-.local_link_validator_seen.txt
-
-import/
-cleanup/
-# Docker bind-mount target for the skill CLIs (see docker-compose.dev.yml);
-# the host side is created empty by the daemon, never real content.
-backend/skill-clis/
-
-# Written by update.sh between pulling and a clean build+start (see update.sh).
+# Script output: update.sh state (update in progress, deployed commit), maintenance-script CSVs
 .update-pending
-# The commit the running containers were last deployed from; gates the rebuild.
 .update-deployed
-
-# Review CSVs written by maintenance scripts (scripts/ is bind-mounted into the api container).
 scripts/out/
+
+# OS
+.DS_Store
+
+# Claude Code
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/intelfeed-docs/
+!.claude/skills/new-install/

@@ -206,18 +206,23 @@ db (PostgreSQL:5433, built from `db/Dockerfile` — postgres:16-alpine + pgvecto
 
 Copy `.env.example` to `.env`. Key variables: `POSTGRES_*`, `REDIS_URL`, `MEILI_URL`, `MEILI_MASTER_KEY`, `SECRET_KEY`, `ENCRYPTION_KEY`. Most operational settings are configurable in the web UI: AI providers under Settings > AI Configuration; thresholds and API keys under Settings > Engine.
 
-## Claude assets (`claude/`)
+## Claude assets (`claude/` and `.claude/`)
 
-Everything Claude-specific that ships with the repo lives under `claude/`, not at the root:
+Two folders, split by purpose:
+
+- **`.claude/` is for developing and maintaining IntelFeed**: project skills that Claude Code loads automatically when it works in this repo.
+- **`claude/` is for using IntelFeed**: the skills, CLIs and agents that act on an instance's data through the API.
 
 ```
 claude/skills/intelfeed/        Full skill + CLI (every registry tool, read and write)
 claude/skills/intelfeed-lite/   Read-only skill + CLI (query/search/pivot only)
-claude/skills/intelfeed-docs/   Answers questions about IntelFeed from docs/, citing page and section
-claude/skills/new-install/      Walks through a new dev stack or production install (with fill-env.sh)
 claude/agents/                  Subagent definitions (e.g. intelfeed-recap)
-claude/planning/                Active phase plans and one-off scripts (gitignored)
+
+.claude/skills/intelfeed-docs/  Answers questions about IntelFeed from docs/, citing page and section
+.claude/skills/new-install/     Walks through a new dev stack or production install (with fill-env.sh)
 ```
+
+The rest of `.claude/` is gitignored, for each operator's own settings and skills. A new shared skill there needs a `!.claude/skills/<name>/` line in `.gitignore`.
 
 ## IntelFeed CLI
 
