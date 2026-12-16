@@ -419,7 +419,7 @@ function AccountSection() {
               })
             }
             disabled={replayOnboarding.isPending}
-            className={canResumeTour ? styles.btnSecondary : styles.btnPrimary}
+            className={styles.btnSecondary}
           >
             {replayOnboarding.isPending ? "Starting…" : "Replay from the start"}
           </button>
