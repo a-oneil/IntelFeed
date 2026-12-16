@@ -14,7 +14,9 @@
 }
 
 .story.selected,
-.story.selected:hover {
+.story.selected:hover,
+.story.checked,
+.story.checked:hover {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent), var(--stack);
 }

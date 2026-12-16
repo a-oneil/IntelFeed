@@ -3,12 +3,15 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type { StoryThread } from "@/api/types";
 import { useBulkAction } from "@/hooks/useEntries";
 import { useTags, useBulkTag, useBulkUntag } from "@/hooks/useTags";
 import { useBulkExtract } from "@/hooks/useIntelligence";
@@ -18,8 +21,12 @@ import api from "@/api/client";
 import { Hint } from "@/components/primitives";
 import styles from "./BulkActionsToolbar.module.css";
 
+const NO_THREADS: StoryThread[] = [];
+
 interface BulkActionsToolbarProps {
   selectedIds: Set<string>;
+  /** Selected story threads, so story-level actions (star, bookmark, tag, hide) act on the story itself instead of each member article. */
+  selectedThreads?: StoryThread[];
   totalCount: number;
   onSelectAll: () => void;
   onClearSelection: () => void;
@@ -27,10 +34,12 @@ interface BulkActionsToolbarProps {
 
 export const BulkActionsToolbar = memo(function BulkActionsToolbar({
   selectedIds,
+  selectedThreads = NO_THREADS,
   totalCount,
   onSelectAll,
   onClearSelection,
 }: BulkActionsToolbarProps) {
+  const queryClient = useQueryClient();
   const bulkAction = useBulkAction();
   const bulkTag = useBulkTag();
   const bulkUntag = useBulkUntag();
@@ -51,9 +60,30 @@ export const BulkActionsToolbar = memo(function BulkActionsToolbar({
   const [extractPanelStyle, setExtractPanelStyle] = useState<CSSProperties>({});
 
   const count = selectedIds.size;
-  const ids = Array.from(selectedIds);
-  const allSelected = count === totalCount && totalCount > 0;
-  const someSelected = count > 0 && count < totalCount;
+  const ids = useMemo(() => Array.from(selectedIds), [selectedIds]);
+  const standaloneIds = useMemo(() => {
+    if (selectedThreads.length === 0) return ids;
+    const memberIds = new Set(selectedThreads.flatMap((t) => t.entry_ids));
+    return ids.filter((id) => !memberIds.has(id));
+  }, [ids, selectedThreads]);
+  // A story counts as one selected row, matching the list's own counts.
+  const selectedRowCount =
+    selectedThreads.length > 0 ? standaloneIds.length + selectedThreads.length : count;
+  const selectionLabel = useMemo(() => {
+    if (selectedThreads.length === 0) return `${count} entries`;
+    const storyPart = `${selectedThreads.length} ${selectedThreads.length === 1 ? "story" : "stories"}`;
+    if (standaloneIds.length === 0) return storyPart;
+    const articlePart = `${standaloneIds.length} ${standaloneIds.length === 1 ? "article" : "articles"}`;
+    return `${articlePart} and ${storyPart}`;
+  }, [count, selectedThreads.length, standaloneIds.length]);
+  const contextLabel =
+    selectedThreads.length === 1 && standaloneIds.length === 0
+      ? selectedThreads[0].title
+      : selectedThreads.length > 0
+        ? `${selectedRowCount} selected items`
+        : `${ids.length} selected articles`;
+  const allSelected = totalCount > 0 && count >= totalCount;
+  const someSelected = count > 0 && !allSelected;
 
   // Close dropdowns on outside click (panels are portaled, so check them too)
   useEffect(() => {
@@ -115,22 +145,103 @@ export const BulkActionsToolbar = memo(function BulkActionsToolbar({
 
   const handleAction = useCallback(
     (action: string, label: string) => {
+      if ((action === "star" || action === "bookmark") && selectedThreads.length > 0) {
+        const flag = action === "star" ? "is_starred" : "is_bookmarked";
+        const threadsToSet = selectedThreads.filter((t) => !t[flag]);
+        const requests: Promise<unknown>[] = [];
+        if (standaloneIds.length > 0) {
+          requests.push(api.post("/entries/bulk-action", { entry_ids: standaloneIds, action }));
+        }
+        for (const t of threadsToSet) {
+          requests.push(api.put(`/threads/${t.id}/${action}`));
+        }
+        Promise.all(requests)
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: ["entries"] });
+            queryClient.invalidateQueries({ queryKey: ["entries-count"] });
+            queryClient.invalidateQueries({ queryKey: ["threads"] });
+            queryClient.invalidateQueries({ queryKey: ["thread"] });
+            toast.success(`${label}: ${selectionLabel}`);
+            onClearSelection();
+          })
+          .catch(() => toast.error(`Failed to ${label.toLowerCase()}`));
+        return;
+      }
+
       bulkAction.mutate(
         { entry_ids: ids, action },
         {
           onSuccess: () => {
-            toast.success(`${label}: ${count} entries`);
+            if (action === "hide" && selectedThreads.length > 0) {
+              const dismissThread = useUIStore.getState().dismissThread;
+              for (const t of selectedThreads) dismissThread(t.id);
+            }
+            toast.success(`${label}: ${selectionLabel}`);
             onClearSelection();
           },
           onError: () => toast.error(`Failed to ${label.toLowerCase()}`),
         }
       );
     },
-    [ids, count, bulkAction, onClearSelection]
+    [
+      ids,
+      standaloneIds,
+      selectedThreads,
+      selectionLabel,
+      queryClient,
+      bulkAction,
+      onClearSelection,
+    ]
   );
 
   const handleTag = useCallback(
     (tagId: string, tagName: string) => {
+      if (selectedThreads.length > 0) {
+        const requests: Promise<unknown>[] = [];
+        if (tagMode === "add") {
+          if (standaloneIds.length > 0) {
+            requests.push(
+              api.post("/tags/entries/bulk-tag", { entry_ids: standaloneIds, tag_ids: [tagId] }),
+            );
+          }
+          for (const t of selectedThreads) {
+            requests.push(api.post(`/tags/threads/${t.id}`, { tag_ids: [tagId] }));
+          }
+        } else {
+          if (standaloneIds.length > 0) {
+            requests.push(
+              api.post("/tags/entries/bulk-untag", { entry_ids: standaloneIds, tag_ids: [tagId] }),
+            );
+          }
+          for (const t of selectedThreads) {
+            requests.push(
+              api.delete(`/tags/threads/${t.id}/${tagId}`).catch((err: { response?: { status?: number } }) => {
+                if (err?.response?.status !== 404) throw err;
+              }),
+            );
+          }
+        }
+        Promise.all(requests)
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: ["tags"] });
+            queryClient.invalidateQueries({ queryKey: ["entries"] });
+            queryClient.invalidateQueries({ queryKey: ["entry-tags"] });
+            queryClient.invalidateQueries({ queryKey: ["thread-tags"] });
+            queryClient.invalidateQueries({ queryKey: ["threads"] });
+            queryClient.invalidateQueries({ queryKey: ["thread"] });
+            toast.success(
+              tagMode === "add"
+                ? `Tagged ${selectionLabel} with "${tagName}"`
+                : `Removed "${tagName}" from ${selectionLabel}`,
+            );
+            setShowTagDropdown(false);
+          })
+          .catch(() =>
+            toast.error(tagMode === "add" ? "Failed to tag entries" : "Failed to remove tag"),
+          );
+        return;
+      }
+
       const mutation = tagMode === "add" ? bulkTag : bulkUntag;
       mutation.mutate(
         { entryIds: ids, tagIds: [tagId] },
@@ -148,7 +259,7 @@ export const BulkActionsToolbar = memo(function BulkActionsToolbar({
         }
       );
     },
-    [ids, count, bulkTag, bulkUntag, tagMode]
+    [ids, standaloneIds, selectedThreads, selectionLabel, count, queryClient, bulkTag, bulkUntag, tagMode]
   );
 
   const handleExtract = useCallback(
@@ -210,10 +321,10 @@ export const BulkActionsToolbar = memo(function BulkActionsToolbar({
   const handleReport = useCallback(() => {
     useUIStore.getState().openSendToReport({
       entryIds: ids,
-      label: `${ids.length} selected articles`,
+      label: contextLabel,
       wizardState: { sourceType: "entries", entryIds: ids },
     });
-  }, [ids]);
+  }, [ids, contextLabel]);
 
   const filteredTags = (tags ?? []).filter((t) =>
     t.name.toLowerCase().includes(tagSearch.toLowerCase())
@@ -225,13 +336,14 @@ export const BulkActionsToolbar = memo(function BulkActionsToolbar({
         <input
           type="checkbox"
           className={styles.selectAllCheckbox}
+          aria-label="Select all"
           checked={allSelected}
           ref={(el) => {
             if (el) el.indeterminate = someSelected;
           }}
           onChange={onSelectAll}
         />
-        <span className={styles.selectedCount}>{count} selected</span>
+        <span className={styles.selectedCount}>{selectedRowCount} selected</span>
       </div>
 
       <div className={styles.right}>
@@ -411,7 +523,7 @@ export const BulkActionsToolbar = memo(function BulkActionsToolbar({
           onClick={() =>
             // Pin the selection in the global copilot (the server adds the article contents, capped) and let the analyst ask.
             useUIStore.getState().openCopilotWith({
-              context: { entry_ids: ids, label: `${ids.length} selected articles` },
+              context: { entry_ids: ids, label: contextLabel },
               lockContext: true,
             })
           }

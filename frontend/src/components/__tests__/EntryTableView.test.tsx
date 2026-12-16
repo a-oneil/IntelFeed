@@ -201,6 +201,30 @@ describe("EntryTableView thread rows", () => {
     expect(useUIStore.getState().selectedEntryIds.size).toBe(0);
   });
 
+  it("checking a standalone starred article keeps it selected even when an unchecked story shares the member id", () => {
+    // In Starred/Bookmarked folders, a starred story and an individually-starred member article can both appear.
+    const rows: PriorityQueueRow[] = [
+      { kind: "thread", score: 8.8, entry: null, thread: thread({ entry_ids: ["e1", "e2"] }), absorbed_entry_ids: [] },
+      { kind: "entry", score: 3.1, entry: entry({ id: "e1", title: "Member article starred alone" }), thread: null, absorbed_entry_ids: [] },
+    ];
+    const { container } = renderTable([], rows);
+
+    fireEvent.click(
+      within(rowContaining(container, "Member article starred alone")).getByLabelText("Select row"),
+    );
+
+    expect([...useUIStore.getState().selectedEntryIds]).toEqual(["e1"]);
+  });
+
+  it("shows starred and bookmarked marks on a story row and matches the State filter", () => {
+    useUIStore.getState().setTableChoiceFilter("entries", "status", "starred");
+    const { container } = renderQueue(thread({ is_starred: true, is_bookmarked: true }));
+    const row = rowContaining(container, "BlueMoon exploit kit");
+    expect(within(row).getByRole("img", { name: "Starred" })).toBeInTheDocument();
+    expect(within(row).getByRole("img", { name: "Bookmarked" })).toBeInTheDocument();
+    expect(screen.queryByText("Patch Tuesday lands")).not.toBeInTheDocument();
+  });
+
   it("falls back to the plain entry list when no queue rows are given", () => {
     renderTable([entry()]);
 

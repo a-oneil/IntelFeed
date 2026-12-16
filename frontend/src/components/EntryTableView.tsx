@@ -119,7 +119,7 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
   {
     key: "status", label: "State", width: 84, minWidth: 48, hideable: true,
     sortValue: (r) => r.kind === "thread"
-      ? (r.thread.unread_count > 0 ? 0 : 1)
+      ? (r.thread.unread_count > 0 ? 0 : 1) + (r.thread.is_starred ? -2 : 0)
       : (r.entry.is_read ? 1 : 0) + (r.entry.is_starred ? -2 : 0),
     choices: [
       { value: "all", label: "All" },
@@ -130,12 +130,13 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
       { value: "shared", label: "Shared" },
     ],
     choiceMatch: (r, v) => {
-      // A thread is unread while any member is; it is never starred or bookmarked, since those are marks an analyst puts on an article.
       if (r.kind === "thread") {
         return v === "unread" ? r.thread.unread_count > 0
           : v === "read" ? r.thread.unread_count === 0
-            : v === "shared" ? !!r.shared
-              : v === "all";
+            : v === "starred" ? !!r.thread.is_starred
+              : v === "bookmarked" ? !!r.thread.is_bookmarked
+                : v === "shared" ? !!r.shared
+                  : true;
       }
       return v === "unread" ? !r.entry.is_read
         : v === "read" ? r.entry.is_read
@@ -154,6 +155,12 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
             />
           </Hint>
         )}
+        {r.thread.is_starred && <Hint title="Starred">
+                                  <span className={styles.star} aria-label="Starred" role="img"><IconStarFilled size={14} aria-hidden /></span>
+                                </Hint>}
+        {r.thread.is_bookmarked && <Hint title="Bookmarked">
+                                     <span className={styles.bookmark} aria-label="Bookmarked" role="img"><IconBookmarkFilled size={14} aria-hidden /></span>
+                                   </Hint>}
         {r.shared && <Hint title="Shared" body="The story has a public, read-only link.">
                        <span className={styles.shared} aria-label="Shared" role="img"><IconShare size={14} stroke={2} aria-hidden /></span>
                      </Hint>}
@@ -322,12 +329,13 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
   },
   {
     key: "tags", label: "Tags", width: 150, minWidth: 80, hideable: true,
-    textValue: (r) => r.kind === "thread" ? "" : r.entry.tags.map((t) => t.name).join(", "),
+    textValue: (r) => (r.kind === "thread" ? r.thread.tags : r.entry.tags).map((t) => t.name).join(", "),
     render: (r) => {
-      if (r.kind === "thread" || !r.entry.tags?.length) return ZERO_CELL;
+      const rowTags = r.kind === "thread" ? r.thread.tags : r.entry.tags;
+      if (!rowTags?.length) return ZERO_CELL;
       return (
-        <span className={table.ellipsis} title={r.entry.tags.map((t) => t.name).join(", ")}>
-          {r.entry.tags.map((tag) => (
+        <span className={table.ellipsis} title={rowTags.map((t) => t.name).join(", ")}>
+          {rowTags.map((tag) => (
             <span key={tag.name} className={styles.tagInline}>
               <span className={styles.tagDot} style={{ backgroundColor: tag.color }} />
               {tag.name}
@@ -548,12 +556,18 @@ export function EntryTableView({
       }
       const next = new Set(ids);
       for (const t of threads) {
-        if (next.delete(threadRowId(t.slug))) for (const id of t.entry_ids) next.add(id);
-        else for (const id of t.entry_ids) next.delete(id);
+        const rowId = threadRowId(t.slug);
+        const wasChecked = tableSelection.has(rowId);
+        const isNowChecked = next.delete(rowId);
+        if (!wasChecked && isNowChecked) {
+          for (const id of t.entry_ids) next.add(id);
+        } else if (wasChecked && !isNowChecked) {
+          for (const id of t.entry_ids) next.delete(id);
+        }
       }
       setEntrySelection(Array.from(next));
     },
-    [threads, setEntrySelection],
+    [threads, tableSelection, setEntrySelection],
   );
 
   const sort = useMemo(() => {

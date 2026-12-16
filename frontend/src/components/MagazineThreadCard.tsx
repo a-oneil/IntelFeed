@@ -1,6 +1,7 @@
 import { IconStack2 } from "@tabler/icons-react";
 import { Hint } from "@/components/primitives";
 import type { StoryThread } from "@/api/types";
+import { useIsVisitor } from "@/stores/authStore";
 import { RowDate, ThreadSignalLine } from "./EntryIntelLine";
 import { ThreadStateMarks } from "./ThreadStateMarks";
 import entryStyles from "./EntryList.module.css";
@@ -13,6 +14,14 @@ interface MagazineThreadCardProps {
   onOpen: () => void;
   /** The story is the one open in the reader. */
   isSelected?: boolean;
+  /** Every member article of this story is in the bulk selection. */
+  isChecked?: boolean;
+  /** Some, but not all, member articles of this story are in the bulk selection. */
+  isIndeterminate?: boolean;
+  /** Bulk selection mode is active on the grid, keeping every card's checkbox visible. */
+  bulkMode?: boolean;
+  /** Toggle this story in the bulk selection. */
+  onCheck?: (e: React.MouseEvent) => void;
 }
 
 /**
@@ -24,24 +33,60 @@ interface MagazineThreadCardProps {
  *
  * Opening it shows the story in the reader. There is no expand-in-place: the thread's spine (its timeline) is a vertical list, which fits a row, not a card.
  */
-export function MagazineThreadCard({ thread, score, onOpen, isSelected = false }: MagazineThreadCardProps) {
+export function MagazineThreadCard({
+  thread,
+  score,
+  onOpen,
+  isSelected = false,
+  isChecked = false,
+  isIndeterminate = false,
+  bulkMode = false,
+  onCheck,
+}: MagazineThreadCardProps) {
+  const isVisitor = useIsVisitor();
+  const hasCheck = isChecked || isIndeterminate;
+
   return (
     <div
       className={`${entryStyles.magazineCard} ${styles.story} ${
         thread.unread_count === 0 ? entryStyles.magazineCardRead : ""
-      } ${isSelected ? styles.selected : ""}`}
+      } ${isSelected ? styles.selected : ""} ${
+        hasCheck ? `${entryStyles.magazineCardChecked} ${styles.checked}` : ""
+      } ${bulkMode ? entryStyles.magazineBulkMode : ""}`}
       role="button"
       tabIndex={0}
       data-reveal=""
       data-selected={isSelected ? "true" : undefined}
       onClick={onOpen}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onOpen();
         }
       }}
     >
+      {!isVisitor && onCheck && (
+        <div
+          className={entryStyles.magazineCheckbox}
+          onClick={(e) => {
+            e.stopPropagation();
+            onCheck(e);
+          }}
+        >
+          <input
+            type="checkbox"
+            className={entryStyles.checkbox}
+            aria-label={`Select ${thread.title}`}
+            checked={isChecked}
+            ref={(el) => {
+              if (el) el.indeterminate = isIndeterminate;
+            }}
+            onChange={() => {}}
+            tabIndex={-1}
+          />
+        </div>
+      )}
       <div className={entryStyles.magazineBody}>
         <div className={entryStyles.magazineSource}>
           <Hint

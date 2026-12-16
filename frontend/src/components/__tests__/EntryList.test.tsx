@@ -65,10 +65,25 @@ vi.mock("dompurify", () => ({
   default: { sanitize: (html: string) => html },
 }));
 
+let renderVirtualRows = false;
 vi.mock("@tanstack/react-virtual", () => ({
-  useVirtualizer: () => ({
-    getVirtualItems: () => [],
-    getTotalSize: () => 0,
+  useVirtualizer: ({
+    count,
+    getItemKey,
+  }: {
+    count: number;
+    getItemKey: (i: number) => string;
+  }) => ({
+    getVirtualItems: () =>
+      renderVirtualRows
+        ? Array.from({ length: count }, (_, index) => ({
+            index,
+            key: getItemKey(index),
+            start: index * 40,
+            size: 40,
+          }))
+        : [],
+    getTotalSize: () => (renderVirtualRows ? count * 40 : 0),
     scrollToIndex: vi.fn(),
     measureElement: vi.fn(),
     measure: vi.fn(),
@@ -79,6 +94,15 @@ vi.mock("@tanstack/react-virtual", () => ({
 const mockUiState: Record<string, unknown> = {};
 
 vi.mock("@/stores/uiStore", () => ({
+  EMPTY_TABLE_LAYOUT: {
+    columnVisibility: {},
+    columnWidths: {},
+    columnOrder: [],
+    textFilters: {},
+    hasFilters: {},
+    choiceFilters: {},
+    clientSort: null,
+  },
   useUIStore: vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
     selector(Object.assign({
       selectedFeedId: null,
@@ -100,9 +124,13 @@ vi.mock("@/stores/uiStore", () => ({
       setSortOrder: vi.fn(),
       groupByFeed: false,
       groupByCVE: false,
+      tables: {},
       selectedEntryIds: new Set(),
+      lastSelectedIndex: null,
       toggleEntrySelection: vi.fn(),
+      setEntrySelection: vi.fn(),
       clearEntrySelection: vi.fn(),
+      setLastSelectedIndex: vi.fn(),
       selectAllEntries: vi.fn(),
       setEntryNavigationIds: vi.fn(),
       setReaderNavKeys: vi.fn(),
@@ -936,5 +964,152 @@ describe("EntryList, priority cut-off", () => {
     mockUiState.selectedFeedId = "feed-1";
     renderEntryList();
     expect(screen.queryByRole("button", { name: /^Priority/ })).toBeNull();
+  });
+});
+
+describe("EntryList, story multi-select across views", () => {
+  const storyA = storyThread({
+    id: "t-a",
+    slug: "story-alpha",
+    title: "Story Alpha",
+    last_seen: "2026-03-02T12:00:00Z",
+    entry_ids: ["s1", "s2"],
+  });
+  const storyB = storyThread({
+    id: "t-b",
+    slug: "story-beta",
+    title: "Story Beta",
+    last_seen: "2026-03-01T08:00:00Z",
+    entry_ids: ["s3", "s4"],
+  });
+
+  beforeEach(() => {
+    renderVirtualRows = true;
+  });
+
+  afterEach(() => {
+    renderVirtualRows = false;
+    delete mockUiState.viewMode;
+    delete mockUiState.focusMode;
+    delete mockUiState.readerOpen;
+    delete mockUiState.entryListCollapsed;
+    delete mockUiState.entryListWidth;
+    delete mockUiState.selectedEntryIds;
+    delete mockUiState.lastSelectedIndex;
+    delete mockUiState.setEntrySelection;
+    delete mockUiState.setLastSelectedIndex;
+    delete mockUiState.clearEntrySelection;
+    delete mockUiState.selectedThreadSlug;
+    delete mockUiState.virtualFolder;
+    mockThreadList.current = undefined;
+  });
+
+  it("offers a checkbox on story rows in Expanded, Compact, and the narrow-pane Table fallback", () => {
+    mockReadingList.rows = [storyRow(storyA, 7.4), articleRow(mockEntries[0])];
+    const setEntrySelection = vi.fn();
+    mockUiState.setEntrySelection = setEntrySelection;
+
+    for (const mode of ["expanded", "compact"] as const) {
+      mockUiState.viewMode = mode;
+      const view = renderEntryList();
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select Story Alpha" }));
+      expect(setEntrySelection).toHaveBeenLastCalledWith(["s1", "s2"]);
+      view.unmount();
+    }
+
+    // Narrow-pane Table fallback (reader open at 300px < 520px) renders compact rows and keeps the checkbox on stories.
+    mockUiState.viewMode = "table";
+    mockUiState.readerOpen = true;
+    mockUiState.entryListCollapsed = false;
+    mockUiState.entryListWidth = 300;
+    renderEntryList();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Story Alpha" }));
+    expect(setEntrySelection).toHaveBeenLastCalledWith(["s1", "s2"]);
+  });
+
+  it("offers a checkbox on story cards and Focus brief story rows in Magazine view", () => {
+    const day = "2026-03-01T10:00:00Z";
+    mockReadingList.rows = [
+      storyRow({ ...storyA, last_seen: day }, 7.4),
+      storyRow({ ...storyB, last_seen: day }, null),
+    ];
+    const setEntrySelection = vi.fn();
+    mockUiState.setEntrySelection = setEntrySelection;
+    mockUiState.viewMode = "magazine";
+    mockUiState.focusMode = true;
+
+    renderEntryList();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Story Alpha" }));
+    expect(setEntrySelection).toHaveBeenLastCalledWith(["s1", "s2"]);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Story Beta" }));
+    expect(setEntrySelection).toHaveBeenLastCalledWith(["s3", "s4"]);
+  });
+
+  it("Shift+click range selection spans stories and articles in visual order", () => {
+    mockReadingList.rows = [
+      storyRow(storyA, 7.4),
+      articleRow(mockEntries[0]),
+      storyRow(storyB, 6.1),
+    ];
+    const setEntrySelection = vi.fn();
+    mockUiState.setEntrySelection = setEntrySelection;
+    mockUiState.selectedEntryIds = new Set(["s1", "s2"]);
+    mockUiState.lastSelectedIndex = 0;
+    mockUiState.viewMode = "expanded";
+
+    renderEntryList();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Story Beta" }), { shiftKey: true });
+
+    expect(setEntrySelection).toHaveBeenCalledWith(["s1", "s2", "entry-1", "s3", "s4"]);
+  });
+
+  it("pressing x while a story is selected toggles that story in the bulk selection", () => {
+    mockReadingList.rows = [storyRow(storyA, 7.4), articleRow(mockEntries[0])];
+    const setEntrySelection = vi.fn();
+    mockUiState.setEntrySelection = setEntrySelection;
+    mockUiState.selectedThreadSlug = "story-alpha";
+
+    renderEntryList();
+    fireEvent.keyDown(window, { key: "x" });
+
+    expect(setEntrySelection).toHaveBeenCalledWith(["s1", "s2"]);
+  });
+
+  it("Select all in the bulk toolbar includes stories alongside standalone articles", () => {
+    mockReadingList.rows = [storyRow(storyA, 7.4), articleRow(mockEntries[0])];
+    const setEntrySelection = vi.fn();
+    const clearEntrySelection = vi.fn();
+    mockUiState.setEntrySelection = setEntrySelection;
+    mockUiState.clearEntrySelection = clearEntrySelection;
+    mockUiState.selectedEntryIds = new Set(["s1", "s2"]);
+
+    const first = renderEntryList();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    expect(setEntrySelection).toHaveBeenCalledWith(["s1", "s2", "entry-1"]);
+    first.unmount();
+
+    mockUiState.selectedEntryIds = new Set(["s1", "s2", "entry-1"]);
+    renderEntryList();
+    clearEntrySelection.mockClear();
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    expect(clearEntrySelection).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists and selects starred stories in Table view inside the Starred folder", () => {
+    listOfEntries([mockEntries[0]]);
+    mockThreadList.current = {
+      threads: [{ ...storyA, is_starred: true }],
+      total: 1,
+    };
+    mockUiState.virtualFolder = "starred";
+    mockUiState.viewMode = "table";
+    mockUiState.readerOpen = false;
+
+    renderEntryList();
+    expect(screen.getByText("Story Alpha")).toBeInTheDocument();
   });
 });

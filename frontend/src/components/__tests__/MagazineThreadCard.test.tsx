@@ -88,4 +88,41 @@ describe("MagazineThreadCard", () => {
     fireEvent.keyDown(screen.getByRole("button"), { key: "Enter" });
     expect(onOpen).toHaveBeenCalledTimes(2);
   });
+
+  it("renders a card selection checkbox that toggles without opening the story", () => {
+    const onOpen = vi.fn();
+    const onCheck = vi.fn();
+    render(
+      <MagazineThreadCard
+        thread={thread()}
+        score={7.4}
+        onOpen={onOpen}
+        isChecked
+        bulkMode
+        onCheck={onCheck}
+      />,
+    );
+
+    const checkbox = screen.getByRole("checkbox", { name: "Select BlueMoon exploit kit" });
+    expect(checkbox).toBeChecked();
+    fireEvent.click(checkbox);
+    expect(onCheck).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("marks the card checkbox indeterminate when only some member articles are selected", () => {
+    render(
+      <MagazineThreadCard
+        thread={thread()}
+        score={7.4}
+        onOpen={vi.fn()}
+        isIndeterminate
+        onCheck={vi.fn()}
+      />,
+    );
+    const checkbox = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Select BlueMoon exploit kit",
+    });
+    expect(checkbox.indeterminate).toBe(true);
+  });
 });
