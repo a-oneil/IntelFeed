@@ -1245,6 +1245,11 @@ async def count_entries(
     entity_id: uuid.UUID | None = Query(None, description="With entity_type: the entity to filter by"),
     sector: str | None = Query(None, description="Only entries whose targeted sector matches this slug"),
     dedup: bool = Query(True, description="Collapse same-content duplicates to the earliest-ingested copy"),
+    include_stale: bool = Query(
+        False,
+        description="With is_read=false: also count entries that arrived already stale. The unread views hide "
+        "them; mark-all-read marks them, so a count that feeds a mark-read button needs this on.",
+    ),
     user: User = Depends(get_viewer),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, int]:
@@ -1305,7 +1310,8 @@ async def count_entries(
             query = query.where(
                 or_(UserEntryState.is_read == False, UserEntryState.id.is_(None))  # noqa: E712
             )  # noqa: E711, E712
-            query = _exclude_stale_on_arrival(query)
+            if not include_stale:
+                query = _exclude_stale_on_arrival(query)
 
     if is_starred is True:
         query = query.where(UserEntryState.is_starred == True)  # noqa: E712

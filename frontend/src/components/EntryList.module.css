@@ -958,7 +958,7 @@
   align-items: center;
   gap: var(--sp-3);
   min-height: 32px;
-  padding: var(--sp-2) var(--sp-5);
+  padding: var(--sp-4) var(--sp-5);
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-secondary);
@@ -1317,4 +1317,27 @@
 /* Public read-only mode: a visitor has no read state, so no unread dot. */
 .magazineCard.magazineCardVisitor .magazineTitle::before {
   display: none;
+}
+
+/* The mark-read and Summarize buttons sit at the divider's top right; the intel chips take their own row under the header. */
+.dayDividerActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.dayDividerChips {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.dayDividerChips:empty {
+  display: none;
+}
+
+/* A collapsed day's header stands alone; its chips get room below before the next day. */
+.dayDivider.dayDividerCollapsed {
+  padding-bottom: var(--sp-4);
 }

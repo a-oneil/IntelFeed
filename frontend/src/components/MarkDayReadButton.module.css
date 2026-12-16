@@ -2,11 +2,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  gap: 6px;
   height: 22px;
   min-height: 22px;
-  padding: 0;
-  color: var(--text-secondary);
+  padding: 0 8px;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-primary);
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
@@ -16,8 +21,8 @@
 }
 
 .btn svg {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 
 .btn:hover:not(:disabled) {
@@ -28,7 +33,11 @@
 
 .btn:disabled {
   opacity: 0.6;
-  cursor: progress;
+  cursor: default;
+}
+
+.label {
+  font-variant-numeric: tabular-nums;
 }
 
 .spinner {
@@ -49,13 +58,13 @@
 @media (max-width: 767px) {
   .btn {
     /* Slightly larger tap target on touch, still an inline icon button next to the entry count rather than a full-width row. */
-    width: 28px;
     height: 28px;
     min-height: 28px;
+    padding: 0 10px;
   }
 
   .btn svg {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
   }
 }

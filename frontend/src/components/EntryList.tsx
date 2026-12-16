@@ -1538,7 +1538,7 @@ export function EntryList() {
       return (
         <div
           key={`divider-${item.dayKey}`}
-          className={`${styles.dayDivider} ${styles.dayDividerMagazine}`}
+          className={`${styles.dayDivider} ${styles.dayDividerMagazine} ${isCollapsed ? styles.dayDividerCollapsed : ""}`}
         >
           <Hint title={isCollapsed ? "Expand day" : "Collapse day"}>
             <button
@@ -1555,23 +1555,15 @@ export function EntryList() {
             </button>
           </Hint>
           <span className={styles.dayDividerLabel}>{item.label}</span>
-          <span className={styles.dayDividerDot}>·</span>
+          {isVisitor && (<><span className={styles.dayDividerDot}>·</span>
           <span className={styles.dayDividerCount}>
             {item.dayCount}
             <span className={styles.dayDividerCountEntries}>
               {" "}{item.dayCount === 1 ? "entry" : "entries"}
             </span>
-          </span>
-          {!priorityMode && totalCount != null && totalCount > 0 && item.cumulativeIndex > 0 && (
-            <>
-              <span className={styles.dayDividerDot}>·</span>
-              <span className={styles.dayDividerProgress}>
-                {item.cumulativeIndex.toLocaleString()} / {totalCount.toLocaleString()}
-              </span>
-            </>
-          )}
+          </span></>)}
           {/* Visitors: no read state to mark, no AI summary. */}
-          {!isVisitor && (<>
+          {!isVisitor && (<span className={styles.dayDividerActions}>
           {/* Marks every article published that day, including the ones folded into its stories. Under every sort a divider covers its whole day, so the button always matches what the day lists. */}
           <MarkDayReadButton
             dayKey={item.dayKey}
@@ -1585,14 +1577,17 @@ export function EntryList() {
             filters={summaryFilters}
             label={item.label}
           />
-          </>)}
+          </span>)}
+          <div className={styles.dayDividerChips}>
           <DayIntelChips
             dayKey={item.dayKey}
             filters={summaryFilters}
             focus={dayFocus}
             onFocus={onDayFocus}
           />
+          </div>
         </div>
+      
       );
     }
     if (item.type === "thread") {
@@ -2031,7 +2026,7 @@ export function EntryList() {
                     (() => {
                       const isCollapsed = collapsedDays.has(item.dayKey);
                       return (
-                        <div className={styles.dayDivider}>
+                        <div className={`${styles.dayDivider} ${isCollapsed ? styles.dayDividerCollapsed : ""}`}>
                           <Hint title={isCollapsed ? "Expand day" : "Collapse day"}>
                             <button
                               type="button"
@@ -2047,23 +2042,15 @@ export function EntryList() {
                             </button>
                           </Hint>
                           <span className={styles.dayDividerLabel}>{item.label}</span>
-                          <span className={styles.dayDividerDot}>·</span>
+                          {isVisitor && (<><span className={styles.dayDividerDot}>·</span>
                           <span className={styles.dayDividerCount}>
                             {item.dayCount}
                             <span className={styles.dayDividerCountEntries}>
                               {" "}{item.dayCount === 1 ? "entry" : "entries"}
                             </span>
-                          </span>
-                          {!priorityMode && totalCount != null && totalCount > 0 && item.cumulativeIndex > 0 && (
-                            <>
-                              <span className={styles.dayDividerDot}>·</span>
-                              <span className={styles.dayDividerProgress}>
-                                {item.cumulativeIndex.toLocaleString()} / {totalCount.toLocaleString()}
-                              </span>
-                            </>
-                          )}
+                          </span></>)}
                           {/* Visitors: no read state to mark, no AI summary. */}
-                          {!isVisitor && (<>
+                          {!isVisitor && (<span className={styles.dayDividerActions}>
                           <MarkDayReadButton
                             dayKey={item.dayKey}
                             dayCount={item.dayCount}
@@ -2076,13 +2063,15 @@ export function EntryList() {
                             filters={summaryFilters}
                             label={item.label}
                           />
-                          </>)}
+                          </span>)}
+                          <div className={styles.dayDividerChips}>
                           <DayIntelChips
                             dayKey={item.dayKey}
                             filters={summaryFilters}
                             focus={dayFocus}
                             onFocus={onDayFocus}
                           />
+                          </div>
                         </div>
                       );
                     })()
