@@ -124,7 +124,7 @@ Each article gets one AI call, `entry_analysis`, that extracts everything at onc
 | `ai_batch_max_requests` | int, `500` | Most articles per batch. |
 | `ai_analysis_content_max_chars` | int, `12000` | Characters of article text sent to the AI. Longer articles send the start plus the indicator section (see `observables_analysis_tail_reserve`). |
 | `ai_use_batches` | bool, `true` | Use the Anthropic Message Batches API (half price) when the provider is Anthropic. Other providers get one call per article. |
-| `ai_est_cost_per_request` | float, `0.0024` | Estimated cost per article, used to fit a batch inside the daily budget. Ignored when the analysis provider is Ollama, since local inference is free. `0` removes the limit for other providers. |
+| `ai_est_cost_per_request` | float, `0.0024` | Estimated cost per article, used to fit a batch inside the daily budget. Ignored when the analysis provider is Ollama, since local inference is free. `0` turns off the budget cap for other providers; batches still stop at `ai_batch_max_requests`. |
 | `ai_tool_evidence_required` | bool, `true` | Only save an extracted **tool** when the AI names who used it and quotes the sentence that shows it. This stops every mention of a tool like `certutil` becoming an entity. A new tool is only created when that sentence names it and the user is an attacker; defender software links to an existing row but is not created. |
 | `ai_entity_evidence_required` | bool, `true` | Only create a new **threat actor** or **malware family** when the AI quotes a sentence naming it as the attacker or the malicious software. Without one, the name still links to an entity that exists. Turn off if the model stops filling the field. |
 

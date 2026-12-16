@@ -58,7 +58,7 @@ the user.
 | Registration, invite codes, roles, read-only public access                                   | `docs/guide/users-and-access.md`, `docs/public-read-only-mode.md`                         |
 | Adding feeds, bulk import, Telegram setup                                                    | `docs/guide/feeds.md`, `docs/adapters.md`                                                 |
 | AI providers (Claude, OpenAI, Ollama, OpenAI-compatible), enrichment sources                 | `docs/integrations.md` (Configuration Recipes), `docs/automation-ai-enrichment.md`        |
-| The copilot and Claude sign-in                                                               | `docs/copilot.md`                                                                         |
+| The copilot and CLI sign-in                                                                  | `docs/copilot.md`                                                                         |
 | Slack, Discord, Teams, SIEM, MISP and other connections                                      | `docs/integrations.md`                                                                    |
 | CLI and MCP access                                                                           | `docs/cli-reference.md`, `intelfeed-mcp/README.md`                                        |
 | Something not working once it's running (feeds, search, empty profiles, images, rate limits) | `docs/guide/troubleshooting.md`, then `docs/operations.md`                                |
@@ -381,7 +381,8 @@ All optional; each can be added once the instance is running. Details are in
 `setup.md` and `docs/integrations.md`.
 
 - **AI provider.** Settings → AI Configuration: add a provider (Ollama, Claude API,
-  Claude Code CLI, or any OpenAI-compatible server), then **assign tasks to it**. A
+  Claude Code CLI, Antigravity CLI, or any OpenAI-compatible server), then **assign
+  tasks to it**. A CLI provider needs `AI_CLI_PROVIDERS` in `.env` first. A
   provider with no tasks assigned does nothing. IntelFeed works without AI; it adds
   summaries, link checking and the copilot. For a local model, it must fit entirely
   in GPU memory (`ollama ps` shows `100% GPU`), or it runs many times slower.

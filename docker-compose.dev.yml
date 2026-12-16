@@ -179,10 +179,10 @@ services:
         condition: service_healthy
     command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=1 --prefetch-multiplier=1 --max-tasks-per-child=200 --queues=enrichment
 
-  # Serialized AI worker: one task at a time on the "ai" queue, whatever the
-  # assigned provider (paces a single Ollama GPU; also the only service
-  # mounting the CLI volumes: claude_cli for Claude Code, agy_cli for the
-  # Antigravity CLI. Which CLIs run at all is AI_CLI_PROVIDERS in .env).
+  # Serialized AI worker: one task at a time from the "ai_interactive" and "ai"
+  # queues, whatever the provider. It paces a single Ollama GPU and is the only
+  # service mounting the CLI volumes (claude_cli, agy_cli); AI_CLI_PROVIDERS in
+  # .env picks which CLIs run.
   celery-worker-ai:
     restart: unless-stopped
     build:

@@ -30,10 +30,14 @@ The app has no comment threads. Use notes for discussion as well as analysis.
 
 ## Share links
 
-**Share** in the article reader, **Share** in a story's **⋯** menu, and **Share**
-in the copilot panel each make a public link that works without a login.
-Clicking Share copies the link. Reports
-and campaigns have no share links; send them as [exports](#exports).
+**Share** makes a public link that works without a login. It is in the article
+reader, a story's **⋯** menu, the copilot panel, a note's **Share** menu (in the
+note and in its row on the Notes page) and a report's page. Clicking Share copies
+the link. Campaigns have no share links; send them as [exports](#exports).
+
+A shared note shows its title, what it is attached to (an article, an entity or
+a telemetry source) and its text, without the author's name. Only the note's
+author or an admin can share it.
 
 **The link is the only protection.** Anyone who has it can open the page, and
 there is no list of who opened it. Do not share anything you would not send in
@@ -86,13 +90,13 @@ TLP:RED material is up to you.
 ### Expiry and revoking
 
 - A link made with **Share** never expires. The app has no expiry setting.
-- You have one link per article and one per story. Clicking Share again gives
-  you the same link. Two people sharing the same article or story each get their
-  own link.
-- There is no revoke button. Revoking needs the API (see the sharing section of
-  the [API reference](../api-reference.md)). You can revoke your own link; an
-  admin can revoke every link for an article or story. A revoked link stops
-  working.
+- You have one link per article, story, note and report. Clicking Share again
+  gives you the same link. Two people sharing the same item each get their own
+  link; an admin sees and reuses the existing one.
+- **Stop sharing** in the same menu revokes the link, and a revoked link stops
+  working. You can revoke your own link; an admin revokes every link for the item.
+- A report link opens only while the report is TLP:CLEAR or TLP:GREEN. Marking
+  the report AMBER or RED stops the link from opening.
 - Links made through the CLI's `create_share_link` tool can have an expiry
   (`ttl_days`). An expired link shows "expired" and keeps counting as your link
   until it is revoked.

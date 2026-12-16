@@ -15,6 +15,7 @@ sequenceDiagram
     API->>API: resolve_assignment(Caller.user, "copilot")<br/>→ the site's provider (a CLI here), or the person's own key
     API->>API: load/create AIConversation (scope from context)
     API->>API: render system+user prompt<br/>(ambient context + last 20 messages)
+    API-->>UI: SSE {type:"conversation", conversation_id}
     API->>Q: send_task run_cli_stream(run_id, ...) → ai_interactive queue
     Q->>W: task pickup
     W->>CLI: spawn claude -p --output-format stream-json<br/>--mcp-config (IntelFeed tools only, no shell, file or fetch tools)
@@ -28,12 +29,17 @@ sequenceDiagram
         W->>Q: RPUSH cli:stream:{run_id} {"kind": ...} (TTL 300s)
         Q-->>API: BLPOP drain
         API-->>UI: SSE data: {type: chunk, tool_call or tool_result}
+        opt a tool result follows staged writes
+            API->>Q: take copilot:staged:{turn_id} (each call TTL 900s)
+            API-->>UI: SSE {type:"confirm_request", action_id, tool_name, proposed} per write
+        end
     end
     W->>Q: RPUSH {"kind":"__end__"}
     API->>API: persist user + assistant turn to ai_conversations<br/>(tool_events in message meta)
-    opt the model asked for writes
-        API->>Q: take copilot:staged:{turn_id} (each call TTL 900s)
-        API-->>UI: SSE {type:"confirm_request", action_id, tool_name, proposed} per write
+    opt writes staged after the last tool result
+        API-->>UI: SSE {type:"confirm_request", ...} for the rest
+    end
+    opt the user confirms a write
         UI->>API: POST /api/ai/copilot/confirm {action_id, approved}
         API->>API: run_confirmed: re-check admin tools, run the tool as the user<br/>(a delete's token minted server-side)
         API-->>UI: {status:"executed", result}

@@ -157,7 +157,7 @@ Both tasks, and the provider Test (`check_cli_provider`), are in `backend/app/wo
 
 ### The Redis relay
 
-`run_cli_stream` (soft limit 300 s, hard limit 360 s) pushes each of the provider's events onto the list `cli:stream:{run_id}`, then an `__end__` marker, after an `__error__` marker with the message when the run failed. A list (not pub/sub) means no event is lost when the api starts reading late or falls behind. The list expires 300 s after its last event (`_STREAM_TTL_SECONDS` in `backend/app/workers/cli_tasks.py`), so an abandoned run cleans itself up.
+`run_cli_stream` (soft limit 300 s, hard limit 360 s) pushes each of the provider's events onto the list `cli:stream:{run_id}`, then, if the run failed, an `__error__` marker with the message, and last an `__end__` marker. A list (not pub/sub) means no event is lost when the api starts reading late or falls behind. The list expires 300 s after its last event (`_STREAM_TTL_SECONDS` in `backend/app/workers/cli_tasks.py`), so an abandoned run cleans itself up.
 
 The api reads the list with BLPOP. If nothing arrives for the turn's timeout plus 120 seconds (180 + 120 when no timeout is set), the turn fails with "The AI worker sent nothing". Each turn reads on its own Redis connection, with a socket timeout 30 seconds longer than that wait: redis-py's default 5-second socket timeout would end the turn at the first quiet spell.
 

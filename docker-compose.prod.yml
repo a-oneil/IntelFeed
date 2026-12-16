@@ -292,10 +292,10 @@ services:
         limits:
           memory: 384M
 
-  # Serialized AI worker: one task at a time on the "ai" queue, whatever the
-  # assigned provider (paces the Ollama GPU; also the only service mounting
-  # the CLI volumes: claude_cli for Claude Code, agy_cli for the Antigravity
-  # CLI. Which CLIs run at all is AI_CLI_PROVIDERS in .env; default none).
+  # Serialized AI worker: one task at a time from the "ai_interactive" and "ai"
+  # queues, whatever the provider. It paces the Ollama GPU and is the only
+  # service mounting the CLI volumes (claude_cli, agy_cli); AI_CLI_PROVIDERS in
+  # .env picks which CLIs run (default none).
   # It has no compose profile, so update.sh rebuilds it with the rest of the
   # stack and it can't run stale worker code.
   celery-worker-ai:

@@ -164,7 +164,8 @@ assigns the prompts for you. After that, use the **Prompts** tab:
 - **The table** groups prompts by what makes them run: every new article,
   scheduled jobs and Engine reviews, clicks in the reader, the copilot, and
   reports and automation rules. Each row says when it runs and where: **Group's
-  choice** means the model most of its group uses. Tick rows to change several
+  choice** means the model picked for the group in Quick setup or, if none was
+  picked, the one most of the group uses. Tick rows to change several
   at once.
 - **The switch** on a row turns a prompt off everywhere. For a scheduled prompt
   it turns its job off as well, once no other prompt uses that job.

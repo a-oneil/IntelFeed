@@ -94,7 +94,7 @@ came from.
 | Letting anyone browse without an account                                     | `public-read-only-mode.md`                                               |
 | AI providers (Claude, OpenAI, Ollama, OpenAI-compatible), enrichment sources | `integrations.md` (Configuration Recipes), `automation-ai-enrichment.md` |
 | Slack, Discord, Teams, email, SIEM, MISP, webhooks, exports                  | `integrations.md`                                                        |
-| The copilot, its tools, Claude sign-in, cost                                 | `copilot.md`                                                             |
+| The copilot, its tools, CLI sign-in, cost                                    | `copilot.md`                                                             |
 | The command-line tool and the MCP server                                     | `cli-reference.md`, `intelfeed-mcp/README.md`                            |
 | The REST API                                                                 | `api-reference.md`                                                       |
 
