@@ -124,16 +124,21 @@ class SharedEntryResponse(BaseModel):
 
 @router.get("/entry-shares", response_model=list[uuid.UUID])
 async def list_shared_entry_ids(
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """IDs of articles with an active, unexpired public link, from any user."""
+    """IDs of articles with an active, unexpired public link, from any user, limited to the feeds
+    this user can see."""
+    from app.services.feed_visibility import subscriptions_enabled, visible_feed_ids_query
+    from app.services.manual_ingest import MANUAL_FEED_URL
+
+    visible = visible_feed_ids_query(user.id, enabled=await subscriptions_enabled(db), include_muted=True)
+    manual = select(Feed.id).where(Feed.url == MANUAL_FEED_URL)
     rows = (
         await db.execute(
             select(SharedEntry.entry_id)
-            .where(
-                link_is_live(SharedEntry),
-            )
+            .join(Entry, Entry.id == SharedEntry.entry_id)
+            .where(link_is_live(SharedEntry), Entry.feed_id.in_(visible.union(manual)))
             .distinct()
         )
     ).scalars()

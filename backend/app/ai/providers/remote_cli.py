@@ -125,7 +125,9 @@ class RemoteCliProvider(AIProvider):
         """The CLI's events (``text``, ``tool_call``, ``tool_result``, ``done``) as the worker runs it.
 
         Raises the worker's error, or TimeoutError when the worker sends
-        nothing for longer than a call may take.
+        nothing for longer than a call may take. Unlike the CLI providers it
+        takes no ``allowed_tools`` or ``env``: the worker's provider sets both
+        from its own config.
         """
         import redis.asyncio as aioredis
 

@@ -29,20 +29,10 @@
 }
 
 /* The row's actions trigger: a bare icon, as on the entity tables. */
+/* The same row ⋯ button as the entity profile tables. */
 .rowMenuBtn {
+  composes: rowMenuBtn from "./entityProfile/entityProfile.module.css";
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.rowMenuBtn:hover {
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
 }
