@@ -1,5 +1,6 @@
 /** One set of share-link hooks per kind of item (article, story, note, report): which items have a link, the link the caller sees for one item, and making and removing it. */
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { toast } from "sonner";
 import api from "@/api/client";
 import type { ShareLink } from "@/api/types";
 
@@ -64,4 +65,15 @@ export function makeShareHooks<K, Ids = string[]>({ idsKey, idsUrl, linkKey, lin
 /** The full URL a share link opens at. */
 export function shareUrlOf(link: ShareLink): string {
   return `${window.location.origin}${link.url}`;
+}
+
+/** Copy a share link's URL, or show it when the clipboard is unavailable. */
+export async function copyShareLink(link: ShareLink): Promise<void> {
+  const url = shareUrlOf(link);
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success("Share link copied to clipboard");
+  } catch {
+    toast.message(url);
+  }
 }

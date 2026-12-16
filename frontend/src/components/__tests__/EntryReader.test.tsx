@@ -167,9 +167,13 @@ vi.mock("@/stores/intelStore", () => ({
 }));
 
 // Mock the stores
-vi.mock("@/stores/uiStore", () => ({
+vi.mock("@/stores/uiStore", () => {
+  // One function for every render: the reader's effect depends on it.
+  const setReaderPanelEntity = vi.fn();
+  return {
   useUIStore: vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
     selector({
+      setReaderPanelEntity,
       setSelectedEntry: vi.fn(),
       readerOpen: true,
       selectedEntryId: "entry-1",
@@ -186,7 +190,8 @@ vi.mock("@/stores/uiStore", () => ({
       navigateEntry: vi.fn(),
     })
   ),
-}));
+  };
+});
 
 vi.mock("@/stores/playerStore", () => ({
   usePlayerStore: vi.fn((selector: (s: Record<string, unknown>) => unknown) =>

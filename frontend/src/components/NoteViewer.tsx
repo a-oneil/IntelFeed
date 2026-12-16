@@ -3,27 +3,23 @@
  */
 import {
   IconArrowLeft,
-  IconCopy,
   IconDots,
   IconDownload,
-  IconExternalLink,
-  IconLinkOff,
   IconPencil,
   IconPin,
   IconShare,
   IconTrash,
 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { InlineNoteEditor, type InlineNoteSubmit } from "./InlineNoteEditor";
 import { NoteBody } from "./NoteBody";
 import { Hint } from "@/components/primitives";
 import { DropdownItem, ToolbarDropdown } from "./ToolbarDropdown";
 import { ReaderTypography } from "./ReaderTypography";
+import { ShareLinkItems, useShareActions } from "./ShareLinkItems";
 import reader from "./EntryReader.module.css";
 import { useNoteTypeStyle } from "@/hooks/useNoteTypeStyle";
 import {
-  shareUrlOf,
   useCreateNoteShareLink,
   useNoteShareLink,
   useRevokeNoteShareLink,
@@ -133,28 +129,7 @@ export function NoteViewer({
   const createShare = useCreateNoteShareLink();
   const revokeShare = useRevokeNoteShareLink();
 
-  const copyLink = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success("Share link copied to clipboard");
-    } catch {
-      toast.message(url);
-    }
-  };
-  const startSharing = () => {
-    if (!share) return;
-    createShare.mutate(share, {
-      onSuccess: (link) => void copyLink(shareUrlOf(link)),
-      onError: () => toast.error("Failed to create share link"),
-    });
-  };
-  const stopSharing = () => {
-    if (!share) return;
-    revokeShare.mutate(share, {
-      onSuccess: () => toast.success("Share link removed. The public page no longer opens."),
-      onError: () => toast.error("Failed to remove share link"),
-    });
-  };
+  const { share: startSharing, stopSharing } = useShareActions(share, createShare, revokeShare);
 
   const handleCancel = () => {
     setError(null);
@@ -219,17 +194,7 @@ export function NoteViewer({
                     hideChevron
                     trigger={<IconShare size={17} stroke={1.75} aria-hidden />}
                   >
-                    <DropdownItem
-                      icon={menuIcon(IconCopy)}
-                      label="Copy share link"
-                      onClick={() => void copyLink(shareUrlOf(shareLink))}
-                    />
-                    <DropdownItem
-                      icon={menuIcon(IconExternalLink)}
-                      label="Open public page"
-                      href={shareUrlOf(shareLink)}
-                    />
-                    <DropdownItem icon={menuIcon(IconLinkOff)} label="Stop sharing" onClick={stopSharing} />
+                    <ShareLinkItems link={shareLink} onStop={stopSharing} />
                   </ToolbarDropdown>
                 ) : (
                   <Hint title="Share" body="Make a public, read-only link and copy it.">

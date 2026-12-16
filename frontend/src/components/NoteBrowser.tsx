@@ -28,7 +28,8 @@ import { NoteViewer, type NoteViewerProps } from "./NoteViewer";
 import type { Note, EntityNote, TelemetrySourceNote } from "@/api/types";
 import type { InlineNoteSubmit } from "./InlineNoteEditor";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
-import { shareUrlOf, useCreateNoteShareLink, useSharedNoteIds } from "@/hooks/useNoteShares";
+import { copyShareLink } from "@/hooks/shareLinks";
+import { useCreateNoteShareLink, useSharedNoteIds } from "@/hooks/useNoteShares";
 import { exportMarkdownNote } from "@/hooks/useExport";
 import { isRichHtml, toMarkdownSource } from "@/utils/noteContent";
 import { getEntityCssVar, getEntityLabel } from "@/utils/entityTheme";
@@ -293,14 +294,7 @@ export function NoteBrowser() {
       createShare.mutate(
         { kind: row.item.kind, id: row.item.data.id },
         {
-          onSuccess: async (link) => {
-            try {
-              await navigator.clipboard.writeText(shareUrlOf(link));
-              toast.success("Share link copied to clipboard");
-            } catch {
-              toast.message(shareUrlOf(link));
-            }
-          },
+          onSuccess: (link) => void copyShareLink(link),
           onError: () => toast.error("Failed to create share link"),
         },
       ),

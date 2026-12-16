@@ -13,8 +13,6 @@ import {
   IconRoute,
   IconSearch,
   IconShare,
-  IconCopy,
-  IconLinkOff,
   IconShieldCheck,
   IconSparkles,
   IconTag,
@@ -46,6 +44,7 @@ import { EntryNotePanel } from "@/components/EntryNotePanel";
 import { TagInput } from "@/components/TagInput";
 import { ToolbarDropdown, DropdownItem } from "@/components/ToolbarDropdown";
 import { useCreateEntryShareLink, useEntryShareLink, useRevokeEntryShareLink } from "@/hooks/useEntryShares";
+import { ShareLinkItems, useShareActions } from "@/components/ShareLinkItems";
 import { ReaderSidePanel, ReaderCloseButton } from "@/components/ReaderSidePanel";
 import { readerPanelMode, ReaderStateToggles, ReaderTabStrip, ReaderToolbarPanels, type ReaderTab } from "@/components/ReaderChrome";
 import { FeedNameMenuButton } from "@/components/FeedNameMenuButton";
@@ -199,9 +198,9 @@ export function EntryReader({ entryId }: EntryReaderProps) {
   const setReaderPanelEntity = useUIStore((s) => s.setReaderPanelEntity);
   const shownIntelEntity = activeReaderPanel === "intel" ? intelEntity : undefined;
   useEffect(() => {
-    setReaderPanelEntity?.(readerInstanceId, shownIntelEntity ? { type: shownIntelEntity.type, id: shownIntelEntity.id } : null);
+    setReaderPanelEntity(readerInstanceId, shownIntelEntity ? { type: shownIntelEntity.type, id: shownIntelEntity.id } : null);
   }, [setReaderPanelEntity, readerInstanceId, shownIntelEntity]);
-  useEffect(() => () => setReaderPanelEntity?.(readerInstanceId, null), [setReaderPanelEntity, readerInstanceId]);
+  useEffect(() => () => setReaderPanelEntity(readerInstanceId, null), [setReaderPanelEntity, readerInstanceId]);
   // The panel's Expand rail (offered while an entity is open in it) covers the article; it restores when the entity view goes.
   const [panelExpanded, setPanelExpanded] = useState(false);
   useEffect(() => {
@@ -316,27 +315,7 @@ export function EntryReader({ entryId }: EntryReaderProps) {
   const { data: shareLink } = useEntryShareLink(entryId, !isVisitor);
   const createShare = useCreateEntryShareLink();
   const revokeShare = useRevokeEntryShareLink();
-  const shareUrl = shareLink ? `${window.location.origin}${shareLink.url}` : null;
-  const copyShareUrl = useCallback(async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success("Share link copied to clipboard");
-    } catch {
-      toast.message(url);
-    }
-  }, []);
-  const handleShare = useCallback(() => {
-    createShare.mutate(entryId, {
-      onSuccess: (link) => void copyShareUrl(`${window.location.origin}${link.url}`),
-      onError: () => toast.error("Failed to create share link"),
-    });
-  }, [createShare, entryId, copyShareUrl]);
-  const handleStopSharing = useCallback(() => {
-    revokeShare.mutate(entryId, {
-      onSuccess: () => toast.success("Share link removed. The public page no longer opens."),
-      onError: () => toast.error("Failed to remove share link"),
-    });
-  }, [revokeShare, entryId]);
+  const { share: handleShare, stopSharing: handleStopSharing } = useShareActions(entryId, createShare, revokeShare);
 
   // Reset find when the entry changes (speech keeps playing in the bottom bar)
   useEffect(() => {
@@ -970,12 +949,8 @@ export function EntryReader({ entryId }: EntryReaderProps) {
             {!isVisitor && (
               <>
                 <DropdownItem icon={menuIcon(IconDownload)} label="Export" shortcut="e" onClick={() => exportEntry(entryId)} />
-                {shareUrl ? (
-                  <>
-                    <DropdownItem icon={menuIcon(IconCopy)} label="Copy share link" onClick={() => void copyShareUrl(shareUrl)} />
-                    <DropdownItem icon={menuIcon(IconExternalLink)} label="Open public page" href={shareUrl} />
-                    <DropdownItem icon={menuIcon(IconLinkOff)} label="Stop sharing" onClick={handleStopSharing} />
-                  </>
+                {shareLink ? (
+                  <ShareLinkItems link={shareLink} onStop={handleStopSharing} />
                 ) : (
                   <DropdownItem icon={menuIcon(IconShare)} label="Share" onClick={handleShare} />
                 )}

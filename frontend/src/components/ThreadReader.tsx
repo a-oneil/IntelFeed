@@ -1,4 +1,4 @@
-import { IconCopy, IconDots, IconExternalLink, IconEyeOff, IconFilePlus, IconLink, IconLinkOff, IconListDetails, IconNotes, IconShare, IconSparkles, IconTag, IconAffiliateFilled } from "@tabler/icons-react";
+import { IconDots, IconEyeOff, IconFilePlus, IconLink, IconListDetails, IconNotes, IconShare, IconSparkles, IconTag, IconAffiliateFilled } from "@tabler/icons-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import {
 } from "@/hooks/useThreads";
 import { useIsVisitor } from "@/stores/authStore";
 import { useCreateThreadShareLink, useRevokeThreadShareLink, useThreadShareLink } from "@/hooks/useThreadShares";
+import { ShareLinkItems, useShareActions } from "./ShareLinkItems";
 import { useIntelStore } from "@/stores/intelStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useOpenEntry, useOpenThread } from "@/utils/openEntry";
@@ -175,30 +176,8 @@ export function ThreadReader({ slug }: ThreadReaderProps) {
     }
   };
 
-  // Same as the article reader's Share: make (or reuse) a public link and copy it; once it exists the menu offers copy, open and stop sharing. The link opens the story and every article in it, with no sign-in.
-  const shareUrl = shareLink ? `${window.location.origin}${shareLink.url}` : null;
-  const copyShareUrl = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success("Share link copied to clipboard");
-    } catch {
-      toast.message(url);
-    }
-  };
-  const shareStory = () => {
-    if (!thread) return;
-    createShare.mutate(thread.id, {
-      onSuccess: (link) => void copyShareUrl(`${window.location.origin}${link.url}`),
-      onError: () => toast.error("Failed to create share link"),
-    });
-  };
-  const stopSharing = () => {
-    if (!thread) return;
-    revokeShare.mutate(thread.id, {
-      onSuccess: () => toast.success("Share link removed. The public page no longer opens."),
-      onError: () => toast.error("Failed to remove share link"),
-    });
-  };
+  // Same as the article reader's Share. The link opens the story and every article in it, with no sign-in.
+  const { share: shareStory, stopSharing } = useShareActions(thread?.id, createShare, revokeShare);
 
   const contents = thread
     ? [
@@ -267,24 +246,8 @@ export function ThreadReader({ slug }: ThreadReaderProps) {
             trigger={<IconDots size={17} stroke={1.75} aria-hidden />}
           >
             {!isVisitor &&
-              (shareUrl ? (
-                <>
-                  <DropdownItem
-                    icon={<IconCopy size={14} stroke={1.75} aria-hidden />}
-                    label="Copy share link"
-                    onClick={() => void copyShareUrl(shareUrl)}
-                  />
-                  <DropdownItem
-                    icon={<IconExternalLink size={14} stroke={1.75} aria-hidden />}
-                    label="Open public page"
-                    href={shareUrl}
-                  />
-                  <DropdownItem
-                    icon={<IconLinkOff size={14} stroke={1.75} aria-hidden />}
-                    label="Stop sharing"
-                    onClick={stopSharing}
-                  />
-                </>
+              (shareLink ? (
+                <ShareLinkItems link={shareLink} onStop={stopSharing} />
               ) : (
                 <DropdownItem
                   icon={<IconShare size={14} stroke={1.75} aria-hidden />}
