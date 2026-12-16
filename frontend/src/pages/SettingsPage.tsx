@@ -404,7 +404,7 @@ function AccountSection() {
                 })
               }
               disabled={replayOnboarding.isPending}
-              className={styles.btnPrimary}
+              className={styles.btnSecondary}
             >
               {replayOnboarding.isPending ? "Opening…" : "Resume the tour"}
             </button>

@@ -74,6 +74,10 @@ import { ReaderTypography } from "@/components/ReaderTypography";
 import { SpeechHighlighter } from "@/components/SpeechHighlighter";
 import { useDetectionRules, useEntryCVEs, useEntryTTPs, useEntryThreatActors, useEntryMalware, useEntryCountries, useEntryVendors, useEntryProducts, useEntryTools, useEntryMitigations, useEntryCWEs, useEntryObservables } from "@/hooks/useIntelligence";
 import { useEntryIntelBadges } from "@/hooks/useEntryIntelBadges";
+import { useEntryNotes } from "@/hooks/useNotes";
+import { useAIResults } from "@/hooks/useAI";
+import { useCampaignsForEntry } from "@/hooks/useCampaigns";
+import { useIntelReports } from "@/hooks/useIntelReports";
 import { useIntelStore } from "@/stores/intelStore";
 import { useOpenEntry, useOpenLinkedEntry, useOpenThread } from "@/utils/openEntry";
 import { keepReaderScroll, registerReaderScroll, restoreReaderScroll } from "@/utils/readerScroll";
@@ -393,6 +397,10 @@ export function EntryReader({ entryId }: EntryReaderProps) {
   // Tab-strip badges. Both queries share their cache with the panels they label (Rules, Pipeline).
   const { data: entryRulesData } = useDetectionRules({ entry_id: entryId }, { enabled: !isVisitor && !!entryId });
   const { data: entryRuns } = useEntryRuns(entryId, !isVisitor);
+  const { data: entryCampaigns } = useCampaignsForEntry(isVisitor ? undefined : entryId);
+  const { data: entryReports } = useIntelReports({ entry_id: entryId, limit: 1 }, { enabled: !isVisitor && !!entryId });
+  const { data: entryAIResults } = useAIResults("entry", entryId);
+  const { data: entryNotes } = useEntryNotes(isVisitor ? null : entryId);
   const summary = useArticleSummary(entryId, !isVisitor);
 
 
@@ -641,14 +649,14 @@ export function EntryReader({ entryId }: EntryReaderProps) {
 
   const tabs: TabDef[] = (
     [
-    !isVisitor && { id: "ai", label: "AI", icon: IconSparkles, hint: "AI summary, analysis and suggested next steps for this article.", shortcut: "a" },
+    !isVisitor && { id: "ai", label: "AI", icon: IconSparkles, hint: "AI summary, analysis and suggested next steps for this article.", shortcut: "a", badge: entryAIResults?.length ?? 0 },
     toc.entries.length > 0 && { id: "contents", label: "Contents", icon: IconListDetails, hint: "Jump to a section of the article." },
     { id: "intel", label: "Intel", icon: IconAffiliateFilled, hint: "Every entity, technique, CVE and indicator this article mentions.", shortcut: "w", badge: intelCount },
     !isVisitor && { id: "rules", label: "Rules", icon: IconShieldCheck, hint: "Detection rules extracted from or generated for this article.", badge: ruleCount },
-    !isVisitor && { id: "notes", label: "Notes", icon: IconNotes, hint: "Your notes on this article.", shortcut: "n" },
+    !isVisitor && { id: "notes", label: "Notes", icon: IconNotes, hint: "Your notes on this article.", shortcut: "n", badge: entryNotes?.length ?? 0 },
     !isVisitor && { id: "tag", label: "Tags", icon: IconTag, hint: "Tag this article.", shortcut: "t" },
-    !isVisitor && { id: "report", label: "Report", icon: IconFilePlus, hint: "Add this article to a report draft, or start a new report." },
-    !isVisitor && { id: "campaign", label: "Campaign", icon: IconFolder, hint: "Add this article to a campaign." },
+    !isVisitor && { id: "report", label: "Report", icon: IconFilePlus, hint: "Add this article to a report draft, or start a new report.", badge: entryReports?.total ?? 0 },
+    !isVisitor && { id: "campaign", label: "Campaign", icon: IconFolder, hint: "Add this article to a campaign.", badge: entryCampaigns?.length ?? 0 },
     !isVisitor && {
       id: "pipeline",
       label: "Pipeline",
