@@ -19,8 +19,8 @@ import { blockedReasonShort, fallbackFixLabel, isCapReason } from "@/utils/aiPro
 import { Hint } from "@/components/primitives/Hint";
 import styles from "./AIAnalysisSection.module.css";
 
-// Tasks that need a special UI instead of a one-click run (Ask Agent chat lives in the AI panel action bar, not as a task row).
-const CHAT_TASKS = new Set(["entry_qa"]);
+// Tasks that need a special UI instead of a one-click run (Ask Agent chat lives in the AI panel action bar, not as a task row; the copilot is a chat that needs a question, so it opens from its sidebar, never as a run button).
+const CHAT_TASKS = new Set(["entry_qa", "copilot"]);
 
 // Single-run tasks that accept an optional steer (the API's "focus" field): a topic the output should lean toward.
 const FOCUSABLE_TASKS = new Set([

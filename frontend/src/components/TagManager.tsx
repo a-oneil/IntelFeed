@@ -1,5 +1,6 @@
 import { IconCheck, IconPlus, IconSearch } from "@tabler/icons-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import {
   useTags,
@@ -9,7 +10,7 @@ import {
   useMergeTags,
 } from "@/hooks/useTags";
 import { AxiosError } from "axios";
-import { Select, Hint } from "./primitives";
+import { Select, Hint, useAnchoredPosition } from "./primitives";
 import styles from "./TagManager.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 import { useOpenSavedSearch } from "@/hooks/useOpenSavedSearch";
@@ -41,6 +42,10 @@ export function TagManager() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
   const [recolorId, setRecolorId] = useState<string | null>(null);
+  // The color picker is portaled: inside the settings pane it was cut off on rows near the bottom.
+  const recolorAnchorRef = useRef<HTMLDivElement>(null);
+  const recolorPopRef = useRef<HTMLDivElement>(null);
+  const recolorStyle = useAnchoredPosition(recolorId !== null, recolorAnchorRef, recolorPopRef);
   const [describingId, setDescribingId] = useState<string | null>(null);
   const [describeVal, setDescribeVal] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -370,7 +375,7 @@ export function TagManager() {
                 </button>
 
                 <div className={styles.tagCell}>
-                  <div className={styles.swatchWrap}>
+                  <div className={styles.swatchWrap} ref={recolorId === t.id ? recolorAnchorRef : undefined}>
                     <Hint title="Recolor">
                       <button
                         className={styles.swatch}
@@ -379,8 +384,8 @@ export function TagManager() {
                         aria-label="Recolor"
                       />
                     </Hint>
-                    {recolorId === t.id && (
-                      <div className={styles.colorPop}>
+                    {recolorId === t.id && createPortal(
+                      <div className={styles.colorPop} ref={recolorPopRef} style={recolorStyle}>
                         {PALETTE.map((c) => (
                           <button
                             key={c}
@@ -390,7 +395,8 @@ export function TagManager() {
                             aria-label={`color ${c}`}
                           />
                         ))}
-                      </div>
+                      </div>,
+                      document.body,
                     )}
                   </div>
 

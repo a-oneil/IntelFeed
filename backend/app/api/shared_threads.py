@@ -99,6 +99,26 @@ async def _require_thread(db: AsyncSession, thread_id: uuid.UUID) -> StoryThread
 # --- Authenticated: manage a story's share link ---
 
 
+@router.get("/thread-shares", response_model=list[uuid.UUID])
+async def list_shared_thread_ids(
+    _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """IDs of the stories that have an active, unexpired public link, whoever made it: what the
+    article table's State column marks as shared on a story row."""
+    rows = (
+        await db.execute(
+            select(SharedThread.thread_id)
+            .where(
+                SharedThread.is_active.is_(True),
+                (SharedThread.expires_at.is_(None)) | (SharedThread.expires_at > datetime.now(UTC)),
+            )
+            .distinct()
+        )
+    ).scalars()
+    return sorted(rows)
+
+
 @router.post("/threads/{thread_id}/share", response_model=ShareLinkResponse)
 async def create_thread_share_link(
     thread_id: uuid.UUID = Path(..., description="ID of the story thread to share"),

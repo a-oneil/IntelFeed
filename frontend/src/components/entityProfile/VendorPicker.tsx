@@ -1,7 +1,9 @@
 /** VendorPicker: searchable vendor selector for the Product profile. */
 import { IconPlus } from "@tabler/icons-react";
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useVendors } from "@/hooks/useIntelligence";
+import { useAnchoredPosition } from "@/components/primitives";
 import styles from "./entityProfile.module.css";
 
 export function VendorPicker({
@@ -18,12 +20,16 @@ export function VendorPicker({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const containerRef = useRef<HTMLSpanElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  // Portaled: the entity edit modal body and profile cards clip overflow and cut the dropdown off.
+  const dropdownStyle = useAnchoredPosition(open, containerRef, dropdownRef);
   const { data, isLoading } = useVendors(open ? { search: search || undefined, limit: 20 } : undefined);
 
   useEffect(() => {
     if (!open) return;
     const handleClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const t = e.target as Node;
+      if (containerRef.current && !containerRef.current.contains(t) && !dropdownRef.current?.contains(t)) {
         setOpen(false);
         setSearch("");
       }
@@ -58,8 +64,9 @@ export function VendorPicker({
       <button type="button" className={styles.vendorPickerTrigger} onClick={() => setOpen((v) => !v)}>
         {currentVendorId ? "Change" : <><IconPlus size={14} stroke={2} aria-hidden />{" Add vendor"}</>}
       </button>
-      {open && (
-        <div className={styles.vendorPickerDropdown}>
+      {open &&
+        createPortal(
+        <div ref={dropdownRef} className={styles.vendorPickerDropdown} style={dropdownStyle}>
           <input
             autoFocus
             type="text"
@@ -86,8 +93,9 @@ export function VendorPicker({
               </button>
             ))}
           </div>
-        </div>
-      )}
+        </div>,
+        document.body,
+        )}
     </span>
   );
 }

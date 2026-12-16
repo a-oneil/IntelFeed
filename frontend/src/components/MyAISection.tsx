@@ -24,13 +24,13 @@ import { AsyncStateError, AsyncStateLoading } from "@/components/AsyncState";
 import page from "@/pages/SettingsPage.module.css";
 import styles from "./MyAISection.module.css";
 
-type PersonalType = "openai_compatible" | "claude" | "ollama" | "claude_code";
+// CLI providers never appear here: each is one sign-in for the whole instance.
+type PersonalType = "openai_compatible" | "claude" | "ollama";
 
 const TYPE_LABELS: Record<PersonalType, string> = {
   openai_compatible: "OpenAI-compatible (OpenAI, OpenRouter, Groq, LM Studio…)",
   claude: "Claude (Anthropic API)",
   ollama: "Ollama",
-  claude_code: "Claude Code (CLI)",
 };
 
 const DEFAULT_MODELS: Partial<Record<string, string>> = {
@@ -460,10 +460,9 @@ function AddKeyForm({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const updatePrefs = useUpdateMyAIPreferences();
-  const isCli = type === "claude_code";
   const needsUrl = type === "ollama" || type === "openai_compatible";
   const typeAllowed = policy.provider_types.includes(type);
-  const canSave = !isCli && typeAllowed && !!name.trim() && (needsUrl ? !!baseUrl.trim() : !!apiKey.trim());
+  const canSave = typeAllowed && !!name.trim() && (needsUrl ? !!baseUrl.trim() : !!apiKey.trim());
 
   const submit = async () => {
     setError(null);
@@ -507,19 +506,12 @@ function AddKeyForm({
           ))}
         </Select>
       </label>
-      {isCli && (
-        <div className={`${styles.note} ${styles.noteBad}`}>
-          <b>Claude Code cannot be a personal key.</b> It uses one CLI sign-in shared by the whole instance. Use a
-          Claude API key instead.
-        </div>
-      )}
-      {!isCli && !typeAllowed && (
+      {!typeAllowed && (
         <div className={`${styles.note} ${styles.noteBad}`}>
           This instance allows personal keys of type {policy.provider_types.join(" and ") || "none"} only.
         </div>
       )}
-      {!isCli && (
-        <>
+      <>
           <label className={styles.field}>
             <span>Name</span>
             <input className={page.input} value={name} onChange={(e) => setName(e.target.value)} placeholder="OpenRouter personal" aria-label="Name" />
@@ -564,8 +556,7 @@ function AddKeyForm({
             <input type="checkbox" checked={asDefault} onChange={(e) => setAsDefault(e.target.checked)} /> Make this my
             default key for all allowed prompts
           </label>
-        </>
-      )}
+      </>
       {error && <div className={styles.formError}>{error}</div>}
       <div className={styles.formActions}>
         <button className={page.btnPrimary} onClick={submit} disabled={!canSave || createProvider.isPending}>

@@ -9,6 +9,12 @@ set -euo pipefail
 BACKUP_DIR="${1:-./backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-7}"
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
+# Keep the untracked prod override (if any) in play so this sees the same stack
+# update.sh deploys. Only for the prod file: COMPOSE_FILE=docker-compose.dev.yml is left alone.
+COMPOSE=(docker compose -f "$COMPOSE_FILE")
+if [ "$COMPOSE_FILE" = "docker-compose.prod.yml" ] && [ -f docker-compose.prod.override.yml ]; then
+    COMPOSE+=(-f docker-compose.prod.override.yml)
+fi
 BACKUP_ENCRYPT_KEY="${BACKUP_ENCRYPT_KEY:-}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 if [ -n "$BACKUP_ENCRYPT_KEY" ]; then
@@ -33,13 +39,13 @@ echo "[backup] Starting database backup..."
 
 # Dump database from the running postgres container
 if [ -n "$BACKUP_ENCRYPT_KEY" ]; then
-    docker compose -f "$COMPOSE_FILE" exec -T db \
+    "${COMPOSE[@]}" exec -T db \
         pg_dump -U "${POSTGRES_USER:-intelfeed}" "${POSTGRES_DB:-intelfeed}" \
         --clean --if-exists --no-owner \
         | gzip | gpg --batch --yes --symmetric --cipher-algo AES256 \
             --passphrase "$BACKUP_ENCRYPT_KEY" -o "$PARTIAL_FILE"
 else
-    docker compose -f "$COMPOSE_FILE" exec -T db \
+    "${COMPOSE[@]}" exec -T db \
         pg_dump -U "${POSTGRES_USER:-intelfeed}" "${POSTGRES_DB:-intelfeed}" \
         --clean --if-exists --no-owner \
         | gzip > "$PARTIAL_FILE"
@@ -57,7 +63,7 @@ echo "[backup] Created $BACKUP_FILE ($SIZE)"
 # inside the meilidata volume.
 echo "[backup] Creating Meilisearch snapshot..."
 MEILI_SNAPSHOT_OK=false
-HTTP_CODE=$(docker compose -f "$COMPOSE_FILE" exec -T meilisearch sh -c \
+HTTP_CODE=$("${COMPOSE[@]}" exec -T meilisearch sh -c \
     'curl -s -o /dev/null -w "%{http_code}" -X POST -H "Authorization: Bearer $MEILI_MASTER_KEY" http://localhost:7700/snapshots') \
     || HTTP_CODE="unreachable"
 if [ "$HTTP_CODE" = "202" ]; then

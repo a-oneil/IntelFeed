@@ -199,6 +199,8 @@ OWN_AUTH_ROUTES = frozenset(
         "GET /api/taxii2/api/collections/{collection_id}/",
         "GET /api/taxii2/api/collections/{collection_id}/objects/",
         "GET /api/shared/copilot/{token}",
+        "GET /api/shared/note/{token}",
+        "GET /api/shared/note/{token}/og",
         "GET /api/shared/report/{token}",
         "GET /api/shared/report/{token}/export",
         "GET /api/shared/report/{token}/og",

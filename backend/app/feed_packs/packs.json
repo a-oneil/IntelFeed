@@ -53,12 +53,6 @@
       "file": "blogs.opml"
     },
     {
-      "id": "reddit",
-      "title": "Reddit",
-      "description": "Security subreddits via each one's hot feed. Useful for early chatter about an exploit or outage, noisier than everything else here.",
-      "file": "reddit.opml"
-    },
-    {
       "id": "youtube",
       "title": "YouTube",
       "description": "Conference talks and technical channels. Entries carry the video description and transcript where available, so talks still correlate against your entities.",

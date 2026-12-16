@@ -136,6 +136,7 @@ RETIRED_SOURCES = {
     "ncsc.gov.uk/api/1/services/v1/report-rss-feed": "stale since 2025; the news feed is the live one",
     "developer.apple.com/news/releases": "Apple's SDK release feed, not security updates",
     "t.me/": "Telegram needs an interactive login",
+    "reddit.com": "not a starter-pack source",
 }
 
 
@@ -150,11 +151,10 @@ def test_no_retired_source_ships():
 
 
 def test_extended_feeds_carry_the_config_their_adapter_needs():
-    """An extended feed without its adapter_config is inert: the reddit adapter
-    reads the subreddit from config, not from the URL."""
+    """An extended feed without its adapter_config is inert: the github_repo
+    adapter reads the owner and repo from config, not from the URL."""
     required = {
         "github_repo": ("owner", "repo"),
-        "reddit": ("subreddit",),
         "web_scraper": ("blog_url",),
     }
     for pack_id, outline in all_outlines():
@@ -258,10 +258,6 @@ async def test_every_pack_imports_with_its_settings_intact(client: AsyncClient, 
     assert sigma.adapter_config["paths"] == ["rules/**/*.yml"]
     assert sigma.extract_detection_rules is True
     assert sigma.fetch_interval_minutes == 1440
-
-    # Reddit's subreddit only travels in adapter_config.
-    netsec = next(f for f in feeds.values() if f.adapter_config.get("subreddit") == "netsec")
-    assert netsec.feed_type == "reddit"
 
     # Advisory and rule feeds name affected software, not attacker tools, so
     # they ship with tool extraction off.

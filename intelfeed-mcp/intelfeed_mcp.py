@@ -291,6 +291,25 @@ def validate_api_url(url: str) -> str:
     raise ValueError(f"INTELFEED_API_URL {url!r} must start with https:// (or http://localhost).")
 
 
+# The tools don't all name their arguments alike (get_profile takes ``id``,
+# pivot_entity ``entity_id``, get_entry ``entry_id``), so a model that guesses
+# from one tool gets the next wrong. These other names are accepted too.
+_ARG_ALIASES: dict[str, dict[str, str]] = {
+    "get_profile": {"entity_id": "id", "type": "entity_type"},
+    "pivot_entity": {"id": "entity_id", "type": "entity_type"},
+    "get_entry": {"id": "entry_id"},
+}
+
+
+def _real_arg_names(tool: str, args: dict) -> dict:
+    """``args`` with any other name for an argument changed to the tool's own."""
+    out = dict(args)
+    for other, real in _ARG_ALIASES.get(tool, {}).items():
+        if other in out and real not in out:
+            out[real] = out.pop(other)
+    return out
+
+
 class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
     """urllib re-sends every header, Authorization included, to wherever a redirect points —
     even another host over plain HTTP. The API never redirects, so treat any redirect as an error."""
@@ -1464,7 +1483,7 @@ class Server:
     # -- MCP tool dispatch -----------------------------------------------------
 
     def call(self, name: str, args: dict) -> tuple[str, bool]:
-        args = args or {}
+        args = _real_arg_names(name, args or {})
         if name in ("search_entries", "search_entities", "get_entry", "get_trending_entities"):
             return self.run_registry_tool(name, args)
         if name == "get_profile":

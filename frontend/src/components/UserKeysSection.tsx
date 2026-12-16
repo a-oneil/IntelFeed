@@ -195,7 +195,8 @@ export function UserKeysSection() {
         <div className={page.settingInfo}>
           <span className={page.settingLabel}>Allowed provider types</span>
           <span className={page.settingHint}>
-            Claude Code cannot be added by users. It runs on one CLI session for the whole instance.
+            Claude Code and Antigravity (agy) can't be personal keys. Each runs on one CLI sign-in for the
+            whole instance.
           </span>
         </div>
         <span className={styles.chips}>
@@ -216,7 +217,7 @@ export function UserKeysSection() {
             );
           })}
           <Chip size="sm" tone="quiet" className={styles.struck} title="One CLI sign-in for the whole instance">
-            claude_code
+            CLI providers
           </Chip>
         </span>
       </div>

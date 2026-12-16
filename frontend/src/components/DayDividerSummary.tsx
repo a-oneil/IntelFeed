@@ -439,17 +439,22 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
   const words = useMemo(() => wordCount(summaryText), [summaryText]);
   const [countriesOpen, setCountriesOpen] = useState(false);
 
-  // Hover popover state — driven by the entity anchors the remark plugin emits. Opening on a 300ms hover-in delay (matching the reader) and closing on outside-click / Escape (handled inside EntityPopover) means we never touch react-markdown's DOM, so React reconciliation stays intact.
-  const [popover, setPopover] = useState<{ entity: HighlightEntity; x: number; y: number } | null>(null);
+  // Hover popover state — driven by the entity anchors the remark plugin emits. Opening on a 300ms hover-in delay (matching the reader) and closing on outside-click / Escape, or for a hover-opened card when the pointer moves away (all handled inside EntityPopover), means we never touch react-markdown's DOM, so React reconciliation stays intact.
+  const [popover, setPopover] = useState<{
+    entity: HighlightEntity;
+    x: number;
+    y: number;
+    anchor: HTMLElement | null;
+  } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openEntityPanel = useOpenEntity();
 
-  const openPopoverFor = (href: string | undefined, el: HTMLElement) => {
+  const openPopoverFor = (href: string | undefined, el: HTMLElement, viaHover = false) => {
     if (!href) return;
     const entity = entityByHref.get(href);
     if (!entity) return;
     const rect = el.getBoundingClientRect();
-    setPopover({ entity, x: rect.left + rect.width / 2, y: rect.bottom + 4 });
+    setPopover({ entity, x: rect.left + rect.width / 2, y: rect.bottom + 4, anchor: viaHover ? el : null });
   };
   // Collapsed by default. The divider component remounts whenever the view mode changes (magazine ↔ list ↔ compact) or the page reloads, so expanding by default would re-expand on every remount and force the user to re-collapse it. Showing it collapsed keeps the list scannable; the user clicks Expand when they want to read.
   const [showFull, setShowFull] = useState(false);
@@ -517,7 +522,7 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
     onMouseEnter: (e: MouseEvent<HTMLElement>) => {
       const el = e.currentTarget;
       if (hoverTimer.current) clearTimeout(hoverTimer.current);
-      hoverTimer.current = setTimeout(() => openPopoverFor(href, el), 300);
+      hoverTimer.current = setTimeout(() => openPopoverFor(href, el, true), 300);
     },
     onMouseLeave: () => {
       if (hoverTimer.current) {
@@ -722,6 +727,7 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
           x={popover.x}
           y={popover.y}
           onClose={() => setPopover(null)}
+          hoverAnchor={popover.anchor}
           onNavigate={() => {
             const { entity } = popover;
             setPopover(null);

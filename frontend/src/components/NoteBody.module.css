@@ -127,3 +127,32 @@
   height: auto;
   border-radius: var(--r-md);
 }
+
+/* Reader typography: the full-screen note view uses the analyst's reader font, size and line height (Settings > Reading), so a long note reads like an article. Sizes below are relative so headings and code keep their proportion at any text size. */
+.body.readerType {
+  font-family: var(--font-reader);
+  font-size: var(--note-font-size, var(--fs-md));
+  line-height: var(--note-line-height, 1.6);
+}
+.readerType h1,
+.readerType h2,
+.readerType h3,
+.readerType h4,
+.readerType h5,
+.readerType h6 {
+  font-family: var(--font-reader);
+  font-weight: 600;
+}
+.readerType h1 { font-size: 1.5em; }
+.readerType h2 { font-size: 1.3em; }
+.readerType h3 { font-size: 1.15em; }
+.readerType h4,
+.readerType h5,
+.readerType h6 { font-size: 1em; }
+.readerType code,
+.readerType pre {
+  font-size: 0.85em;
+}
+.readerType pre code {
+  font-size: 1em;
+}

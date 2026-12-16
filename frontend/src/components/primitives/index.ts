@@ -8,3 +8,4 @@ export { MobileNavSheet } from "./MobileNavSheet";
 export { FacetSection, type FacetRow } from "./FacetSection";
 export { Hint, type HintPlace, type HintAlign } from "./Hint";
 export { Select, type SelectProps } from "./Select";
+export { useAnchoredPosition, type AnchoredOptions } from "./useAnchoredPosition";

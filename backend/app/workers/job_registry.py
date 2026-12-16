@@ -361,9 +361,9 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
         "category": "maintenance",
         "default_schedule": {"type": "crontab", "minute": "*/30"},
     },
-    "refresh-copilot-auth-status": {
-        "task": "app.workers.copilot_auth_tasks.refresh_claude_auth_status",
-        "description": "Refresh the copilot Claude Code OAuth credential health snapshot (expiry monitor)",
+    "refresh-cli-sign-in-status": {
+        "task": "app.workers.cli_signin_tasks.refresh_sign_in_status",
+        "description": "Check each CLI provider's sign-in and when it expires",
         "category": "maintenance",
         "default_schedule": {"type": "crontab", "minute": "*/30"},
     },

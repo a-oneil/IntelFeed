@@ -13,6 +13,8 @@ import {
   IconRoute,
   IconSearch,
   IconShare,
+  IconCopy,
+  IconLinkOff,
   IconShieldCheck,
   IconSparkles,
   IconTag,
@@ -21,9 +23,8 @@ import {
   IconVolume,
   type IconProps,
 } from "@tabler/icons-react";
-import { useState, useMemo, useRef, useEffect, useCallback, type ComponentType } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback, useId, type ComponentType } from "react";
 import { toast } from "sonner";
-import api from "@/api/client";
 import { useEntry, useToggleStar, useToggleBookmark, useMarkRead, useMarkUnread, useSimilarEntries, useTranslateEntry } from "@/hooks/useEntries";
 import { useFeeds } from "@/hooks/useFeeds";
 import { exportEntry } from "@/hooks/useExport";
@@ -44,6 +45,7 @@ import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { EntryNotePanel } from "@/components/EntryNotePanel";
 import { TagInput } from "@/components/TagInput";
 import { ToolbarDropdown, DropdownItem } from "@/components/ToolbarDropdown";
+import { useCreateEntryShareLink, useEntryShareLink, useRevokeEntryShareLink } from "@/hooks/useEntryShares";
 import { ReaderSidePanel, ReaderCloseButton } from "@/components/ReaderSidePanel";
 import { readerPanelMode, ReaderStateToggles, ReaderTabStrip, ReaderToolbarPanels, type ReaderTab } from "@/components/ReaderChrome";
 import { FeedNameMenuButton } from "@/components/FeedNameMenuButton";
@@ -192,6 +194,14 @@ export function EntryReader({ entryId }: EntryReaderProps) {
     [setActiveReaderPanel],
   );
   const intelEntity = intelEntityStack[intelEntityStack.length - 1];
+  // Tell the copilot which profile this reader's Intel tab is showing, so "Add this page" can include it.
+  const readerInstanceId = useId();
+  const setReaderPanelEntity = useUIStore((s) => s.setReaderPanelEntity);
+  const shownIntelEntity = activeReaderPanel === "intel" ? intelEntity : undefined;
+  useEffect(() => {
+    setReaderPanelEntity?.(readerInstanceId, shownIntelEntity ? { type: shownIntelEntity.type, id: shownIntelEntity.id } : null);
+  }, [setReaderPanelEntity, readerInstanceId, shownIntelEntity]);
+  useEffect(() => () => setReaderPanelEntity?.(readerInstanceId, null), [setReaderPanelEntity, readerInstanceId]);
   // The panel's Expand rail (offered while an entity is open in it) covers the article; it restores when the entity view goes.
   const [panelExpanded, setPanelExpanded] = useState(false);
   useEffect(() => {
@@ -302,16 +312,31 @@ export function EntryReader({ entryId }: EntryReaderProps) {
     playerMode === "audio" && currentTrack?.kind === "tts" && currentTrack?.entryId === entryId;
   const isReadingThisEntry = isSpeechForThisEntry || isTtsForThisEntry;
 
-  const handleShare = useCallback(async () => {
+  // The public link: Share makes it and copies it; once it exists the menu offers copy, open and stop sharing, as on a note.
+  const { data: shareLink } = useEntryShareLink(entryId, !isVisitor);
+  const createShare = useCreateEntryShareLink();
+  const revokeShare = useRevokeEntryShareLink();
+  const shareUrl = shareLink ? `${window.location.origin}${shareLink.url}` : null;
+  const copyShareUrl = useCallback(async (url: string) => {
     try {
-      const { data } = await api.post<{ token: string; url: string }>(`/entries/${entryId}/share`);
-      const shareUrl = `${window.location.origin}${data.url}`;
-      await navigator.clipboard.writeText(shareUrl);
+      await navigator.clipboard.writeText(url);
       toast.success("Share link copied to clipboard");
     } catch {
-      toast.error("Failed to create share link");
+      toast.message(url);
     }
-  }, [entryId]);
+  }, []);
+  const handleShare = useCallback(() => {
+    createShare.mutate(entryId, {
+      onSuccess: (link) => void copyShareUrl(`${window.location.origin}${link.url}`),
+      onError: () => toast.error("Failed to create share link"),
+    });
+  }, [createShare, entryId, copyShareUrl]);
+  const handleStopSharing = useCallback(() => {
+    revokeShare.mutate(entryId, {
+      onSuccess: () => toast.success("Share link removed. The public page no longer opens."),
+      onError: () => toast.error("Failed to remove share link"),
+    });
+  }, [revokeShare, entryId]);
 
   // Reset find when the entry changes (speech keeps playing in the bottom bar)
   useEffect(() => {
@@ -945,7 +970,15 @@ export function EntryReader({ entryId }: EntryReaderProps) {
             {!isVisitor && (
               <>
                 <DropdownItem icon={menuIcon(IconDownload)} label="Export" shortcut="e" onClick={() => exportEntry(entryId)} />
-                <DropdownItem icon={menuIcon(IconShare)} label="Share" onClick={handleShare} />
+                {shareUrl ? (
+                  <>
+                    <DropdownItem icon={menuIcon(IconCopy)} label="Copy share link" onClick={() => void copyShareUrl(shareUrl)} />
+                    <DropdownItem icon={menuIcon(IconExternalLink)} label="Open public page" href={shareUrl} />
+                    <DropdownItem icon={menuIcon(IconLinkOff)} label="Stop sharing" onClick={handleStopSharing} />
+                  </>
+                ) : (
+                  <DropdownItem icon={menuIcon(IconShare)} label="Share" onClick={handleShare} />
+                )}
               </>
             )}
             <DropdownItem

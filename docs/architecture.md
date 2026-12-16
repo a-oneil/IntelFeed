@@ -51,7 +51,7 @@ Ports are the dev stack (`docker-compose.dev.yml`). Production (`docker-compose.
 | redis | 6380 | Task queue, caches, locks, autolinker word-list version |
 | api (FastAPI) | 8000 | REST API. Runs database migrations on start |
 | celery-worker | — | Background tasks on the default queue (fetching, linking, scheduled enrichment syncs) |
-| celery-worker-ai | — | The `ai` queue, one task at a time. Background AI tasks run here |
+| celery-worker-ai | — | The `ai_interactive` and `ai` queues, one task at a time. AI tasks and CLI calls run here |
 | celery-worker-enrichment | — | The `enrichment` queue, one task at a time: the enrichment dispatcher |
 | celery-beat | — | Scheduler for the 85 jobs in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) |
 | telegram-listener | — | Long-running Telegram client |
@@ -662,6 +662,6 @@ A setting's value comes from the first of these that has one:
 
 The feed list shows these as a small fill bar (`frontend/src/components/IntelLevelBadge.tsx`): one third each for autolinking, AI analysis and NVD lookups.
 
-**AI providers:** Ollama, Claude API, Claude Code CLI, and OpenAI-compatible endpoints (OpenAI, LM Studio, vLLM, llama.cpp, LiteLLM, OpenRouter, Groq). Each AI task is assigned a provider and model. Providers, prompts, task assignments and costs are on Settings → AI Configuration.
+**AI providers:** Ollama, Claude API, Claude Code CLI, Antigravity CLI, and OpenAI-compatible endpoints (OpenAI, LM Studio, vLLM, llama.cpp, LiteLLM, OpenRouter, Groq). Each AI task is assigned a provider and model. Providers, prompts, task assignments and costs are on Settings → AI Configuration.
 
 **Enrichment sources:** API keys, rate limits, trigger mode and health per source, on Settings → Engine → Enrichment.

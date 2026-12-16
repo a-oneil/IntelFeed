@@ -16,7 +16,6 @@ runs fine on a laptop:
 What it checks, per feed type:
   rss / atom / youtube / podcast  fetch it, parse out the newest item date
   github_repo                     the GitHub API's pushed_at, and archived
-  reddit                          the subreddit's hot feed responds
   web_scraper                     the blog page responds
   nvd                             the NVD API responds
 
@@ -26,8 +25,8 @@ Caveats to check before you delete anything:
     fetcher gets through, and some date their items in a tag this script doesn't
     read. Those come back WARN, not DEAD — check the feed in the UI before
     cutting it.
-  * GitHub and Reddit rate-limit a burst from one IP. Set GITHUB_TOKEN to raise
-    the GitHub ceiling from 60/hour to 5,000; Reddit is paced automatically.
+  * GitHub rate-limits a burst from one IP. Set GITHUB_TOKEN to raise the
+    ceiling from 60/hour to 5,000; GitHub probes are paced automatically.
   * It runs from wherever you run it. A source that 403s a datacenter IP (CISA
     does) may pass from your laptop and fail in production.
 """
@@ -98,10 +97,6 @@ def check(job: tuple[str, ET.Element], cutoff: datetime) -> dict:
                 return {**row, "status": DEAD, "detail": f"no push since {pushed}"}
             return {**row, "status": OK, "detail": f"pushed {pushed}"}
 
-        if feed_type == "reddit":
-            fetch(f"https://www.reddit.com/r/{config['subreddit']}/hot.rss?limit=1", timeout=25)
-            return {**row, "status": OK, "detail": "hot feed responds"}
-
         if feed_type == "nvd":
             fetch("https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=1")
             return {**row, "status": OK, "detail": "API responds"}
@@ -142,9 +137,9 @@ def main(args: argparse.Namespace) -> int:
     cutoff = datetime.now(timezone.utc) - timedelta(days=args.stale_days)
     print(f"Auditing {len(jobs)} feeds in {len(packs)} pack(s); stale after {args.stale_days} days.\n")
 
-    # Reddit and GitHub both rate-limit bursts from one address, so their feeds
-    # go through one at a time while the rest fan out.
-    paced = [j for j in jobs if (ext(j[1], "feedType") or "") in ("reddit", "github_repo")]
+    # GitHub rate-limits bursts from one address, so its feeds go through one
+    # at a time while the rest fan out.
+    paced = [j for j in jobs if (ext(j[1], "feedType") or "") == "github_repo"]
     parallel = [j for j in jobs if j not in paced]
 
     rows = []
@@ -188,7 +183,7 @@ if __name__ == "__main__":
         "--stale-days", type=int, default=180, help="Call a source dead if nothing is newer than this (default 180)."
     )
     parser.add_argument("--workers", type=int, default=12, help="Parallel probes for the non-paced feeds.")
-    parser.add_argument("--pace", type=float, default=3.0, help="Seconds between Reddit/GitHub probes.")
+    parser.add_argument("--pace", type=float, default=3.0, help="Seconds between GitHub probes.")
     parser.add_argument("--verbose", action="store_true", help="List the healthy feeds too.")
     parser.add_argument("--json", metavar="PATH", help="Also write the full result as JSON.")
     sys.exit(main(parser.parse_args()))

@@ -9,7 +9,7 @@ feeds to start with rather than inheriting one large list.
 The packs are the **OPML files** beside this module, so they stay reviewable in
 git and readable by any other feed reader. Plain OPML can only describe
 rss/atom/youtube/podcast feeds, though, and it carries no IntelFeed settings at
-all — which would silently drop every ``github_repo``, ``reddit``,
+all — which would silently drop every ``github_repo``,
 ``web_scraper`` and ``nvd`` source (they are inert without their
 ``adapter_config``) along with the per-feed extraction tuning. So the files
 carry an ``xmlns:intelfeed`` extension namespace alongside the standard

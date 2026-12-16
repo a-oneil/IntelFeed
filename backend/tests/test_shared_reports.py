@@ -457,3 +457,16 @@ async def test_public_view_sorts_the_timeline(
     assert "+00:00" not in md
     html = (await client.get(f"/api/shared/report/{token}/export", params={"format": "html"})).text
     assert "+00:00" not in html
+
+
+async def test_shared_report_ids_list_active_shareable_links(
+    client: AsyncClient, db_session: AsyncSession, report: IntelReport, auth_headers: dict
+):
+    assert (await client.get("/api/report-shares", headers=auth_headers)).json() == []
+    await _mint(client, report, auth_headers)
+    assert (await client.get("/api/report-shares", headers=auth_headers)).json() == [str(report.id)]
+
+    # Re-marked AMBER, the link no longer opens, so the report no longer counts as shared.
+    report.tlp_marking = "TLP:AMBER"
+    await db_session.flush()
+    assert (await client.get("/api/report-shares", headers=auth_headers)).json() == []

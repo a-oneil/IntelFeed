@@ -15,7 +15,7 @@ logger = structlog.get_logger("app.rate_limit")
 EXEMPT_PATHS = {"/api/health", "/metrics"}
 
 # AI read/config path prefixes exempt from the AI rate limit (not AI inference calls)
-AI_EXEMPT_PREFIXES = ("/api/ai/tasks", "/api/ai/providers", "/api/ai/prompts", "/api/ai/copilot-auth")
+AI_EXEMPT_PREFIXES = ("/api/ai/tasks", "/api/ai/providers", "/api/ai/prompts", "/api/ai/cli-sign-in")
 
 # AI paths get a lower limit (applies to inference calls only)
 AI_PATH_PREFIX = "/api/ai/"

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
-import { chooseOption, selectValue } from "@/test/select";
+import { chooseOption, optionValues, selectValue } from "@/test/select";
 import type { AIProvider, UserAIOverview } from "@/api/types";
 
 const authState = { user: { id: "me", username: "mreyes", role: "user" } };
@@ -286,12 +286,10 @@ describe("MyAISection", () => {
     authState.user.role = "user";
   });
 
-  it("refuses Claude Code as a personal key in the add form, with the reason", async () => {
+  it("never offers a CLI provider as a personal key", async () => {
     const user = userEvent.setup();
     render(<MyAISection />, { wrapper: MemoryRouter });
     await user.click(screen.getByText("Add key"));
-    chooseOption(screen.getByLabelText("Provider type"), "claude_code");
-    expect(screen.getByText(/Claude Code cannot be a personal key/)).toBeInTheDocument();
-    expect(screen.getByText("Test and save")).toHaveProperty("disabled", true);
+    expect(optionValues(screen.getByLabelText("Provider type"))).toEqual(["openai_compatible", "claude", "ollama"]);
   });
 });

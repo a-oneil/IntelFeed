@@ -98,13 +98,16 @@ DEFAULT_PROVIDER_TYPE_ASSIGNMENTS: dict[str, str] = {
 # via the intelfeed skill need explicit tool allowlists (the provider's
 # default is to disable ALL tools).
 DEFAULT_ASSIGNMENT_CONFIGS: dict[str, dict] = {
-    # 10000: measured output on real articles is 1900-3251 tokens, but
-    # TTP-dense advisories (CISA #StopRansomware bulletins enumerate a dozen
-    # technique IDs) blow past 4096 on every local model. An overflow cuts the
-    # payload from the end, and parse_ai_json keeps only the complete elements
-    # before the cut; the schema puts iocs, scripts and relationships ahead of
-    # ttps (see _front_load_schema_keys below) so those survive.
-    "entry_analysis": {"max_tokens": 10000},
+    # 16384: measured output on real articles is 400-7500 tokens. TTP-dense
+    # advisories (CISA #StopRansomware bulletins enumerate a dozen technique
+    # IDs) blow past 4096 on every local model, and an IOC-heavy 7,000-word
+    # report (EAGERBEE) overflowed 10000 on both qwen3.5:9b and qwen4:35b. An
+    # overflow cuts the payload from the end, and parse_ai_json keeps only the
+    # complete elements before the cut; the schema puts iocs, scripts and
+    # relationships ahead of ttps (see _front_load_schema_keys below) so those
+    # survive. The prompt (~5k tokens) + 12000-char article + 16384 output is
+    # ~25k tokens, inside the provider's default 32768 window cap.
+    "entry_analysis": {"max_tokens": 16384},
     # A verdict list is a few hundred tokens; 4096 leaves room for a long
     # manifest's worth of one-sentence reasons without inviting rambling.
     "entry_adjudication": {"max_tokens": 4096},
@@ -2064,7 +2067,7 @@ For each entity, decide `filled` (with cited value) or `unknown`. Return strict 
 	- When that sentence documents a concrete artifact, also fill `observable_type` (domain_pattern, path, cmdline, registry, client_id, header, hash, or other) and observable_value with the artifact VERBATIM (the actual path, domain pattern, command line, registry key, client id, header value or hash — never a paraphrase). 
 	- The observable is the single most valuable output: it is what a detection rule is written from. Leave both empty when the article gives no concrete artifact for the technique.
 	- A report covering several malware families often has one ATT&CK table per family. A table belongs to the family whose section it sits under; never credit its techniques to the other families in the report.
-	- Also set `telemetry` to where a defender would SEE this activity: endpoint, dns, netflow, proxy, firewall, vpn, identity, cloudtrail, email_gw, or ot. Cloud/identity/network activity is not an endpoint story — "attackers created a malicious OAuth app" is identity, "beacons over TLS" is netflow. Empty string only when genuinely unclear.
+	- Also set `telemetry` to where a defender would SEE this activity: endpoint, dns, netflow, proxy, firewall, vpn, identity, cloudtrail, email_gw, or ot. Cloud/identity/network activity is not an endpoint story — "attackers created a malicious OAuth app" is identity, "beacons over TLS" is netflow. Use none only when genuinely unclear.
 - `countries`: role must be one of origin, target, infrastructure, mentioned.
 - `sectors`: victim/targeted industry sectors only, each with `evidence`: the exact words from the article (copied, at most 120 characters) that show this sector was hit — "a leading firearms manufacturer" for Manufacturing. No such words, no sector: never list sectors because the list allows them, and an article about one victim names one sector.
 - `mitigations`: defensive measures the article recommends, each mapped to the MITRE ATT&CK mitigation it falls under. `mitre_id` is that mitigation's M-ID (Enterprise M1xxx, ICS M09xx, Mobile M10xx) and `name` its ATT&CK name ("Update Software", never "Patch" or "Upgrade"). `detail` is what the article itself says to do, in its own words, at most 200 characters: "upgrade Lara Dashboard to 1.3.2 or later". Leave out a recommendation that fits no ATT&CK mitigation, and never invent an M-ID.
@@ -2148,8 +2151,10 @@ CANDIDATE OBSERVABLES — unfiltered pattern hits, judge per the iocs rules
                             "observable_value": {"type": "string"},
                             "telemetry": {
                                 "type": "string",
+                                # "none", not "": Gemini (agy, Gemini-backed OpenAI endpoints) rejects an empty
+                                # string in an enum, failing every call before the model runs.
                                 "enum": [
-                                    "",
+                                    "none",
                                     "endpoint",
                                     "dns",
                                     "netflow",
@@ -2657,7 +2662,7 @@ RULES
   - Each shared name is listed with where it came from. An alias from mitre_attack, malpedia, an analyst or seed data is strong evidence of same. An UNSOURCED alias proves nothing on its own: say same only if you know independently that the two names are one thing; otherwise unsure.
   - Different mitre_ids mean MITRE tracks two entries (such pairs are not shown). The same mitre_id on both is strong evidence of same.
   - Vendor names for overlapping clusters are not the same group unless the vendors say so: "overlaps with" or "shares infrastructure with" is different or unsure, not same.
-  - bad_alias: when a shared alias is wrong, give it exactly as listed and the side it is on (bad_alias_side "a" or "b"), so it can be removed. Leave both "" otherwise, and always on a same verdict.
+  - bad_alias: when a shared alias is wrong, give it exactly as listed and the side it is on (bad_alias_side "a" or "b"), so it can be removed. Otherwise leave bad_alias "" and set bad_alias_side to "none", and always do so on a same verdict.
   - Shared articles alone are weak evidence: reports name several actors and families together.
   - Article counts only count when the articles are about the thing. Each side lists its recent article titles: when a common-word name (Jupiter, Snake) has titles that have nothing to do with it, its count is false matches — KEEP the other side.
   - A name that differs only by spacing, case, punctuation or a version suffix is usually the same family; a different number in an APT/TA/UNC/G-style designation is a different group.
@@ -2668,7 +2673,7 @@ RULES
 
 {{ pairs_block }}
 
-Return strict JSON matching the provided schema: one decision per pair_id, in order, with verdict, keep ("a" or "b", only meaningful for same), confidence, reason, and bad_alias / bad_alias_side ("" unless a shared alias is wrong).
+Return strict JSON matching the provided schema: one decision per pair_id, in order, with verdict, keep ("a" or "b" on a same verdict, "none" otherwise), confidence, reason, and bad_alias / bad_alias_side ("" and "none" unless a shared alias is wrong).
 """,
         "output_schema": {
             "type": "object",
@@ -2690,11 +2695,13 @@ Return strict JSON matching the provided schema: one decision per pair_id, in or
                         "properties": {
                             "pair_id": {"type": "string"},
                             "verdict": {"type": "string", "enum": ["same", "different", "unsure"]},
-                            "keep": {"type": "string", "enum": ["a", "b", ""]},
+                            # "none", not "": Gemini rejects an empty string in an enum. Readers treat any
+                            # value other than "a"/"b" as no choice.
+                            "keep": {"type": "string", "enum": ["a", "b", "none"]},
                             "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
                             "reason": {"type": "string"},
                             "bad_alias": {"type": "string"},
-                            "bad_alias_side": {"type": "string", "enum": ["a", "b", ""]},
+                            "bad_alias_side": {"type": "string", "enum": ["a", "b", "none"]},
                         },
                     },
                 },

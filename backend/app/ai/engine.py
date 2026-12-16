@@ -14,12 +14,16 @@ from jinja2.sandbox import ImmutableSandboxedEnvironment
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai import cli_registry
 from app.ai.caller import Caller, current_caller
+from app.ai.capabilities import CLI_PROVIDER_TYPES
+from app.ai.cli_providers import require_enabled as require_cli_enabled
 from app.ai.providers.base import AIProvider, AIResponse
-from app.ai.providers.claude_code_provider import ClaudeCodeProvider, QuotaExhaustedError
+from app.ai.providers.claude_code_provider import QuotaExhaustedError
 from app.ai.providers.claude_provider import ClaudeProvider
 from app.ai.providers.ollama_provider import OllamaProvider
 from app.ai.providers.openai_provider import OpenAICompatibleProvider
+from app.ai.providers.remote_cli import RemoteCliProvider, is_cli_host
 from app.core.encryption import decrypt_value
 from app.core.exceptions import AppError
 from app.core.metrics import AI_COST_TOTAL, AI_REQUEST_DURATION_SECONDS, AI_REQUESTS_TOTAL, AI_TOKENS_TOTAL
@@ -800,6 +804,12 @@ def _get_provider_instance(
         merged_config["follow_redirects"] = False
 
     provider_type = (provider_model.provider_type or "claude").lower()
+    # A CLI provider the operator hasn't turned on (AI_CLI_PROVIDERS) refuses
+    # every call, even through a row that already exists.
+    require_cli_enabled(provider_type)
+    if provider_type in cli_registry.CLIS and not is_cli_host():
+        # The CLI and its sign-in live only on the AI worker; run the call there.
+        return RemoteCliProvider(provider_type, base_url=provider_model.base_url, config=merged_config)
     if provider_type == "claude":
         return ClaudeProvider(
             base_url=provider_model.base_url,
@@ -807,12 +817,11 @@ def _get_provider_instance(
             config=merged_config,
         )
 
-    if provider_type == "claude_code":
-        return ClaudeCodeProvider(
-            base_url=provider_model.base_url,
-            api_key=api_key,  # Used as fallback if OAuth fails (ANTHROPIC_API_KEY in env)
-            config=merged_config,
-        )
+    cli = cli_registry.get(provider_type)
+    if cli is not None:
+        # On the AI worker: the real CLI provider (Claude Code uses the key, when
+        # one is stored, if its sign-in fails).
+        return cli.provider_class()(base_url=provider_model.base_url, api_key=api_key, config=merged_config)
 
     if provider_type == "ollama":
         return OllamaProvider(
@@ -1053,7 +1062,7 @@ async def run_task(
     # executor. Only agentic tasks get tools — everything else stays a pure
     # prompt→completion call.
     complete_kwargs: dict = {}
-    if provider_model.provider_type == "claude_code":
+    if provider_model.provider_type in CLI_PROVIDER_TYPES:
         # Who the CLI's IntelFeed tools act for. The provider turns it into a
         # read-only agent token for that run; nothing else reaches the agent.
         complete_kwargs["agent_user_id"] = user_id

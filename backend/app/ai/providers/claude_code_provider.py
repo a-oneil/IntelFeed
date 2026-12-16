@@ -1,10 +1,10 @@
 """Claude Code CLI provider.
 
 Invokes the locally-installed `claude` binary in non-interactive `-p` (print)
-mode and parses JSON output. Auth is OAuth via the user's Max subscription
-(no per-token billing) — credentials live in /home/appuser/.claude (mounted as
-the `claude_cli` named Docker volume). Falls back to ANTHROPIC_API_KEY env var
-if OAuth lapses.
+mode and parses JSON output. Auth is OAuth via a Claude subscription (Pro,
+Max, Team or Enterprise; no per-token billing) — credentials live in
+/home/appuser/.claude (mounted as the `claude_cli` named Docker volume). Falls
+back to ANTHROPIC_API_KEY env var if OAuth lapses.
 
 Designed to run on a dedicated Celery worker (`celery-worker-ai`) with
 --concurrency=1 to avoid OAuth session-file corruption from concurrent writes
@@ -32,7 +32,8 @@ from typing import ClassVar
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as JsonSchemaError
 
-from app.ai.providers.base import AIProvider, AIResponse
+from app.ai.providers.base import AIResponse
+from app.ai.providers.cli_base import CliProvider
 
 logger = logging.getLogger(__name__)
 
@@ -192,6 +193,55 @@ _ENV_KEEP = frozenset(
 _ENV_KEEP_PREFIXES = ("CLAUDE_", "ANTHROPIC_")
 
 
+# The CLI keeps its sign-in here, in the claude_cli volume on the AI worker.
+CREDENTIALS_PATH = os.path.expanduser("~/.claude/.credentials.json")
+
+
+def _read_credentials() -> dict | None:
+    """The OAuth block of .credentials.json, or None when there is none."""
+    try:
+        with open(CREDENTIALS_PATH) as f:
+            data = json.load(f)
+    except Exception:
+        return None
+    return data.get("claudeAiOauth", data) if isinstance(data, dict) else None
+
+
+def _login_expires_at(oauth: dict) -> float | None:
+    """When the login itself lapses: the refresh token's expiry, in ms.
+
+    ``expiresAt`` is only the access token's (about 8 hours). The CLI swaps an
+    expired access token for a new one on its next run, using the refresh
+    token, so the login lasts until ``refreshTokenExpiresAt`` (about a month).
+    Judging the login by ``expiresAt`` reports it expired every day the CLI
+    goes 8 hours without running.
+    """
+    refresh_expires_at = oauth.get("refreshTokenExpiresAt")
+    return refresh_expires_at if isinstance(refresh_expires_at, int | float) else None
+
+
+def _claude_auth_status() -> dict:
+    """``claude auth status --json``, or {} when it can't run.
+
+    Covers both ways the CLI signs in: a .credentials.json session and a
+    CLAUDE_CODE_OAUTH_TOKEN variable. Runs with the environment every Claude
+    Code call uses.
+    """
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            [shutil.which("claude") or "claude", "auth", "status", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            env=_scrubbed_env(),
+        )
+        return json.loads((out.stdout or "").strip() or "{}")
+    except Exception:
+        return {}
+
+
 def _scrubbed_env(overlay: dict[str, str] | None = None) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k in _ENV_KEEP or k.startswith(_ENV_KEEP_PREFIXES)}
     if overlay:
@@ -233,12 +283,74 @@ def _normalize_model(model: str) -> str:
     return aliases.get(model, model)
 
 
-class ClaudeCodeProvider(AIProvider):
-    """Provider that shells out to the Claude Code CLI."""
+class ClaudeCodeProvider(CliProvider):
+    """Provider that shells out to the Claude Code CLI.
 
-    # Tool calls (IntelFeed MCP tools, WebSearch) execute inside the CLI
-    # subprocess, limited by allowed_tools and the tool policy above.
-    supports_tools: ClassVar[bool] = True
+    Tool calls (IntelFeed MCP tools, WebSearch) run inside the CLI, limited by
+    allowed_tools and the tool policy above.
+    """
+
+    provider_type: ClassVar[str] = "claude_code"
+    sign_in_url: ClassVar[re.Pattern[str]] = re.compile(r"https://claude\.com/cai/oauth/authorize\?\S+")
+
+    # ------------------------------------------------------------------ sign-in
+
+    @classmethod
+    def sign_in_command(cls) -> tuple[list[str], dict[str, str]]:
+        # Without any prebaked token or key, so `auth login` runs the browser
+        # sign-in and writes a new .credentials.json instead of reporting
+        # "already logged in".
+        env = _scrubbed_env({"TERM": "xterm-256color"})
+        for var in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"):
+            env.pop(var, None)
+        return [shutil.which("claude") or "claude", "auth", "login", "--claudeai"], env
+
+    @classmethod
+    def sign_in_status(cls) -> dict:
+        """``claude auth status`` says whether it is signed in; the credentials file says until when.
+
+        That expiry is the refresh token's, not the access token's: the CLI
+        renews an expired access token on its next run, with no sign-in.
+        """
+        status = _claude_auth_status()
+        logged_in = bool(status.get("loggedIn"))
+        snap: dict = {"logged_in": logged_in, "auth_method": status.get("authMethod")}
+        oauth = _read_credentials()
+        if oauth is not None:
+            snap["subscription_type"] = oauth.get("subscriptionType")
+            snap["scopes"] = oauth.get("scopes")
+            access_expires_at = oauth.get("expiresAt")
+            if isinstance(access_expires_at, int | float):
+                snap["access_token_expires_at"] = access_expires_at
+            expires_at = _login_expires_at(oauth)
+            if expires_at is not None:
+                snap["expires_at"] = expires_at
+                snap["expires_at_iso"] = datetime.fromtimestamp(expires_at / 1000, UTC).isoformat()
+        expires_at = snap.get("expires_at")
+        snap["valid"] = logged_in and (expires_at is None or (expires_at / 1000) > time.time())
+        snap["exists"] = logged_in or "access_token_expires_at" in snap
+        return snap
+
+    @classmethod
+    def signed_in_since(cls, started_at: float, exited: bool) -> dict | None:
+        """A fresh, valid .credentials.json written by this login.
+
+        The file is the clear signal on every setup; the CLI's exit code isn't.
+        """
+        try:
+            written = os.stat(CREDENTIALS_PATH).st_mtime >= started_at - 2
+        except FileNotFoundError:
+            return None
+        oauth = _read_credentials() if written or exited else None
+        access_expires_at = (oauth or {}).get("expiresAt")
+        if not isinstance(access_expires_at, int | float) or access_expires_at / 1000 <= time.time():
+            return None
+        expires_at = _login_expires_at(oauth) or access_expires_at
+        return {
+            "expires_at": expires_at,
+            "expires_at_iso": datetime.fromtimestamp(expires_at / 1000, UTC).isoformat(),
+            "subscription_type": oauth.get("subscriptionType"),
+        }
 
     def __init__(
         self,
@@ -447,7 +559,7 @@ class ClaudeCodeProvider(AIProvider):
         else:
             argv += self._legacy_no_tools_argv(flags, use_json_schema)
         # --bare is nice for cache-friendliness but it FORCES API key auth
-        # ("OAuth and keychain are never read"), which breaks Max-subscription
+        # ("OAuth and keychain are never read"), which breaks subscription
         # deployments. Only enable when an explicit API key is in play.
         if flags.get("bare") and self.api_key:
             argv += ["--bare"]
@@ -674,6 +786,13 @@ class ClaudeCodeProvider(AIProvider):
 
         if proc.returncode != 0:
             err = stderr.decode("utf-8", errors="replace").strip()
+            if not err:
+                # The CLI reports most failures (a revoked token, an API error)
+                # in its JSON on stdout, not on stderr.
+                try:
+                    err = str(json.loads(stdout.decode("utf-8", errors="replace")).get("result") or "")
+                except (ValueError, AttributeError):
+                    err = ""
             lower = err.lower()
             # Quota / rate-limit hit — engine catches QuotaExhaustedError and
             # auto-pauses the provider. Check this BEFORE the auth branch
@@ -865,8 +984,9 @@ class ClaudeCodeProvider(AIProvider):
                         timeout=effective_timeout,
                     )
                 except TimeoutError:
-                    logger.warning("claude-code stream: %s exceeded %.0fs; killing", label, effective_timeout)
-                    break
+                    logger.warning("claude-code stream: %s exceeded %.0fs; stopping it", label, effective_timeout)
+                    # The finally block below kills the CLI.
+                    raise TimeoutError(f"Claude Code sent nothing for {effective_timeout:.0f}s") from None
                 if not raw_line:
                     break  # EOF
                 line = raw_line.decode("utf-8", errors="replace").strip()

@@ -98,7 +98,7 @@ describe("OnboardingWizard", () => {
   it("gives a non-admin the usage chapters, not a stub", async () => {
     role = "user";
     render(<OnboardingWizard />);
-    expect(screen.getByText(/Step 1 of 10/)).toBeInTheDocument();
+    expect(screen.getByText(/Step 1 of 11/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reference data" })).not.toBeInTheDocument();
   });
 

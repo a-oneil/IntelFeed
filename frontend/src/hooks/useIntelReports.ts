@@ -310,6 +310,17 @@ export function useAttachToReport() {
 
 // --- Public share links (the report counterpart of an article's share link) ---
 
+/** IDs of every report with an active public link (one that opens: not AMBER or RED): the Reports table's Shared column. */
+export function useSharedReportIds() {
+  return useQuery({
+    queryKey: ["report-shares", "ids"],
+    queryFn: async () => {
+      const { data } = await api.get<string[]>("/report-shares");
+      return data;
+    },
+  });
+}
+
 export function useReportShareLink(id: string | undefined) {
   return useQuery({
     queryKey: ["intel-report-share", id],
@@ -328,7 +339,10 @@ export function useCreateReportShareLink() {
       const { data } = await api.post<ShareLink>(`/intel-reports/${id}/share`);
       return data;
     },
-    onSuccess: (link, id) => qc.setQueryData(["intel-report-share", id], link),
+    onSuccess: (link, id) => {
+      qc.setQueryData(["intel-report-share", id], link);
+      qc.invalidateQueries({ queryKey: ["report-shares", "ids"] });
+    },
   });
 }
 
@@ -338,6 +352,9 @@ export function useRevokeReportShareLink() {
     mutationFn: async (id: string) => {
       await api.delete(`/intel-reports/${id}/share`);
     },
-    onSuccess: (_, id) => qc.setQueryData(["intel-report-share", id], null),
+    onSuccess: (_, id) => {
+      qc.setQueryData(["intel-report-share", id], null);
+      qc.invalidateQueries({ queryKey: ["report-shares", "ids"] });
+    },
   });
 }

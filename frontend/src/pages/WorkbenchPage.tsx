@@ -1,5 +1,5 @@
-import { IconDots, IconExternalLink, IconPencil, IconPin, IconPlus, IconX } from "@tabler/icons-react";
-import { useState, useEffect, useCallback, useRef, lazy, Suspense, Fragment } from "react";
+import { IconDots, IconExternalLink, IconPencil, IconPin, IconPlus, IconShare, IconX } from "@tabler/icons-react";
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense, Fragment } from "react";
 import { useNavigate, useLocation, useSearchParams, Outlet } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useIsMobile } from "@/hooks/useMediaQuery";
@@ -19,7 +19,7 @@ import {
   useSyncTelemetrySources,
   useTelemetryNoteCounts,
 } from "@/hooks/useTelemetrySources";
-import { TelemetrySourceDrawer } from "@/components/telemetry/TelemetrySourceDrawer";
+import { TelemetrySourcePage } from "@/components/telemetry/TelemetrySourcePage";
 import type { CatalogItem } from "@/api/types";
 import {
   useRequirementCoverage,
@@ -30,7 +30,7 @@ import {
   useFulfillRequirement,
   useRemoveRequirementMatch,
 } from "@/hooks/useRequirements";
-import { useIntelReports, useIntelReport } from "@/hooks/useIntelReports";
+import { useIntelReports, useIntelReport, useSharedReportIds } from "@/hooks/useIntelReports";
 import type { RequirementCreate, RequirementLinkedEntities, LinkedEntityRef } from "@/api/types";
 import {
   useBulkUpdateRules,
@@ -2685,18 +2685,23 @@ function TelemetrySourcesSection() {
   const [searchQuery, setSearchQuery] = useState("");
   const [dirty, setDirty] = useState(false);
   const { data: noteCounts } = useTelemetryNoteCounts();
-  const [openSource, setOpenSource] = useState<CatalogItem | null>(null);
-  // ?source=AWS%20GuardDuty (the browser extension's link after saving a note) opens that source's drawer once the catalog has loaded.
+  // The open source is kept in ?source=<name>, so the back button returns to the list and a link (the Notes table, the browser extension after saving a note) opens it. A name the catalog doesn't know still opens, with no vendor or log types.
   const [sourceParams, setSourceParams] = useSearchParams();
   const linkedSource = sourceParams.get("source");
-  useEffect(() => {
-    if (!linkedSource || !catalog) return;
-    const item = catalog.find((i) => i.name.toLowerCase() === linkedSource.toLowerCase());
-    setOpenSource(item ?? { name: linkedSource, category: "", vendor: "", product: "", log_types: [] });
-    const next = new URLSearchParams(sourceParams);
-    next.delete("source");
-    setSourceParams(next, { replace: true });
-  }, [linkedSource, catalog, sourceParams, setSourceParams]);
+  const openSource = useMemo<CatalogItem | null>(() => {
+    if (!linkedSource) return null;
+    const item = catalog?.find((i) => i.name.toLowerCase() === linkedSource.toLowerCase());
+    return item ?? { name: linkedSource, category: "", vendor: "", product: "", log_types: [] };
+  }, [linkedSource, catalog]);
+  const setOpenSource = useCallback(
+    (item: CatalogItem | null) => {
+      const next = new URLSearchParams(sourceParams);
+      if (item) next.set("source", item.name);
+      else next.delete("source");
+      setSourceParams(next);
+    },
+    [sourceParams, setSourceParams],
+  );
 
   // Initialize selected set from existing enabled sources
   useEffect(() => {
@@ -2759,6 +2764,11 @@ function TelemetrySourcesSection() {
     .filter(([, items]) => items.length > 0);
 
   const categories = Object.keys(grouped).sort();
+
+  // A source's notes take the place of the list, as a note does on the Notes page.
+  if (openSource) {
+    return <TelemetrySourcePage source={openSource} onClose={() => setOpenSource(null)} />;
+  }
 
   return (
     <>
@@ -2868,7 +2878,6 @@ function TelemetrySourcesSection() {
           </div>
         )}
       </div>
-      {openSource && <TelemetrySourceDrawer source={openSource} onClose={() => setOpenSource(null)} />}
     </>
   );
 }
@@ -2960,6 +2969,35 @@ function ReportsSection() {
   const total = infiniteData?.pages[0]?.total ?? 0;
   const [tableControlsSlot, setTableControlsSlot] = useState<HTMLSpanElement | null>(null);
 
+  // Shared: the report has a public link that opens. Filtered on the loaded rows; the server sorts the rest.
+  const { data: sharedReportIds } = useSharedReportIds();
+  const reportColumns = useMemo<ColumnDef<IntelReport>[]>(() => {
+    const shared = new Set(sharedReportIds ?? []);
+    return [
+      ...REPORT_COLUMNS,
+      {
+        key: "shared",
+        label: "Shared",
+        width: 80,
+        minWidth: 70,
+        hideable: true,
+        hint: { title: "Shared", body: "The report has a public, read-only link." },
+        choices: [
+          { value: "all", label: "All" },
+          { value: "yes", label: "Shared" },
+          { value: "no", label: "Not shared" },
+        ],
+        choiceMatch: (r, v) => shared.has(r.id) === (v === "yes"),
+        render: (r) =>
+          shared.has(r.id) ? (
+            <IconShare size={12} stroke={2} className={styles.sharedIcon} aria-label="Shared" role="img" />
+          ) : (
+            <span className={table.zero}>·</span>
+          ),
+      },
+    ];
+  }, [sharedReportIds]);
+
   return (
     <>
       <PageHeader
@@ -3050,7 +3088,7 @@ function ReportsSection() {
       </div>
       <DataTable<IntelReport>
         tableId="intel-reports"
-        columns={REPORT_COLUMNS}
+        columns={reportColumns}
         rows={items}
         getRowId={(r) => r.id}
         onRowClick={(r) => navigate(`/workbench/report/${r.id}`)}

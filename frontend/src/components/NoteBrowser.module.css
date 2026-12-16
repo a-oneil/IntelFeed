@@ -7,6 +7,15 @@
   background: var(--bg-primary);
 }
 
+/* The table pane: sized by the page, never scrolling itself, so the DataTable's sticky header stays put. */
+.tablePane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .empty {
   padding: 32px var(--sp-5);
   text-align: center;
@@ -14,21 +23,26 @@
   font-size: var(--fs-md);
 }
 
-.notesList {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: var(--sp-4) var(--sp-5);
+.pin {
+  flex-shrink: 0;
+  color: var(--accent);
 }
 
-/* The filter dropdowns stretch with the search box on phones, at touch height. */
-@media (max-width: 767px) {
-  .filterSelect {
-    min-height: 44px;
-    min-width: 0;
-    flex: 1;
-  }
+/* The row's actions trigger: a bare icon, as on the entity tables. */
+.rowMenuBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.rowMenuBtn:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
 }

@@ -1525,7 +1525,7 @@ SETTING_METADATA: dict[str, dict] = {
         "label": "Estimated Cost Per Request",
         "description": (
             "Per-entry cost estimate used to size an analysis batch against the daily budget. "
-            "Set to a near-zero value for local providers like Ollama"
+            "Ignored when the analysis provider is Ollama (local inference is free); 0 means no limit"
         ),
         "group": "ai",
     },
@@ -1842,6 +1842,8 @@ async def reset_setting(db: AsyncSession, key: str) -> dict[str, Any]:
 PUBLIC_RSS_TOKEN_KEY = "_public_rss_token"
 DEFAULT_THEME_KEY = "_default_theme_id"
 JOB_OVERRIDES_KEY = "_job_schedule_overrides"
+# The Prompts tab's per-group provider choice: {run group: {"provider_id", "model_name"}}.
+PROMPT_GROUP_ROUTES_KEY = "_prompt_group_routes"
 
 
 def find_redundant_overrides(
@@ -1871,7 +1873,7 @@ def find_redundant_overrides(
     equal: list[str] = []
     unknown: list[str] = []
     for key, value in db_settings.items():
-        if key in (PUBLIC_RSS_TOKEN_KEY, JOB_OVERRIDES_KEY):
+        if key in (PUBLIC_RSS_TOKEN_KEY, JOB_OVERRIDES_KEY, PROMPT_GROUP_ROUTES_KEY):
             continue
         if key == DEFAULT_THEME_KEY:
             continue  # an explicit choice; a theme id has no code default to compare against
@@ -1942,6 +1944,36 @@ async def prune_redundant_overrides(db: AsyncSession) -> dict[str, list]:
     await db.flush()
     invalidate_cache()
     return report
+
+
+async def get_prompt_group_routes(db: AsyncSession) -> dict[str, dict[str, str]]:
+    """The Prompts tab's stored provider/model per run group (empty when none is set)."""
+    db_settings, _ = await _load_from_db(db)
+    routes = db_settings.get(PROMPT_GROUP_ROUTES_KEY)
+    return dict(routes) if isinstance(routes, dict) else {}
+
+
+async def set_prompt_group_route(
+    db: AsyncSession, group: str, route: dict[str, str] | None
+) -> dict[str, dict[str, str]]:
+    """Store (or, with None, clear) one run group's provider/model; returns every group's."""
+    result = await db.execute(select(SystemSettings).where(SystemSettings.id == 1))
+    row = result.scalar_one_or_none()
+    if not row:
+        row = SystemSettings(id=1, settings={}, secrets={})
+        db.add(row)
+    new_settings = dict(row.settings or {})
+    routes = dict(new_settings.get(PROMPT_GROUP_ROUTES_KEY) or {})
+    if route is None:
+        routes.pop(group, None)
+    else:
+        routes[group] = route
+    new_settings[PROMPT_GROUP_ROUTES_KEY] = routes
+    row.settings = new_settings
+    db.add(row)
+    await db.flush()
+    invalidate_cache()
+    return routes
 
 
 async def get_default_theme_id(db: AsyncSession) -> str | None:

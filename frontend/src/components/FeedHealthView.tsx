@@ -1,5 +1,6 @@
 import { IconChevronDown, IconChevronRight, IconChevronUp } from "@tabler/icons-react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/api/client";
 import { useFeedHealth, useFeedValueScores } from "@/hooks/useAnalytics";
@@ -9,7 +10,7 @@ import { describeHealthWarning } from "@/utils/feedHealth";
 import type { FeedHealthFeed, FeedValueScore } from "@/api/types";
 import { ReliabilityBadge } from "./ReliabilityBadge";
 import { FeedSubscribersPanel } from "./FeedSubscribersPanel";
-import { Select } from "./primitives";
+import { Select, useAnchoredPosition } from "./primitives";
 import styles from "./FeedHealthView.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 
@@ -20,11 +21,15 @@ import { AsyncStateLoading } from "@/components/AsyncState";
  */
 function ReachCell({ feed }: { feed: FeedHealthFeed }) {
   const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  // Portaled: the feed table's scrolling rows cut the subscribers panel off.
+  const popStyle = useAnchoredPosition(open && !!feed.reach, anchorRef, popRef);
   if (!feed.reach) return <span className={styles.reachCol} />;
 
   const { subscriber_count, muted_count } = feed.reach;
   return (
-    <span className={styles.reachCol}>
+    <span className={styles.reachCol} ref={anchorRef}>
       <button
         className={styles.reachBtn}
         onClick={() => setOpen((v) => !v)}
@@ -48,11 +53,13 @@ function ReachCell({ feed }: { feed: FeedHealthFeed }) {
           </>
         )}
       </button>
-      {open && (
-        <div className={styles.reachPopover}>
-          <FeedSubscribersPanel feedId={feed.id} feedTitle={feed.title} />
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div className={styles.reachPopover} ref={popRef} style={popStyle}>
+            <FeedSubscribersPanel feedId={feed.id} feedTitle={feed.title} />
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }

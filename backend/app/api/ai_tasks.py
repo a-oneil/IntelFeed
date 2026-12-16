@@ -1,28 +1,37 @@
 """AI Task and Assignment management API routes."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import jsonschema
 from fastapi import APIRouter, Depends, Path, Query
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.capabilities import provider_type_supports_tools, task_requires_tools
 from app.core.exceptions import AppError
 from app.core.security import get_admin_user, get_current_user
 from app.database import get_db
+from app.models.ai_prompt_template import AIPromptTemplate
 from app.models.ai_provider import AIProvider
 from app.models.ai_result import AIResult
 from app.models.ai_task import AITask
 from app.models.ai_task_assignment import AITaskAssignment
 from app.models.user import User
 from app.schemas.ai import (
+    PROMPT_RUN_GROUPS,
     AITaskAssignmentCreate,
     AITaskAssignmentResponse,
     AITaskCreate,
     AITaskResponse,
     AITaskUpdate,
+    AITaskUsage,
+    BulkAssignmentRequest,
+    BulkAssignmentResult,
+    BulkAssignmentSkip,
+    PromptGroupRoute,
 )
+from app.services.system_settings import get_prompt_group_routes, set_prompt_group_route
 
 router = APIRouter()
 
@@ -220,6 +229,216 @@ async def delete_custom_task(
         )
     await db.delete(task)
     await db.flush()
+
+
+# A failed run: the provider errored, or its output could not be parsed. Kept as
+# literal SQL, word for word the predicate of the partial index
+# ix_ai_results_failed_created (migration u5v9w3x7y1z4), so the planner can use
+# it: bound parameters would hide the match. Counting failures any other way
+# reads every run's parsed_result, the bulk of the table.
+FAILED_RUN_SQL = (
+    "(parsed_result ? '_error' OR (parsed_result ->> '_extraction_status') IN ('provider_error', 'parse_error'))"
+)
+
+
+@router.get("/usage", response_model=list[AITaskUsage])
+async def get_task_usage(
+    user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Each prompt's last 30 days (runs, failures, spend), its most recent run in the last 90 days, and
+    its active prompt version (admin only). Prompts with no runs and no prompt row are left out.
+
+    Three narrow queries rather than one: runs and spend read only small columns, failures go through
+    the failed-runs index, and only the latest run per prompt has its parsed_result read."""
+    now = datetime.now(UTC)
+    since_30 = now - timedelta(days=30)
+    usage: dict[uuid.UUID, AITaskUsage] = {}
+
+    totals = await db.execute(
+        select(AIResult.task_id, func.count(AIResult.id), func.coalesce(func.sum(AIResult.cost_estimate), 0))
+        .where(AIResult.created_at >= since_30)
+        .group_by(AIResult.task_id)
+    )
+    for task_id, runs, cost in totals.all():
+        usage[task_id] = AITaskUsage(task_id=task_id, runs_30d=runs, cost_30d=float(cost))
+
+    failures = await db.execute(
+        select(AIResult.task_id, func.count(AIResult.id))
+        .where(AIResult.created_at >= since_30, text(FAILED_RUN_SQL))
+        .group_by(AIResult.task_id)
+    )
+    for task_id, fails in failures.all():
+        usage.setdefault(task_id, AITaskUsage(task_id=task_id)).failed_30d = fails
+
+    # Rank on small columns first, then read parsed_result for the winners only.
+    ranked = (
+        select(
+            AIResult.id,
+            func.row_number().over(partition_by=AIResult.task_id, order_by=AIResult.created_at.desc()).label("rank"),
+        )
+        .where(AIResult.created_at >= now - timedelta(days=90))
+        .subquery()
+    )
+    last = await db.execute(
+        select(AIResult.task_id, AIResult.created_at, AIResult.parsed_result).join(
+            ranked, (ranked.c.id == AIResult.id) & (ranked.c.rank == 1)
+        )
+    )
+    for task_id, created_at, parsed in last.all():
+        row = usage.setdefault(task_id, AITaskUsage(task_id=task_id))
+        parsed = parsed if isinstance(parsed, dict) else {}
+        status = parsed.get("_extraction_status")
+        row.last_run_at = created_at
+        row.last_failed = "_error" in parsed or status in ("provider_error", "parse_error")
+        if row.last_failed:
+            row.last_error = str(parsed.get("_error") or status)[:300]
+
+    prompts = await db.execute(
+        select(AIPromptTemplate.task_id, AIPromptTemplate.version, AIPromptTemplate.created_by).where(
+            AIPromptTemplate.is_active.is_(True)
+        )
+    )
+    for task_id, version, created_by in prompts.all():
+        row = usage.setdefault(task_id, AITaskUsage(task_id=task_id))
+        row.prompt_version = version
+        row.prompt_custom = created_by is not None
+    return list(usage.values())
+
+
+def _check_group(group: str) -> None:
+    if group not in PROMPT_RUN_GROUPS:
+        raise AppError(code="unknown_group", message=f"Unknown prompt group {group!r}", status_code=404)
+
+
+@router.get("/group-routes", response_model=dict[str, PromptGroupRoute])
+async def get_group_routes(
+    user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The provider and model chosen for each group of prompts on the Prompts tab (admin only).
+    A group with no choice is absent."""
+    return await get_prompt_group_routes(db)
+
+
+@router.put("/group-routes/{group}", response_model=dict[str, PromptGroupRoute])
+async def put_group_route(
+    body: PromptGroupRoute,
+    group: str = Path(..., description="Run group: article, scheduled, click, copilot, reports, extraction or custom"),
+    user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Store one group's provider and model (admin only). It records the choice; the Prompts tab
+    re-points the group's prompts itself. Returns every group's choice."""
+    _check_group(group)
+    provider = (await db.execute(select(AIProvider).where(AIProvider.id == body.provider_id))).scalar_one_or_none()
+    if provider is None or provider.user_id is not None:
+        raise AppError(code="not_found", message="Provider not found", status_code=404)
+    route = {"provider_id": str(body.provider_id), "model_name": body.model_name}
+    return await set_prompt_group_route(db, group, route)
+
+
+@router.delete("/group-routes/{group}", response_model=dict[str, PromptGroupRoute])
+async def delete_group_route(
+    group: str = Path(..., description="Run group to clear"),
+    user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Forget one group's choice (admin only); its prompts keep their models. Returns every group's choice."""
+    _check_group(group)
+    return await set_prompt_group_route(db, group, None)
+
+
+@router.put("/assignments/bulk", response_model=BulkAssignmentResult)
+async def bulk_update_assignments(
+    body: BulkAssignmentRequest,
+    user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Move several prompts to a provider/model, switch them on or off, or both, in one request (admin
+    only). Each item follows the single-assignment rules: an instance provider only, and never a
+    tool-requiring prompt on a provider that can't run tools. Items that can't be applied are skipped
+    with the reason; the rest are saved. A stored config is never changed."""
+    task_ids = {i.task_id for i in body.items}
+    provider_ids = {i.provider_id for i in body.items if i.provider_id}
+    tasks = {t.id: t for t in (await db.execute(select(AITask).where(AITask.id.in_(task_ids)))).scalars()}
+    providers = {
+        p.id: p
+        for p in (
+            await db.execute(select(AIProvider).where(AIProvider.id.in_(provider_ids), AIProvider.user_id.is_(None)))
+        ).scalars()
+    }
+    existing = {
+        a.task_id: a
+        for a in (await db.execute(select(AITaskAssignment).where(AITaskAssignment.task_id.in_(task_ids)))).scalars()
+    }
+
+    touched: list[AITaskAssignment] = []
+    skipped: list[BulkAssignmentSkip] = []
+    for item in body.items:
+        task = tasks.get(item.task_id)
+        if task is None:
+            skipped.append(BulkAssignmentSkip(task_id=item.task_id, reason="Prompt not found"))
+            continue
+        assignment = existing.get(item.task_id)
+        if item.provider_id is not None:
+            provider = providers.get(item.provider_id)
+            if provider is None or not item.model_name:
+                skipped.append(BulkAssignmentSkip(task_id=item.task_id, reason="Provider not found or no model given"))
+                continue
+            config = (assignment.config if assignment else None) or {}
+            if task_requires_tools(task.name) and not provider_type_supports_tools(
+                provider.provider_type, {**(provider.config or {}), **config}
+            ):
+                skipped.append(
+                    BulkAssignmentSkip(task_id=item.task_id, reason=f"{provider.name} can't run the tools it needs")
+                )
+                continue
+            if assignment is None:
+                assignment = AITaskAssignment(
+                    created_by=user.id,
+                    task_id=task.id,
+                    provider_id=provider.id,
+                    model_name=item.model_name,
+                    is_enabled=True if item.is_enabled is None else item.is_enabled,
+                    config={},
+                )
+                db.add(assignment)
+                existing[task.id] = assignment
+            else:
+                assignment.provider_id = provider.id
+                assignment.model_name = item.model_name
+        elif assignment is None:
+            skipped.append(BulkAssignmentSkip(task_id=item.task_id, reason="No model assigned yet"))
+            continue
+        if item.is_enabled is not None:
+            assignment.is_enabled = item.is_enabled
+        if assignment not in touched:
+            touched.append(assignment)
+
+    await db.flush()
+    names = {p.id: p.name for p in providers.values()}
+    missing = {a.provider_id for a in touched} - names.keys()
+    if missing:
+        rows = await db.execute(select(AIProvider.id, AIProvider.name).where(AIProvider.id.in_(missing)))
+        names.update(dict(rows.all()))
+    return BulkAssignmentResult(
+        updated=[
+            AITaskAssignmentResponse(
+                id=a.id,
+                created_by=a.created_by,
+                task_id=a.task_id,
+                provider_id=a.provider_id,
+                model_name=a.model_name,
+                is_enabled=a.is_enabled,
+                config=a.config,
+                task_name=tasks[a.task_id].name,
+                provider_name=names.get(a.provider_id),
+            )
+            for a in touched
+        ],
+        skipped=skipped,
+    )
 
 
 @router.get("/assignments/all", response_model=list[AITaskAssignmentResponse])

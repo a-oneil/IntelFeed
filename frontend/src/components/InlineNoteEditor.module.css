@@ -115,13 +115,17 @@
 }
 
 /* Body: write / split / preview */
+/* The body takes whatever height the editor is given, and the write pane passes it on to the textarea. */
 .body {
   display: flex;
+  flex: 1 1 auto;
   min-height: 0;
 }
 .pane {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   max-height: 440px;
 }
@@ -130,6 +134,8 @@
 }
 
 .textarea {
+  /* Grows to fill the pane; a drag on the resize handle sets the starting height. */
+  flex: 1 0 auto;
   width: 100%;
   min-height: 160px;
   resize: vertical;
@@ -142,6 +148,10 @@
   font-size: var(--fs-md);
   line-height: 1.6;
   tab-size: 2;
+}
+/* The editor's own border frames the writing area; the app's focus ring would draw a second box inside it. */
+.textarea:focus-visible {
+  outline: none;
 }
 .textarea::placeholder {
   color: var(--text-muted);
@@ -258,6 +268,37 @@
 .flush .hint {
   flex-basis: 100%;
   margin-left: 0;
+}
+
+/* Fill: the full-screen note view. The editor takes the whole height, and the writing area and preview use the reader's typography; the text sits in a centered column the width of the reader's, and the textarea itself stays full width so the whole area takes clicks. */
+.editor.fill {
+  flex: 1 1 auto;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+}
+.fill .pane {
+  max-height: none;
+}
+.fill .textarea {
+  resize: none;
+  font-family: var(--font-reader);
+  font-size: var(--note-font-size, var(--fs-md));
+  line-height: var(--note-line-height, 1.6);
+}
+.fill .textarea,
+.fill .previewPane {
+  padding: var(--sp-6) max(var(--sp-6), calc((100% - var(--note-col-width, 100%)) / 2));
+}
+.fill .view_split .textarea,
+.fill .view_split .previewPane {
+  padding: var(--sp-5) var(--sp-6);
+}
+.fill .topbar,
+.fill .mdToolbar,
+.fill .actions {
+  padding-left: var(--sp-5);
+  padding-right: var(--sp-5);
 }
 
 @media (max-width: 767px) {

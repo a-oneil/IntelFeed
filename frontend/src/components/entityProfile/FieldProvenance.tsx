@@ -6,10 +6,11 @@
  * A field is in one of three states, and the third matters most: it can be **sourced** (marker shows how many sources agree), **contested** (at least one source asserted a different value than the profile now shows), or **unsourced** — populated but attributable to nothing. An unsourced field is marked, not hidden, because a fact nobody can vouch for is exactly the one an analyst needs flagged.
  */
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { formatDate } from "@/utils/formatDate";
 import type { FieldClaim, FieldProvenanceBucket } from "@/hooks/useEntityProvenance";
-import { Hint } from "@/components/primitives";
+import { Hint, useAnchoredPosition } from "@/components/primitives";
 
 import styles from "./FieldProvenance.module.css";
 
@@ -87,13 +88,18 @@ export function FieldProvenance({
   onOpenArticle?: (entryId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [alignRight, setAlignRight] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const claimCount = bucket?.claims?.length ?? 0;
+  // Portaled: profile cards clip overflow and cut the popover off. The hook flips it to right-aligned when it would leave the window (markers often sit near the right edge).
+  const anchored = useAnchoredPosition(open && (claimCount > 0 || !!unsourced), wrapRef, popRef, { gap: 6 });
+  const popStyle = { ...anchored, maxHeight: Math.min(420, (anchored.maxHeight as number | undefined) ?? 420) };
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!wrapRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
@@ -132,18 +138,7 @@ export function FieldProvenance({
       >
       <button
         className={`${styles.marker} ${styles[state]}`}
-        onClick={() =>
-          setOpen((v) => {
-            const next = !v;
-            if (next && wrapRef.current) {
-              // Flip to right-aligned when the popover would run off the viewport — markers often sit near its right edge.
-              const r = wrapRef.current.getBoundingClientRect();
-              const popWidth = Math.min(420, window.innerWidth * 0.78);
-              setAlignRight(r.left + popWidth > window.innerWidth - 12);
-            }
-            return next;
-          })
-        }
+        onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label={`Sources for ${label}`}
       >
@@ -151,9 +146,12 @@ export function FieldProvenance({
       </button>
       </Hint>
 
-      {open && (
+      {open &&
+        createPortal(
         <div
-          className={`${styles.pop} ${alignRight ? styles.popRight : ""}`}
+          ref={popRef}
+          className={styles.pop}
+          style={popStyle}
           role="dialog"
           aria-label={`Sources for ${label}`}
         >
@@ -174,8 +172,9 @@ export function FieldProvenance({
               ))}
             </ul>
           )}
-        </div>
-      )}
+        </div>,
+        document.body,
+        )}
     </span>
   );
 }

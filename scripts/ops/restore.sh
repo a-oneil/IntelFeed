@@ -6,6 +6,12 @@ set -euo pipefail
 
 BACKUP_FILE="${1:-}"
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
+# Keep the untracked prod override (if any) in play so these see the same stack
+# update.sh deploys. Only for the prod file: COMPOSE_FILE=docker-compose.dev.yml is left alone.
+COMPOSE=(docker compose -f "$COMPOSE_FILE")
+if [ "$COMPOSE_FILE" = "docker-compose.prod.yml" ] && [ -f docker-compose.prod.override.yml ]; then
+    COMPOSE+=(-f docker-compose.prod.override.yml)
+fi
 BACKUP_ENCRYPT_KEY="${BACKUP_ENCRYPT_KEY:-}"
 
 if [ -z "$BACKUP_FILE" ]; then
@@ -35,12 +41,12 @@ DB_NAME="${POSTGRES_DB:-intelfeed}"
 DB_SERVICES=(api celery-worker celery-worker-ai celery-worker-enrichment celery-beat telegram-listener)
 
 echo "[restore] Stopping API and worker services..."
-docker compose -f "$COMPOSE_FILE" stop "${DB_SERVICES[@]}" 2>/dev/null || true
+"${COMPOSE[@]}" stop "${DB_SERVICES[@]}" 2>/dev/null || true
 
 echo "[restore] Dropping and recreating database..."
-docker compose -f "$COMPOSE_FILE" exec -T db psql -U "$DB_USER" -d postgres \
+"${COMPOSE[@]}" exec -T db psql -U "$DB_USER" -d postgres \
     -c "DROP DATABASE IF EXISTS $DB_NAME;"
-docker compose -f "$COMPOSE_FILE" exec -T db psql -U "$DB_USER" -d postgres \
+"${COMPOSE[@]}" exec -T db psql -U "$DB_USER" -d postgres \
     -c "CREATE DATABASE $DB_NAME OWNER $DB_USER;"
 
 echo "[restore] Restoring from $BACKUP_FILE..."
@@ -51,15 +57,15 @@ if [[ "$BACKUP_FILE" == *.gpg ]]; then
         exit 1
     fi
     gpg --batch --yes --decrypt --passphrase "$BACKUP_ENCRYPT_KEY" "$BACKUP_FILE" \
-        | gunzip | docker compose -f "$COMPOSE_FILE" exec -T db \
+        | gunzip | "${COMPOSE[@]}" exec -T db \
         psql -U "$DB_USER" "$DB_NAME" \
         --quiet --single-transaction
 else
-    gunzip -c "$BACKUP_FILE" | docker compose -f "$COMPOSE_FILE" exec -T db \
+    gunzip -c "$BACKUP_FILE" | "${COMPOSE[@]}" exec -T db \
         psql -U "$DB_USER" "$DB_NAME" \
         --quiet --single-transaction
 fi
 
 echo "[restore] Database restored successfully."
 echo "[restore] Starting services..."
-docker compose -f "$COMPOSE_FILE" start "${DB_SERVICES[@]}"
+"${COMPOSE[@]}" start "${DB_SERVICES[@]}"

@@ -23,6 +23,8 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.capabilities import CLI_PROVIDER_TYPES
+from app.ai.cli_providers import is_disabled
 from app.core.security import get_current_user
 from app.database import get_db
 from app.models.ai_provider import AIProvider
@@ -200,16 +202,10 @@ async def onboarding_status(
             .order_by(AIProvider.created_at)
         )
     ).all()
-    # Startup seeds an active claude_code CLI provider for the tasks pinned to
-    # it (the copilot and a few agentic tasks). Prefer a provider the admin
-    # chose, even if it was registered after that seed.
-    active_types = [p_type for p_type, is_active in provider_rows if is_active]
-    active = next((p_type for p_type in active_types if p_type != "claude_code"), None)
-    if active is None:
-        active = next(iter(active_types), None)
-    # Count only assignments on an active, non-CLI provider: the startup seeder
-    # routes a handful of agentic tasks at the auto-created claude_code row, so
-    # counting those would report a bare install as having AI configured.
+    # The newest provider that is on: the one the admin added last. A CLI
+    # provider that AI_CLI_PROVIDERS turns off refuses every call, so it doesn't count.
+    off = [t for t in CLI_PROVIDER_TYPES if is_disabled(t)]
+    active = next((p_type for p_type, is_active in reversed(provider_rows) if is_active and p_type not in off), None)
     assigned = (
         await db.execute(
             select(func.count(AITaskAssignment.id))
@@ -217,7 +213,7 @@ async def onboarding_status(
             .where(
                 AITaskAssignment.is_enabled.is_(True),
                 AIProvider.is_active.is_(True),
-                AIProvider.provider_type != "claude_code",
+                AIProvider.provider_type.not_in(off),
             )
         )
     ).scalar() or 0

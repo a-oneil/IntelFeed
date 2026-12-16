@@ -63,7 +63,7 @@ export function NotesEditor({ notes, isLoading, onCreate, initialContent }: Note
 
   const handleCreate = async (data: InlineNoteSubmit) => {
     await onCreate({
-      title: data.title || "Untitled Note",
+      title: data.title || "Untitled note",
       content_markdown: data.markdown || " ",
       is_pinned: data.isPinned,
     });
@@ -117,7 +117,7 @@ export function NotesEditor({ notes, isLoading, onCreate, initialContent }: Note
               updateNote.mutateAsync({
                 noteId: note.id,
                 data: {
-                  title: data.title || "Untitled Note",
+                  title: data.title || "Untitled note",
                   content_markdown: data.markdown || " ",
                   is_pinned: data.isPinned,
                 },

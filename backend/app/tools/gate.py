@@ -286,24 +286,36 @@ def _ids_in(value) -> list[uuid.UUID]:
     return out
 
 
-async def name_targets(db: AsyncSession, args: dict) -> dict[str, str]:
-    """``{arg: "threat actor 'APT29'"}`` for each argument that holds record ids.
+async def name_targets(db: AsyncSession, args: dict) -> dict[str, list[str]]:
+    """``{arg: ["threat actor 'APT29'", ...]}``: one name per id, in the argument's order.
 
     A confirm card that showed only ids would let a planted instruction slip
-    in a different one: the name is what the user actually checks.
+    in a different one: the name is what the user actually checks. An id that
+    matches no record reads "not found"; past the first ``_MAX_LABELED_IDS``
+    ids, or for a value that isn't an id, the list holds "record <value>".
     """
     from sqlalchemy import select
 
     from app.tools.delete import _DELETABLE_ENTITIES, _load_model
 
-    labels: dict[str, str] = {}
-    seen = 0
+    labels: dict[str, list[str]] = {}
+    looked_up = 0
     for key, value in (args or {}).items():
+        values = value if isinstance(value, list) else [value]
+        if not _ids_in(value):
+            continue
         names: list[str] = []
-        for eid in _ids_in(value):
-            if seen >= _MAX_LABELED_IDS:
-                break
-            seen += 1
+        for raw in values:
+            try:
+                eid = uuid.UUID(str(raw))
+            except (ValueError, TypeError, AttributeError):
+                names.append(f"record {raw}")
+                continue
+            if looked_up >= _MAX_LABELED_IDS:
+                names.append(f"record {raw}")
+                continue
+            looked_up += 1
+            name = "not found"
             for etype in _LABELED_TYPES:
                 model_path, display_name, _ = _DELETABLE_ENTITIES[etype]
                 Model = _load_model(model_path)
@@ -317,12 +329,10 @@ async def name_targets(db: AsyncSession, args: dict) -> dict[str, str]:
                     or getattr(row, "cve_id", None)
                     or getattr(row, "value", None)
                 )
-                names.append(f"{display_name} '{label}'" if label else display_name)
+                name = f"{display_name} '{label}'" if label else display_name
                 break
-            else:
-                names.append("not found")
-        if names:
-            labels[key] = ", ".join(names)
+            names.append(name)
+        labels[key] = names
     return labels
 
 
@@ -361,18 +371,22 @@ async def stage_tool_call(
 ) -> str:
     """Hold a write for the user's confirmation; returns its action id.
 
-    The staged row also names the records the call's ids point at and, for a
-    delete, what it will delete, so the confirm card can show them.
+    The staged row also names the records the call's ids point at, says the
+    call in a sentence (``app.tools.describe``) and, for a delete, what it
+    will delete, so the confirm card can show them.
     """
     from app.services.redis_client import get_redis
+    from app.tools.describe import plain_description
 
-    targets: dict[str, str] = {}
+    targets: dict[str, list[str]] = {}
     preview: str | None = None
     try:
         targets = await name_targets(db, args)
         preview = await preview_call(db, tool_name, args, user_id)
     except Exception as e:  # the card still shows the raw call
         logger.warning("could not describe staged %s: %s", tool_name, e)
+    # The card's headline, from the records the ids really name (not from the model's words).
+    description = plain_description(tool_name, args, targets)
 
     action_id = str(uuid.uuid4())
     r = await get_redis()
@@ -385,7 +399,9 @@ async def stage_tool_call(
                 "tool_name": tool_name,
                 "args": args,
                 "summary": describe_call(tool_name, args),
-                "targets": targets,
+                "description": description,
+                # The card shows one line per argument.
+                "targets": {key: ", ".join(names) for key, names in targets.items()},
                 "preview": preview,
             },
             default=str,

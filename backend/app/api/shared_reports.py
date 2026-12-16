@@ -85,6 +85,29 @@ def _link(share: SharedReport) -> ShareLinkResponse:
 # --- Authenticated: manage a report's share link ---
 
 
+@router.get("/report-shares", response_model=list[uuid.UUID])
+async def list_shared_report_ids(
+    _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """IDs of the reports that have an active, unexpired public link, whoever made it: what the Reports
+    table's Shared column reads. A report re-marked AMBER or RED keeps its link but the link stops
+    resolving, so it is left out."""
+    rows = (
+        await db.execute(
+            select(SharedReport.report_id)
+            .join(IntelReport, IntelReport.id == SharedReport.report_id)
+            .where(
+                SharedReport.is_active.is_(True),
+                (SharedReport.expires_at.is_(None)) | (SharedReport.expires_at > datetime.now(UTC)),
+                IntelReport.tlp_marking.notin_(_UNSHAREABLE_TLP),
+            )
+            .distinct()
+        )
+    ).scalars()
+    return sorted(rows)
+
+
 @router.post("/intel-reports/{report_id}/share", response_model=ShareLinkResponse)
 async def create_report_share_link(
     report_id: uuid.UUID = Path(..., description="ID of the report to share"),

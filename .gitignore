@@ -1,5 +1,7 @@
 # Secrets
 .env
+# Per-host compose overrides
+docker-compose.prod.override.yml
 .env*.local
 *.pem
 *.key

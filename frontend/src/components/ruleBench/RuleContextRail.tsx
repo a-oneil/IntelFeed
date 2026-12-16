@@ -6,7 +6,7 @@ import type { DetectionRule, FeasibilityResult } from "@/api/types";
 import type { RelatedRules, RuleFreshIntel } from "@/hooks/useDetectionRules";
 import { useEntryTTPs } from "@/hooks/useIntelligence";
 import DataSourcePicker from "@/components/DataSourcePicker";
-import { TelemetrySourceDrawer } from "@/components/telemetry/TelemetrySourceDrawer";
+import { TelemetrySourcePage } from "@/components/telemetry/TelemetrySourcePage";
 import { formatDateTime } from "@/utils/formatDate";
 import bench from "./bench.module.css";
 import styles from "./RuleContextRail.module.css";
@@ -215,7 +215,9 @@ export function RuleContextRail({
               ))}
             </div>
           </div>
-          {openSource && <TelemetrySourceDrawer source={{ name: openSource }} onClose={() => setOpenSource(null)} />}
+          {openSource && (
+            <TelemetrySourcePage variant="dialog" source={{ name: openSource }} onClose={() => setOpenSource(null)} />
+          )}
         </>
       )}
 

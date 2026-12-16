@@ -1,5 +1,6 @@
 import { IconArrowDown, IconArrowForwardUp, IconArrowRight, IconArrowsExchange, IconBan, IconCheck, IconChevronDown, IconChevronRight, IconDiamondFilled, IconExternalLink, IconHourglass, IconLink, IconScissors, IconSearch, IconTarget, IconX } from "@tabler/icons-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -339,8 +340,40 @@ export function EngineMatrix({
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [peek, setPeek] = useState<{ stage: string; left: number; top: number } | null>(null);
-  const popWrapRef = useRef<HTMLDivElement>(null);
+  const [peek, setPeek] = useState<{ stage: string } | null>(null);
+  // The peek is portaled with fixed, window-clamped coordinates: inside the matrix it was cut off by the scrolling console pane.
+  const peekAnchorRef = useRef<HTMLElement | null>(null);
+  const peekRef = useRef<HTMLDivElement>(null);
+  const [peekPos, setPeekPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!peek) {
+      setPeekPos(null);
+      return;
+    }
+    const place = () => {
+      const anchor = peekAnchorRef.current;
+      const pop = peekRef.current;
+      if (!anchor || !pop || !anchor.isConnected) return;
+      const r = anchor.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const w = pop.offsetWidth;
+      const h = pop.offsetHeight;
+      const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, vw - w - 8));
+      const top = Math.max(8, Math.min(r.bottom + 8, vh - h - 8));
+      setPeekPos({ left, top });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    if (ro && peekRef.current) ro.observe(peekRef.current);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      ro?.disconnect();
+    };
+  }, [peek]);
 
   // The open tab is kept in the URL (?view=, and ?lens= on Review), so Back from a page the console links to returns to the same tab. It is written with history.replaceState, outside the router: the console already shows the tab, and a router navigation would remount the console for no reason.
   useEffect(() => {
@@ -546,13 +579,8 @@ export function EngineMatrix({
       setPeek(null);
       return;
     }
-    const wrap = popWrapRef.current;
-    const r = target.getBoundingClientRect();
-    const w = wrap?.getBoundingClientRect();
-    const raw = w ? r.left - w.left + r.width / 2 - 175 : 0;
-    const left = Math.max(8, Math.min(raw, (w?.width ?? 800) - 360));
-    const top = w ? r.bottom - w.top + 8 : 96;
-    setPeek({ stage: st, left, top });
+    peekAnchorRef.current = target;
+    setPeek({ stage: st });
   };
 
   // The entries table's own filter, in words, for the "showing …" readout. A stage alone means "errored at that stage" (the API's default).
@@ -735,9 +763,19 @@ export function EngineMatrix({
       <CheckEngineBanner />
 
       {/* matrix */}
-      <div className={m.popWrap} ref={popWrapRef}>
-        {peek && (
-          <div className={m.pop} style={{ left: peek.left, top: peek.top }}>
+      <div className={m.popWrap}>
+        {peek && createPortal(
+          <div
+            ref={peekRef}
+            className={m.pop}
+            style={{
+              position: "fixed",
+              zIndex: 1100,
+              left: peekPos?.left ?? 0,
+              top: peekPos?.top ?? 0,
+              visibility: peekPos ? undefined : "hidden",
+            }}
+          >
             <div className={m.popHead}>
               <h4 className={m.popName}>{peek.stage.replace(/_/g, " ")}</h4>
               <span className={m.popKind}>{(peekInfo?.kind ?? "").replace(/_/g, " ")}</span>
@@ -850,7 +888,8 @@ export function EngineMatrix({
                 Manage plans
               </button>
             </div>
-          </div>
+          </div>,
+          document.body,
         )}
 
         <div className={`${styles.tablecard} ${m.card}`}>

@@ -32,6 +32,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border);
@@ -73,6 +74,11 @@
 }
 
 .headerTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: var(--fs-base);
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -82,10 +88,15 @@
 .headerActions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
+  flex-shrink: 0;
 }
 
 .headerBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  white-space: nowrap;
   border: 1px solid var(--border);
   background: var(--bg-primary);
   color: var(--text-muted);
@@ -187,6 +198,42 @@
   color: var(--danger);
 }
 
+/* Holds the scrolling thread and the "Jump to latest" button that floats over its bottom edge. */
+.messagesWrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.jumpBtn {
+  position: absolute;
+  bottom: var(--sp-4);
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-md);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.jumpBtn:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
 .messages {
   flex: 1;
   min-height: 0;
@@ -259,11 +306,33 @@
   margin-bottom: 3px;
 }
 
-.traces {
+/* Options a reply ended on, offered as buttons under it. */
+.choices {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 6px;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.choiceBtn {
+  min-height: var(--h-md);
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  font-family: inherit;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.choiceBtn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .messageContent {
@@ -317,11 +386,6 @@
 
 .messageContent a {
   color: var(--accent);
-}
-
-.thinking {
-  color: var(--text-muted);
-  font-style: italic;
 }
 
 .inputArea {
@@ -380,12 +444,25 @@
   cursor: not-allowed;
 }
 
+/* The send button while a reply runs: same place, stops it. */
+.stopBtn {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+
+.stopBtn:hover:not(:disabled) {
+  opacity: 1;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
 @media (max-width: 767px) {
   /* Mobile: full-screen overlay (no rail, no push layout). */
   .dockGroup {
     position: fixed;
     inset: 0;
-    z-index: 1200;
+    z-index: 1000;
   }
 
   .dock {

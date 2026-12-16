@@ -345,12 +345,14 @@ async def test_provider_response_includes_supports_tools(client: AsyncClient, ad
 def test_provider_classes_agree_with_capability_registry():
     """supports_tools class attrs must match TOOL_CAPABLE_PROVIDER_TYPES."""
     from app.ai.capabilities import provider_type_supports_tools
+    from app.ai.providers.agy_provider import AgyProvider
     from app.ai.providers.claude_code_provider import ClaudeCodeProvider
     from app.ai.providers.claude_provider import ClaudeProvider
     from app.ai.providers.ollama_provider import OllamaProvider
     from app.ai.providers.openai_provider import OpenAICompatibleProvider
 
     assert ClaudeCodeProvider.supports_tools is provider_type_supports_tools("claude_code")
+    assert AgyProvider.supports_tools is provider_type_supports_tools("agy")
     assert ClaudeProvider.supports_tools is provider_type_supports_tools("claude")
     assert OllamaProvider.supports_tools is provider_type_supports_tools("ollama")
     # Per row for OpenAI-compatible: on by default, off with tools_enabled false.

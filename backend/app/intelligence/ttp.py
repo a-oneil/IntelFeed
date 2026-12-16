@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 TTP_PATTERN = re.compile(r"\bT\d{4}(?:\.(?!000\b)\d{3})?\b")
 
 
+def _telemetry_value(raw: object) -> str | None:
+    """The stored telemetry for one extracted TTP: None when the model said "none" (the schema's
+    "unclear" value) or left it empty, as older replies and schema overrides still do."""
+    value = str(raw or "").strip()
+    return None if value.lower() in ("", "none") else value
+
+
 def normalize_technique_id(technique_id: str) -> str:
     """Strip an invalid ".000" sub-technique suffix back to the parent technique."""
     if technique_id.endswith(".000"):
@@ -255,7 +262,7 @@ async def store_ttps(
             source_text=incoming_text,
             observable_type=(ttp_data.get("observable_type") or "").strip() or None,
             observable_value=(ttp_data.get("observable_value") or "").strip() or None,
-            telemetry=(ttp_data.get("telemetry") or "").strip() or None,
+            telemetry=_telemetry_value(ttp_data.get("telemetry")),
         )
         if incoming_is_real:
             stmt = stmt.on_conflict_do_update(

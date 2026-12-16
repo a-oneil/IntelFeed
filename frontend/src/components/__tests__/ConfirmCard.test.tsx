@@ -42,4 +42,25 @@ describe("ConfirmCard", () => {
     expect(screen.getByText("Op Lantern")).toBeInTheDocument();
     expect(screen.queryByText(/deletes data/)).not.toBeInTheDocument();
   });
+
+  it("leads with the plain sentence and keeps the exact call folded", () => {
+    render(
+      <ConfirmCard
+        request={{
+          action_id: "a3",
+          tool_name: "add_tag",
+          proposed: { entry_id: "e1", tag_name: "ransomware" },
+          targets: { entry_id: "entry 'LockBit returns'" },
+          description: "Tag article 'LockBit returns' with 'ransomware'.",
+        }}
+        state={{ status: "pending" }}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.getByText("Tag article 'LockBit returns' with 'ransomware'.")).toBeInTheDocument();
+    const exact = screen.getByText("Exact call").closest("details");
+    expect(exact).not.toHaveAttribute("open");
+    expect(exact).toContainElement(screen.getByText("add_tag"));
+  });
 });

@@ -1,11 +1,12 @@
 import { IconPlus, IconX } from "@tabler/icons-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/api/client";
 import { PageHeader } from "@/components/primitives/PageHeader";
-import { Chip, Select } from "@/components/primitives";
+import { Chip, Select, useAnchoredPosition } from "@/components/primitives";
 import {
   useIntelProfiles,
   useCreateIntelProfile,
@@ -107,6 +108,11 @@ function ProfileForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
     },
     enabled: countrySearch.length >= 2,
   });
+  const pickerOpen = countrySearch.length >= 2 && (countryOptions?.length ?? 0) > 0;
+  const pickerInputRef = useRef<HTMLInputElement>(null);
+  const pickerMenuRef = useRef<HTMLSpanElement>(null);
+  // Portaled: the report builder form's container cut the country list off.
+  const pickerStyle = useAnchoredPosition(pickerOpen, pickerInputRef, pickerMenuRef, { matchWidth: true });
 
   const submit = async () => {
     if (!name.trim()) {
@@ -167,13 +173,14 @@ function ProfileForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
         </span>
         <span className={styles.pickerWrap}>
           <input
+            ref={pickerInputRef}
             className={styles.input}
             placeholder="Search countries…"
             value={countrySearch}
             onChange={(e) => setCountrySearch(e.target.value)}
           />
-          {countrySearch.length >= 2 && (countryOptions?.length ?? 0) > 0 && (
-            <span className={styles.pickerMenu}>
+          {pickerOpen && createPortal(
+            <span className={styles.pickerMenu} ref={pickerMenuRef} style={pickerStyle}>
               {countryOptions!
                 .filter((o) => !countries.some((c) => c.id === o.id))
                 .map((o) => (
@@ -188,7 +195,8 @@ function ProfileForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
                     {o.name}
                   </button>
                 ))}
-            </span>
+            </span>,
+            document.body,
           )}
         </span>
       </div>

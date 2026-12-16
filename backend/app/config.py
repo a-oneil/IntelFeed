@@ -94,8 +94,13 @@ class Settings(BaseSettings):
     # an interactive task without a working personal key is refused.
     allow_user_ai_providers: bool = False
     require_user_ai_provider: bool = False
-    # Comma-separated provider types a person may register (claude_code never).
+    # Comma-separated provider types a person may register (never a CLI provider).
     user_ai_provider_types: str = "claude,openai_compatible"
+    # Comma-separated CLI agents the AI worker may run: claude_code (Claude
+    # Code) and agy (Google Antigravity). Empty = none. A CLI not listed can't
+    # be added, can't be signed in to, and refuses every call. Read from the
+    # environment only (see app/ai/cli_providers.py).
+    ai_cli_providers: str = ""
     # Let a personal key point at a private address (a LAN Ollama). Off on a
     # public instance: the server calls whatever URL a person enters.
     user_ai_allow_private_endpoints: bool = False
@@ -487,15 +492,6 @@ class Settings(BaseSettings):
 
     # Database SSL (enable in production for encrypted connections)
     postgres_ssl: bool = False
-
-    # Global copilot: when true (default), /api/ai/copilot/stream dispatches the
-    # Claude Code CLI run to the `ai` Celery queue (celery-worker-ai, which owns
-    # the OAuth credentials volume) and relays the streamed events back over
-    # Redis. This is the prod topology: the api container never needs the CLI or
-    # credentials. Set false to run the CLI
-    # in-process in the api container instead (only works where the api has the
-    # CLI + credentials, e.g. a single-container dev box).
-    copilot_worker_dispatch: bool = True
 
     @property
     def database_url(self) -> str:

@@ -49,7 +49,7 @@ intelfeed-help, and writes (only when writes are enabled). Adding one is adding 
   stars, bookmarks, read state, watches, campaigns and saved searches. `INTELFEED_MCP_WRITE_TOOLS`
   can narrow that list but never extend it. Merges, deletes, feed and automation changes are never
   exposed. Admin-only tools stay gated by `/api/tools/execute` as usual.
-- When IntelFeed's own Claude CLI runs this server for a copilot turn, it sets
+- When a CLI provider (Claude Code or agy) runs this server for a copilot turn, it sets
   `INTELFEED_MCP_PROPOSE_WRITES=1` and passes a short-lived *propose* token. `write_action` then
   takes any registry write, but nothing runs: the API stages the call, and the user confirms or
   cancels it in the copilot. You do not set this yourself; with your own login it does nothing extra.

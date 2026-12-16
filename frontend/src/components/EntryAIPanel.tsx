@@ -85,6 +85,16 @@ export default function EntryAIPanel({
               {generateRules.isPending ? "Generating..." : "Generate Rules"}
             </button>
           )}
+          {!readOnly && (
+            <button
+              className={styles.actionBtnSecondary}
+              onClick={() => useUIStore.getState().openCopilotWith({ context: { entry_id: entryId }, lockContext: true })}
+              title="Open the copilot with this article pinned, ready for your question"
+            >
+              <IconSparkles size={14} stroke={1.75} aria-hidden />
+              Open in Copilot
+            </button>
+          )}
         </div>
       )}
 

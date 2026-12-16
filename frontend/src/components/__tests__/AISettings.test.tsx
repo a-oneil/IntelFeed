@@ -12,10 +12,37 @@ const mockUpdateProviderMutate = vi.fn();
 vi.mock("../UserKeysSection", () => ({ UserKeysSection: () => <div>User keys section</div> }));
 
 // Mock hooks
+vi.mock("@tanstack/react-virtual", () => ({
+  useVirtualizer: ({ count, getItemKey }: { count: number; getItemKey: (i: number) => string }) => ({
+    getVirtualItems: () =>
+      Array.from({ length: count }, (_, index) => ({ index, key: getItemKey(index), start: index * 34, size: 34 })),
+    getTotalSize: () => count * 34,
+    scrollToIndex: vi.fn(),
+    measureElement: vi.fn(),
+    measure: vi.fn(),
+  }),
+}));
+
+const mockCreateProvider = vi.fn(async (body: { name: string; provider_type: string }) => ({ id: "new-1", ...body }));
+
+const cli = (type: string, provider_name: string, enabled: boolean) => ({
+  type,
+  label: provider_name,
+  provider_name,
+  description: `${provider_name} description.`,
+  enabled,
+  settings: [{ key: "timeout_seconds", label: "Timeout (s)", help: "How long one call may take.", placeholder: "180", kind: "int" }],
+  sign_in: null,
+});
+vi.mock("@/hooks/useCliSignIn", () => ({
+  useClis: () => ({ data: [cli("claude_code", "Claude Code CLI", false), cli("agy", "Antigravity CLI", true)] }),
+}));
+vi.mock("../CliSignInCard", () => ({ default: ({ cli }: { cli: string }) => <div>Sign-in card for {cli}</div> }));
+
 vi.mock("@/hooks/useAI", () => ({
   useAIProviders: (...args: unknown[]) => mockUseAIProviders(...(args as [])),
   useCreateAIProvider: vi.fn(() => ({
-    mutateAsync: vi.fn(),
+    mutateAsync: mockCreateProvider,
     isPending: false,
   })),
   useUpdateAIProvider: vi.fn(() => ({ mutate: mockUpdateProviderMutate, isPending: false })),
@@ -28,6 +55,10 @@ vi.mock("@/hooks/useAI", () => ({
   useDeleteAITask: vi.fn(() => ({ mutate: vi.fn() })),
   useUpsertTaskAssignment: vi.fn(() => ({ mutate: vi.fn() })),
   useAllTaskAssignments: vi.fn(() => ({ data: [], isLoading: false })),
+  useTaskUsage: vi.fn(() => ({ data: {} })),
+  useGroupRoutes: vi.fn(() => ({ data: {} })),
+  useSetGroupRoute: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  useBulkAssignments: vi.fn(() => ({ mutateAsync: vi.fn() })),
   useAICostSummary: vi.fn(() => ({
     data: {
       total_cost_30d: 12.45,
@@ -81,6 +112,13 @@ vi.mock("@/hooks/useAI", () => ({
 
 vi.mock("@/hooks/useUndoableDelete", () => ({
   useUndoableDelete: vi.fn(() => vi.fn()),
+}));
+
+vi.mock("@/hooks/useJobSchedules", () => ({
+  useJobSchedules: vi.fn(() => ({ data: { jobs: [], categories: {}, category_order: [] } })),
+  useUpdateJobSchedule: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  useRunJobNow: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useResetJobSchedule: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
 
 vi.mock("@/hooks/useAutomation", () => ({
@@ -157,6 +195,22 @@ describe("AISettings", () => {
     chooseOption(screen.getByRole("combobox"), "ollama");
     expect(screen.getByPlaceholderText(/Base URL/)).toBeDefined();
     expect(screen.getByPlaceholderText(/Bearer token \(optional/)).toBeDefined();
+  });
+
+  it("adds a turned-on CLI with no key and opens its sign-in", async () => {
+    const user = userEvent.setup();
+    render(<AISettings />, { wrapper: MemoryRouter });
+    await user.click(screen.getByText("Add"));
+
+    // Only the CLI that AI_CLI_PROVIDERS turns on is offered.
+    expect(screen.queryByRole("option", { name: /Claude Code CLI/ })).toBeNull();
+    chooseOption(screen.getByRole("combobox"), "agy");
+    expect(screen.queryByPlaceholderText(/API Key/i)).toBeNull();
+
+    await user.click(screen.getByText("Save"));
+    expect(mockCreateProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Antigravity CLI", provider_type: "agy" }),
+    );
   });
 
   it("add form shows an optional-key openai_compatible option with base URL required", async () => {
@@ -332,9 +386,9 @@ describe("AISettings", () => {
     render(<AISettings />, { wrapper: MemoryRouter });
     const user = userEvent.setup();
     await user.click(screen.getByText("Prompts"));
-    // Master–detail workspace: task appears in the rail and the detail header
-    expect(screen.getAllByText("IOC Extraction").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByPlaceholderText("Filter tasks…")).toBeDefined();
+    // The prompt table: each prompt is a row that opens its page.
+    expect(screen.getByText("IOC Extraction")).toBeDefined();
+    await user.click(screen.getByText("IOC Extraction"));
     expect(screen.getByRole("tab", { name: "Prompt" })).toBeDefined();
   });
 });

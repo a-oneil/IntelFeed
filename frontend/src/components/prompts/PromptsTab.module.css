@@ -1,0 +1,393 @@
+/* The Prompts tab of Settings > AI Configuration: quick setup, the prompt table, and the page a prompt opens to. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.muted {
+  color: var(--text-secondary);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.accent {
+  color: var(--accent);
+}
+
+.warn {
+  color: var(--warning);
+}
+
+/* ─── Buttons ─────────────────────────────────────────── */
+
+.ghostBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  min-height: 30px;
+  padding: 0 0.65rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ghostBtn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.primaryBtn {
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 0;
+  border-radius: var(--r-md);
+  font-size: var(--fs-md);
+  min-height: 30px;
+  padding: 0 0.9rem;
+  cursor: pointer;
+}
+
+.primaryBtn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.linkBtn {
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+
+/* ─── Switch (same as the rest of AI Configuration) ───── */
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.slider {
+  width: 36px;
+  height: 20px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  position: relative;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.slider::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  background: var(--text-secondary);
+  border-radius: 50%;
+  transition: transform 0.2s, background 0.2s;
+}
+
+.switch input:checked + .slider {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.switch input:checked + .slider::after {
+  transform: translateX(16px);
+  background: var(--accent-text);
+}
+
+.switch input:disabled + .slider {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.switch input:focus-visible + .slider {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ─── Quick setup ─────────────────────────────────────── */
+
+.setup {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.setupHead {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 1rem;
+  background: none;
+  border: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  cursor: pointer;
+  text-align: left;
+}
+
+.setupTitle {
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+
+.chevOpen {
+  transform: rotate(180deg);
+}
+
+.setupBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 1rem 1rem;
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.preset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  text-align: left;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 0.6rem 0.75rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.presetOn {
+  background: var(--bg-tertiary);
+  border-color: var(--accent);
+}
+
+.presetTitle {
+  font-weight: 600;
+  font-size: var(--fs-md);
+}
+
+.presetDesc {
+  font-size: var(--fs-base);
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.pickRow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  font-size: var(--fs-md);
+}
+
+.pick {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pickGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 0.75rem 0.85rem;
+}
+
+.pickCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  font-size: var(--fs-md);
+}
+
+.pickCell > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.groupPick {
+  /* The themed Select supplies the box; model names are data, so mono, and the cell may shrink. */
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+
+.setupFoot {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-secondary);
+  font-size: var(--fs-base);
+}
+
+.check input {
+  accent-color: var(--accent);
+}
+
+.bulkBar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.4rem 0.6rem;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  font-size: var(--fs-md);
+}
+
+.bulkPick {
+  max-width: 280px;
+}
+
+/* ─── Table ───────────────────────────────────────────── */
+
+/* The shared DataTable is virtualised and fills its container, so the container gets a height: the window below the settings header, never under 460px. */
+/* Edge to edge: it bleeds into the settings page's side padding (set inline from the measured padding), so the table's own sides lose their border and rounding. */
+.tableArea {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.5rem;
+  /* PromptTable sets the exact height from the space left on screen; this is the first paint's guess. */
+  height: max(360px, calc(100vh - 300px));
+  min-height: 0;
+}
+
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+.cellName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.nameOff {
+  color: var(--text-secondary);
+}
+
+.customTag {
+  margin-left: 0.45rem;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* ─── A prompt's page ─────────────────────────────────── */
+
+.back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: none;
+  border: 0;
+  padding: 0.25rem 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+
+.back:hover {
+  color: var(--text-primary);
+}
+
+/* ─── Narrow screens ──────────────────────────────────── */
+
+@media (max-width: 1199px) {
+  .presets,
+  .pickGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .presets,
+  .pickGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ghostBtn,
+  .primaryBtn,
+  .setupHead {
+    min-height: 44px;
+  }
+
+  /* A thumb-sized switch. */
+  .slider {
+    width: 44px;
+    height: 26px;
+    border-radius: var(--r-full);
+  }
+
+  .slider::after {
+    width: 20px;
+    height: 20px;
+  }
+
+  .switch input:checked + .slider::after {
+    transform: translateX(18px);
+  }
+}
+
+.tableArea > :last-child {
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  /* A flex item won't shrink below its content's width by default, which would make the table as wide as all its columns and leave its scroller nothing to scroll sideways. */
+  min-width: 0;
+}
+
+.tableArea > .bulkBar {
+  margin: 0 1rem;
+}

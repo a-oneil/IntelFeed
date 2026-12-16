@@ -4,45 +4,51 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import {
-  useCancelCopilotAuth,
-  useCopilotAuthSession,
-  useCopilotAuthStatus,
-  useStartCopilotAuth,
-  useSubmitCopilotAuthCode,
-  type CopilotAuthStatus,
-} from "@/hooks/useCopilotAuth";
+  useCancelCliSignIn,
+  useCliSignInSession,
+  useCliSignInStatus,
+  useCliSignInText,
+  useStartCliSignIn,
+  useSubmitCliSignInCode,
+  type CliType,
+  type CliSignInStatus,
+} from "@/hooks/useCliSignIn";
 
 import { Chip } from "./primitives";
-import styles from "./CopilotAuthCard.module.css";
+import styles from "./CliSignInCard.module.css";
 
 type Health = "authenticated" | "expiring" | "expired" | "unknown";
 
-function classifyHealth(status: CopilotAuthStatus | undefined): { health: Health; label: string } {
-  if (!status || status.state === "unknown") return { health: "unknown", label: "Checking…" };
-  if (!status.exists) return { health: "expired", label: "Not authenticated" };
-  if (!status.valid) return { health: "expired", label: "Expired. Re-authenticate." };
+function classifyHealth(status: CliSignInStatus | undefined): { health: Health; label: string } {
+  if (status?.state === "disabled") return { health: "unknown", label: "Turned off (AI_CLI_PROVIDERS)" };
+  if (!status) return { health: "unknown", label: "Checking…" };
+  if (status.state === "unknown") return { health: "unknown", label: "Sign-in status unknown" };
+  if (status.installed === false) return { health: "expired", label: "Not installed yet. Sign in to install it." };
+  if (!status.exists) return { health: "expired", label: "Not signed in" };
+  if (!status.valid) return { health: "expired", label: "Signed out. Sign in again." };
 
   if (status.expires_at) {
     const msLeft = status.expires_at - Date.now();
     const days = Math.floor(msLeft / 86_400_000);
     const hours = Math.floor(msLeft / 3_600_000);
     const left = days >= 1 ? `${days} day${days === 1 ? "" : "s"}` : `${Math.max(hours, 0)}h`;
-    return { health: hours < 48 ? "expiring" : "authenticated", label: `Authenticated · expires in ${left}` };
+    return { health: hours < 48 ? "expiring" : "authenticated", label: `Signed in · expires in ${left}` };
   }
-  return { health: "authenticated", label: "Authenticated" };
+  return { health: "authenticated", label: "Signed in" };
 }
 
-export default function CopilotAuthCard({ embedded = false }: { embedded?: boolean }) {
+export default function CliSignInCard({ embedded = false, cli }: { embedded?: boolean; cli: CliType }) {
   const qc = useQueryClient();
-  const { data: status, isLoading } = useCopilotAuthStatus();
+  const text = useCliSignInText(cli);
+  const { data: status, isLoading } = useCliSignInStatus({ cli });
 
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [code, setCode] = useState("");
 
-  const start = useStartCopilotAuth();
-  const submitCode = useSubmitCopilotAuthCode();
-  const cancel = useCancelCopilotAuth();
-  const { data: session } = useCopilotAuthSession(sessionId);
+  const start = useStartCliSignIn(cli);
+  const submitCode = useSubmitCliSignInCode();
+  const cancel = useCancelCliSignIn();
+  const { data: session } = useCliSignInSession(sessionId);
 
   const flowState = session?.state ?? (sessionId ? "starting" : null);
 
@@ -50,17 +56,17 @@ export default function CopilotAuthCard({ embedded = false }: { embedded?: boole
   useEffect(() => {
     if (!session) return;
     if (session.state === "success") {
-      toast.success("Copilot re-authenticated");
-      qc.invalidateQueries({ queryKey: ["copilot-auth-status"] });
+      toast.success(text.signedIn);
+      qc.invalidateQueries({ queryKey: ["cli-sign-in-status", cli] });
       setSessionId(null);
       setCode("");
     } else if (["error", "timeout", "expired"].includes(session.state)) {
-      toast.error(session.message || "Re-authentication failed");
+      toast.error(session.message || "Sign-in failed");
     } else if (session.state === "cancelled") {
       setSessionId(null);
       setCode("");
     }
-  }, [session, qc]);
+  }, [session, qc, cli, text.signedIn]);
 
   const { health, label } = classifyHealth(status);
 
@@ -72,7 +78,7 @@ export default function CopilotAuthCard({ embedded = false }: { embedded?: boole
     } catch (err) {
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        "Could not start re-authentication";
+        "Could not start the sign-in";
       toast.error(msg);
     }
   };
@@ -104,15 +110,12 @@ export default function CopilotAuthCard({ embedded = false }: { embedded?: boole
     <div className={`${styles.card} ${embedded ? styles.embedded : ""}`}>
       <div className={styles.header}>
         <div>
-          <h3 className={styles.title}>Copilot authentication</h3>
-          <p className={styles.subtitle}>
-            The copilot signs in to Claude with a Max-plan OAuth session that expires periodically.
-            Re-authenticate here when it expires.
-          </p>
+          <h3 className={styles.title}>{text.title}</h3>
+          <p className={styles.subtitle}>{text.subtitle}</p>
         </div>
-        {!active && (
+        {!active && status?.state !== "disabled" && (
           <button className={styles.primaryBtn} onClick={beginReauth} disabled={start.isPending || isLoading}>
-            {start.isPending ? "Starting…" : health === "authenticated" ? "Re-authenticate" : "Authenticate"}
+            {start.isPending ? "Starting…" : health === "authenticated" ? "Sign in again" : "Sign in"}
           </button>
         )}
       </div>
@@ -130,7 +133,7 @@ export default function CopilotAuthCard({ embedded = false }: { embedded?: boole
       {active && (
         <div className={styles.flow}>
           {(flowState === "starting" || flowState === undefined) && (
-            <p className={styles.flowNote}>Contacting the CLI worker…</p>
+            <p className={styles.flowNote}>{text.starting}</p>
           )}
 
           {flowState === "awaiting_code" && session?.url && (
@@ -138,9 +141,9 @@ export default function CopilotAuthCard({ embedded = false }: { embedded?: boole
               <ol className={styles.steps}>
                 <li>
                   <a className={styles.authLink} href={session.url} target="_blank" rel="noreferrer">
-                    Open the Claude sign-in page <IconExternalLink size={12} stroke={2} aria-hidden />
+                    {text.link} <IconExternalLink size={12} stroke={2} aria-hidden />
                   </a>{" "}
-                  and authorize with your Max account.
+                  {text.account}
                 </li>
                 <li>Copy the code it gives you and paste it below.</li>
               </ol>
@@ -168,7 +171,7 @@ export default function CopilotAuthCard({ embedded = false }: { embedded?: boole
           {flowState === "exchanging" && <p className={styles.flowNote}>Completing sign-in…</p>}
 
           {["error", "timeout", "expired"].includes(flowState ?? "") && (
-            <p className={styles.flowError}>{session?.message || "Re-authentication failed."}</p>
+            <p className={styles.flowError}>{session?.message || "Sign-in failed."}</p>
           )}
 
           <button className={styles.cancelBtn} onClick={handleCancel}>

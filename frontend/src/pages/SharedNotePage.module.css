@@ -1,0 +1,15 @@
+/* The shell comes from SharedEntryPage.module.css and the content frame from SharedReportPage.module.css, so a shared note looks like a shared article or report. Only the linked item in the meta line is set here. */
+.linked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}

@@ -99,6 +99,8 @@ export function InlineEntityHighlighter({
     entity: HighlightEntity;
     x: number;
     y: number;
+    /** Set when the card was opened by hovering, so it closes when the pointer moves away. */
+    anchor: HTMLElement | null;
   } | null>(null);
   // Bumped whenever the container's DOM content is replaced (e.g. SafeHTML re-render)
   const [domVersion, setDomVersion] = useState(0);
@@ -108,7 +110,7 @@ export function InlineEntityHighlighter({
   const isSelfMutating = useRef(false);
 
   const showPopoverFor = useCallback(
-    (target: HTMLElement) => {
+    (target: HTMLElement, viaHover = false) => {
       const entityId = target.dataset.entityId;
       const entityType = target.dataset.entityType;
       if (!entityId || !entityType) return;
@@ -121,6 +123,7 @@ export function InlineEntityHighlighter({
         entity,
         x: rect.left + rect.width / 2,
         y: rect.bottom + 4,
+        anchor: viaHover ? target : null,
       });
     },
     [entities],
@@ -145,7 +148,7 @@ export function InlineEntityHighlighter({
       if (!target.classList.contains(styles.entityHighlight)) return;
       if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
       hoverTimerRef.current = setTimeout(() => {
-        showPopoverFor(target);
+        showPopoverFor(target, true);
       }, 300);
     },
     [showPopoverFor],
@@ -355,6 +358,7 @@ export function InlineEntityHighlighter({
           x={popover.x}
           y={popover.y}
           onClose={() => setPopover(null)}
+          hoverAnchor={popover.anchor}
           onNavigate={(e) => handleNavigate(popover.entity, e)}
           readOnly={disableNavigation}
           entryId={entryId}

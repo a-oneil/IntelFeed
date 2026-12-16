@@ -82,7 +82,8 @@
 }
 
 .dangerBtn {
-  color: #fff;
+  /* --danger-fg is derived from the danger fill by applyTheme; white fails contrast on most themes. */
+  color: var(--danger-fg);
   background: var(--danger);
 }
 

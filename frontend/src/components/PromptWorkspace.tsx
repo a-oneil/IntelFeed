@@ -1,4 +1,5 @@
-import { IconArrowRight, IconChevronDown, IconChevronUp, IconPencil, IconPlayerPlayFilled, IconPlus } from "@tabler/icons-react";
+import { IconArrowLeft, IconArrowRight, IconChevronDown, IconChevronUp, IconPencil, IconPlayerPlayFilled } from "@tabler/icons-react";
+import { toast } from "sonner";
 import {
   useState,
   useMemo,
@@ -8,7 +9,7 @@ import {
   forwardRef,
   useImperativeHandle,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { EditorView, keymap, placeholder as cmPlaceholder } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
 import { StreamLanguage, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -31,8 +32,10 @@ import {
   useRunAIOnEntry,
   usePromptBenchEntries,
   useAgentTools,
+  useTaskUsage,
+  useGroupRoutes,
 } from "@/hooks/useAI";
-import { useCopilotConfig } from "@/hooks/useCopilotAuth";
+import { useCopilotConfig } from "@/hooks/useCopilotConfig";
 import { useSystemSettings, useUpdateSystemSettings } from "@/hooks/useSystemSettings";
 import { useAutomationRules } from "@/hooks/useAutomation";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
@@ -40,12 +43,24 @@ import { AI_VARIABLE_GROUPS } from "@/utils/aiVariables";
 import { formatDate } from "@/utils/formatDate";
 import { NON_ENTRY_CATEGORIES } from "./AIAnalysisSection";
 import { ResultContent } from "./AIResultsDisplay";
-import AssignmentSelect from "./AssignmentSelect";
-import { Chip, Select, Hint } from "./primitives";
+import PromptTable from "./prompts/PromptTable";
+import QuickSetup from "./prompts/QuickSetup";
+import tab from "./prompts/PromptsTab.module.css";
+import { JOB_OF, groupTarget as groupTargetOf, runGroup, targetLabel, whenItRuns } from "./prompts/promptGroups";
+import { usePromptSwitch } from "./prompts/usePromptSwitch";
+import {
+  useJobSchedules,
+  useResetJobSchedule,
+  useRunJobNow,
+  useUpdateJobSchedule,
+  type JobSchedule,
+} from "@/hooks/useJobSchedules";
+import { ScheduleEditor } from "./JobSchedules";
+import { Chip, Select } from "./primitives";
 import styles from "./PromptWorkspace.module.css";
-import { ResizeHandle } from "@/components/ResizeHandle";
-import { useRailWidth } from "@/hooks/useRailWidth";
 import { AsyncStateLoading } from "@/components/AsyncState";
+import SystemSettings from "@/components/SystemSettings";
+import { COPILOT_AI_SETTING_KEYS, USER_AI_SETTING_KEYS } from "@/components/engine/engineSettingsIndex";
 import { confirmDialog } from "@/utils/dialog";
 
 /* ─── Jinja2 syntax highlighting (StreamLanguage, same pattern as
@@ -191,12 +206,6 @@ const GROUP_LABELS: Record<string, string> = {
   extraction: "Extraction",
   custom: "Custom",
 };
-const GROUP_ORDER = ["analysis", "generation", "extraction", "custom"];
-
-function taskGroup(task: AITask): string {
-  return task.category || "other";
-}
-
 function isActionEligible(task: AITask): boolean {
   return (
     !NON_ENTRY_CATEGORIES.has(task.category ?? "") &&
@@ -350,245 +359,154 @@ export default function PromptWorkspace() {
   const providers = useMemo(() => allProviders?.filter((p) => !p.user_id), [allProviders]);
   const { data: assignments } = useAllTaskAssignments();
   const { data: rulesPage } = useAutomationRules();
-  const upsertAssignment = useUpsertTaskAssignment();
+  const { data: usage } = useTaskUsage();
+  const { data: routes } = useGroupRoutes();
+  const rulesUsing = useCallback((taskName: string) => rulesUsingTask(rulesPage?.items, taskName), [rulesPage]);
 
+  // null = the list; a task id = that prompt's page, in place of the list.
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const rail = useRailWidth("prompt-tasks", { default: 240, min: 180, max: 480 });
-  const [search, setSearch] = useState("");
   const [createSeed, setCreateSeed] = useState<CreateSeed | null>(null);
-  const [assignAllOpen, setAssignAllOpen] = useState(false);
+  // `?task=<name>` opens that prompt (the Engine's analyze panel links here).
+  const [searchParams] = useSearchParams();
+  const requestedTask = searchParams.get("task");
+  useEffect(() => {
+    if (!requestedTask) return;
+    const match = tasks?.find((t) => t.name === requestedTask);
+    if (match) setSelectedId(match.id);
+  }, [requestedTask, tasks]);
 
-  const grouped = useMemo(() => {
-    const filtered = (tasks ?? []).filter((t) => {
-      if (!search.trim()) return true;
-      const q = search.toLowerCase();
-      return t.display_name.toLowerCase().includes(q) || t.name.toLowerCase().includes(q);
-    });
-    const byGroup = new Map<string, AITask[]>();
-    for (const t of filtered) {
-      const g = taskGroup(t);
-      const list = byGroup.get(g) ?? [];
-      list.push(t);
-      byGroup.set(g, list);
-    }
-    const keys = [...byGroup.keys()].sort((a, b) => {
-      const ia = GROUP_ORDER.indexOf(a);
-      const ib = GROUP_ORDER.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
-    return keys.map((key) => ({
-      key,
-      label: GROUP_LABELS[key] ?? key.charAt(0).toUpperCase() + key.slice(1),
-      tasks: (byGroup.get(key) ?? []).sort((a, b) => {
-        if (a.is_deprecated !== b.is_deprecated) return a.is_deprecated ? 1 : -1;
-        return a.display_name.localeCompare(b.display_name);
-      }),
-    }));
-  }, [tasks, search]);
+  // Each prompt shown in article actions, by position, for the table's "When it runs".
+  const actionOrder = useMemo(() => {
+    const order = new Map<string, number>();
+    orderedActionTasks(tasks ?? [])
+      .filter((t) => t.show_in_entry_actions ?? true)
+      .forEach((t, i) => order.set(t.id, i));
+    return order;
+  }, [tasks]);
 
-  const selected = useMemo(() => {
-    if (!tasks || tasks.length === 0) return null;
-    return tasks.find((t) => t.id === selectedId) ?? tasks.find((t) => !t.is_deprecated) ?? tasks[0];
-  }, [tasks, selectedId]);
-
-  const unassignedCount = useMemo(
-    () => (tasks ?? []).filter((t) => !t.is_deprecated && !assignments?.[t.id]).length,
-    [tasks, assignments]
-  );
-
-  const handleAssignAll = (providerId: string, model: string) => {
-    const provider = providers?.find((p) => p.id === providerId);
-    for (const task of tasks ?? []) {
-      if (task.is_deprecated) continue;
-      if (task.requires_tools && provider && !provider.supports_tools) continue;
-      upsertAssignment.mutate({
-        taskId: task.id,
-        provider_id: providerId,
-        model_name: model,
-        is_enabled: true,
-      });
-    }
-    setAssignAllOpen(false);
+  const selected = useMemo(() => tasks?.find((t) => t.id === selectedId) ?? null, [tasks, selectedId]);
+  const backToList = () => {
+    setSelectedId(null);
+    setCreateSeed(null);
   };
 
   if (isLoading) {
-    return <AsyncStateLoading label="Loading tasks…" compact />;
+    return <AsyncStateLoading label="Loading prompts…" compact />;
   }
 
-  const modelChip = (task: AITask) => {
-    const a = assignments?.[task.id];
-    if (!a) return <span className={`${styles.taskRowModel} ${styles.unassigned}`}>not assigned</span>;
-    const provider = providers?.find((p) => p.id === a.provider_id);
+  if (createSeed) {
     return (
-      <span className={styles.taskRowModel}>
-        {provider ? `${provider.name} / ` : ""}
-        {a.model_name}
-      </span>
+      <div className={tab.page}>
+        <button className={tab.back} onClick={backToList}>
+          <IconArrowLeft size={16} stroke={1.75} aria-hidden /> All prompts
+        </button>
+        <CreateTaskPane
+          seed={createSeed}
+          allTasks={tasks ?? []}
+          providers={providers}
+          assignments={assignments}
+          onCancel={backToList}
+          onCreated={(task) => {
+            setCreateSeed(null);
+            setSelectedId(task.id);
+          }}
+        />
+      </div>
     );
-  };
+  }
+
+  if (selected) {
+    return (
+      <div className={tab.page}>
+        <button className={tab.back} onClick={backToList}>
+          <IconArrowLeft size={16} stroke={1.75} aria-hidden /> All prompts
+        </button>
+        <TaskDetail
+          key={selected.id}
+          task={selected}
+          allTasks={tasks ?? []}
+          providers={providers}
+          assignment={assignments?.[selected.id]}
+          assignments={assignments}
+          rules={rulesPage?.items}
+          onDuplicate={(seed) => setCreateSeed(seed)}
+          onDeleted={backToList}
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className={styles.workspace}>
-      {/* Narrow-mode fallback when the rail is hidden */}
-      <div className={styles.taskPicker}>
-        <Select
-          aria-label="Select task"
-          fullWidth
-          value={selected?.id ?? ""}
-          onChange={(v) => {
-            setCreateSeed(null);
-            setSelectedId(v);
-          }}
-        >
-          {grouped.map((g) => (
-            <optgroup key={g.key} label={g.label}>
-              {g.tasks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.display_name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </Select>
-      </div>
-
-      {/* The rail's width is set through a custom property rather than inline grid columns: the shell is a grid, and below 1160px it drops to a single column, which the stylesheet can only do if the width is not fixed inline. */}
-      <div
-        className={styles.shell}
-        style={{ "--prompt-rail-w": `${rail.width}px` } as React.CSSProperties}
-      >
-        <aside className={styles.rail}>
-          <div className={styles.railTop}>
-            <input
-              className={styles.railSearch}
-              type="text"
-              placeholder="Filter tasks…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <button
-              className={styles.newTaskBtn}
-              onClick={() => setCreateSeed({ ...EMPTY_SEED })}
-              title="Create a custom task"
-            >
-              <IconPlus size={14} stroke={2} aria-hidden /> New
-            </button>
-          </div>
-          <div className={styles.railList}>
-            {grouped.map((g) => (
-              <div key={g.key}>
-                <div className={styles.railGroup}>{g.label}</div>
-                {g.tasks.map((task) => {
-                  const visible = isActionEligible(task) && (task.show_in_entry_actions ?? true);
-                  const isSelected = !createSeed && selected?.id === task.id;
-                  return (
-                    <div
-                      key={task.id}
-                      className={`${styles.taskRow} ${isSelected ? styles.taskRowSelected : ""} ${task.is_deprecated ? styles.taskRowDeprecated : ""}`}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => {
-                        setCreateSeed(null);
-                        setSelectedId(task.id);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          setCreateSeed(null);
-                          setSelectedId(task.id);
-                        }
-                      }}
-                    >
-                      <Hint title={visible ? "Shown in article actions" : "Hidden from article actions"}>
-                        <span
-                          className={`${styles.visDot} ${visible ? "" : styles.visDotOff}`}
-                          aria-label={visible ? "Shown in article actions" : "Hidden from article actions"} role="img"
-                        />
-                      </Hint>
-                      <span className={styles.taskRowName}>{task.display_name}</span>
-                      {task.is_deprecated ? (
-                        <Chip size="sm" className={styles.microTag} {...MUTED_OUTLINE}>
-                          Deprecated
-                        </Chip>
-                      ) : !task.is_system ? (
-                        <Chip size="sm" className={styles.microTag} {...ACCENT_OUTLINE}>
-                          Custom
-                        </Chip>
-                      ) : (
-                        <span />
-                      )}
-                      {modelChip(task)}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-          <div className={styles.railFoot}>
-            {(tasks ?? []).length} tasks · {unassignedCount} unassigned ·{" "}
-            <button className={styles.assignAllLink} onClick={() => setAssignAllOpen((v) => !v)}>
-              Assign all…
-            </button>
-            {assignAllOpen && (
-              <div className={styles.assignAllRow}>
-                <AssignmentSelect
-                  providers={providers}
-                  value=""
-                  onChange={handleAssignAll}
-                  placeholder="Assign every task to…"
-                  className={styles.assignAllSelect}
-                />
-              </div>
-            )}
-          </div>
-        </aside>
-
-        <ResizeHandle label="task list" className={styles.railResizer} {...rail.handleProps} />
-
-        {createSeed ? (
-          <CreateTaskPane
-            seed={createSeed}
-            onCancel={() => setCreateSeed(null)}
-            onCreated={(task) => {
-              setCreateSeed(null);
-              setSelectedId(task.id);
-            }}
-          />
-        ) : selected ? (
-          <TaskDetail
-            key={selected.id}
-            task={selected}
-            allTasks={tasks ?? []}
-            providers={providers}
-            assignment={assignments?.[selected.id]}
-            rules={rulesPage?.items}
-            onDuplicate={(seed) => setCreateSeed(seed)}
-            onDeleted={() => setSelectedId(null)}
-          />
-        ) : (
-          <div className={styles.emptyDetail}>No AI tasks yet. Use New to create one.</div>
-        )}
-      </div>
+    <div className={tab.page}>
+      <QuickSetup tasks={tasks ?? []} providers={providers} assignments={assignments} routes={routes} />
+      <PromptTable
+        tasks={tasks ?? []}
+        providers={providers}
+        assignments={assignments}
+        usage={usage}
+        routes={routes}
+        rulesUsing={rulesUsing}
+        actionOrder={actionOrder}
+        onOpen={(t) => setSelectedId(t.id)}
+        onNew={() => setCreateSeed({ ...EMPTY_SEED })}
+      />
     </div>
   );
 }
 
 /* ─── Create / duplicate pane ───────────────────────────────────── */
 
+type Trigger = "click" | "rule" | "test";
+
+const TRIGGERS: { id: Trigger; title: string; desc: string }[] = [
+  { id: "click", title: "When someone clicks", desc: "A button in the reader's AI panel." },
+  { id: "rule", title: "From an automation rule", desc: "A rule's Run AI task action calls it." },
+  { id: "test", title: "Only when tested", desc: "A draft: it runs from Try it alone." },
+];
+
 function CreateTaskPane({
   seed,
+  allTasks,
+  providers,
+  assignments,
   onCancel,
   onCreated,
 }: {
   seed: CreateSeed;
+  allTasks: AITask[];
+  providers: AIProvider[] | undefined;
+  assignments: Record<string, AITaskAssignment> | undefined;
   onCancel: () => void;
   onCreated: (task: AITask) => void;
 }) {
   const createTask = useCreateAITask();
+  const updateTask = useUpdateAITask();
+  const upsertAssignment = useUpsertTaskAssignment();
+  const { data: routes } = useGroupRoutes();
   const [form, setForm] = useState<CreateSeed>(seed);
+  const [copyFrom, setCopyFrom] = useState("");
+  const [trigger, setTrigger] = useState<Trigger>("click");
+  const [showInProfiles, setShowInProfiles] = useState(false);
+  const userEditorRef = useRef<PromptEditorHandle>(null);
+  const { data: copied } = useActivePrompt(copyFrom || undefined);
+
+  // Copying a prompt fills in its current text, system prompt and output schema.
+  useEffect(() => {
+    if (!copyFrom || !copied) return;
+    const source = allTasks.find((t) => t.id === copyFrom);
+    setForm((f) => ({
+      ...f,
+      template: copied.template_text,
+      system: copied.system_text ?? "",
+      output_schema: source?.output_schema ?? null,
+    }));
+  }, [copyFrom, copied, allTasks]);
+
+  const groupDefault = useMemo(
+    () => groupTargetOf("custom", allTasks.filter((t) => !t.is_system), assignments, routes),
+    [allTasks, assignments, routes],
+  );
+  const [runsOn, setRunsOn] = useState("group");
 
   const handleCreate = async () => {
     const task = await createTask.mutateAsync({
@@ -600,6 +518,18 @@ function CreateTaskPane({
       default_system_template: form.system || undefined,
       output_schema: form.output_schema ?? undefined,
     });
+    updateTask.mutate({
+      taskId: task.id,
+      show_in_entry_actions: trigger === "click",
+      show_in_entity_actions: trigger === "click" && showInProfiles,
+    });
+    const target =
+      runsOn === "group" && groupDefault ? `${groupDefault.providerId}|${groupDefault.model}` : runsOn === "group" ? "" : runsOn;
+    const [providerId, model] = target.split("|");
+    if (providerId && model) {
+      // A draft gets its model but stays off until someone turns it on.
+      upsertAssignment.mutate({ taskId: task.id, provider_id: providerId, model_name: model, is_enabled: trigger !== "test" });
+    }
     onCreated(task);
   };
 
@@ -607,84 +537,166 @@ function CreateTaskPane({
     <section className={styles.work}>
       <header className={styles.workHead}>
         <div className={styles.workTitleRow}>
-          <span className={styles.workTitle}>New custom task</span>
+          <span className={styles.workTitle}>New prompt</span>
           <Chip pill className={styles.badge}>
-            Custom task
+            Custom
           </Chip>
         </div>
-        <div className={styles.workDesc}>
-          Custom tasks are runnable from article actions, automation rules, and the copilot.
-        </div>
       </header>
-      <div className={styles.createForm}>
-        <label className={styles.fieldLabel}>Machine name</label>
-        <input
-          className={styles.createInput}
-          placeholder="e.g. my_custom_analysis"
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value.replace(/[^a-z0-9_]/g, "") })}
-        />
-        <label className={styles.fieldLabel}>Display name</label>
-        <input
-          className={styles.createInput}
-          placeholder="e.g. My Custom Analysis"
-          value={form.display_name}
-          onChange={(e) => setForm({ ...form, display_name: e.target.value })}
-        />
-        <label className={styles.fieldLabel}>Description</label>
-        <input
-          className={styles.createInput}
-          placeholder="Optional one-line description"
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-        />
-        <label className={styles.fieldLabel}>Category</label>
-        <Select
-          className={styles.createSelect}
-          value={form.category}
-          onChange={(v) => setForm({ ...form, category: v })}
-        >
-          <option value="analysis">Analysis</option>
-          <option value="generation">Generation</option>
-          <option value="extraction">Extraction</option>
-          <option value="custom">Custom</option>
-        </Select>
-        <label className={styles.fieldLabel}>
-          System prompt <span className={styles.fieldHint}>(optional, sent once per call)</span>
-        </label>
-        <textarea
-          className={styles.createTextarea}
-          rows={4}
-          spellCheck={false}
-          placeholder="No system prompt"
-          value={form.system}
-          onChange={(e) => setForm({ ...form, system: e.target.value })}
-        />
-        <label className={styles.fieldLabel}>
-          User prompt <span className={styles.fieldHint}>(Jinja2, rendered per call)</span>
-        </label>
-        <textarea
-          className={styles.createTextarea}
-          rows={10}
-          spellCheck={false}
-          placeholder={"Reference variables like {{ entry.title }} or {{ entries }}"}
-          value={form.template}
-          onChange={(e) => setForm({ ...form, template: e.target.value })}
-        />
-        <div className={styles.createActions}>
+      <section className={styles.panel}>
+        <div className={styles.promptToolbar}>
+          <span className={styles.spacer} />
+          <button className={styles.ghostBtn} onClick={onCancel}>
+            Cancel
+          </button>
           <button
             className={styles.saveBtn}
             onClick={handleCreate}
             disabled={!form.name || !form.display_name || !form.template || createTask.isPending}
           >
-            {createTask.isPending ? "Creating…" : "Create task"}
-          </button>
-          <button className={styles.ghostBtn} onClick={onCancel}>
-            Cancel
+            {createTask.isPending ? "Creating…" : "Create prompt"}
           </button>
         </div>
-      </div>
+
+        <div className={styles.twoCol}>
+          <div>
+            <label className={styles.fieldLabel} htmlFor="new-prompt-from">Start from</label>
+            <Select id="new-prompt-from" fullWidth value={copyFrom} onChange={setCopyFrom}>
+              <option value="">A blank prompt</option>
+              {allTasks
+                .filter((t) => !t.is_deprecated)
+                .sort((a, b) => a.display_name.localeCompare(b.display_name))
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    A copy of {t.display_name}
+                  </option>
+                ))}
+            </Select>
+          </div>
+          <div>
+            <label className={styles.fieldLabel} htmlFor="new-prompt-model">Runs on</label>
+            <Select id="new-prompt-model" fullWidth value={runsOn} onChange={setRunsOn}>
+              {groupDefault ? (
+                <option value="group">Same as Your prompts ({targetLabel(groupDefault, providers)})</option>
+              ) : (
+                <option value="group">Not yet: choose a model later</option>
+              )}
+              {providers?.map((p) =>
+                p.models.map((m) => (
+                  <option key={`${p.id}|${m}`} value={`${p.id}|${m}`}>
+                    {p.name} / {m}
+                  </option>
+                )),
+              )}
+            </Select>
+          </div>
+          <div>
+            <label className={styles.fieldLabel} htmlFor="new-prompt-name">Machine name</label>
+            <input
+              id="new-prompt-name"
+              className={styles.createInput}
+              placeholder="e.g. my_custom_analysis"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value.replace(/[^a-z0-9_]/g, "") })}
+            />
+          </div>
+          <div>
+            <label className={styles.fieldLabel} htmlFor="new-prompt-display">Display name</label>
+            <input
+              id="new-prompt-display"
+              className={styles.createInput}
+              placeholder="e.g. My Custom Analysis"
+              value={form.display_name}
+              onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+            />
+          </div>
+          <div className={styles.spanAll}>
+            <label className={styles.fieldLabel} htmlFor="new-prompt-desc">Description</label>
+            <input
+              id="new-prompt-desc"
+              className={styles.createInput}
+              placeholder="Optional one-line description"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+          </div>
+        </div>
+
+        <div className={styles.fieldLabel}>When it runs</div>
+        <div className={styles.triggerGrid} role="group" aria-label="When it runs">
+          {TRIGGERS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`${styles.triggerOpt} ${trigger === t.id ? styles.triggerOn : ""}`}
+              aria-pressed={trigger === t.id}
+              onClick={() => setTrigger(t.id)}
+            >
+              <span className={styles.triggerTitle}>{t.title}</span>
+              <span className={styles.fieldHint}>{t.desc}</span>
+            </button>
+          ))}
+        </div>
+        {trigger === "click" && (
+          <label className={`${styles.inlineCheck} ${styles.createCheck}`}>
+            <input type="checkbox" checked={showInProfiles} onChange={(e) => setShowInProfiles(e.target.checked)} />
+            Also show it on entity profiles
+          </label>
+        )}
+
+        <div className={`${styles.promptLayout} ${styles.createEditors}`}>
+          <div className={styles.promptEditors}>
+            <div className={styles.fieldLabel}>
+              System prompt <span className={styles.fieldHint}>(optional, sent once per call)</span>
+            </div>
+            <PromptCodeEditor
+              value={form.system}
+              onChange={(v) => setForm((f) => ({ ...f, system: v }))}
+              placeholder="No system prompt"
+              minHeight="9rem"
+            />
+            <div className={styles.fieldLabel}>
+              User prompt <span className={styles.fieldHint}>(Jinja2, rendered per call)</span>
+            </div>
+            <PromptCodeEditor
+              ref={userEditorRef}
+              value={form.template}
+              onChange={(v) => setForm((f) => ({ ...f, template: v }))}
+              placeholder={"Reference variables like {{ entry.title }} or {{ entries }}"}
+              minHeight="26rem"
+            />
+          </div>
+          <PromptVariables onInsert={(text) => userEditorRef.current?.insert(text)} />
+        </div>
+      </section>
     </section>
+  );
+}
+
+/* ─── Variables sidebar, shared by the edit page and New prompt ───── */
+
+function PromptVariables({ onInsert }: { onInsert: (text: string) => void }) {
+  return (
+    <aside className={styles.varsBox}>
+      <h4>Variables</h4>
+      <p className={styles.varsHint}>
+        Click to insert at the cursor. Availability depends on how the prompt is run.
+        Per-entry contexts expose <code>{"{{ entry.* }}"}</code>. Batch automation
+        populates <code>entries</code>, <code>entry_count</code> and <code>entry</code>.
+      </p>
+      {AI_VARIABLE_GROUPS.map((group) => (
+        <div key={group.group}>
+          <div className={styles.varGroupLabel}>{group.group}</div>
+          <div className={styles.varList}>
+            {group.vars.map((v) => (
+              <Chip key={v} className={styles.varChip} title={`Insert {{ ${v} }}`} onClick={() => onInsert(`{{ ${v} }}`)}>
+                {v}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      ))}
+    </aside>
   );
 }
 
@@ -697,6 +709,7 @@ function TaskDetail({
   allTasks,
   providers,
   assignment,
+  assignments,
   rules,
   onDuplicate,
   onDeleted,
@@ -705,11 +718,14 @@ function TaskDetail({
   allTasks: AITask[];
   providers: AIProvider[] | undefined;
   assignment: AITaskAssignment | undefined;
+  assignments: Record<string, AITaskAssignment> | undefined;
   rules: AutomationRule[] | undefined;
   onDuplicate: (seed: CreateSeed) => void;
   onDeleted: () => void;
 }) {
   const [activeTab, setActiveTab] = useState<DetailTab>("prompt");
+  const setPromptOn = usePromptSwitch(allTasks, assignments);
+  const { data: schedules } = useJobSchedules();
 
   const { data: activePrompt, isLoading: promptLoading } = useActivePrompt(task.id);
   const { data: history } = usePromptHistory(task.id);
@@ -858,7 +874,7 @@ function TaskDetail({
 
   const handleSchemaReset = async () => {
     const message = isCustomTask
-      ? "Remove the output schema? The task will return free-form text."
+      ? "Remove the output schema? The prompt will return free-form text."
       : "Remove the schema override and return to the shipped default?";
     if (
       !(await confirmDialog({
@@ -897,7 +913,7 @@ function TaskDetail({
 
   const handleDelete = () => {
     undoableDelete({
-      label: `Task "${task.display_name}"`,
+      label: `Prompt "${task.display_name}"`,
       key: `ai-task-${task.id}`,
       onDelete: () => {
         deleteTask.mutate(task.id);
@@ -929,6 +945,21 @@ function TaskDetail({
 
   const version = activePrompt?.version ?? 0;
   const isCustomPrompt = !!activePrompt?.created_by;
+  const jobName = JOB_OF[task.name];
+  const jobSchedule = jobName ? schedules?.jobs.find((j) => j.name === jobName) : undefined;
+  const when = whenItRuns(task, jobSchedule?.human_schedule, actionPosition >= 0 ? actionPosition : null);
+  const runTarget = assignment
+    ? `${providers?.find((p) => p.id === assignment.provider_id)?.name ?? "an unknown provider"} / ${assignment.model_name}`
+    : null;
+  const runProvider = assignment ? providers?.find((p) => p.id === assignment.provider_id) : undefined;
+  const providerOff = !!assignment && (!runProvider || !runProvider.is_active || runProvider.cli_disabled);
+  const runSentence = !runTarget
+    ? "Not assigned, so it doesn't run. Choose a model under Settings."
+    : providerOff
+      ? `Its provider, ${runProvider?.name ?? "an unknown provider"}, is turned off, so it doesn't run. Turn the provider on, or choose another model under Settings.`
+    : assignment?.is_enabled
+      ? `This prompt is on and runs on ${runTarget}. When it runs: ${when}.`
+      : `This prompt is off, so it doesn't run. When on, it runs on ${runTarget}. When it runs: ${when}.`;
 
   return (
     <section className={styles.work}>
@@ -936,7 +967,7 @@ function TaskDetail({
         <div className={styles.workTitleRow}>
           <span className={styles.workTitle}>{task.display_name}</span>
           <Chip pill className={styles.badge}>
-            {task.is_system ? "System task" : "Custom task"}
+            {task.is_system ? "Built-in" : "Custom"}
           </Chip>
           <Chip pill className={styles.badge} {...(isCustomPrompt ? ACCENT_OUTLINE : {})}>
             {isCustomPrompt ? "Custom prompt" : "Default prompt"} · v{version}
@@ -960,7 +991,19 @@ function TaskDetail({
               Delete
             </button>
           )}
+          <span className={styles.onLabel}>{assignment?.is_enabled ? "On" : "Off"}</span>
+          <label className={styles.switch} title={assignment ? undefined : "Choose a model under Settings first"}>
+            <input
+              type="checkbox"
+              checked={!!assignment?.is_enabled}
+              disabled={!assignment}
+              aria-label={`Run ${task.display_name}`}
+              onChange={(e) => void setPromptOn(task, e.target.checked)?.catch(() => toast.error("Could not change it"))}
+            />
+            <span className={styles.slider} />
+          </label>
         </div>
+        <p className={styles.runSentence}>{runSentence}</p>
         {task.description && <div className={styles.workDesc}>{task.description}</div>}
         <div className={styles.usedBy}>
           <b>Used by:</b>{" "}
@@ -992,8 +1035,8 @@ function TaskDetail({
         {(
           [
             ["prompt", "Prompt"],
-            ["test", "Preview & Test"],
-            ["routing", "Routing & Visibility"],
+            ["routing", "Settings"],
+            ["test", "Try it"],
             ["history", "History"],
           ] as Array<[DetailTab, string]>
         ).map(([key, label]) => (
@@ -1059,8 +1102,8 @@ function TaskDetail({
                   <PromptCodeEditor
                     value={editSystemText}
                     onChange={handleSystemTextChange}
-                    placeholder="No system prompt for this task"
-                    minHeight="5rem"
+                    placeholder="No system prompt"
+                    minHeight="9rem"
                   />
                   <div className={styles.fieldLabel}>
                     User prompt <span className={styles.fieldHint}>(Jinja2, rendered per call)</span>
@@ -1069,35 +1112,11 @@ function TaskDetail({
                     ref={userEditorRef}
                     value={editText}
                     onChange={handleTextChange}
-                    minHeight="14rem"
+                    minHeight="26rem"
                   />
                 </div>
 
-                <aside className={styles.varsBox}>
-                  <h4>Variables</h4>
-                  <p className={styles.varsHint}>
-                    Click to insert at the cursor. Availability depends on how the task is run.
-                    Per-entry contexts expose <code>{"{{ entry.* }}"}</code>. Batch automation
-                    populates <code>entries</code>, <code>entry_count</code> and <code>entry</code>.
-                  </p>
-                  {AI_VARIABLE_GROUPS.map((group) => (
-                    <div key={group.group}>
-                      <div className={styles.varGroupLabel}>{group.group}</div>
-                      <div className={styles.varList}>
-                        {group.vars.map((v) => (
-                          <Chip
-                            key={v}
-                            className={styles.varChip}
-                            title={`Insert {{ ${v} }}`}
-                            onClick={() => userEditorRef.current?.insert(`{{ ${v} }}`)}
-                          >
-                            {v}
-                          </Chip>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </aside>
+                <PromptVariables onInsert={(text) => userEditorRef.current?.insert(text)} />
               </div>
 
               <div className={styles.schemaSection}>
@@ -1130,7 +1149,7 @@ function TaskDetail({
                         }
                         title={
                           isCustomTask
-                            ? "Remove the schema. The task returns free-form text."
+                            ? "Remove the schema. The prompt returns free-form text."
                             : task.output_schema_override != null
                               ? "Remove the override and return to the shipped default"
                               : "Already using the shipped default schema"
@@ -1150,13 +1169,13 @@ function TaskDetail({
                 </div>
                 {!isCustomTask && task.output_schema == null ? (
                   <p className={styles.varsHint}>
-                    This task returns free-form text. There is no structured output schema.
+                    This prompt returns free-form text. There is no structured output schema.
                   </p>
                 ) : (
                   <>
                     {pipelineFields.length > 0 && (
                       <p className={styles.schemaWarning}>
-                        This task's output is parsed by pipeline code. Keep{" "}
+                        This prompt's output is parsed by pipeline code. Keep{" "}
                         {pipelineFields.map((f, i) => (
                           <span key={f}>
                             {i > 0 && ", "}
@@ -1173,7 +1192,7 @@ function TaskDetail({
                         setSchemaMessage(null);
                       }}
                       language="json"
-                      minHeight="10rem"
+                      minHeight="16rem"
                       placeholder={
                         isCustomTask
                           ? 'No schema. The model replies with free-form text. Add one to force JSON, e.g. {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]}'
@@ -1200,7 +1219,14 @@ function TaskDetail({
       )}
 
       {activeTab === "routing" && (
-        <RoutingPanel task={task} allTasks={allTasks} providers={providers} assignment={assignment} />
+        <RoutingPanel
+          task={task}
+          allTasks={allTasks}
+          providers={providers}
+          assignment={assignment}
+          assignments={assignments}
+          jobSchedule={jobSchedule}
+        />
       )}
 
       {activeTab === "history" && (
@@ -1472,10 +1498,10 @@ function AgentToolsRow({
       <div className={styles.settingInfo}>
         <div className={styles.settingLabel}>Agent tools</div>
         <div className={styles.settingHint}>
-          IntelFeed tools this task may call. Fewer tools = smaller context and better tool
+          IntelFeed tools this prompt may call. Fewer tools = smaller context and better tool
           selection, especially on local models.
           {isCopilot
-            ? " By default the copilot also reaches every other tool the person may use through find_tools/call_tool; a custom list limits it to exactly the tools you pick. Tools marked ✎ change data: the copilot only proposes them, and the person confirms each one. Admin-only tools are never offered to non-admins."
+            ? " By default the copilot also reaches every other tool the person may use through find_tools/call_tool; a custom list limits it to exactly the tools you pick. Tools marked with a pencil icon change data: the copilot only proposes them, and the person confirms each one. Admin-only tools are never offered to non-admins."
             : " Read-only tools only."}
         </div>
         {expanded && (
@@ -1540,6 +1566,50 @@ function AgentToolsRow({
             Edit
           </button>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Pipeline settings for the one-pass analysis task: the on/off switch, daily budget, batching, content cap, relevance gate and the evidence and entity-creation checks (system-setting groups `ai` and `extraction`). The status, queue and do-not-recreate list stay on the Engine's analyze stage panel. */
+function AnalysisPolicyRows({
+  providers,
+  assignment,
+}: {
+  providers: AIProvider[] | undefined;
+  assignment: AITaskAssignment | undefined;
+}) {
+  const assignedProvider = providers?.find((p) => p.id === assignment?.provider_id);
+  return (
+    <div className={styles.settingRow}>
+      <div className={styles.settingInfo}>
+        <div className={styles.settingLabel}>Analysis pipeline settings</div>
+        <div className={styles.settingHint}>
+          How often this prompt runs and what it may create. Live status, the queue and the
+          do-not-recreate list are on{" "}
+          <Link to="/settings?section=engine&tab=pipeline&stage=analyze">Engine → analyze stage</Link>.
+          Context size and keep-alive for a local model are on the Ollama provider&apos;s Configure panel.
+        </div>
+        <SystemSettings
+          filterGroups={["ai", "extraction"]}
+          flat
+          excludeKeys={[
+            "attack_ics_context_keywords",
+            "cve_epss_high_risk_threshold",
+            ...USER_AI_SETTING_KEYS,
+            ...COPILOT_AI_SETTING_KEYS,
+          ]}
+          renderAfterKey={{
+            ai_use_batches: () =>
+              assignedProvider && assignedProvider.provider_type !== "claude" ? (
+                <div className={styles.settingHint}>
+                  The Batches API applies only to Anthropic API (claude) providers. The current
+                  analysis provider ({assignedProvider.name}) runs one call per entry regardless
+                  of this toggle.
+                </div>
+              ) : null,
+          }}
+        />
       </div>
     </div>
   );
@@ -1629,14 +1699,48 @@ function RoutingPanel({
   allTasks,
   providers,
   assignment,
+  assignments,
+  jobSchedule,
 }: {
   task: AITask;
   allTasks: AITask[];
   providers: AIProvider[] | undefined;
   assignment: AITaskAssignment | undefined;
+  assignments: Record<string, AITaskAssignment> | undefined;
+  jobSchedule: JobSchedule | undefined;
 }) {
   const upsertAssignment = useUpsertTaskAssignment();
   const updateTask = useUpdateAITask();
+  const runJobNow = useRunJobNow();
+  const updateJob = useUpdateJobSchedule();
+  const resetJob = useResetJobSchedule();
+  const [editingSchedule, setEditingSchedule] = useState(false);
+  // The model most prompts in this prompt's group run on: "Same as its group".
+  const group = runGroup(task);
+  const { data: routes } = useGroupRoutes();
+  const groupTarget = useMemo(
+    () =>
+      groupTargetOf(
+        group,
+        allTasks.filter((t) => !t.is_deprecated && runGroup(t) === group && t.id !== task.id),
+        assignments,
+        routes,
+      ),
+    [allTasks, assignments, group, task.id, routes],
+  );
+  const runsOnValue = assignment ? `${assignment.provider_id}|${assignment.model_name}` : "";
+  const groupValue = groupTarget ? `${groupTarget.providerId}|${groupTarget.model}` : "";
+  const setRunsOn = (value: string) => {
+    const [providerId, model] = (value === "group" ? groupValue : value).split("|");
+    if (!providerId || !model) return;
+    upsertAssignment.mutate({
+      taskId: task.id,
+      provider_id: providerId,
+      model_name: model,
+      is_enabled: assignment ? assignment.is_enabled : true,
+      config: assignment?.config,
+    });
+  };
 
   const eligible = isActionEligible(task);
   const actionTasks = useMemo(() => orderedActionTasks(allTasks), [allTasks]);
@@ -1663,34 +1767,91 @@ function RoutingPanel({
     <section className={styles.panel}>
       <div className={styles.settingRow}>
         <div className={styles.settingInfo}>
-          <div className={styles.settingLabel}>Model assignment</div>
+          <div className={styles.settingLabel}>Runs on</div>
           <div className={styles.settingHint}>
-            Provider and model used whenever this task runs: reader panel, automation, or copilot.
+            The provider and model for every run of this prompt: reader panel, automation, schedule or copilot.
           </div>
         </div>
         <div className={styles.settingCtl}>
-          <AssignmentSelect
-            providers={providers}
-            value={assignment ? `${assignment.provider_id}|${assignment.model_name}` : ""}
-            onChange={(providerId, model) =>
-              upsertAssignment.mutate({
-                taskId: task.id,
-                provider_id: providerId,
-                model_name: model,
-                is_enabled: true,
-              })
-            }
-            requiresTools={task.requires_tools}
+          <Select
             className={styles.benchSelect}
-          />
+            aria-label="Runs on"
+            value={groupValue && runsOnValue === groupValue ? "group" : runsOnValue}
+            onChange={setRunsOn}
+          >
+            {!assignment && <option value="">Not assigned</option>}
+            {groupTarget && <option value="group">Same as its group ({targetLabel(groupTarget, providers)})</option>}
+            {providers?.map((p) => {
+              const incompatible = task.requires_tools && !p.supports_tools;
+              return p.models.map((m) => (
+                <option key={`${p.id}|${m}`} value={`${p.id}|${m}`} disabled={incompatible}>
+                  {p.name} / {m}
+                  {incompatible ? " (no tool support)" : ""}
+                </option>
+              ));
+            })}
+          </Select>
         </div>
       </div>
+      {jobSchedule && (
+        <div className={styles.settingRow}>
+          <div className={styles.settingInfo}>
+            <div className={styles.settingLabel}>When it runs</div>
+            <div className={styles.settingHint}>
+              Its job, {jobSchedule.name}. The switch at the top turns the job on and off with the prompt.
+              {jobSchedule.is_customized && ` IntelFeed's default is ${jobSchedule.human_default_schedule.toLowerCase()}.`}
+            </div>
+            {editingSchedule && (
+              <ScheduleEditor
+                job={jobSchedule}
+                saving={updateJob.isPending || resetJob.isPending}
+                onCancel={() => setEditingSchedule(false)}
+                onSave={(schedule) =>
+                  updateJob.mutate(
+                    { name: jobSchedule.name, schedule },
+                    {
+                      onSuccess: () => setEditingSchedule(false),
+                      onError: (e) => toast.error(`Could not save the schedule: ${(e as Error).message}`),
+                    },
+                  )
+                }
+                onReset={
+                  jobSchedule.is_customized
+                    ? () => resetJob.mutate(jobSchedule.name, { onSuccess: () => setEditingSchedule(false) })
+                    : undefined
+                }
+              />
+            )}
+          </div>
+          <div className={styles.settingCtl}>
+            <span>{jobSchedule.human_schedule}</span>
+            {!editingSchedule && (
+              <button className={styles.ghostBtn} onClick={() => setEditingSchedule(true)}>
+                Change
+              </button>
+            )}
+            <button
+              className={styles.ghostBtn}
+              disabled={runJobNow.isPending || !assignment?.is_enabled}
+              title={assignment?.is_enabled ? undefined : "Turn the prompt on first"}
+              onClick={() =>
+                runJobNow.mutate(jobSchedule.name, {
+                  onSuccess: () => toast.success("Started"),
+                  onError: () => toast.error("Could not start it"),
+                })
+              }
+            >
+              Run now
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className={styles.settingRow}>
         <div className={styles.settingInfo}>
           <div className={styles.settingLabel}>Max output tokens</div>
           <div className={styles.settingHint}>
-            Response budget for this task&apos;s calls. Too low truncates structured output
+            Response budget for this prompt&apos;s calls. Too low truncates structured output
             mid-JSON (trailing keys are lost). Blank = provider config, else 4096.
           </div>
         </div>
@@ -1729,42 +1890,14 @@ function RoutingPanel({
 
       <AgentToolsRow task={task} assignment={assignment} providers={providers} />
       {task.name === "copilot" && <CopilotAutoApproveRow />}
+      {task.name === "entry_analysis" && <AnalysisPolicyRows providers={providers} assignment={assignment} />}
 
-      <div className={styles.settingRow}>
-        <div className={styles.settingInfo}>
-          <div className={styles.settingLabel}>Task enabled</div>
-          <div className={styles.settingHint}>
-            Disabled tasks are skipped everywhere and their action button is hidden.
-          </div>
-        </div>
-        <div className={styles.settingCtl}>
-          <label className={styles.switch}>
-            <input
-              type="checkbox"
-              checked={assignment?.is_enabled ?? false}
-              disabled={!assignment}
-              aria-label="Task enabled"
-              onChange={(e) =>
-                assignment &&
-                upsertAssignment.mutate({
-                  taskId: task.id,
-                  provider_id: assignment.provider_id,
-                  model_name: assignment.model_name,
-                  is_enabled: e.target.checked,
-                })
-              }
-            />
-            <span className={styles.slider} />
-          </label>
-          {!assignment && <span className={styles.settingHint}>Assign a model first</span>}
-        </div>
-      </div>
-
+      {eligible && (
       <div className={styles.settingRow}>
         <div className={styles.settingInfo}>
           <div className={styles.settingLabel}>Show in article actions</div>
           <div className={styles.settingHint}>
-            Renders a button in the reader&apos;s AI panel. Hidden tasks stay runnable from
+            Renders a button in the reader&apos;s AI panel. Hidden prompts stay runnable from
             automation and the copilot.
           </div>
         </div>
@@ -1796,14 +1929,11 @@ function RoutingPanel({
                 <span className={styles.slider} />
               </label>
             </>
-          ) : (
-            <span className={styles.settingHint}>
-              Not available for {task.category ?? "this"} tasks
-            </span>
-          )}
+          ) : null}
         </div>
       </div>
-
+      )}
+      {eligible && (
       <div className={styles.settingRow}>
         <div className={styles.settingInfo}>
           <div className={styles.settingLabel}>Show in entity profiles</div>
@@ -1825,19 +1955,16 @@ function RoutingPanel({
               />
               <span className={styles.slider} />
             </label>
-          ) : (
-            <span className={styles.settingHint}>
-              Not available for {task.category ?? "this"} tasks
-            </span>
-          )}
+          ) : null}
         </div>
       </div>
-
+      )}
+      {!task.is_system && (
       <div className={styles.settingRow}>
         <div className={styles.settingInfo}>
           <div className={styles.settingLabel}>Category</div>
           <div className={styles.settingHint}>
-            Groups the task in lists and orders the reader panel (analysis before generation).
+            Orders the reader panel (analysis before generation).
           </div>
         </div>
         <div className={styles.settingCtl}>
@@ -1859,6 +1986,7 @@ function RoutingPanel({
           )}
         </div>
       </div>
+      )}
     </section>
   );
 }

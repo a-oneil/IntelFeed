@@ -86,7 +86,8 @@ describe("UserKeysSection", () => {
     render(<UserKeysSection />, { wrapper: MemoryRouter });
     expect(screen.getByRole("button", { name: "Optional" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("claude")).toBeInTheDocument();
-    expect(screen.getByText("claude_code")).toBeInTheDocument();
+    // CLI providers are never personal keys: one struck-through chip says so.
+    expect(screen.getByText("CLI providers")).toBeInTheDocument();
     expect(screen.getByLabelText("Site-key allowance per user")).toHaveValue("150");
     expect(screen.getByLabelText("Share link daily limit")).toHaveValue("20");
   });

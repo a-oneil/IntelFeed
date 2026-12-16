@@ -167,12 +167,17 @@ export function EntityLinkedMarkdown({
     return { linkEntities: out, entityByHref: byHref };
   }, [matches, excludeEntityId]);
 
-  // Hover popover: opens after a 300ms hover delay (matching the reader and the AI summary), closes on outside click or Escape (handled inside EntityPopover).
-  const [popover, setPopover] = useState<{ entity: HighlightEntity; x: number; y: number } | null>(null);
+  // Hover popover: opens after a 300ms hover delay (matching the reader and the AI summary). EntityPopover closes it on outside click or Escape, and a hover-opened card also when the pointer moves away.
+  const [popover, setPopover] = useState<{
+    entity: HighlightEntity;
+    x: number;
+    y: number;
+    anchor: HTMLElement | null;
+  } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const openPopoverFor = useCallback(
-    (href: string | undefined, el: HTMLElement) => {
+    (href: string | undefined, el: HTMLElement, viaHover = false) => {
       if (!href) return;
       const entity = entityByHref.get(href);
       if (!entity) return;
@@ -183,7 +188,12 @@ export function EntityLinkedMarkdown({
           ? { ...entity, value: hovered }
           : entity;
       const rect = el.getBoundingClientRect();
-      setPopover({ entity: shown, x: rect.left + rect.width / 2, y: rect.bottom + 4 });
+      setPopover({
+        entity: shown,
+        x: rect.left + rect.width / 2,
+        y: rect.bottom + 4,
+        anchor: viaHover ? el : null,
+      });
     },
     [entityByHref],
   );
@@ -208,7 +218,7 @@ export function EntityLinkedMarkdown({
               onMouseEnter={(e) => {
                 const el = e.currentTarget;
                 if (hoverTimer.current) clearTimeout(hoverTimer.current);
-                hoverTimer.current = setTimeout(() => openPopoverFor(href, el), 300);
+                hoverTimer.current = setTimeout(() => openPopoverFor(href, el, true), 300);
               }}
               onMouseLeave={() => {
                 if (hoverTimer.current) {
@@ -275,6 +285,7 @@ export function EntityLinkedMarkdown({
           x={popover.x}
           y={popover.y}
           onClose={() => setPopover(null)}
+          hoverAnchor={popover.anchor}
           onNavigate={() => {
             const { entity } = popover;
             setPopover(null);

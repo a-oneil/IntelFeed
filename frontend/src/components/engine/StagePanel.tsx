@@ -129,7 +129,7 @@ export function StagePanel({
           <>
             <p className={styles.note}>
               The analyze stage is the one-pass AI read of each article. It is requested when scoring
-              finishes and runs on the AI worker. An article skips it when the switch below is off, when its feed's{" "}
+              finishes and runs on the AI worker. An article skips it when the switch on the task page (AI Configuration → Prompts → One-Pass Entry Analysis) is off, when its feed's{" "}
               <strong>AI analysis</strong> toggle is off or its extraction mode is <strong>none</strong>{" "}
               (feed settings), or when it scores under the junk gate. A near-duplicate of an article
               already analyzed copies that analysis instead. The <strong>AI review</strong> column runs

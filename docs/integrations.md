@@ -695,7 +695,7 @@ Full tool list: [cli-reference.md](cli-reference.md).
 
 ## Configuration Recipes
 
-AI providers live in **Settings → AI Configuration → Providers** (**+ Add**). A provider does nothing until tasks are assigned to it, with a model, in the **Prompts** tab. The article extraction model is set in **Settings → Engine → Pipeline → extract stage**.
+AI providers live in **Settings → AI Configuration → Providers** (**+ Add**). A provider does nothing until tasks are assigned to it, with a model, in the **Prompts** tab. The article analysis model is the `entry_analysis` task (**One-Pass Entry Analysis**), set in the same **Prompts** tab; its budget, batching and evidence settings are on that prompt's **Settings** tab.
 
 | Provider type | Use for | Tool calling (copilot) |
 |---------------|---------|------------------------|

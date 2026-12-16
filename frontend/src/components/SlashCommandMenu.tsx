@@ -1,4 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { useAnchoredPosition } from "@/components/primitives";
 import type { CopilotCommand } from "@/components/copilotCommands";
 import styles from "./SlashCommandMenu.module.css";
 
@@ -11,6 +13,8 @@ interface SlashCommandMenuProps {
   onSelect: (command: CopilotCommand) => void;
   /** Hover/keyboard move updates the active index. */
   onHover: (index: number) => void;
+  /** The composer the menu opens above (portaled to the body, positioned against this). */
+  anchorRef: RefObject<HTMLElement | null>;
 }
 
 /** Floating menu of preset copilot slash commands, rendered above the input when the user types "/" at the start of an empty input. Purely presentational: keyboard handling (arrows/Enter/Esc) lives in the parent's key handler; this component only renders rows and reports hover/click. */
@@ -19,8 +23,17 @@ export function SlashCommandMenu({
   activeIndex,
   onSelect,
   onHover,
+  anchorRef,
 }: SlashCommandMenuProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Portaled: the copilot dock panel clipped the menu above the composer.
+  const menuStyle = useAnchoredPosition(commands.length > 0, anchorRef, menuRef, {
+    preferUp: true,
+    matchWidth: true,
+    gap: 6,
+    inset: 12,
+  });
 
   // Keep the highlighted row scrolled into view as the user arrows through.
   useEffect(() => {
@@ -32,8 +45,16 @@ export function SlashCommandMenu({
 
   if (commands.length === 0) return null;
 
-  return (
-    <div className={styles.menu} role="listbox" aria-label="Slash commands">
+  return createPortal(
+    <div
+      ref={menuRef}
+      className={styles.menu}
+      style={menuStyle}
+      role="listbox"
+      aria-label="Slash commands"
+      // Focus stays in the textarea, which drives arrow/Enter/Tab selection.
+      onMouseDown={(e) => e.preventDefault()}
+    >
       <div className={styles.list} ref={listRef}>
         {commands.map((command, i) => (
           <button
@@ -53,6 +74,7 @@ export function SlashCommandMenu({
           </button>
         ))}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

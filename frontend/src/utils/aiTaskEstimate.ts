@@ -60,7 +60,7 @@ function formatCost(usd: number): string {
  * Estimate cost + latency for a task given its assignment. Everything is client-side and approximate. Returns `unassigned: true` when there's no assignment or the model family isn't recognized (so we don't invent a cost).
  *
  * @param assignment  the task's AITaskAssignment (from useAllTaskAssignments), a personal route's {provider_id, model_name} when the click runs on the user's own key, or undefined
- * @param providers   AI providers list (from useAIProviders), used to detect the claude_code CLI
+ * @param providers   AI providers list (from useAIProviders), used to detect a CLI provider (`runs_cli`)
  */
 export function estimateTask(
   category: string | null,
@@ -71,12 +71,12 @@ export function estimateTask(
   if (!assignment) return { label: null, unassigned: true };
 
   const provider = providers?.find((p) => p.id === assignment.provider_id);
-  const isClaudeCode = provider?.provider_type === "claude_code";
+  const isCli = !!provider?.runs_cli;
 
   const family = modelFamily(assignment.model_name);
 
-  // Claude Code CLI: no per-token billing surfaced here (subscription/quota), and latency is dominated by CLI spin-up. Show a time-only hint.
-  if (isClaudeCode) {
+  // A CLI provider: no per-token billing surfaced here (subscription/quota), and latency is dominated by CLI spin-up. Show a time-only hint.
+  if (isCli) {
     return { label: "~30–60s", unassigned: false };
   }
 

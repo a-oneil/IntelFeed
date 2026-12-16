@@ -26,6 +26,15 @@ vi.mock("@/hooks/useAI", () => ({
   useUpdateAIProvider: () => ({ mutateAsync: updateProvider, isPending: false }),
   useCommissionAIProvider: () => ({ mutateAsync: commissionProvider, isPending: false }),
 }));
+vi.mock("@/hooks/useCliSignIn", () => ({
+  useClis: () => ({ data: [] }),
+}));
+vi.mock("@/components/CliSignInCard", () => ({ default: () => <div /> }));
+vi.mock("@/hooks/useReadingPrefs", () => ({
+  READER_FONT_SIZES: [15],
+  saveReadingPrefs: vi.fn(),
+  useReadingPrefs: () => ({}),
+}));
 vi.mock("@/hooks/useFeeds", () => ({
   useStarterPacks: () => ({ data: [] }),
   useImportStarterPacks: () => ({ mutateAsync: vi.fn(), isPending: false, isSuccess: false }),

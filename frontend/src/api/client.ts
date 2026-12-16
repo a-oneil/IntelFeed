@@ -52,6 +52,17 @@ function doRefresh(): Promise<string | null> {
   return refreshPromise;
 }
 
+/** A bearer token for a request made outside axios (the fetch-based copilot stream), refreshed the way the request interceptor refreshes one. `force` refreshes even a token that looks valid, because the server just refused it. */
+export async function getStreamToken(force = false): Promise<string | null> {
+  const { accessToken, refreshToken } = useAuthStore.getState();
+  if (!force && accessToken && !isTokenExpiringSoon(accessToken)) return accessToken;
+  if (refreshToken) {
+    const fresh = await doRefresh();
+    if (fresh) return fresh;
+  }
+  return force ? null : accessToken;
+}
+
 /** Whether the instance is browsable without an account. Asked of the server when the answer isn't known yet (a cold load whose refresh failed before registration-status came back) or when `recheck` is set: a 401 with no tokens may mean an admin just switched the mode off. */
 let lastModeCheck = 0;
 async function publicModeNow(recheck = false): Promise<boolean> {

@@ -12,6 +12,7 @@
  * Shared by the read view and the editor's live preview.
  */
 import { useMemo } from "react";
+import type { EntityScanMatch } from "@/api/types";
 import { SafeHTML } from "./SafeHTML";
 import { EntityLinkedMarkdown } from "./EntityLinkedMarkdown";
 import { isRichHtml, toMarkdownSource } from "@/utils/noteContent";
@@ -26,6 +27,10 @@ interface NoteBodyProps {
   /** Scan + link entities in markdown (off for the editor preview). */
   scanEntities?: boolean;
   className?: string;
+  /** Set the text in the reader's typography (font, size, line height) from the --note-* variables a parent sets, for the full-screen note view. Headings and code scale with it. */
+  readerType?: boolean;
+  /** Entity matches computed on the server, for the public share page, which has no session to scan with. Mentions are highlighted from these and open a read-only card. */
+  matches?: EntityScanMatch[];
 }
 
 export function NoteBody({
@@ -34,8 +39,10 @@ export function NoteBody({
   excludeEntityId,
   scanEntities = true,
   className,
+  readerType = false,
+  matches,
 }: NoteBodyProps) {
-  const cls = className ? `${styles.body} ${className}` : styles.body;
+  const cls = [styles.body, readerType ? styles.readerType : "", className ?? ""].filter(Boolean).join(" ");
 
   const asHtml = format === "html" || (format === "auto" && isRichHtml(content));
 
@@ -50,7 +57,13 @@ export function NoteBody({
 
   return (
     <div className={cls}>
-      <EntityLinkedMarkdown text={markdown} excludeEntityId={excludeEntityId} enabled={scanEntities} />
+      <EntityLinkedMarkdown
+        text={markdown}
+        excludeEntityId={excludeEntityId}
+        enabled={scanEntities}
+        matches={matches}
+        readOnly={!!matches}
+      />
     </div>
   );
 }

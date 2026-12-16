@@ -1,5 +1,6 @@
 import { IconChevronDown, IconFilter, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   useGroupedCorrelationEvents,
@@ -9,7 +10,7 @@ import {
 import { useTriageView } from "@/hooks/useTriageView";
 import type { CorrelationEvent } from "@/api/types";
 import { CorrelationSkeleton } from "@/components/Skeleton";
-import { Select, Hint } from "@/components/primitives";
+import { Select, Hint, useAnchoredPosition } from "@/components/primitives";
 import { type CorrelationFilter, type CorrelationSeverity } from "@/types/triageView";
 import {
   CorrEventIcon,
@@ -44,6 +45,14 @@ export default function CorrelationBrowserWidget({ config }: Props) {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [showEventTypePicker, setShowEventTypePicker] = useState(false);
   const eventTypePickerRef = useRef<HTMLDivElement>(null);
+  const eventTypeMenuRef = useRef<HTMLDivElement>(null);
+  // Portaled: the dashboard widget card (overflow hidden) cut the menu off.
+  const eventTypeMenuStyle = useAnchoredPosition(
+    showAdvancedFilters && showEventTypePicker,
+    eventTypePickerRef,
+    eventTypeMenuRef,
+    { gap: 8 },
+  );
 
   const setCorrFilter = useCallback(
     (filter: CorrelationFilter) => setWidget("correlations", { filter }),
@@ -75,7 +84,9 @@ export default function CorrelationBrowserWidget({ config }: Props) {
   useEffect(() => {
     if (!showEventTypePicker) return;
     const handler = (e: MouseEvent) => {
-      if (eventTypePickerRef.current && !eventTypePickerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (eventTypeMenuRef.current?.contains(target)) return;
+      if (eventTypePickerRef.current && !eventTypePickerRef.current.contains(target)) {
         setShowEventTypePicker(false);
       }
     };
@@ -263,8 +274,12 @@ export default function CorrelationBrowserWidget({ config }: Props) {
               </span>
               <IconChevronDown size={12} stroke={2} aria-hidden />
             </button>
-            {showEventTypePicker && (
-              <div className={styles.eventTypeMenu}>
+            {showEventTypePicker && createPortal(
+              <div
+                className={styles.eventTypeMenu}
+                ref={eventTypeMenuRef}
+                style={{ ...eventTypeMenuStyle, maxHeight: Math.min(360, (eventTypeMenuStyle.maxHeight as number | undefined) ?? 360) }}
+              >
                 <button
                   className={styles.eventTypeAllRow}
                   onClick={() => setCorrEventTypes([])}
@@ -293,7 +308,8 @@ export default function CorrelationBrowserWidget({ config }: Props) {
                     })}
                   </div>
                 ))}
-              </div>
+              </div>,
+              document.body,
             )}
           </div>
 

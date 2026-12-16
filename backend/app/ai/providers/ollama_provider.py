@@ -25,7 +25,9 @@ Config keys (``ai_providers.config`` / assignment config):
 * ``num_ctx`` — FIXED context window forwarded via ``options``; disables
   auto-sizing. Without it the provider estimates the prompt's token count
   and requests a window that fits (min 4096, capped by ``num_ctx_max``,
-  default 32768). This matters: Ollama's server default is 4096 and it
+  default 32768) and rounded up to a multiple of 4096 so mixed requests
+  share a few window sizes instead of reloading the model on every call.
+  This matters: Ollama's server default is 4096 and it
   SILENTLY truncates oversized prompts from the front — long articles
   vanish and the model answers from whatever tail survives.
 * ``num_ctx_max`` — cap for auto-sizing (default 32768). Raise for
@@ -78,6 +80,19 @@ logger = logging.getLogger(__name__)
 DEFAULT_BASE_URL = "http://localhost:11434"
 # Prod needed 900 s for long articles on a 2070-class GPU; a faster card is not hurt by headroom.
 DEFAULT_TIMEOUT_SECONDS = 900
+
+
+# Auto-sized windows round up to a multiple of this. Ollama cannot resize a
+# loaded model's window, so every distinct ``num_ctx`` reloads the model and
+# drops its cached system prompt; a handful of steps keeps mixed tasks on one
+# loaded model instead of one reload per article.
+_CTX_STEP = 4096
+
+
+def _auto_num_ctx(needed: int, cap: int) -> int:
+    """Window for ``needed`` tokens: at least 4096, rounded up to ``_CTX_STEP``, never above ``cap``."""
+    stepped = -(-max(4096, needed) // _CTX_STEP) * _CTX_STEP
+    return min(stepped, cap)
 
 
 # Type of the injected in-process tool dispatcher: (tool_name, args) -> JSON str.
@@ -189,7 +204,7 @@ class OllamaProvider(AIProvider):
             est_prompt_tokens = (len(prompt) + len(system or "")) // 3 + 256
             needed = est_prompt_tokens + max_tokens
             cap = int(cfg.get("num_ctx_max", 32768))
-            options["num_ctx"] = min(max(4096, needed), cap)
+            options["num_ctx"] = _auto_num_ctx(needed, cap)
             if needed > cap:
                 logger.warning(
                     "ollama prompt (~%d tokens + %d output) exceeds num_ctx_max=%d — "
@@ -302,7 +317,7 @@ class OllamaProvider(AIProvider):
         est_prompt_tokens = char_len // 3 + 256
         needed = est_prompt_tokens + max_tokens
         cap = int(cfg.get("num_ctx_max", 32768))
-        options["num_ctx"] = min(max(4096, needed), cap)
+        options["num_ctx"] = _auto_num_ctx(needed, cap)
         if needed > cap:
             logger.warning(
                 "ollama agent context (~%d tokens + %d output) exceeds num_ctx_max=%d — "

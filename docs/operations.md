@@ -37,7 +37,7 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 | Memory limits | None | Per service (below) |
 | Restart policy | `unless-stopped` | Same |
 
-- **The AI worker** (`celery-worker-ai`) drains the `ai` queue and a second queue named `claude_code`, one task at a time (`CLAUDE_CODE_CONCURRENCY`, default 1) so AI calls never overlap. Only it holds the Claude CLI login (`claude_cli` volume).
+- **The AI worker** (`celery-worker-ai`) runs one task at a time (`CLAUDE_CODE_CONCURRENCY`, default 1) so AI calls never overlap. It reads `ai_interactive` (work someone is waiting on: CLI calls from other processes, the provider Test, sign-in), `ai` (background AI tasks). It takes turns between them, so an interactive call waits for the call already running, not for the article backlog. Only it holds the CLI logins (`claude_cli` and `agy_cli` volumes), and only for the CLIs `AI_CLI_PROVIDERS` lists. It sets `INTELFEED_CLI_HOST=1`; any other process that calls a CLI provider (the api for the copilot, a reader click or a Try it run; the default worker for an automation rule) gets `RemoteCliProvider` (`backend/app/ai/providers/remote_cli.py`), which runs the call on this worker. See [copilot.md](copilot.md#where-a-cli-runs).
 - **The enrichment worker** (`celery-worker-enrichment`) drains the `enrichment` queue, one task at a time: the enrichment dispatcher, which beat queues every 30 seconds to run due lookups from `enrichment_jobs`. If it is down, lookups wait in that table and nothing is lost; ticks queued meanwhile expire after 30 seconds.
 - **LibreTranslate** is off by default, behind the `translate` profile, since its models hold about 740 MB. Start: `docker compose -f docker-compose.prod.yml --profile translate up -d libretranslate`. While off, auto-translate skips; `retry-untranslated-entries` (every 30 minutes) catches up later.
 - **Startup seeders** (AI tasks, enrichment sources) take a Postgres advisory lock so the three API workers don't collide.
@@ -54,7 +54,7 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 | libretranslate | 2G |
 | api | 1500M |
 | celery-worker | 2G |
-| celery-worker-ai | 1G |
+| celery-worker-ai | 2G |
 | celery-worker-enrichment | 384M |
 | celery-beat | 256M |
 | telegram-listener | 512M |
@@ -81,7 +81,7 @@ See [diagrams/operations-service-topology.md](./diagrams/operations-service-topo
 | `libretranslate` (v1.9.6) | 5050 | internal 5000, `translate` profile | backend | Article translation |
 | `api` | 8000 | internal 8000 | backend, frontend | FastAPI app |
 | `celery-worker` | — | — | backend | Background jobs (`celery` queue) |
-| `celery-worker-ai` | — | — | backend | AI tasks and copilot turns (`ai` queue), serially |
+| `celery-worker-ai` | — | — | backend | AI tasks (`ai` queue) and CLI calls from other processes (`ai_interactive`), one at a time |
 | `celery-worker-enrichment` | — | — | backend | Enrichment dispatcher (`enrichment` queue), serially |
 | `celery-beat` | — | — | backend | Scheduler |
 | `telegram-listener` | — | — | backend | Telegram channel watcher |
@@ -247,7 +247,7 @@ It feeds `CORSMiddleware` in `backend/app/main.py`, allowing credentials and all
 |---|---|---|
 | `auth` | `/api/auth/login`, `/api/auth/register`, `/api/auth/refresh` | 10 per 5 minutes |
 | `chat` | `POST /api/chat` | 10 per minute |
-| `ai` | AI calls under `/api/ai/*`; creating or testing an AI provider; the share page's `ask-agent` and `run-ai-task`. Not counted: settings reads under `/api/ai/tasks`, `/api/ai/providers`, `/api/ai/prompts`, `/api/ai/copilot-auth` | 20 per minute |
+| `ai` | AI calls under `/api/ai/*`; creating or testing an AI provider; the share page's `ask-agent` and `run-ai-task`. Not counted: settings reads under `/api/ai/tasks`, `/api/ai/providers`, `/api/ai/prompts`, `/api/ai/cli-sign-in` | 20 per minute |
 | `anon_article` | `GET /api/entries/{id}` without a valid token (a full article) | 20/min and 150/hour |
 | `anon_heavy` | Graph, pivot, timeline, analytics, map, calendar, priority-queue, relationship, entity-link, CWE and autolink-scan routes without a valid token | 20/min and 200/hour |
 | `anon` | Other `/api/*` requests without a valid token ([public read-only mode](public-read-only-mode.md), share pages) | 180/min and 1,500/hour |
@@ -464,6 +464,7 @@ Prod named volumes:
 | `image_cache` | `/app/data/image_cache` | Cached article images | Yes, refetched |
 | `libretranslate_models` | `/home/libretranslate/.local` | Translation models | Yes, redownloaded on start |
 | `claude_cli` | `/home/appuser/.claude` | Claude CLI login (AI worker only) | No, you'd have to sign in again |
+| `agy_cli` | `/home/appuser/agy` | Antigravity CLI: the binary, its Google sign-in and MCP config (AI worker only) | No, you'd have to sign in again; the binary reinstalls itself |
 | `caddy_data` | `/data` (caddy) | TLS certificates | No, re-requesting can hit Let's Encrypt rate limits |
 | `caddy_config` | `/config` (caddy) | Caddy config | Yes |
 
@@ -499,7 +500,7 @@ The `cvelist-backfill` job downloads the cvelistV5 baseline zip (about 650 MB; a
 
 **One bigger server.** Add CPU and RAM, then raise `memory` limits in `docker-compose.prod.yml` and worker `--concurrency`. Keep Gunicorn's worker count (`-w 3`) small enough to fit under the api memory limit; a swapping worker is worse than one fewer.
 
-**Queues.** `celery` (everything else) is served by `celery-worker`; `ai` (every task calling an AI provider) only by `celery-worker-ai`; `enrichment` (the enrichment dispatcher) only by `celery-worker-enrichment`. New AI-calling tasks must be routed to `ai` in `task_routes` in `backend/app/workers/celery_app.py`. A second `celery-worker-enrichment` is safe (claims use `SKIP LOCKED`, and each source's allowance lives in Redis) but adds little: the sources' rate limits set the pace, not the worker.
+**Queues.** `celery` (everything else) is served by `celery-worker`; `ai` (every task calling an AI provider) and `ai_interactive` (CLI calls from the api or another worker, the provider Test, CLI sign-in) only by `celery-worker-ai`; `enrichment` (the enrichment dispatcher) only by `celery-worker-enrichment`. New AI-calling tasks must be routed to `ai` in `task_routes` in `backend/app/workers/celery_app.py`. A second `celery-worker-enrichment` is safe (claims use `SKIP LOCKED`, and each source's allowance lives in Redis) but adds little: the sources' rate limits set the pace, not the worker.
 
 **Postgres tuning.** Prod `db` settings are command-line flags (`shared_buffers=320MB`, `work_mem=24MB`, `maintenance_work_mem=96MB`, `effective_cache_size=2GB`, `random_page_cost=1.1`). They override `ALTER SYSTEM`; edit the compose file and recreate:
 
@@ -707,6 +708,12 @@ Run by hand with `./update.sh`. Each run:
 - **It diffs against what's deployed.** `.update-deployed` (gitignored) holds the containers' build commit, so a failed backend build retries even after a docs commit lands on top; a missing file during a retry means rebuild.
 - **The app's version can trail `HEAD`** after a pull-only run.
 - **Profile services:** `up -d` doesn't start `libretranslate`; use `--profile translate`.
+
+**Per-host overrides.** `docker-compose.prod.override.yml` (git-ignored, so `git pull` never touches it) is merged over `docker-compose.prod.yml` by `update.sh`, `backup.sh` and `restore.sh` when it exists. Put only what differs on that host in it. Mappings merge key by key, a `command` list replaces the original, and `ports` lists append. `update.sh` runs `up -d` only when a pull changed an image, so after editing the override apply it yourself:
+
+```bash
+docker compose -f docker-compose.prod.yml -f docker-compose.prod.override.yml up -d
+```
 
 **From a workstation,** [scripts/ops/deploy.sh](../scripts/ops/deploy.sh) (on `main`) pushes, runs `update.sh` over SSH, checks for `Update complete.`, and fails on any unhealthy, restarting or exited container. Set `INTELFEED_PROD_HOST` (such as `user@prod.example.com`); `INTELFEED_PROD_DIR` overrides the host checkout path (default `intelfeed`). `--skip-push` deploys what's already on origin.
 

@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { EntityPopover } from "../EntityPopover";
 import { useUIStore } from "@/stores/uiStore";
 import type { HighlightEntity } from "../InlineEntityHighlighter";
@@ -454,5 +454,74 @@ describe("EntityPopover — recent articles and the full description", () => {
     expect(screen.getByText(/The final sentence/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Show less"));
     expect(screen.queryByText(/The final sentence/)).not.toBeInTheDocument();
+  });
+});
+
+describe("EntityPopover — closing a hover-opened card", () => {
+  let anchor: HTMLElement;
+  let outside: HTMLElement;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    authState.user = { id: "u1", role: "admin" };
+    glanceData = undefined;
+    recentData = undefined;
+    anchor = document.createElement("span");
+    outside = document.createElement("p");
+    document.body.append(anchor, outside);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    anchor.remove();
+    outside.remove();
+  });
+
+  function renderHovered(hoverAnchor: HTMLElement | null) {
+    const onClose = vi.fn();
+    render(
+      <EntityPopover
+        entity={vendorEntity}
+        x={100}
+        y={100}
+        onClose={onClose}
+        onNavigate={vi.fn()}
+        hoverAnchor={hoverAnchor}
+      />,
+    );
+    return { onClose, card: screen.getByRole("dialog") };
+  }
+
+  it("closes shortly after the pointer leaves the mention and the card", () => {
+    const { onClose } = renderHovered(anchor);
+    fireEvent.pointerMove(outside);
+    expect(onClose).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays open when the pointer crosses from the mention onto the card", () => {
+    const { onClose, card } = renderHovered(anchor);
+    fireEvent.pointerMove(outside);
+    vi.advanceTimersByTime(100);
+    fireEvent.pointerMove(card);
+    vi.advanceTimersByTime(1000);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("stays open after a click inside the card", () => {
+    const { onClose, card } = renderHovered(anchor);
+    fireEvent.mouseDown(card);
+    fireEvent.pointerMove(outside);
+    vi.advanceTimersByTime(1000);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("leaves a card opened by a click open when the pointer moves away", () => {
+    const { onClose } = renderHovered(null);
+    fireEvent.pointerMove(outside);
+    vi.advanceTimersByTime(1000);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

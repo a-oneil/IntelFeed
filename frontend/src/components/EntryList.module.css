@@ -677,7 +677,8 @@
   border: none;
   outline: none;
   border-radius: var(--r-sm);
-  background: rgba(255, 255, 255, 0.9);
+  /* Sits on the card's thumbnail, so it takes the theme's page color (light or dark) with a shadow to lift it off the image. */
+  background: color-mix(in srgb, var(--bg-primary) 90%, transparent);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   cursor: pointer;
   position: relative;

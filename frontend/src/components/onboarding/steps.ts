@@ -30,6 +30,7 @@ export type StepId =
   | "search"
   | "workbench"
   | "intel"
+  | "reading"
   | "theme"
   | "shortcuts"
   | "help";
@@ -67,8 +68,8 @@ export const STEPS: StepDef[] = [
     chapter: "setup",
     label: "AI provider",
     adminOnly: true,
-    // Two things must be true: an admin chose a provider, and tasks are routed to it. claude_code is auto-created at startup for the copilot's default assignment, so its presence does not mean anyone chose a provider, and a chosen provider with no task routed to it still runs no AI. Checking only for a provider row would mark this step done while the instance runs no AI.
-    satisfiedBy: (s) => s.ai.active !== null && s.ai.active !== "claude_code" && s.ai.tasks_assigned > 0,
+    // Two things must be true: a provider is on, and tasks are routed to it. A provider with no task routed to it runs no AI.
+    satisfiedBy: (s) => s.ai.active !== null && s.ai.tasks_assigned > 0,
   },
   { id: "extras", chapter: "setup", label: "Services & team", adminOnly: true },
   {
@@ -86,6 +87,7 @@ export const STEPS: StepDef[] = [
   { id: "workbench", chapter: "learn", label: "The workbench" },
   { id: "intel", chapter: "learn", label: "Rules & intel products" },
 
+  { id: "reading", chapter: "yours", label: "Reading & queries" },
   { id: "theme", chapter: "yours", label: "Appearance" },
   { id: "shortcuts", chapter: "yours", label: "Keyboard" },
   { id: "help", chapter: "yours", label: "Finding help" },

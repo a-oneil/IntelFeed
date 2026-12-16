@@ -77,7 +77,7 @@ export function SharedReportPage() {
     return (
       <div className={sharedStyles.errorContainer}>
         <div className={sharedStyles.errorTitle}>
-          {is403 ? "Not Available" : is410 ? "Link Expired" : is404 ? "Not Found" : "Error"}
+          {is403 ? "Not Available" : is410 ? "Link expired" : is404 ? "Not found" : "Error"}
         </div>
         <div className={sharedStyles.errorMessage}>
           {is403

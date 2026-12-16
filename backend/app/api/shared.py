@@ -122,6 +122,26 @@ class SharedEntryResponse(BaseModel):
 # --- Authenticated endpoints (manage share links) ---
 
 
+@router.get("/entry-shares", response_model=list[uuid.UUID])
+async def list_shared_entry_ids(
+    _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """IDs of the articles that have an active, unexpired public link, whoever made it: what the
+    article table's State column marks as shared."""
+    rows = (
+        await db.execute(
+            select(SharedEntry.entry_id)
+            .where(
+                SharedEntry.is_active.is_(True),
+                (SharedEntry.expires_at.is_(None)) | (SharedEntry.expires_at > datetime.now(UTC)),
+            )
+            .distinct()
+        )
+    ).scalars()
+    return sorted(rows)
+
+
 @router.post("/entries/{entry_id}/share", response_model=ShareLinkResponse)
 async def create_share_link(
     entry_id: uuid.UUID = Path(..., description="ID of the entry to share"),

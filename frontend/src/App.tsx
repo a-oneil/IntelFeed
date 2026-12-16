@@ -88,6 +88,11 @@ const SharedCopilotPage = lazy(() =>
     default: m.SharedCopilotPage,
   }))
 );
+const SharedNotePage = lazy(() =>
+  import("@/pages/SharedNotePage").then((m) => ({
+    default: m.SharedNotePage,
+  }))
+);
 const SharedReportPage = lazy(() =>
   import("@/pages/SharedReportPage").then((m) => ({
     default: m.SharedReportPage,
@@ -256,6 +261,7 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/shared/copilot/:token" element={<SharedCopilotPage />} />
           <Route path="/shared/report/:token" element={<SharedReportPage />} />
+          <Route path="/shared/note/:token" element={<SharedNotePage />} />
           <Route path="/shared/story/:token" element={<SharedStoryPage />} />
           <Route path="/shared/story/:token/a/:entryId" element={<SharedStoryArticlePage />} />
           <Route path="/shared/:token" element={<SharedEntryPage />} />

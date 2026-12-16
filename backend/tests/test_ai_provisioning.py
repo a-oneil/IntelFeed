@@ -349,3 +349,122 @@ async def test_commission_routes_an_openai_compatible_provider_at_its_model(
     assert body["success"] is True
     assert body["model"] == "gpt-4o-mini"
     assert body["tasks_assigned"] > 0
+
+
+# --- CLI providers: checked on the AI worker, and one CLI runs the tasks ---
+
+
+class _FakePending:
+    def __init__(self, outcome=None, exc=None):
+        self.outcome, self.exc = outcome, exc
+
+    def get(self, timeout=None):
+        if self.exc:
+            raise self.exc
+        return self.outcome
+
+
+@pytest.fixture
+def cli_worker(monkeypatch):
+    """Both CLIs on; the AI worker's check answered by a stub. Records each dispatch."""
+    from app.api import ai_providers
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "ai_cli_providers", "claude_code,agy")
+    sent: list[dict] = []
+    answer = {"pending": _FakePending({"healthy": True, "message": "Connected", "models": ["gemini-4-neon-medium"]})}
+
+    def send_task(name, kwargs=None, queue=None):
+        sent.append({"name": name, "kwargs": kwargs, "queue": queue})
+        return answer["pending"]
+
+    monkeypatch.setattr(ai_providers.celery_app, "send_task", send_task)
+    return sent, answer
+
+
+@pytest.mark.asyncio
+async def test_a_cli_provider_is_tested_on_the_ai_worker(
+    client: AsyncClient, admin_headers: dict, db_session, cli_worker, monkeypatch
+):
+    """The api has neither CLI's sign-in; a check there tests a CLI that can't answer."""
+    from app.ai.providers.agy_provider import AgyProvider
+
+    sent, _ = cli_worker
+
+    async def never(self):
+        raise AssertionError("the api must not run the CLI itself")
+
+    monkeypatch.setattr(AgyProvider, "check_health", never)
+    agy = AIProvider(name="Antigravity CLI", provider_type="agy", is_active=True, models=[])
+    db_session.add(agy)
+    await db_session.flush()
+    response = await client.post(f"/api/ai/providers/{agy.id}/test", headers=admin_headers)
+    assert response.status_code == 200
+    assert response.json()["success"] is True and response.json()["models"] == ["gemini-4-neon-medium"]
+    assert sent == [
+        {
+            "name": "app.workers.cli_tasks.check_cli_provider",
+            "kwargs": {"provider_type": "agy", "config": {}},
+            # No queue given: the task's route sends it to ai_interactive.
+            "queue": None,
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_busy_ai_worker_fails_the_test_with_a_reason(
+    client: AsyncClient, admin_headers: dict, db_session, cli_worker
+):
+    from celery.exceptions import TimeoutError as CeleryTimeoutError
+
+    _, answer = cli_worker
+    answer["pending"] = _FakePending(exc=CeleryTimeoutError())
+    agy = AIProvider(name="Antigravity CLI", provider_type="agy", is_active=True, models=[])
+    db_session.add(agy)
+    await db_session.flush()
+    response = await client.post(f"/api/ai/providers/{agy.id}/test", headers=admin_headers)
+    assert response.json()["success"] is False
+    assert "busy" in response.json()["message"]
+
+
+@pytest.mark.asyncio
+async def test_commissioning_a_cli_takes_over_and_turns_the_other_cli_off(
+    client: AsyncClient, admin_headers: dict, db_session: AsyncSession, admin_user, system_tasks, cli_worker
+):
+    """Onboarding's "Use this CLI" on agy: the tasks seeded onto Claude Code move, and
+    Claude Code is switched off. The web-research task can't move (agy has no web
+    search), so it is reported, not silently kept on a CLI that's off."""
+    claude_cli = AIProvider(name="Claude Code CLI", provider_type="claude_code", is_active=True, models=["sonnet"])
+    agy = AIProvider(name="Antigravity CLI", provider_type="agy", is_active=True, models=[])
+    db_session.add_all([claude_cli, agy])
+    await db_session.flush()
+    await route_tasks_to_provider(db_session, claude_cli, created_by=admin_user.id, take_over=False)
+
+    response = await client.post(
+        f"/api/ai/providers/{agy.id}/commission", params={"take_over": "true"}, headers=admin_headers
+    )
+    body = response.json()
+    assert response.status_code == 200 and body["success"] is True, body
+    assert body["providers_turned_off"] == ["Claude Code CLI"]
+    assert "entity_enrichment_research" in body["tasks_skipped_agentic"]
+    await db_session.refresh(claude_cli)
+    assert claude_cli.is_active is False
+    copilot = (await db_session.execute(select(AITask).where(AITask.name == "copilot"))).scalar_one()
+    assignment = (
+        await db_session.execute(select(AITaskAssignment).where(AITaskAssignment.task_id == copilot.id))
+    ).scalar_one()
+    assert assignment.provider_id == agy.id
+
+
+@pytest.mark.asyncio
+async def test_commissioning_without_take_over_leaves_the_other_cli_on(
+    client: AsyncClient, admin_headers: dict, db_session: AsyncSession, system_tasks, cli_worker
+):
+    claude_cli = AIProvider(name="Claude Code CLI", provider_type="claude_code", is_active=True, models=["sonnet"])
+    agy = AIProvider(name="Antigravity CLI", provider_type="agy", is_active=True, models=[])
+    db_session.add_all([claude_cli, agy])
+    await db_session.flush()
+    response = await client.post(f"/api/ai/providers/{agy.id}/commission", headers=admin_headers)
+    assert response.json()["providers_turned_off"] == []
+    await db_session.refresh(claude_cli)
+    assert claude_cli.is_active is True

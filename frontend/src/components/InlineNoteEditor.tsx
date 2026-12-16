@@ -30,6 +30,10 @@ interface InlineNoteEditorProps {
   onCancel: () => void;
   /** Sit flush in a side panel: no box of its own, and Write / Preview only, since a narrow panel has no room to split. */
   flush?: boolean;
+  /** Fill the space it is given (the full-screen note view): no height cap on the panes, and the text set in the reader's typography (font, size, line height, column width) from the --note-* variables the parent sets. */
+  fill?: boolean;
+  /** Extra field at the start of the top bar, where the title goes (a telemetry note's link). */
+  topbarField?: React.ReactNode;
 }
 
 type ViewMode = "write" | "split" | "preview";
@@ -47,6 +51,8 @@ export function InlineNoteEditor({
   onSubmit,
   onCancel,
   flush = false,
+  fill = false,
+  topbarField,
 }: InlineNoteEditorProps) {
   const [title, setTitle] = useState(initialTitle);
   const [markdown, setMarkdown] = useState(initialMarkdown);
@@ -118,8 +124,9 @@ export function InlineNoteEditor({
   };
 
   return (
-    <div className={`${styles.editor} ${flush ? styles.flush : ""}`} onKeyDown={handleKeyDown}>
+    <div className={`${styles.editor} ${flush ? styles.flush : ""} ${fill ? styles.fill : ""}`} onKeyDown={handleKeyDown}>
       <div className={styles.topbar}>
+        {topbarField}
         {showTitle && (
           <input
             type="text"
@@ -215,7 +222,7 @@ export function InlineNoteEditor({
         {viewMode !== "write" && (
           <div className={`${styles.pane} ${styles.previewPane}`}>
             {markdown.trim() ? (
-              <NoteBody content={markdown} format="markdown" scanEntities={false} />
+              <NoteBody content={markdown} format="markdown" scanEntities={false} readerType={fill} />
             ) : (
               <div className={styles.previewEmpty}>Nothing to preview yet.</div>
             )}

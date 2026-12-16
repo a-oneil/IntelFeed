@@ -1,6 +1,5 @@
-import { IconAlertTriangle, IconBolt, IconCheck, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBolt, IconCheck, IconChevronRight, IconX } from "@tabler/icons-react";
 import type { CopilotConfirmRequest } from "@/hooks/useAI";
-import { Chip } from "./primitives";
 import styles from "./ConfirmCard.module.css";
 
 /** Lifecycle of a proposed write shown inline in the copilot thread. */
@@ -59,23 +58,31 @@ export function ConfirmCard({
       aria-label="Confirm proposed action"
     >
       <div className={styles.head}>
-        <span className={styles.badge}><IconBolt size={12} stroke={2} aria-hidden /> Proposed write</span>
-        <Chip className={styles.actionType} truncate>
-          {actionLabel(request.tool_name)}
-        </Chip>
+        <span className={styles.badge}><IconBolt size={12} stroke={2} aria-hidden /> Proposed change</span>
       </div>
+      {/* The sentence names records from their ids on the server, so a swapped id reads as the wrong name. The exact call stays one click away. */}
+      <p className={styles.description}>{request.description || actionLabel(request.tool_name)}</p>
 
-      <dl className={styles.args}>
-        {Object.entries(request.proposed).map(([key, value]) => (
-          <div key={key} className={styles.arg}>
-            <dt>{key}</dt>
-            <dd>
-              {request.targets?.[key] && <span className={styles.target}>{request.targets[key]}</span>}
-              <span className={request.targets?.[key] ? styles.argId : undefined}>{argText(value)}</span>
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <details className={styles.exact}>
+        <summary className={styles.exactSummary}>
+          <IconChevronRight size={12} stroke={2} className={styles.exactChevron} aria-hidden />
+          Exact call
+        </summary>
+        <div className={styles.exactBody}>
+          <code className={styles.toolName}>{request.tool_name}</code>
+          <dl className={styles.args}>
+            {Object.entries(request.proposed).map(([key, value]) => (
+              <div key={key} className={styles.arg}>
+                <dt>{key}</dt>
+                <dd>
+                  {request.targets?.[key] && <span className={styles.target}>{request.targets[key]}</span>}
+                  <span className={request.targets?.[key] ? styles.argId : undefined}>{argText(value)}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </details>
       {request.preview && <div className={styles.preview}>{request.preview}</div>}
       {request.destructive && (
         <div className={styles.warning}>

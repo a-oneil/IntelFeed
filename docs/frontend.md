@@ -93,7 +93,7 @@ All lazy-loaded:
 - `/workbench/actor/:id`, `/intelligence/actor/:id` → `/workbench/threat_actor/:id`
 - `/handbook/*` → `/documentation/*`
 
-**Public routes** (no sign-in): `/login`, `/register`, `/shared/:token` (SharedEntryPage), `/shared/report/:token` (SharedReportPage), `/shared/story/:token` (SharedStoryPage) and `/shared/story/:token/a/:entryId` (a member article of the shared story, in the same `SharedArticleView` SharedEntryPage uses), `/shared/copilot/:token` (SharedCopilotPage).
+**Public routes** (no sign-in): `/login`, `/register`, `/shared/:token` (SharedEntryPage), `/shared/report/:token` (SharedReportPage), `/shared/note/:token` (SharedNotePage), `/shared/story/:token` (SharedStoryPage) and `/shared/story/:token/a/:entryId` (a member article of the shared story, in the same `SharedArticleView` SharedEntryPage uses), `/shared/copilot/:token` (SharedCopilotPage).
 
 ### Dynamic Entity Resolution
 
@@ -316,7 +316,7 @@ Most components sit directly in `src/components/`, each with its own `.module.cs
   - **ContextPill:** the context taken from the current page (`useCopilotContext`), or the one passed by an "Ask Copilot" button.
   - **SlashCommandMenu:** `/` commands (`copilotCommands.ts`).
 - Past conversations come from `useConversations`. A conversation can be shared read-only (`POST /ai/conversations/:id/share` → `/shared/copilot/:token`).
-- **CopilotAuthCard** and **CopilotReauthModal:** sign-in status and re-auth for the Claude Code provider, on Settings → AI Configuration. Admins see a banner in the dock when that sign-in has expired.
+- **CliProviderConfig**, **CliSignInCard** and **CliSignInModal:** a CLI provider's Configure panel (its sign-in, then its settings), the sign-in status and flow, and the same flow in a dialog. Admins see a banner in the dock, which opens the dialog, when the copilot's CLI is signed out.
 - Copilot spending shows on the **Cost** tab of Settings → AI Configuration.
 
 ### Search Components
@@ -366,7 +366,8 @@ Full query syntax: [query-language.md](query-language.md).
 
 ### Notes Components
 
-- **NoteBrowser:** the full notes view, at `/workbench/notes`.
+- **NoteBrowser:** the full notes view, at `/workbench/notes`: every note the user can see (article, story and standalone notes, entity notes, telemetry source notes) in one DataTable, with multi-select (export or delete the selection) and a row menu (open, edit, share, export, delete). A row opens the note in **NoteViewer**, which replaces the table the way a prompt opens in Settings > AI Configuration > Prompts; the open note is kept in `?note=<kind>:<id>`.
+- **NoteViewer:** one note inside the Notes page: read in the reader's typography (Settings > Reading), edited in place with InlineNoteEditor's `fill` mode, and shared by public link (`hooks/useNoteShares.ts`).
 - **NoteCard** and **NoteBody:** read-only notes in Markdown (a single line break shows as a line break).
 - **InlineNoteEditor:** the note editor.
 - **EntryNotePanel:** the reader's notes panel.
@@ -422,7 +423,7 @@ Examples: `OverviewWidget`, `FeedActivityChart`, `NewActorsWidget`, `DetectionCo
 
 - **SystemSettings:** renders system settings, filtered by group or key. Used across Settings and the Engine console.
 - **ThemeEditor:** create and edit themes with a live preview.
-- **AISettings:** the AI Configuration tabs: Providers, Prompts (`PromptWorkspace`), User keys and Cost. Includes `CopilotAuthCard`.
+- **AISettings:** the AI Configuration tabs: Providers, Prompts (`PromptWorkspace`, with `prompts/QuickSetup`, `prompts/PromptTable` and the run-group map in `prompts/promptGroups.ts`), User keys and Cost. A CLI provider's Configure opens `CliProviderConfig`.
 - **UserKeysSection:** the User keys tab: whether people may use their own keys (Off, Optional, Required), allowed key types, private addresses, limits, which tasks may use personal keys, and everyone's keys.
 - **MyAISection:** Settings → My AI: this month's spend, your own keys, which key and model each task uses, the fallback switch and your cap. `utils/aiProvenance.ts` holds the wording for why a fallback happened.
 - **engine/EngineSection:** the Settings → Engine console (`/settings?section=engine`): one table card (entries, links, relationships, Review, stage settings) and the Jobs, Feeds, Plans, Enrichment, Publishing and Maintenance screens. `?view=`, `?tab=` and `?section=` deep links open the matching screen.
@@ -448,7 +449,7 @@ In `frontend/src/pages/`:
 - **SettingsPage.tsx:** settings sections in three groups. You: Account, Appearance, My AI, Reading, Tags. Connect: Claude Code Skill, Feeds & Export and Telegram (the last two admins only). Administration (admins only): AI Configuration, Engine, Logs, System, Users.
 - **CampaignsPage.tsx:** the campaign list.
 - **ReportBuilderPage.tsx:** write a report.
-- **LoginPage.tsx**, **RegisterPage.tsx**, **SharedEntryPage.tsx**, **SharedReportPage.tsx**, **SharedStoryPage.tsx**, **SharedCopilotPage.tsx:** public pages. **SharedArticleView.tsx** is the article view that SharedEntryPage and a shared story's article pages both draw, and **SharedLinkError.tsx** is what a share page shows when its link is expired, revoked or unknown. SharedReportPage reuses SharedEntryPage's shell styles (top bar, brand, error states), follows the reader's column width like a shared article, and draws the report with `components/report/ReportDocument.tsx`, the same component as the report builder's Document view, in its frameless mode. Entity highlights come from the `entities` the shared-report endpoint returns (scanned server-side, since there is no session to call `/autolink/scan`); a click opens the hover card rather than a profile.
+- **LoginPage.tsx**, **RegisterPage.tsx**, **SharedEntryPage.tsx**, **SharedReportPage.tsx**, **SharedNotePage.tsx**, **SharedStoryPage.tsx**, **SharedCopilotPage.tsx:** public pages. **SharedArticleView.tsx** is the article view that SharedEntryPage and a shared story's article pages both draw, and **SharedLinkError.tsx** is what a share page shows when its link is expired, revoked or unknown. SharedReportPage reuses SharedEntryPage's shell styles (top bar, brand, error states), follows the reader's column width like a shared article, and draws the report with `components/report/ReportDocument.tsx`, the same component as the report builder's Document view, in its frameless mode. Entity highlights come from the `entities` the shared-report endpoint returns (scanned server-side, since there is no session to call `/autolink/scan`); a click opens the hover card rather than a profile. SharedNotePage uses the same shell and content frame, and sets the note in the reader's typography with the server-side `entities` passed to NoteBody.
 
 `OnboardingWizard` (`components/onboarding/`) is a modal, not a page.
 
@@ -491,7 +492,7 @@ In `frontend/src/pages/`:
 - **useIngest.ts:** manual upload batches.
 - **useJobSchedules()**: scheduled jobs.
 - **useGlobalShortcuts()**: app-wide shortcuts.
-- **useCopilotAuthStatus() / useStartCopilotAuth() / useSubmitCopilotAuthCode()**: copilot sign-in.
+- **useClis() / useCliSignInText() / useCliSignInStatus() / useStartCliSignIn() / useSubmitCliSignInCode()**: every CLI provider from the backend's registry, the words on its sign-in card, and CLI sign-in (`hooks/useCliSignIn.ts`). The frontend names no CLI itself; a provider's `runs_cli` says whether it is one. **useCopilotConfig()** (`hooks/useCopilotConfig.ts`): which provider answers the copilot.
 - **useCopilotContext()**: the copilot's context from the current page.
 - **useDailySummary(dayKey) / useGenerateDailySummary()**: the AI daily summaries on day dividers.
 - **useTts.ts:** server-side read-aloud.

@@ -5,8 +5,10 @@
  */
 import { IconPlus, IconX } from "@tabler/icons-react";
 import { useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTags } from "@/hooks/useTags";
 import { Chip } from "@/components/primitives/Chip";
+import { useAnchoredPosition } from "@/components/primitives";
 import {
   DEFAULT_TAG_COLOR,
   normalizeTagSpec,
@@ -98,6 +100,8 @@ export function TagPicker({ value, onChange, placeholder = "Add or create tag…
   const [input, setInput] = useState("");
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const controlRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const names = value.map(tagSpecName);
   const existing = (name: string) => tags.find((t) => t.name === name);
@@ -126,11 +130,15 @@ export function TagPicker({ value, onChange, placeholder = "Add or create tag…
     onChange(value.map((v, i) => (i === index ? normalizeTagSpec(spec) : v)));
 
   // Only once the tag list has loaded can "doesn't exist yet" be trusted.
+  const menuOpen = open && (suggestions.length > 0 || (!!q && !exactExists));
+  // Portaled: the automation rule editor's scrolling panel clipped the list.
+  const menuStyle = useAnchoredPosition(menuOpen, controlRef, menuRef, { matchWidth: true });
+
   const pending = presentation && isSuccess ? value.filter((v) => !existing(tagSpecName(v))) : [];
 
   return (
     <div className={styles.wrap}>
-      <div className={styles.control} onClick={() => inputRef.current?.focus()}>
+      <div ref={controlRef} className={styles.control} onClick={() => inputRef.current?.focus()}>
         {value.map((spec) => {
           const name = tagSpecName(spec);
           return (
@@ -174,8 +182,13 @@ export function TagPicker({ value, onChange, placeholder = "Add or create tag…
         />
       </div>
 
-      {open && (suggestions.length > 0 || (q && !exactExists)) && (
-        <div className={styles.menu}>
+      {menuOpen && createPortal(
+        <div
+          ref={menuRef}
+          className={styles.menu}
+          style={{ ...menuStyle, maxHeight: Math.min(220, (menuStyle.maxHeight as number) ?? 220) }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
           {suggestions.map((t) => (
             <button
               key={t.id}
@@ -204,7 +217,8 @@ export function TagPicker({ value, onChange, placeholder = "Add or create tag…
               <IconPlus size={14} stroke={2} aria-hidden /> Create “{input.trim()}”
             </button>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
 
       {pending.length > 0 && (

@@ -38,10 +38,61 @@
   color: var(--accent);
 }
 
-/* Action verb: Chip supplies the box; only the muted, unfilled look is set here. The class is doubled so it beats Chip's own single-class rules whichever order the two stylesheets load in. */
-.actionType.actionType {
+/* The change in a sentence: what the analyst reads and agrees to. */
+.description {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.exact {
+  min-width: 0;
+}
+
+.exactSummary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  cursor: pointer;
+  list-style: none;
   color: var(--text-muted);
-  background: none;
+  font-size: var(--fs-sm);
+  border-radius: var(--r-sm);
+  transition: color 0.15s;
+}
+
+.exactSummary::-webkit-details-marker {
+  display: none;
+}
+
+.exactSummary:hover {
+  color: var(--text-primary);
+}
+
+.exactChevron {
+  transition: transform 0.15s;
+}
+
+.exact[open] .exactChevron {
+  transform: rotate(90deg);
+}
+
+.exactBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--bg-tertiary);
+}
+
+.toolName {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
 }
 
 .args {

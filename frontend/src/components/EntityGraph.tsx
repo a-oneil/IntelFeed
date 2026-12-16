@@ -778,7 +778,7 @@ function EntityGraphInner({
                 <div className={styles.inspectorMeta}>
                   {info?.kev ? 'CISA KEV · ' : ''}
                   {info?.covered === true
-                    ? `detection: covered ✓${info?.ruleCount ? ` · ${info.ruleCount} rule${info.ruleCount === 1 ? '' : 's'}` : ''}`
+                    ? `detection: covered${info?.ruleCount ? ` · ${info.ruleCount} rule${info.ruleCount === 1 ? '' : 's'}` : ''}`
                     : info?.covered === false ? 'detection: no rule in library' : ''}
                 </div>
               )}

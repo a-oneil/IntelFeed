@@ -762,3 +762,14 @@ async def test_temperature_floor_is_configurable(monkeypatch):
     assert captured["payload"]["options"]["temperature"] == 0.5
     await provider.complete(prompt="hi", model="llama3.1:8b", temperature=0.0)
     assert captured["payload"]["options"]["temperature"] == 0.2
+
+
+def test_auto_num_ctx_rounds_up_to_steps_and_respects_cap():
+    from app.ai.providers.ollama_provider import _auto_num_ctx
+
+    assert _auto_num_ctx(100, 32768) == 4096  # floor
+    assert _auto_num_ctx(4097, 32768) == 8192  # next step
+    assert _auto_num_ctx(10954, 32768) == 12288
+    assert _auto_num_ctx(11520, 32768) == 12288  # nearby sizes share one window
+    assert _auto_num_ctx(40000, 32768) == 32768  # cap wins
+    assert _auto_num_ctx(5000, 5000) == 5000  # a cap that is not a step is kept

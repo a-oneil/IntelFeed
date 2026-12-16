@@ -1,14 +1,19 @@
 .bar {
+  /* Three columns: the label, the chips (which wrap), and the buttons pinned top right. Everything lines up on the first chip's line. */
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 6px;
+  /* The height a row of chips takes, so the messages below don't shift when the last chip is removed or the page is added back. */
+  min-height: 33px;
   padding: 6px 12px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-secondary);
 }
 
 .prefix {
+  flex-shrink: 0;
+  /* Centered on the first line of chips (their height is ~21px). */
+  line-height: 21px;
   font-size: var(--fs-2xs);
   font-weight: 700;
   text-transform: uppercase;
@@ -39,20 +44,57 @@
   max-width: 180px;
 }
 
-.dismiss {
-  margin-left: auto;
-  border: none;
-  background: none;
-  color: var(--text-muted);
-  font-size: var(--fs-lg);
-  line-height: 1;
-  cursor: pointer;
-  padding: 0 2px;
-  flex-shrink: 0;
+.chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  min-height: 21px;
 }
 
-.dismiss:hover {
+/* Chips shrink (their value ellipsizes) rather than push the row wider than a narrow copilot panel. Two classes to outrank Chip's own `flex: none`. */
+.chips > .pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.none {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+/* Add this page / Ignore stay together at the right end, also when the chips wrap onto a second line. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-shrink: 0;
+  min-height: 21px;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 0 var(--sp-2);
+  transition: color 0.15s, background 0.15s;
+}
+
+.action:hover {
   color: var(--text-primary);
+  background: var(--bg-hover);
 }
 
 .remove {

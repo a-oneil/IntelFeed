@@ -39,6 +39,12 @@ export function useCopilotContext(): CopilotContext | null {
   const selectedEntityType = useIntelStore((s) => s.selectedEntityType);
   const selectedEntityId = useIntelStore((s) => s.selectedEntityId);
   const workspaceSearchQuery = useIntelStore((s) => s.workspaceSearchQuery);
+  // What's open on the right: a profile in the side panel, an article docked beside a workbench page, or a second article docked beside the one open in the feed reader. They are part of what the user is looking at, so they are part of the context.
+  const panelTop = useUIStore((s) => s.sidePanelStack[s.sidePanelStack.length - 1]);
+  // Profiles shown in an article reader's own Intel tab (the reader keeps its own panel rather than the app's).
+  const readerPanelEntities = useUIStore((s) => s.readerPanelEntities);
+  const storyDockEntryId = useUIStore((s) => s.storyDockEntryId);
+  const workbenchReaderEntryId = useIntelStore((s) => s.workbenchReaderEntryId);
 
   const pathname = location.pathname;
   const routeId = params.id;
@@ -46,7 +52,13 @@ export function useCopilotContext(): CopilotContext | null {
   return useMemo(() => {
     const context: CopilotContext = {};
 
-    if (selectedEntryId) context.entry_id = selectedEntryId;
+    const entries = [
+      selectedEntryId,
+      storyDockEntryId,
+      pathname.startsWith("/workbench") ? workbenchReaderEntryId : null,
+    ].filter((id, i, all): id is string => !!id && all.indexOf(id) === i);
+    if (entries.length === 1) context.entry_id = entries[0];
+    else if (entries.length > 1) context.entry_ids = entries;
 
     // Prefer the entity encoded in the URL, since it always reflects the page the user is actually on. Fall back to the intel store's selected entity.
     const fromPath = parseEntityFromPath(pathname);
@@ -59,6 +71,20 @@ export function useCopilotContext(): CopilotContext | null {
     } else if (selectedEntityType && selectedEntityId) {
       context.entity_type = selectedEntityType;
       context.entity_id = selectedEntityId;
+    }
+
+    const panelEntities = [
+      ...(panelTop?.kind === "entity" ? [{ entity_type: panelTop.type as string, entity_id: panelTop.id }] : []),
+      ...Object.values(readerPanelEntities).map((e) => ({ entity_type: e.type, entity_id: e.id })),
+    ];
+    for (const e of panelEntities) {
+      const same = (o: { entity_type?: string; entity_id?: string }) => o.entity_type === e.entity_type && o.entity_id === e.entity_id;
+      if (!context.entity_id) {
+        context.entity_type = e.entity_type;
+        context.entity_id = e.entity_id;
+      } else if (!same(context) && !(context.extra_entities ?? []).some(same)) {
+        context.extra_entities = [...(context.extra_entities ?? []), e];
+      }
     }
 
     const campaignId = parseCampaignFromPath(pathname);
@@ -78,5 +104,9 @@ export function useCopilotContext(): CopilotContext | null {
     selectedEntityType,
     selectedEntityId,
     workspaceSearchQuery,
+    panelTop,
+    readerPanelEntities,
+    storyDockEntryId,
+    workbenchReaderEntryId,
   ]);
 }
