@@ -6,6 +6,11 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 COMPOSE_FILE="docker-compose.prod.yml"
+# Optional, untracked local overrides (worker counts, memory limits, ports...).
+# Compose merges it over the prod file.
+OVERRIDE_FILE="docker-compose.prod.override.yml"
+COMPOSE=(docker compose -f "$COMPOSE_FILE")
+[ -f "$REPO_DIR/$OVERRIDE_FILE" ] && COMPOSE+=(-f "$OVERRIDE_FILE")
 LOG_DIR="$REPO_DIR/logs"
 mkdir -p "$LOG_DIR"
 [ -w "$LOG_DIR" ] || sudo chown "$(id -u):$(id -g)" "$LOG_DIR"
@@ -150,13 +155,13 @@ if [ "$needs_build" = true ]; then
     # shellcheck source=scripts/ops/version.sh
     . "$REPO_DIR/scripts/ops/version.sh"
     log "Building images (version $APP_VERSION, sha $GIT_SHA)..."
-    if ! docker compose -f "$COMPOSE_FILE" build 2>&1 | while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done; then
+    if ! "${COMPOSE[@]}" build 2>&1 | while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done; then
         log "Image build FAILED — running stack left untouched, will retry next tick." "error"
         exit 1
     fi
 
     log "Restarting stack..."
-    docker compose -f "$COMPOSE_FILE" up -d --remove-orphans 2>&1 | while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done
+    "${COMPOSE[@]}" up -d --remove-orphans 2>&1 | while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done
 fi
 
 if [ "$needs_reload" = true ]; then
@@ -165,7 +170,7 @@ if [ "$needs_reload" = true ]; then
     # in place instead, which keeps TLS and in-flight requests up.
     log "Caddyfile changed — reloading caddy..."
     # -T: cron has no TTY, and `exec` allocates one by default.
-    if ! docker compose -f "$COMPOSE_FILE" exec -T caddy \
+    if ! "${COMPOSE[@]}" exec -T caddy \
         caddy reload --config /etc/caddy/Caddyfile 2>&1 |
         while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done; then
         log "Caddy reload FAILED — the old config is still serving." "error"
@@ -176,6 +181,6 @@ printf '%s' "$HEAD_SHA" > "$DEPLOYED_MARKER"
 rm -f "$PENDING_MARKER"
 
 log "Waiting for health checks..."
-docker compose -f "$COMPOSE_FILE" ps 2>&1 | while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done
+"${COMPOSE[@]}" ps 2>&1 | while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done
 
 log "Update complete."

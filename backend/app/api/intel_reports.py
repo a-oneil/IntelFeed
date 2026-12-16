@@ -85,6 +85,7 @@ async def _preflight(db: AsyncSession, user: User, template_type: str, content: 
 async def list_intel_reports(
     status: str | None = Query(None, description="Filter by report status (draft, published, archived)."),
     template_type: str | None = Query(None, description="Filter by template slug (e.g. flash_alert, actor_profile)."),
+    entry_id: uuid.UUID | None = Query(None, description="Only reports that include this entry."),
     sort_by: str = Query(
         "updated_at",
         pattern="^(title|template_type|tlp_marking|status|version|updated_at|created_at)$",
@@ -106,6 +107,10 @@ async def list_intel_reports(
     if template_type:
         base = base.where(IntelReport.template_type == template_type)
         count_base = count_base.where(IntelReport.template_type == template_type)
+
+    if entry_id:
+        base = base.where(IntelReport.entry_ids.contains([entry_id]))
+        count_base = count_base.where(IntelReport.entry_ids.contains([entry_id]))
 
     total = (await db.execute(count_base)).scalar() or 0
 

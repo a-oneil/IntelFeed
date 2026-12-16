@@ -32,8 +32,8 @@ celery_app = Celery(
         "app.workers.telegram_backfill_tasks",
         "app.workers.entity_maintenance_tasks",
         "app.workers.daily_summary_tasks",
-        "app.workers.copilot_tasks",
-        "app.workers.copilot_auth_tasks",
+        "app.workers.cli_signin_tasks",
+        "app.workers.cli_tasks",
         "app.workers.signal_tasks",
         "app.workers.ai_batch_tasks",
         "app.workers.adjudication_tasks",
@@ -62,11 +62,9 @@ celery_app.conf.update(
     worker_hijack_root_logger=False,
     task_default_queue="celery",
     task_routes={
-        # The "ai" queue (formerly "claude_code") is served by the dedicated
-        # celery-worker-ai service with --concurrency=1: AI calls run one at a
-        # time regardless of provider (paces a single Ollama GPU; for the
-        # claude_code CLI provider it also avoids OAuth-session corruption —
-        # that worker is the only one mounting the CLI credentials volume).
+        # The "ai" queue is served only by celery-worker-ai at --concurrency=1:
+        # AI calls run one at a time whatever the provider. That paces a single
+        # Ollama GPU, and it is the only worker that holds the CLI sign-ins.
         # One-pass entry analysis is the heaviest generative task in the app
         # (150-300s per entry on Ollama). Left on the default queue it fills
         # both of that worker's slots and starves poll_due_feeds, which stops
@@ -92,13 +90,12 @@ celery_app.conf.update(
         "app.workers.report_tasks.generate_full_report": {"queue": "ai"},
         # Hunt packs: drafted on an analyst's request, who may leave the page while it runs.
         "app.workers.hunt_pack_tasks.draft_hunt_pack": {"queue": "ai"},
-        # Interactive global copilot CLI turns — same dedicated worker (owns the
-        # OAuth credentials volume), streamed back to the api over Redis.
-        "app.workers.copilot_tasks.run_copilot_stream": {"queue": "ai"},
-        # Re-auth + credential-health checks read/write the CLI credentials
-        # volume, which only celery-worker-ai mounts.
-        "app.workers.copilot_auth_tasks.run_claude_auth": {"queue": "ai"},
-        "app.workers.copilot_auth_tasks.refresh_claude_auth_status": {"queue": "ai"},
+        # CLI work someone is waiting on: calls from outside the AI worker
+        # (app.ai.providers.remote_cli), the provider Test, and sign-in. Only
+        # celery-worker-ai has the CLIs and their sign-ins; this queue takes
+        # turns with "ai" there instead of waiting behind the article backlog.
+        "app.workers.cli_tasks.*": {"queue": "ai_interactive"},
+        "app.workers.cli_signin_tasks.*": {"queue": "ai_interactive"},
         # The enrichment dispatcher has its own small worker
         # (celery-worker-enrichment, concurrency 1): a tick waiting on a slow
         # or throttled source never holds a default-worker slot, and ticks

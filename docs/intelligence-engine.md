@@ -406,12 +406,12 @@ Re-processing the same article stores nothing new. See [detection-engineering.md
 ### TTP Extraction Layers
 
 1. **Autolinker** — picks up technique IDs during the scan (no AI).
-2. **Regex pass** (`extract_ttp_ids_regex()`, `backend/app/intelligence/ttp.py:67`) — the same ID pattern, used by the extract stage. Results have `medium` confidence.
-3. **AI** — the one-pass analysis returns techniques with names and evidence. The standalone `ttp_mapping` task (`extract_ttps()`, `backend/app/intelligence/ttp.py:83`) does the same on demand; AI results replace regex results for the same ID.
+2. **Regex pass** (`extract_ttp_ids_regex()`, `backend/app/intelligence/ttp.py:74`) — the same ID pattern, used by the extract stage. Results have `medium` confidence.
+3. **AI** — the one-pass analysis returns techniques with names and evidence. The standalone `ttp_mapping` task (`extract_ttps()`, `backend/app/intelligence/ttp.py:90`) does the same on demand; AI results replace regex results for the same ID.
 
 ### TTP Storage & Enrichment
 
-`store_ttps()` (`backend/app/intelligence/ttp.py:146`) validates every ID against the hydrated ATT&CK catalog (unknown dropped, revoked remapped, ICS techniques need ICS/OT context). If the extractor's technique name contradicts the catalog's name for that ID, the link is kept but its confidence drops to `low`. ICS context words are a setting (`attack_ics_context_keywords`).
+`store_ttps()` (`backend/app/intelligence/ttp.py:153`) validates every ID against the hydrated ATT&CK catalog (unknown dropped, revoked remapped, ICS techniques need ICS/OT context). If the extractor's technique name contradicts the catalog's name for that ID, the link is kept but its confidence drops to `low`. ICS context words are a setting (`attack_ics_context_keywords`).
 
 ### MITRE ATT&CK Sync
 

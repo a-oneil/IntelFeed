@@ -206,21 +206,6 @@
   white-space: nowrap;
 }
 
-/* Pointer to Engine → extract stage config */
-.engineNote {
-  margin-bottom: var(--sp-5);
-  padding: 0.55rem 0.85rem;
-  border-radius: var(--r-md);
-  border: 1px solid var(--border);
-  background: var(--bg-tertiary);
-  font-size: var(--fs-md);
-  color: var(--text-secondary);
-}
-
-.engineNote a {
-  color: var(--accent);
-}
-
 /* Cross-tab provider health banner */
 .healthBanner {
   display: flex;
@@ -382,12 +367,6 @@
 }
 
 .empty,
-.loading {
-  padding: var(--sp-6);
-  text-align: center;
-  color: var(--text-muted);
-  font-size: var(--fs-md);
-}
 
 .hint {
   font-size: var(--fs-md);

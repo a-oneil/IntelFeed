@@ -171,7 +171,11 @@ export function Select({
       const up = below < Math.min(MENU_MAX_HEIGHT, 160) && above > below;
       const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, up ? above : below));
       const minWidth = r.width;
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - Math.max(minWidth, 160) - 8));
+      // Clamp with the menu's measured width, which grows to its longest option; right-align it to the trigger when it would overflow.
+      const width = Math.max(listRef.current?.offsetWidth ?? 0, minWidth, 160);
+      const vw = window.innerWidth;
+      const preferred = r.left + width > vw - 8 ? r.right - width : r.left;
+      const left = Math.max(8, Math.min(preferred, vw - width - 8));
       setMenuStyle(
         up
           ? { left, bottom: window.innerHeight - r.top + MENU_GAP, minWidth, maxHeight }

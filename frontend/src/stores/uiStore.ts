@@ -222,6 +222,9 @@ interface UIState {
   closeStoryDock: () => void;
   /** The app's shared right-hand panel (an entity profile opened from a link). The last item is the one shown; the ones before it are what Back walks through. Empty when the panel is closed. Session-only. */
   sidePanelStack: SidePanelItem[];
+  /** The profile each open article reader shows in its Intel tab, by reader. The copilot reads these as part of what the user is looking at. Not persisted. */
+  readerPanelEntities: Record<string, { type: string; id: string }>;
+  setReaderPanelEntity: (readerId: string, entity: { type: string; id: string } | null) => void;
   /** Show an item in the panel, on top of what it shows now (Back returns to that). */
   openSidePanel: (item: SidePanelItem) => void;
   sidePanelBack: () => void;
@@ -462,6 +465,17 @@ export const useUIStore = create<UIState>()(
       activeReaderPanel: null,
       sidePanelWidth: 380,
       sidePanelStack: [],
+      readerPanelEntities: {},
+      setReaderPanelEntity: (readerId, entity) =>
+        set((s) => {
+          const current = s.readerPanelEntities[readerId];
+          if (!entity && !current) return {};
+          if (entity && current && current.type === entity.type && current.id === entity.id) return {};
+          const next = { ...s.readerPanelEntities };
+          if (entity) next[readerId] = entity;
+          else delete next[readerId];
+          return { readerPanelEntities: next };
+        }),
       openSidePanel: (item) =>
         set((s) => {
           const top = s.sidePanelStack[s.sidePanelStack.length - 1];

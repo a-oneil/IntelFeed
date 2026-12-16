@@ -12,9 +12,8 @@ survivor with the rest of the story's reader state
 is deleted with it.
 """
 
-import html
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import HTMLResponse
@@ -22,12 +21,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.share_links import link_for, link_is_live, og_description, og_not_found, og_page, resolve_token
 from app.api.shared import (
-    _OG_DESCRIPTION_LIMIT,
     SharedEntryResponse,
     ShareLinkResponse,
     _entry_tts_text,
-    _truncate,
     build_shared_entry_response,
 )
 from app.core.exceptions import AppError
@@ -99,6 +97,24 @@ async def _require_thread(db: AsyncSession, thread_id: uuid.UUID) -> StoryThread
 # --- Authenticated: manage a story's share link ---
 
 
+@router.get("/thread-shares", response_model=list[uuid.UUID])
+async def list_shared_thread_ids(
+    _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """IDs of stories with an active, unexpired public link, from any user."""
+    rows = (
+        await db.execute(
+            select(SharedThread.thread_id)
+            .where(
+                link_is_live(SharedThread),
+            )
+            .distinct()
+        )
+    ).scalars()
+    return sorted(rows)
+
+
 @router.post("/threads/{thread_id}/share", response_model=ShareLinkResponse)
 async def create_thread_share_link(
     thread_id: uuid.UUID = Path(..., description="ID of the story thread to share"),
@@ -111,14 +127,10 @@ async def create_thread_share_link(
     share = (
         await db.execute(
             select(SharedThread)
-            .where(
-                SharedThread.thread_id == thread_id,
-                SharedThread.created_by == user.id,
-                SharedThread.is_active.is_(True),
-            )
-            # A merge can leave one sharer two active links (one from each
-            # half); both keep working, and the older one is the one shown.
-            .order_by(SharedThread.created_at)
+            .where(SharedThread.thread_id == thread_id, link_for(SharedThread, user)[0])
+            # The caller's own link first. A merge can leave one sharer two live
+            # links (one from each half); both keep working, and the older is shown.
+            .order_by(link_for(SharedThread, user)[1], SharedThread.created_at)
             .limit(1)
         )
     ).scalar_one_or_none()
@@ -156,18 +168,14 @@ async def get_thread_share_link(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Return the caller's active share link for this story, or null if they have not shared it."""
+    """Return the live share link for this story: the caller's own, or for an admin anyone's. Null if none."""
     share = (
         await db.execute(
             select(SharedThread)
-            .where(
-                SharedThread.thread_id == thread_id,
-                SharedThread.created_by == user.id,
-                SharedThread.is_active.is_(True),
-            )
-            # A merge can leave one sharer two active links (one from each
-            # half); both keep working, and the older one is the one shown.
-            .order_by(SharedThread.created_at)
+            .where(SharedThread.thread_id == thread_id, link_for(SharedThread, user)[0])
+            # The caller's own link first. A merge can leave one sharer two live
+            # links (one from each half); both keep working, and the older is shown.
+            .order_by(link_for(SharedThread, user)[1], SharedThread.created_at)
             .limit(1)
         )
     ).scalar_one_or_none()
@@ -178,13 +186,7 @@ async def get_thread_share_link(
 
 
 async def _resolve_share(token: str, db: AsyncSession) -> SharedThread:
-    share = (
-        await db.execute(select(SharedThread).where(SharedThread.token == token, SharedThread.is_active.is_(True)))
-    ).scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedThread, token)
     return share
 
 
@@ -341,10 +343,10 @@ async def get_shared_story_og(
     try:
         share = await _resolve_share(token, db)
     except AppError:
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
     thread = await db.get(StoryThread, share.thread_id)
     if thread is None:
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
 
     # The picture of the story's best article that has one.
     image = (
@@ -364,41 +366,5 @@ async def get_shared_story_og(
 
     title = thread.title or "Shared story"
     counts = f"{thread.entry_count} articles from {thread.source_count} sources"
-    description = _truncate(thread.summary, _OG_DESCRIPTION_LIMIT) or counts
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.hostname or ""
-    canonical_url = f"{proto}://{host}/shared/story/{token}"
-
-    e = html.escape
-    image_tag = (
-        f'<meta property="og:image" content="{e(image)}" /><meta name="twitter:image" content="{e(image)}" />'
-        if image
-        else ""
-    )
-    body = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<title>{e(title)}</title>
-<link rel="canonical" href="{e(canonical_url)}" />
-<meta name="description" content="{e(description)}" />
-<meta property="og:type" content="article" />
-<meta property="og:site_name" content="IntelFeed" />
-<meta property="og:title" content="{e(title)}" />
-<meta property="og:description" content="{e(description)}" />
-<meta property="og:url" content="{e(canonical_url)}" />
-<meta property="article:section" content="Story" />
-<meta name="twitter:card" content="{"summary_large_image" if image else "summary"}" />
-<meta name="twitter:title" content="{e(title)}" />
-<meta name="twitter:description" content="{e(description)}" />
-{image_tag}
-</head>
-<body>
-<h1>{e(title)}</h1>
-<p>{e(counts)}</p>
-<p>{e(description)}</p>
-<p><a href="{e(canonical_url)}">Open in IntelFeed</a></p>
-</body>
-</html>
-"""
-    return HTMLResponse(content=body, headers={"Cache-Control": "public, max-age=300"})
+    description = og_description(thread.summary) or counts
+    return og_page(request, f"/shared/story/{token}", title, description, section="Story", image=image)

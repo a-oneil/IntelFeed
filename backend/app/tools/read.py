@@ -7,6 +7,7 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters import _ADAPTERS, _EXTENDED_ADAPTERS
+from app.ai.untrusted import UNTRUSTED_RULE, fence_article
 from app.intelligence.correlation import ENTITY_CONFIG
 from app.models.campaign import Campaign
 from app.models.correlation_event import CorrelationEventRecord as CorrelationEvent
@@ -105,8 +106,10 @@ async def _get_entry(
     body = entry.content_text or entry.content_html or ""
     start = max(offset, 0)
     end = start + min(max(max_chars, 1), _ENTRY_WINDOW_CAP)
-    content = body[start:end]
     truncated = end < len(body)
+    # The body is outside text: fenced, so a model reading it through this tool
+    # treats it as data rather than instructions (app.ai.untrusted).
+    content = fence_article(body[start:end], entry_id=entry.id)
     if truncated:
         content += f"\n...[truncated: {len(body) - end} more characters, continue with offset={end}]"
 
@@ -117,6 +120,7 @@ async def _get_entry(
         "author": entry.author,
         "published_at": str(entry.published_at) if entry.published_at else None,
         "content": content,
+        "content_note": UNTRUSTED_RULE,
         "content_length": len(body),
         "content_offset": start,
         "truncated": truncated,

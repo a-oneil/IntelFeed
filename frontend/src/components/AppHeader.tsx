@@ -50,7 +50,7 @@ export function AppHeader({ onShowShortcuts }: AppHeaderProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const loadingBar = useLoadingBar();
 
-  // Desktop: once open, this button only expands/collapses the panel and never closes it (the panel's own "×" is the only full close). Mobile has no collapsed rail, so there it is a plain open/close toggle. Opening it on an article, entity profile or campaign pins the copilot to that page.
+  // Desktop: once open, this button only expands/collapses the panel and never closes it (the panel's own "×" is the only full close). Mobile has no collapsed rail, so there it is a plain open/close toggle. Opening it with no conversation under way pins the copilot to the article, entity profile or campaign on screen; an ongoing conversation is reopened as it was.
   const handleCopilotClick = useOpenCopilotForPage(isMobile);
   const copilotLabel = isMobile
     ? copilotOpen
@@ -80,7 +80,7 @@ export function AppHeader({ onShowShortcuts }: AppHeaderProps) {
         {!isVisitor && (
         <Hint
           title="Copilot"
-          body="Ask about whatever is on screen. Opened on an article, entity or campaign, it starts with that page pinned. It can search your feeds, pivot between entities and draft detection rules."
+          body="Ask about whatever is on screen. A new conversation starts with the article, entity or campaign you are on; in one already under way, use Add this page. It can search your feeds, pivot between entities and draft detection rules."
           aside={<><kbd>{isMac ? "⌘⇧K" : "Ctrl ⇧ K"}</kbd></>}
           align="end"
         >

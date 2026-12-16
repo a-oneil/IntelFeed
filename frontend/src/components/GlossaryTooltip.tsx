@@ -54,9 +54,13 @@ export function GlossaryTooltip({ containerRef, matches, onOpenPanel, onSearchAr
     const spaceBelow = viewportHeight - rect.bottom;
     const showAbove = spaceBelow < 200;
 
+    // The card is centered on x (translateX(-50%)) and up to 380px wide, so keep its center at least half that from each edge, or a term near the side of the reader pushes it off the screen.
+    const half = 190 + 8;
+    const vw = window.innerWidth;
+    const center = rect.left + rect.width / 2;
     setTooltip({
       match,
-      x: rect.left + rect.width / 2,
+      x: vw < half * 2 ? vw / 2 : Math.min(Math.max(center, half), vw - half),
       y: showAbove ? rect.top - 8 : rect.bottom + 8,
     });
   }, []);

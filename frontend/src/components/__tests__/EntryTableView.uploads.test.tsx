@@ -16,6 +16,15 @@ vi.mock("@tanstack/react-virtual", () => ({
   }),
 }));
 
+// Which articles have a public link: the State column marks them. One shared article in these fixtures.
+vi.mock("@/hooks/useEntryShares", () => ({
+  useSharedEntryIds: () => ({ data: ["e-standalone"] }),
+}));
+
+vi.mock("@/hooks/useThreadShares", () => ({
+  useSharedThreadIds: () => ({ data: ["t1"] }),
+}));
+
 import { EntryTableView } from "../EntryTableView";
 
 function entry(overrides: Partial<Entry> = {}): Entry {

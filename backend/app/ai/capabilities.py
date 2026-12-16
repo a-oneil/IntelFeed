@@ -6,9 +6,11 @@ output — worst case the entity merge task reports merges that were never
 applied.
 
 This module is the single source of truth for both sides of that contract.
-It must stay free of app.* imports so ORM models, API routers, and workers
-can all import it without cycles.
+It imports nothing from app.* except the plain-data CLI registry, so ORM
+models, API routers and workers can all import it without cycles.
 """
+
+from app.ai.cli_registry import CLIS
 
 # Tasks that cannot function without tool execution. Tasks whose tools are
 # optional verification aids (e.g. actor_profile_refresh) are deliberately
@@ -20,12 +22,25 @@ TOOL_REQUIRED_TASKS: frozenset[str] = frozenset(
     }
 )
 
-# Provider types whose runtime can execute tool calls against the backend tool
-# registry. The Claude Code CLI is a full agent harness (IntelFeed tools over
-# MCP). The others run an in-process function-calling loop (``stream_agent``
-# with an injected tool executor): Ollama's ``/api/chat``, the Anthropic
-# Messages API, and ``/v1/chat/completions`` for OpenAI-compatible servers.
-TOOL_CAPABLE_PROVIDER_TYPES: frozenset[str] = frozenset({"claude_code", "ollama", "claude", "openai_compatible"})
+# Provider types that run a CLI agent on the AI worker under an account
+# sign-in (app/ai/cli_registry.py). None runs unless the operator lists it in
+# AI_CLI_PROVIDERS; the default is none.
+CLI_PROVIDER_TYPES: frozenset[str] = frozenset(CLIS)
+CLI_PROVIDER_LABELS: dict[str, str] = {t: spec.label for t, spec in CLIS.items()}
+
+# Provider types that can call IntelFeed's tools. Every CLI runs its own tool
+# loop and reaches the tools through the IntelFeed MCP server. For the others
+# IntelFeed runs the loop itself (``stream_agent`` with a tool executor):
+# Ollama's ``/api/chat``, the Anthropic Messages API, and
+# ``/v1/chat/completions`` for OpenAI-compatible servers.
+TOOL_CAPABLE_PROVIDER_TYPES: frozenset[str] = frozenset({"ollama", "claude", "openai_compatible"}) | CLI_PROVIDER_TYPES
+
+
+def enabled_cli_types(value: str | None) -> frozenset[str]:
+    """The CLI provider types an AI_CLI_PROVIDERS value turns on (unknown names ignored)."""
+    names = {part.strip().lower() for part in (value or "").split(",")}
+    return frozenset(names & CLI_PROVIDER_TYPES)
+
 
 # Types whose tool calling a provider row can switch off with
 # ``config.tools_enabled = false``: OpenAI-compatible servers range from OpenAI
@@ -34,11 +49,11 @@ TOOLS_TOGGLEABLE_PROVIDER_TYPES: frozenset[str] = frozenset({"openai_compatible"
 
 
 # Tasks whose job is web research (assignment ``allowed_tools`` names
-# WebSearch). The Claude Code CLI and the Anthropic API run web search on
-# Anthropic's side; the other loops have no search tool, so onboarding never
-# routes these tasks to them (an admin still can, by hand).
+# WebSearch). The Anthropic API, and a CLI whose spec says ``web_search``,
+# search the web on their own side; the other loops have no search tool, so
+# onboarding never routes these tasks to them (an admin still can, by hand).
 WEB_SEARCH_TASKS: frozenset[str] = frozenset({"entity_enrichment_research"})
-WEB_SEARCH_PROVIDER_TYPES: frozenset[str] = frozenset({"claude_code", "claude"})
+WEB_SEARCH_PROVIDER_TYPES: frozenset[str] = frozenset({"claude"}) | {t for t, spec in CLIS.items() if spec.web_search}
 
 
 def task_requires_web_search(task_name: str | None) -> bool:
@@ -90,8 +105,8 @@ USER_PROVIDER_ELIGIBLE_TASKS: frozenset[str] = frozenset(
     }
 )
 
-# Provider types a person may register as their own. claude_code is never
-# one: it runs a single CLI sign-in shared by the whole instance.
+# Provider types a person may register as their own. The CLI types never are:
+# each runs a single CLI sign-in shared by the whole instance.
 PERSONAL_PROVIDER_TYPES: frozenset[str] = frozenset({"claude", "ollama", "openai_compatible"})
 
 # Provider types whose client falls back to the server's own localhost when

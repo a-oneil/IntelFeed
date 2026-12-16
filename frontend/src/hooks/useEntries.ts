@@ -47,6 +47,7 @@ interface EntryFilters {
   feed_id?: string;
   category_id?: string;
   is_read?: boolean;
+  include_stale?: boolean;
   is_starred?: boolean;
   is_bookmarked?: boolean;
   watched?: boolean;

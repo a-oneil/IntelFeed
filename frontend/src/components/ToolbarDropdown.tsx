@@ -36,10 +36,23 @@ export function ToolbarDropdown({ label, icon, children, triggerClassName, title
     const update = () => {
       if (!triggerRef.current) return;
       const rect = triggerRef.current.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      // Measure the panel: right-align below the trigger, left-align if that leaves the window, open upward when there's more room above. Reset unused sides to auto so the CSS fallback doesn't stretch it.
+      const width = panelRef.current?.offsetWidth ?? 0;
+      const height = panelRef.current?.scrollHeight ?? 0;
+      const alignLeft = rect.right - width < 8;
+      const below = vh - rect.bottom - 4 - 8;
+      const above = rect.top - 4 - 8;
+      const up = height > below && above > below;
       setPanelStyle({
         position: "fixed",
-        top: rect.bottom + 4,
-        right: window.innerWidth - rect.right,
+        ...(up ? { top: "auto", bottom: vh - rect.top + 4 } : { top: rect.bottom + 4, bottom: "auto" }),
+        ...(alignLeft
+          ? { left: Math.max(8, Math.min(rect.left, vw - width - 8)), right: "auto" }
+          : { right: Math.max(8, vw - rect.right), left: "auto" }),
+        maxHeight: Math.max(120, up ? above : below),
+        overflowY: "auto",
       });
     };
     update();

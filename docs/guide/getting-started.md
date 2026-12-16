@@ -24,7 +24,7 @@ the Engine and system settings. Running an instance for a team is covered in
 
 The first time you sign in, a tour opens. It starts with a **Welcome** step and
 then has three chapters. You can skip any step. Closing the tour
-(**Close (resumes here)**) saves your place. To come back to it, go to
+(**Close (resume later)**) saves your place. To come back to it, go to
 **Settings → Account → Getting started** and choose **Resume the tour** (back
 to the step you left) or **Replay from the start**.
 
@@ -47,7 +47,7 @@ to the step you left) or **Replay from the start**.
 **Learn the app** (everyone): the reading loop, the Priority sort, entities
 and pivoting, search, the workbench, and rules and intel products.
 
-**Make it yours** (everyone): appearance, keyboard shortcuts, and where to find
+**Make it yours** (everyone): reading settings and query language, appearance, keyboard shortcuts, and where to find
 help.
 
 If someone else already set the instance up, you skip the Set up chapter and

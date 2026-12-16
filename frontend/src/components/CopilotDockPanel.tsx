@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconArrowRight, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowDown, IconArrowRight, IconPlayerStopFilled, IconPlus, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { openLinkedEntryAt } from "@/utils/openEntry";
@@ -16,35 +16,89 @@ import {
 } from "@/hooks/useAI";
 import { useCopilotContext } from "@/hooks/useCopilotContext";
 import { useIsMobile } from "@/hooks/useMediaQuery";
-import { useCopilotAuthStatus, useCopilotConfig } from "@/hooks/useCopilotAuth";
+import { useCliSignInStatus } from "@/hooks/useCliSignIn";
+import { useCopilotConfig } from "@/hooks/useCopilotConfig";
 import { useUIStore } from "@/stores/uiStore";
 import { useAuthStore } from "@/stores/authStore";
-import CopilotReauthModal from "@/components/CopilotReauthModal";
+import CliSignInModal from "@/components/CliSignInModal";
 import api from "@/api/client";
 import { ResizeHandle } from "@/components/ResizeHandle";
-import { ToolTraceChip, type ToolTrace } from "@/components/ToolTraceChip";
+import { CopilotReply, CopilotReplyError } from "@/components/CopilotReply";
+import { isSignInError, plainError, splitReply, tracesFromEvents, type ToolTrace } from "@/utils/copilotWork";
+import { replyChoices } from "@/utils/copilotChoices";
+import { formatRelative } from "@/utils/formatDate";
+import { getEntityLabel } from "@/utils/entityTheme";
 import { ConfirmCard, type ConfirmState } from "@/components/ConfirmCard";
 import { ContextPill } from "@/components/ContextPill";
-import { removedItemKey, withoutContextItems } from "@/utils/copilotContext";
+import { contextItems, itemsMissingFrom, mergePageContext, withoutContextItems } from "@/utils/copilotContext";
 import { SlashCommandMenu } from "@/components/SlashCommandMenu";
+import { MentionMenu, type MentionOption } from "@/components/MentionMenu";
+import { activeMention, insertMention, mentionsInText, type PickedMention } from "@/utils/copilotMentions";
+import { useEntitySearch } from "@/hooks/useCorrelation";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { getSearchResultName } from "@/components/search/EntityResults";
 import {
   filterCopilotCommands,
   type CopilotCommand,
 } from "@/components/copilotCommands";
 import type { CopilotAnsweredBy, CopilotContext } from "@/hooks/useAI";
+import type { AIConversation, AIConversationSummary } from "@/api/types";
 import { fallbackFixLabel, fallbackMessage } from "@/utils/aiProvenance";
 import { formatUsd } from "@/utils/format";
 import styles from "./CopilotDockPanel.module.css";
-import { Chip, RailToggle } from "@/components/primitives";
-
-import { Hint } from "@/components/primitives";
-/** An assistant turn can interleave tool-trace chips with streamed text. */
+import { Chip, Hint, RailToggle } from "@/components/primitives";
+/** An assistant turn: its streamed text, the tool calls it made, and how it ended. */
 interface CopilotMessage extends AskAgentMessage {
   traces?: ToolTrace[];
+  /** When the reply started (ms since epoch), for the live clock. */
+  startedAt?: number;
+  /** How long a finished reply ran. */
+  ms?: number;
+  /** The analyst stopped it. */
+  stopped?: boolean;
+  /** The provider's error, when the reply failed (possibly after part of the answer). */
+  error?: string;
+  /** On a question: the records it picked with @, so Send again asks about the same ones. */
+  mentions?: PickedMention[];
   /** Writes proposed in this turn, each awaiting the user's confirmation. */
   confirms?: CopilotConfirmRequest[];
   /** Which provider answered this turn, whose key, and what it cost. */
   answeredBy?: CopilotAnsweredBy;
+}
+
+/** The context a saved thread was asked in, so reopening it from History pins the same thing again. */
+function contextOfConversation(conv: Pick<AIConversation, "scope_type" | "scope_id" | "entry_ids">): CopilotContext | null {
+  if (conv.scope_type === "entry" && conv.scope_id) return { entry_id: conv.scope_id };
+  if (conv.scope_type === "multi_entry" && conv.entry_ids?.length) return { entry_ids: conv.entry_ids };
+  if (conv.scope_type === "entity" && conv.scope_id?.includes(":")) {
+    const [entity_type, entity_id] = conv.scope_id.split(":", 2);
+    return { entity_type, entity_id };
+  }
+  return null;
+}
+
+/** What a History row was asked about: "Article", "Threat Actor", or nothing for a general thread. */
+function scopeLabel(conv: AIConversationSummary): string {
+  if (conv.scope_type === "entry") return "Article";
+  if (conv.scope_type === "multi_entry") return "Articles";
+  if (conv.scope_type === "entity" && conv.scope_id?.includes(":")) return getEntityLabel(conv.scope_id.split(":")[0]);
+  return "";
+}
+
+/** A saved message as the dock draws it: steps, timing and errors come back from `meta`. */
+function messageFromSaved(m: AIConversation["messages"][number]): CopilotMessage {
+  if (m.role !== "assistant") return { role: m.role, content: m.content };
+  const meta = (m.meta ?? {}) as Record<string, unknown>;
+  const error = typeof meta.error === "string" ? meta.error : undefined;
+  return {
+    role: "assistant",
+    // A reply that failed before any text was saved as "(error: …)"; the error box says it instead.
+    content: error && m.content.startsWith("(error:") ? "" : m.content,
+    traces: tracesFromEvents(meta.tool_events),
+    ms: typeof meta.ms === "number" ? meta.ms : undefined,
+    stopped: meta.stopped === true,
+    error,
+  };
 }
 
 const SUGGESTED_PROMPTS = [
@@ -105,6 +159,15 @@ export function CopilotDockPanel() {
     [navigate, pathname, isMobile, closeCopilot],
   );
 
+  const renderMarkdown = useCallback(
+    (text: string) => (
+      <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+        {text}
+      </Markdown>
+    ),
+    [markdownComponents],
+  );
+
   const [contextDismissed, setContextDismissed] = useState(false);
   // A context pinned by a seed ("Ask Copilot" buttons). When set, it overrides the route-derived ambient context for the whole seeded thread until the user starts a new thread or dismisses the context pill.
   const [lockedContext, setLockedContext] = useState<CopilotContext | null>(
@@ -116,22 +179,74 @@ export function CopilotDockPanel() {
   const [removedContext, setRemovedContext] = useState<ReadonlySet<string>>(() => new Set());
   // Effective context: the locked (seeded) context wins; otherwise the ambient route context, minus removed items. Null once the user dismisses it for this thread.
   const baseContext = lockedContext ?? ambientContext;
-  const context = useMemo(
-    () => (contextDismissed ? null : withoutContextItems(baseContext, removedContext)),
-    [contextDismissed, baseContext, removedContext],
-  );
+  const context = useMemo(() => {
+    if (contextDismissed) return null;
+    const items = withoutContextItems(baseContext, removedContext);
+    // The items stay pinned; where the user is right now is always current.
+    if (ambientContext?.route && items && items.route !== ambientContext.route) return { ...items, route: ambientContext.route };
+    return items;
+  }, [contextDismissed, baseContext, removedContext, ambientContext?.route]);
 
-  // Copilot Claude sign-in health: shows an inline re-auth banner when the OAuth session has expired (admin-only, since only admins can re-auth). Only checked when copilot runs on the Claude Code CLI; other providers (e.g. Ollama) have no OAuth session, so the status check and banner are skipped for them.
+  // "Add this page": offered when what the user has open (the page and its side panel) has an item the effective context doesn't hold, e.g. after Ignore, after removing it, or in a thread pinned to another page.
+  const pageAddsSomething = useMemo(() => itemsMissingFrom(context, ambientContext).length > 0, [ambientContext, context]);
+  const addPageToContext = useCallback(() => {
+    if (!ambientContext) return;
+    if (contextDismissed) {
+      // After Ignore, start over from just this page.
+      setContextDismissed(false);
+      setRemovedContext(new Set());
+      setLockedContext(null);
+      setLockedLabel(undefined);
+      return;
+    }
+    // Bring back anything of this page the user removed earlier in the thread.
+    setRemovedContext((prev) => {
+      const next = new Set(prev);
+      for (const item of contextItems(ambientContext)) next.delete(item.key);
+      return next;
+    });
+    // A pinned thread keeps what it was asked about and gains this page's items: it adds, it doesn't swap.
+    if (lockedContext) {
+      setLockedContext(mergePageContext(lockedContext, ambientContext));
+      // The seed's label named the pinned item only; the pill looks names up itself.
+      setLockedLabel(undefined);
+    }
+  }, [ambientContext, contextDismissed, lockedContext]);
+
+  // CLI sign-in: when the copilot's provider is a CLI that isn't signed in, admins (the only ones who can sign in) see a banner. Providers with a key have no sign-in to check.
   const isAdmin = useAuthStore((s) => s.user?.role === "admin");
   const { data: copilotConfig } = useCopilotConfig();
-  const usesClaudeCode = copilotConfig?.provider_type === "claude_code";
-  const { data: authStatus, refetch: refetchAuthStatus } = useCopilotAuthStatus({
-    enabled: isAdmin && usesClaudeCode,
+  const copilotCli = copilotConfig?.runs_cli ? copilotConfig.provider_type : null;
+  const usesCli = copilotCli !== null;
+  const { data: authStatus, refetch: refetchAuthStatus } = useCliSignInStatus({
+    enabled: isAdmin && usesCli,
+    cli: copilotCli ?? "",
   });
-  const needsReauth = isAdmin && usesClaudeCode && authStatus?.valid === false;
-  const [reauthOpen, setReauthOpen] = useState(false);
+  const needsReauth = isAdmin && usesCli && authStatus?.state === "known" && authStatus.valid === false;
+  const [signInOpen, setSignInOpen] = useState(false);
 
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
+
+  // The context is pinned, never swapped by navigation: it is captured from the page when the copilot opens (or a new or context-less thread starts), and changing pages afterwards only offers "Add this page". An empty capture is `{}`, so a page opened later isn't picked up on its own either.
+  const wasOpenRef = useRef(false);
+  // The last context captured automatically. A seed, a resumed thread or the user's own edits (Add, remove, Ignore) replace it with something else, and those are never overwritten.
+  const autoPinRef = useRef<CopilotContext | null>(null);
+  useEffect(() => {
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!open) return;
+    const capture = () => {
+      const pin = ambientContext ?? {};
+      autoPinRef.current = pin;
+      setLockedContext(pin);
+    };
+    if (lockedContext === null) {
+      capture();
+      return;
+    }
+    // Reopened on another page before asking anything, with the context untouched since it was captured: there is nothing to keep, so start from this page.
+    if (justOpened && messages.length === 0 && lockedContext === autoPinRef.current && removedContext.size === 0 && !contextDismissed) capture();
+  }, [open, lockedContext, ambientContext, messages.length, removedContext, contextDismissed]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -139,12 +254,29 @@ export function CopilotDockPanel() {
   const [confirmStates, setConfirmStates] = useState<
     Record<string, ConfirmState>
   >({});
+  // @ menu: the "@query" being typed at the cursor, and the records picked so far for the next question.
+  const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
+  // The @ the analyst closed (Esc, or a search that found nothing): it stays closed while they keep typing after it.
+  const closedMentionAt = useRef<number | null>(null);
+  const closeMention = useCallback((start: number) => {
+    closedMentionAt.current = start;
+    setMention(null);
+  }, []);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const pickedRef = useRef<PickedMention[]>([]);
   // Slash-command menu: open only while the input is a leading-"/" query.
   const [slashOpen, setSlashOpen] = useState(false);
   const [slashIndex, setSlashIndex] = useState(0);
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  // Follow new output only while the analyst is at the bottom of the thread; scrolling up to read stops it.
+  const followRef = useRef(true);
+  const [following, setFollowing] = useState(true);
+  // Set by Stop, so the turn's end is recorded as stopped rather than finished.
+  const stoppedRef = useRef(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inputAreaRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   // Mirrors `streaming` so the re-entrancy guard reads live state even when called from an effect whose closure predates the latest setStreaming.
   const streamingRef = useRef(false);
@@ -153,10 +285,8 @@ export function CopilotDockPanel() {
   const deleteConversation = useDeleteConversation();
   const queryClient = useQueryClient();
 
-  const { data: conversationsPage } = useConversations(
-    { scope_type: "global" },
-    open,
-  );
+  // Every thread, whatever it was asked about: one asked from an article is scoped to it, and still belongs in History.
+  const { data: conversationsPage } = useConversations({}, open);
   const conversations = conversationsPage?.items ?? [];
 
   useEffect(() => {
@@ -166,8 +296,24 @@ export function CopilotDockPanel() {
   }, [open, collapsed]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = messagesRef.current;
+    if (el && followRef.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
+
+  const handleMessagesScroll = useCallback(() => {
+    const el = messagesRef.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    followRef.current = atBottom;
+    setFollowing(atBottom);
+  }, []);
+
+  const jumpToLatest = useCallback(() => {
+    const el = messagesRef.current;
+    followRef.current = true;
+    setFollowing(true);
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, []);
 
   useEffect(() => {
     // Cancel any in-flight stream on unmount.
@@ -175,22 +321,34 @@ export function CopilotDockPanel() {
   }, []);
 
   const submitQuestion = useCallback(
-    async (raw: string, contextOverride?: CopilotContext | null) => {
+    async (raw: string, contextOverride?: CopilotContext | null, mentionsOverride?: PickedMention[]) => {
       const question = raw.trim();
       if (!question || streamingRef.current) return;
       streamingRef.current = true;
+      // Records picked with @ that are still named in the question. They ride along with this question only, and don't become the thread's context.
+      const picked = mentionsOverride ?? mentionsInText(pickedRef.current, question);
+      pickedRef.current = [];
+      setMention(null);
       // A seeded auto-submit passes its context explicitly to avoid racing the still-committing `lockedContext` state; otherwise use effective context.
       const effectiveContext =
         contextOverride !== undefined ? contextOverride : context;
 
-      const userMsg: CopilotMessage = { role: "user", content: question };
+      const userMsg: CopilotMessage = { role: "user", content: question, mentions: picked.length ? picked : undefined };
+      const sentContext: CopilotContext | null = picked.length
+        ? { ...(effectiveContext ?? {}), mentions: picked.map(({ type, id }) => ({ type, id })) }
+        : effectiveContext;
+      const startedAt = Date.now();
       setMessages((prev) => [
         ...prev,
         userMsg,
-        { role: "assistant", content: "", traces: [] },
+        { role: "assistant", content: "", traces: [], startedAt },
       ]);
       setInput("");
       setStreaming(true);
+      stoppedRef.current = false;
+      // Sending a question means the analyst wants to see the reply.
+      followRef.current = true;
+      setFollowing(true);
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -214,7 +372,8 @@ export function CopilotDockPanel() {
         {
           question,
           conversationId,
-          context: effectiveContext,
+          context: sentContext,
+          onConversation: (id) => setConversationId(id),
           onChunk: (text) => {
             assistantText += text;
             updateAssistant((m) => ({ ...m, content: assistantText }));
@@ -248,12 +407,7 @@ export function CopilotDockPanel() {
           },
           onError: (message) => {
             errored = true;
-            updateAssistant((m) => ({
-              ...m,
-              content: assistantText
-                ? `${assistantText}\n\n_Error: ${message}_`
-                : `Error: ${message}`,
-            }));
+            updateAssistant((m) => ({ ...m, error: plainError(message) }));
           },
           onDone: (newConversationId, answeredBy) => {
             // Adopt the backend-authoritative conversation id.
@@ -264,21 +418,59 @@ export function CopilotDockPanel() {
         controller.signal,
       );
 
-      setStreaming(false);
-      abortRef.current = null;
-
-      // Backend is authoritative for persistence: it appends both turns and owns the conversation id (adopted above via `onDone`). Here we only refresh the History list so the new or updated thread shows up.
-      if (!errored && assistantText.trim()) {
-        queryClient.invalidateQueries({ queryKey: ["ai-conversations"] });
+      // Only this turn's own abort counts as Stop: New, History and a seed also abort, but they replace the thread.
+      const stopped = stoppedRef.current && abortRef.current === controller;
+      if (abortRef.current === controller) {
+        updateAssistant((m) => ({
+          ...m,
+          ms: Date.now() - startedAt,
+          stopped,
+          // Steps still running when the reply ended never finished.
+          traces: (m.traces ?? []).map((t) => (t.status === "pending" ? { ...t, status: "error" as const } : t)),
+        }));
+        setStreaming(false);
+        abortRef.current = null;
       }
+      stoppedRef.current = false;
 
-      // A failed or empty turn is often an expired Claude sign-in — re-check the auth status so the re-auth banner appears right when it's relevant. Only meaningful on the Claude Code CLI provider.
-      if (isAdmin && usesClaudeCode && (errored || !assistantText.trim())) {
+      // The backend saves every turn, including a stopped or failed one, and owns the conversation id (adopted above). Refresh History so the thread shows up.
+      queryClient.invalidateQueries({ queryKey: ["ai-conversations"] });
+
+      // A failed or empty turn is often a lapsed CLI sign-in — re-check the status so the sign-in banner appears right when it's relevant. Only meaningful on a CLI provider.
+      if (isAdmin && usesCli && (errored || !assistantText.trim())) {
         refetchAuthStatus();
       }
     },
-    [conversationId, context, queryClient, setConversationId, isAdmin, usesClaudeCode, refetchAuthStatus],
+    [conversationId, context, queryClient, setConversationId, isAdmin, usesCli, refetchAuthStatus],
   );
+
+  // Leaves the turn in flight, if any, without recording it as stopped: the thread it belongs to is being replaced (New, History, a seed).
+  const dropTurn = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    streamingRef.current = false;
+    setStreaming(false);
+  }, []);
+
+  const stopTurn = useCallback(() => {
+    if (!streamingRef.current) return;
+    stoppedRef.current = true;
+    abortRef.current?.abort();
+  }, []);
+
+  // Esc stops a running reply. The input is disabled while one runs, so focus is usually on the page itself; Esc meant for anything else (a menu, a dialog, a field elsewhere) is left alone.
+  useEffect(() => {
+    if (!streaming) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && !dockRef.current?.contains(active)) return;
+      e.preventDefault();
+      stopTurn();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [streaming, stopTurn]);
 
   // Consume a seed from external "Ask Copilot" buttons. Keyed on the nonce so a repeat seed with the same shape still fires; guarded against the initial 0.
   const lastSeedNonce = useRef(0);
@@ -291,10 +483,7 @@ export function CopilotDockPanel() {
     if (!seed) return;
 
     // Abort any in-flight stream so the seeded turn isn't dropped by the re-entrancy guard in submitQuestion, and reset the local thread view.
-    abortRef.current?.abort();
-    abortRef.current = null;
-    streamingRef.current = false;
-    setStreaming(false);
+    dropTurn();
     // The store already cleared activeConversationId for a fresh thread.
     setMessages([]);
     setConfirmStates({});
@@ -412,6 +601,60 @@ export function CopilotDockPanel() {
       : [];
   const slashMenuVisible = slashMatches.length > 0;
 
+  // The @ menu: the article being read (when there is one), then entities whose name or alias matches.
+  const mentionQuery = useDebouncedValue(mention?.query.trim() ?? "", 200);
+  const { data: mentionSearch, isFetching: mentionSearching } = useEntitySearch(mention ? mentionQuery : "", 8);
+  const mentionOptions = useMemo<MentionOption[]>(() => {
+    if (!mention) return [];
+    const out: MentionOption[] = [];
+    const q = mention.query.trim().toLowerCase();
+    const readingId = ambientContext?.entry_id;
+    if (readingId && "this article".startsWith(q)) {
+      out.push({ type: "entry", id: readingId, name: "this article", typeLabel: "Article", hint: "The article you're reading" });
+    }
+    if (q && mentionQuery) {
+      for (const r of mentionSearch?.results ?? []) {
+        out.push({ type: r.type, id: r.id, name: getSearchResultName(r), typeLabel: getEntityLabel(r.type) });
+      }
+    }
+    return out;
+  }, [mention, mentionQuery, mentionSearch, ambientContext?.entry_id]);
+  const mentionStatus = !mention
+    ? null
+    : !mention.query.trim()
+      ? "Type a name: an actor, malware, CVE, technique, vendor…"
+      : mentionSearching || mentionQuery !== mention.query.trim()
+        ? "Searching…"
+        : `Nothing matches "${mention.query.trim()}"`;
+  // A search with a space in it that finds nothing means the analyst typed a name without picking it and kept writing.
+  const mentionGaveUp =
+    !!mention &&
+    /\s/.test(mention.query.trim()) &&
+    mentionQuery === mention.query.trim() &&
+    !mentionSearching &&
+    mentionOptions.length === 0;
+  useEffect(() => {
+    if (mentionGaveUp && mention) closeMention(mention.start);
+  }, [mentionGaveUp, mention, closeMention]);
+  const mentionMenuVisible = !!mention && !mentionGaveUp && !inputGated && !slashMenuVisible;
+
+  const selectMention = useCallback(
+    (option: MentionOption) => {
+      if (!mention) return;
+      const caret = mention.start + 1 + mention.query.length;
+      const next = insertMention(input, mention.start, caret, option.name);
+      pickedRef.current = [...pickedRef.current, { type: option.type, id: option.id, name: option.name }];
+      setInput(next.text);
+      setMention(null);
+      setMentionIndex(0);
+      requestAnimationFrame(() => {
+        inputRef.current?.focus();
+        inputRef.current?.setSelectionRange(next.caret, next.caret);
+      });
+    },
+    [mention, input],
+  );
+
   const selectCommand = useCallback((command: CopilotCommand) => {
     // Fill the input with the template so the user can tweak before sending — never auto-send.
     setInput(command.prompt);
@@ -423,6 +666,12 @@ export function CopilotDockPanel() {
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const value = e.target.value;
     setInput(value);
+    const names = pickedRef.current.map((m) => m.name);
+    const open = activeMention(value, e.target.selectionStart ?? value.length, names);
+    const found = open && open.start !== closedMentionAt.current ? open : null;
+    if (open?.start !== closedMentionAt.current) closedMentionAt.current = null;
+    setMention(found);
+    if (found?.query !== mention?.query) setMentionIndex(0);
     // Open on a leading "/" (single line); close as soon as it stops being one.
     if (value.startsWith("/") && !value.includes("\n")) {
       setSlashOpen(true);
@@ -433,6 +682,30 @@ export function CopilotDockPanel() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // While the @ menu has rows, arrows/Enter/Tab/Esc drive it instead of the textarea/submit.
+    if (mentionMenuVisible && (mentionOptions.length > 0 || e.key === "Escape")) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setMentionIndex((i) => (i + 1) % mentionOptions.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setMentionIndex((i) => (i - 1 + mentionOptions.length) % mentionOptions.length);
+        return;
+      }
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+        e.preventDefault();
+        const chosen = mentionOptions[mentionIndex] ?? mentionOptions[0];
+        if (chosen) selectMention(chosen);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (mention) closeMention(mention.start);
+        return;
+      }
+    }
     // While the slash menu is showing, arrows/Enter/Esc drive it instead of the textarea/submit.
     if (slashMenuVisible) {
       if (e.key === "ArrowDown") {
@@ -481,42 +754,45 @@ export function CopilotDockPanel() {
   }, []);
 
   const startNewThread = useCallback(() => {
-    abortRef.current?.abort();
+    dropTurn();
     setConversationId(null);
     setMessages([]);
     setConfirmStates({});
     setShowHistory(false);
     setInput("");
     setSlashOpen(false);
+    setMention(null);
+    pickedRef.current = [];
     setContextDismissed(false);
     setRemovedContext(new Set());
     setLockedContext(null);
     setLockedLabel(undefined);
     useUIStore.getState().setCopilotPinnedKey(null);
     inputRef.current?.focus();
-  }, [setConversationId]);
+  }, [setConversationId, dropTurn]);
 
   const resumeConversation = useCallback(
     async (id: string) => {
-      abortRef.current?.abort();
+      dropTurn();
       setShowHistory(false);
       try {
-        const { data } = await api.get<{ messages: AskAgentMessage[] }>(
-          `/ai/conversations/${id}`,
-        );
-        setMessages(
-          data.messages.map((m) => ({ role: m.role, content: m.content })),
-        );
+        const { data } = await api.get<AIConversation>(`/ai/conversations/${id}`);
+        setMessages(data.messages.map(messageFromSaved));
         setConfirmStates({});
         setConversationId(id);
-        setLockedContext(null);
+        // Pin what the thread was asked about, so a follow-up goes out with the same context rather than whatever page is open now.
+        setLockedContext(contextOfConversation(data));
         setLockedLabel(undefined);
+        setContextDismissed(false);
+        setRemovedContext(new Set());
         useUIStore.getState().setCopilotPinnedKey(null);
+        followRef.current = true;
+        setFollowing(true);
       } catch {
         toast.error("Failed to load conversation");
       }
     },
-    [setConversationId],
+    [setConversationId, dropTurn],
   );
 
   const handleDelete = useCallback(
@@ -551,7 +827,7 @@ export function CopilotDockPanel() {
       )}
 
       {(!collapsed || isMobile) && (
-        <div className={styles.dock} style={isMobile ? undefined : { width }}>
+        <div className={styles.dock} style={isMobile ? undefined : { width }} ref={dockRef}>
           <ResizeHandle
             className={styles.resize}
             // Panel is docked right: dragging left (negative delta) widens it.
@@ -612,7 +888,6 @@ export function CopilotDockPanel() {
               <Hint title="Close"><button
                 className={styles.iconBtn}
                 onClick={closeCopilot}
-
                 aria-label="Close copilot"
               >
                 <IconX size={14} stroke={1.75} aria-hidden />
@@ -621,9 +896,9 @@ export function CopilotDockPanel() {
           </div>
 
           {copilotConfig?.refused && (
-            <div className={styles.reauthBanner}>
-              <span className={styles.reauthText}>{copilotConfig.refused.message}</span>
-              <Link className={styles.reauthBtn} to="/settings?section=myai">
+            <div className={styles.banner}>
+              <span className={styles.bannerText}>{copilotConfig.refused.message}</span>
+              <Link className={styles.bannerBtn} to="/settings?section=myai">
                 {fallbackFixLabel(copilotConfig.refused.reason)}
               </Link>
             </div>
@@ -633,21 +908,25 @@ export function CopilotDockPanel() {
           )}
 
           {needsReauth && (
-            <div className={styles.reauthBanner}>
-              <span className={styles.reauthText}>
-                <IconAlertTriangle size={14} stroke={1.75} aria-hidden /> Copilot sign-in expired. Responses will fail until you re-authenticate.
+            <div className={styles.banner}>
+              <span className={styles.bannerText}>
+                <IconAlertTriangle size={14} stroke={1.75} aria-hidden /> The copilot's provider,{" "}
+                {copilotConfig?.provider_name}, isn't signed in. Replies will fail until you sign in.
               </span>
-              <button className={styles.reauthBtn} onClick={() => setReauthOpen(true)}>
-                Re-authenticate
+              <button className={styles.bannerBtn} onClick={() => setSignInOpen(true)}>
+                Sign in
               </button>
             </div>
           )}
 
-          <CopilotReauthModal
-            open={reauthOpen}
-            onClose={() => setReauthOpen(false)}
-            onSuccess={() => refetchAuthStatus()}
-          />
+          {copilotCli && signInOpen && (
+            <CliSignInModal
+              open={signInOpen}
+              onClose={() => setSignInOpen(false)}
+              onSuccess={() => refetchAuthStatus()}
+              cli={copilotCli}
+            />
+          )}
 
           {showHistory && (
             <div className={styles.historyDropdown}>
@@ -664,14 +943,14 @@ export function CopilotDockPanel() {
                       {c.title || "Untitled"}
                     </span>
                     <span className={styles.historyRowMeta}>
-                      {c.message_count} msgs
+                      {[scopeLabel(c), formatRelative(c.updated_at)].filter(Boolean).join(" · ")}
                     </span>
                     <Hint title="Delete conversation"><button
                       className={styles.historyDeleteBtn}
                       onClick={(e) => handleDelete(c.id, e)}
                       aria-label="Delete conversation"
                     >
-                      <IconX size={14} stroke={1.75} aria-hidden />
+                      <IconTrash size={14} stroke={1.75} aria-hidden />
                     </button></Hint>
                   </div>
                 ))
@@ -679,28 +958,27 @@ export function CopilotDockPanel() {
             </div>
           )}
 
-          {context && (
+          {(context || pageAddsSomething) && (
             <ContextPill
-              context={context}
+              context={context ?? {}}
               // The seed label only describes the locked context; when the effective context is the route-derived ambient one, omit it so the pill falls back to the id/type.
               labels={
                 lockedLabel && baseContext === lockedContext
                   ? {
-                      entity: context.entity_id ? lockedLabel : undefined,
-                      entry: context.entry_id ? lockedLabel : undefined,
-                      campaign: context.campaign_id ? lockedLabel : undefined,
+                      entity: context?.entity_id ? lockedLabel : undefined,
+                      entry: context?.entry_id ? lockedLabel : undefined,
+                      campaign: context?.campaign_id ? lockedLabel : undefined,
                     }
                   : undefined
               }
-              onRemove={(key) => {
-                const item = removedItemKey(context, key);
-                if (item) setRemovedContext((prev) => new Set(prev).add(item));
-              }}
+              onRemove={(itemKey) => setRemovedContext((prev) => new Set(prev).add(itemKey))}
               onDismiss={() => setContextDismissed(true)}
+              onAddPage={pageAddsSomething ? addPageToContext : undefined}
             />
           )}
 
-          <div className={styles.messages}>
+          <div className={styles.messagesWrap}>
+          <div className={styles.messages} ref={messagesRef} onScroll={handleMessagesScroll}>
             {messages.length === 0 && (
               <div className={styles.empty}>
                 <div className={styles.emptyHint}>
@@ -721,12 +999,10 @@ export function CopilotDockPanel() {
             )}
             {messages.map((msg, i) => {
               const isLast = i === messages.length - 1;
-              const isEmptyStreaming =
-                isLast &&
-                streaming &&
-                msg.role === "assistant" &&
-                !msg.content &&
-                (msg.traces?.length ?? 0) === 0;
+              const live = isLast && streaming && msg.role === "assistant";
+              // "Send again" re-asks the question this failed reply answered, once nothing else is running.
+              const question = msg.role === "assistant" && isLast ? messages[i - 1] : undefined;
+              const canRetry = !streaming && !hasUnresolvedConfirm && question?.role === "user";
               return (
                 <div
                   key={i}
@@ -735,22 +1011,42 @@ export function CopilotDockPanel() {
                   <div className={styles.messageRole}>
                     {msg.role === "user" ? "You" : "IntelFeed"}
                   </div>
-                  {msg.traces && msg.traces.length > 0 && (
-                    <div className={styles.traces}>
-                      {msg.traces.map((t) => (
-                        <ToolTraceChip key={t.id} trace={t} />
-                      ))}
-                    </div>
-                  )}
                   <div className={styles.messageContent} data-untrusted-content={msg.role === "assistant" ? "" : undefined}>
-                    {isEmptyStreaming ? (
-                      <span className={styles.thinking}>Thinking...</span>
-                    ) : msg.role === "assistant" ? (
-                      <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{msg.content}</Markdown>
+                    {msg.role === "assistant" ? (
+                      <CopilotReply
+                        content={msg.content}
+                        traces={msg.traces ?? []}
+                        live={live}
+                        startedAt={msg.startedAt}
+                        ms={msg.ms}
+                        stopped={msg.stopped}
+                        proposed={msg.confirms?.length ?? 0}
+                        renderMarkdown={renderMarkdown}
+                        onStop={live ? stopTurn : undefined}
+                      />
                     ) : (
                       msg.content
                     )}
                   </div>
+                  {msg.role === "assistant" && msg.error && !live && (
+                    <CopilotReplyError
+                      message={msg.error}
+                      onRetry={canRetry ? () => submitQuestion(question.content, undefined, question.mentions ?? []) : undefined}
+                      onSignIn={isAdmin && usesCli && isSignInError(msg.error) ? () => setSignInOpen(true) : undefined}
+                    />
+                  )}
+                  {msg.role === "assistant" && isLast && !streaming && !msg.error && !msg.stopped && !hasUnresolvedConfirm && (
+                    <ReplyChoices
+                      answer={splitReply(msg.content, msg.traces ?? []).answer}
+                      onPick={(choice) => {
+                        if (input.trim()) {
+                          toast("Send or clear the message you're writing first.");
+                          return;
+                        }
+                        submitQuestion(choice);
+                      }}
+                    />
+                  )}
                   {msg.role === "assistant" && msg.answeredBy && (
                     <div className={styles.messageFoot}>
                       {msg.answeredBy.model ?? msg.answeredBy.provider_name}
@@ -773,12 +1069,28 @@ export function CopilotDockPanel() {
                 </div>
               );
             })}
-            <div ref={messagesEndRef} />
+          </div>
+          {!following && messages.length > 0 && (
+            <button type="button" className={styles.jumpBtn} onClick={jumpToLatest}>
+              <IconArrowDown size={14} stroke={1.75} aria-hidden /> Jump to latest
+            </button>
+          )}
           </div>
 
-          <div className={styles.inputArea}>
+          <div className={styles.inputArea} ref={inputAreaRef}>
+            {mentionMenuVisible && (
+              <MentionMenu
+                anchorRef={inputAreaRef}
+                options={mentionOptions}
+                activeIndex={mentionIndex}
+                status={mentionOptions.length === 0 ? mentionStatus : null}
+                onSelect={selectMention}
+                onHover={setMentionIndex}
+              />
+            )}
             {slashMenuVisible && (
               <SlashCommandMenu
+                anchorRef={inputAreaRef}
                 commands={slashMatches}
                 activeIndex={slashIndex}
                 onSelect={selectCommand}
@@ -794,22 +1106,47 @@ export function CopilotDockPanel() {
               placeholder={
                 hasUnresolvedConfirm
                   ? "Resolve the pending action above to continue…"
-                  : "Ask a question… (type / for commands)"
+                  : "Ask a question… (/ for commands, @ to name a record)"
               }
               rows={1}
               disabled={streaming || hasUnresolvedConfirm}
             />
-            <Hint title="Send"><button
-              className={styles.sendBtn}
-              onClick={() => submitQuestion(input)}
-              disabled={!input.trim() || streaming || hasUnresolvedConfirm}
-              aria-label="Send"
-            >
-              <IconArrowRight size={14} stroke={1.75} aria-hidden />
-            </button></Hint>
+            {streaming ? (
+              <Hint title="Stop" aside={<kbd>Esc</kbd>}><button
+                className={`${styles.sendBtn} ${styles.stopBtn}`}
+                onClick={stopTurn}
+                aria-label="Stop"
+              >
+                <IconPlayerStopFilled size={14} stroke={1.75} aria-hidden />
+              </button></Hint>
+            ) : (
+              <Hint title="Send"><button
+                className={styles.sendBtn}
+                onClick={() => submitQuestion(input)}
+                disabled={!input.trim() || hasUnresolvedConfirm}
+                aria-label="Send"
+              >
+                <IconArrowRight size={14} stroke={1.75} aria-hidden />
+              </button></Hint>
+            )}
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The options a reply ended on, as buttons: one click sends that option as the next question. */
+function ReplyChoices({ answer, onPick }: { answer: string; onPick: (choice: string) => void }) {
+  const choices = useMemo(() => replyChoices(answer), [answer]);
+  if (!choices.length) return null;
+  return (
+    <div className={styles.choices} role="group" aria-label="Answers to this reply's question">
+      {choices.map((choice) => (
+        <button key={choice} type="button" className={styles.choiceBtn} onClick={() => onPick(choice)}>
+          {choice}
+        </button>
+      ))}
     </div>
   );
 }

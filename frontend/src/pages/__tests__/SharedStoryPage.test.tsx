@@ -84,7 +84,7 @@ const ARTICLE = {
 function notFound() {
   return new AxiosError("Not found", "ERR_BAD_REQUEST", undefined, undefined, {
     status: 404,
-    statusText: "Not Found",
+    statusText: "Not found",
     data: {},
     headers: {},
     config: { headers: new AxiosHeaders() },
@@ -146,6 +146,6 @@ describe("SharedStoryPage", () => {
   it("says when an article is not in the story", async () => {
     vi.spyOn(publicApi, "get").mockRejectedValue(notFound());
     renderAt("/shared/story/tok/a/elsewhere");
-    expect(await screen.findByText("Not Found")).toBeInTheDocument();
+    expect(await screen.findByText("Not found")).toBeInTheDocument();
   });
 });

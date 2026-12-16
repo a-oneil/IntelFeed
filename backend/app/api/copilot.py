@@ -7,10 +7,11 @@ tool-call trace to the UI.
 
 Every provider gets the registry under the asking user's permissions, through
 one gate (app.tools.gate): reads run, writes are staged and run only when the
-user clicks Confirm (``/confirm``). On the Claude CLI the tools come from the
-IntelFeed MCP server holding a ``propose`` agent token for this conversation;
-on the Anthropic API, OpenAI-compatible servers and Ollama, from an in-process
-loop whose executor is the gate itself.
+user clicks Confirm (``/confirm``). A CLI provider (Claude Code, agy) runs its
+own tool loop and gets the tools from the IntelFeed MCP server, holding a
+``propose`` agent token for this conversation. For the Anthropic API,
+OpenAI-compatible servers and Ollama, IntelFeed runs the loop and the gate is
+its executor.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from decimal import Decimal
 
 import anyio
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,7 +32,6 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app import entity_types
 from app.ai.query_language import preferred_query_language, with_query_language
-from app.config import settings
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
 from app.core.utils import now_iso
@@ -87,6 +87,27 @@ def _copilot_tool_plan(role: str, config: dict, *, read_only: bool = False) -> t
     return [d for d in reachable if d["name"] in direct] + meta_tool_definitions(), reachable
 
 
+# Most extra entities / campaigns one copilot request can carry.
+_CONTEXT_EXTRA_MAX = 8
+
+
+class CopilotEntityRef(BaseModel):
+    entity_type: str
+    entity_id: uuid.UUID
+
+
+class CopilotMention(BaseModel):
+    """A record the analyst picked with @ in the question: an entity, or an article (``type="entry"``)."""
+
+    type: str
+    id: uuid.UUID
+
+
+# Most @-mentions one question can carry; each mentioned article brings at most this much text.
+_MAX_MENTIONS = 10
+_MENTION_ARTICLE_MAX_CHARS = 4_000
+
+
 class CopilotContext(BaseModel):
     entry_id: uuid.UUID | None = None
     # Multi-article pinning (the bulk-selection "Ask Copilot"). Mutually
@@ -95,6 +116,11 @@ class CopilotContext(BaseModel):
     entity_type: str | None = None
     entity_id: uuid.UUID | None = None
     campaign_id: uuid.UUID | None = None
+    # More entities and campaigns the analyst added from other pages ("Add this
+    # page" in the copilot, or a profile open in the side panel). The single
+    # fields above hold the first one.
+    extra_entities: list[CopilotEntityRef] | None = Field(default=None, max_length=_CONTEXT_EXTRA_MAX)
+    extra_campaign_ids: list[uuid.UUID] | None = Field(default=None, max_length=_CONTEXT_EXTRA_MAX)
     search_query: str | None = None
     route: str | None = None
     # Slug of the documentation page being read, when the analyst is in the
@@ -103,6 +129,10 @@ class CopilotContext(BaseModel):
     # Read tools only. The docs-page copilot sets it: it shows no confirm
     # cards, so a change it proposed would have nowhere to be confirmed.
     read_only: bool = False
+    # Records the analyst picked with @ in this question. They name exactly
+    # which record "APT29" means, so the model starts from its id instead of
+    # searching for the name. They don't change the thread's scope.
+    mentions: list[CopilotMention] | None = Field(default=None, max_length=_MAX_MENTIONS)
 
 
 # Directory under docs/ holding the user-facing guide, as opposed to the
@@ -125,21 +155,23 @@ def _clip(text: str, limit: int) -> str:
     return text[:limit] + "\n... [article truncated]"
 
 
-def _render_pinned_entry(entry, max_chars: int) -> str:
-    """Render one pinned article (header + capped body) for the ambient context."""
-    title = entry.title or "(untitled)"
-    header = f'## Pinned article: "{title}" (entry id {entry.id})'
-    meta: list[str] = []
+def _render_pinned_entry(entry, max_chars: int, heading: str = "Pinned article") -> str:
+    """Render one pinned article (header + capped body) for the ambient context.
+
+    Everything the feed wrote (title, URL, body) goes inside the untrusted
+    fence; only the entry id, which IntelFeed assigned, sits outside it.
+    """
+    from app.ai.untrusted import fence_article
+
+    lines = [f"Title: {entry.title or '(untitled)'}"]
     if entry.published_at:
-        meta.append(f"Published: {entry.published_at:%Y-%m-%d}")
+        lines.append(f"Published: {entry.published_at:%Y-%m-%d}")
     if entry.url:
-        meta.append(f"URL: {entry.url}")
+        lines.append(f"URL: {entry.url}")
     body = (entry.content_text or "").strip()
-    parts = [header]
-    if meta:
-        parts.append(" · ".join(meta))
-    parts.append(_clip(body, max_chars) if body else "(no text content extracted)")
-    return "\n".join(parts)
+    lines.append("")
+    lines.append(_clip(body, max_chars) if body else "(no text content extracted)")
+    return f"## {heading} (entry id {entry.id})\n" + fence_article("\n".join(lines), entry_id=entry.id)
 
 
 class CopilotStreamRequest(BaseModel):
@@ -287,7 +319,18 @@ def _docs_mode_context(doc_slug: str | None) -> str:
     return "\n\n".join(parts)
 
 
-async def _build_ambient_context(db: AsyncSession, ctx: CopilotContext | None) -> str:
+async def _load_entry(db: AsyncSession, entry_id, user_id):
+    """The article, only when the user can see its feed. Without a user (unit tests) it is a plain lookup."""
+    if user_id is None:
+        from app.models.entry import Entry
+
+        return await db.get(Entry, entry_id)
+    from app.services.entry_results import visible_entry
+
+    return await visible_entry(db, entry_id, user_id)
+
+
+async def _build_ambient_context(db: AsyncSession, ctx: CopilotContext | None, user_id=None) -> str:
     """Render a short human string describing what the analyst is looking at.
 
     Best-effort: any lookup failure degrades to omitting that line rather than
@@ -295,22 +338,23 @@ async def _build_ambient_context(db: AsyncSession, ctx: CopilotContext | None) -
     """
     if ctx is None:
         return ""
+    from app.ai.untrusted import UNTRUSTED_RULE
+
     lines: list[str] = []
+    mentions = ctx.mentions or []
+    if ctx.entry_id is not None or ctx.entry_ids or any(m.type == "entry" for m in mentions):
+        lines.append(UNTRUSTED_RULE)
 
     if ctx.entry_id is not None:
-        from app.models.entry import Entry
-
-        entry = await db.get(Entry, ctx.entry_id)
+        entry = await _load_entry(db, ctx.entry_id, user_id)
         if entry is not None:
             lines.append(_render_pinned_entry(entry, _PINNED_ENTRY_MAX_CHARS))
     elif ctx.entry_ids:
-        from app.models.entry import Entry
-
         pinned = ctx.entry_ids[:_PINNED_MULTI_MAX_ENTRIES]
         dropped = len(ctx.entry_ids) - len(pinned)
         lines.append(f"The analyst has pinned {len(ctx.entry_ids)} articles:")
         for eid in pinned:
-            entry = await db.get(Entry, eid)
+            entry = await _load_entry(db, eid, user_id)
             if entry is not None:
                 lines.append(_render_pinned_entry(entry, _PINNED_MULTI_MAX_CHARS))
         if dropped > 0:
@@ -322,6 +366,10 @@ async def _build_ambient_context(db: AsyncSession, ctx: CopilotContext | None) -
         display = await _entity_display(db, ctx.entity_type, ctx.entity_id)
         if display:
             lines.append(f"The analyst is viewing the {display} profile (id {ctx.entity_id}).")
+    for ref in ctx.extra_entities or []:
+        display = await _entity_display(db, ref.entity_type, ref.entity_id)
+        if display:
+            lines.append(f"The analyst also added the {display} profile (id {ref.entity_id}).")
 
     if ctx.campaign_id is not None:
         from app.models.campaign import Campaign
@@ -329,9 +377,18 @@ async def _build_ambient_context(db: AsyncSession, ctx: CopilotContext | None) -
         campaign = await db.get(Campaign, ctx.campaign_id)
         if campaign is not None:
             lines.append(f'The analyst is viewing the campaign "{campaign.name}" (id {ctx.campaign_id}).')
+    for extra_id in ctx.extra_campaign_ids or []:
+        from app.models.campaign import Campaign
+
+        campaign = await db.get(Campaign, extra_id)
+        if campaign is not None:
+            lines.append(f'The analyst also added the campaign "{campaign.name}" (id {extra_id}).')
 
     if ctx.search_query:
         lines.append(f'The analyst is searching for "{ctx.search_query}".')
+
+    if mentions:
+        lines.append(await _render_mentions(db, mentions, user_id))
 
     if ctx.route:
         lines.append(f"They are on the {ctx.route} page.")
@@ -340,6 +397,35 @@ async def _build_ambient_context(db: AsyncSession, ctx: CopilotContext | None) -
         lines.append(_docs_mode_context(ctx.doc_slug))
 
     return "\n".join(lines)
+
+
+async def _render_mentions(db: AsyncSession, mentions: list[CopilotMention], user_id=None) -> str:
+    """What the @-mentioned records are, so the model uses these exact ids.
+
+    An entity is named with its type and id. An article brings its text,
+    fenced as untrusted like a pinned one, but shorter. A record that can't be
+    found is said to be missing rather than left out, so the model doesn't
+    guess which one was meant.
+    """
+
+    out = ["The analyst's question mentions these records (with @). Use these ids; don't search for them by name:"]
+    for m in mentions:
+        if m.type == "entry":
+            entry = await _load_entry(db, m.id, user_id)
+            if entry is None:
+                out.append(f"- article {m.id}: not found")
+            else:
+                out.append(_render_pinned_entry(entry, _MENTION_ARTICLE_MAX_CHARS, heading="Mentioned article"))
+            continue
+        display = await _entity_display(db, m.type, m.id)
+        if display:
+            out.append(f"- {display} (type {m.type}, id {m.id})")
+        elif entity_types.normalize_entity_type(m.type.lower()) in _AMBIENT_ENTITY_MODELS:
+            out.append(f"- {m.type} {m.id}: not found")
+        else:
+            # A type this lookup doesn't name (a detection rule, an observable): the id is still exact.
+            out.append(f"- {m.type.replace('_', ' ')} (id {m.id})")
+    return "\n".join(out)
 
 
 def _scope_from_context(ctx: CopilotContext | None) -> tuple[str, str | None]:
@@ -359,47 +445,6 @@ def _scope_from_context(ctx: CopilotContext | None) -> tuple[str, str | None]:
     return "global", None
 
 
-# Redis list namespace the copilot worker RPUSHes streamed events onto. Must
-# match _STREAM_KEY_PREFIX in app/workers/copilot_tasks.py.
-_WORKER_STREAM_PREFIX = "copilot:stream:"
-
-
-async def _iter_worker_events(run_id: str, blpop_timeout: float):
-    """Drain the copilot worker's Redis event list, yielding raw stream_agent events.
-
-    Mirrors ``ClaudeCodeProvider.stream_agent``'s ``{"kind": ...}`` output so the
-    endpoint's event-handling loop is identical whether the CLI ran in-process or
-    on the worker. Terminates on the worker's ``__end__`` sentinel; raises on
-    ``__error__`` (so the endpoint's existing ``except`` sets ``errored``) or if
-    the worker goes silent past ``blpop_timeout`` (dead worker / broker backlog).
-    """
-    import redis.asyncio as aioredis
-
-    key = f"{_WORKER_STREAM_PREFIX}{run_id}"
-    # Its own client, not the shared pool: BLPOP holds the connection for up to
-    # blpop_timeout, and redis-py >= 8 gives every client a 5 s socket timeout,
-    # which would cut the wait off at the first quiet spell.
-    r = aioredis.from_url(settings.redis_url, decode_responses=True, socket_timeout=blpop_timeout + 30)
-    try:
-        while True:
-            item = await r.blpop([key], timeout=int(blpop_timeout))
-            if item is None:
-                raise TimeoutError("Copilot worker produced no output. It may be down or overloaded.")
-            _, raw = item
-            try:
-                ev = json.loads(raw)
-            except json.JSONDecodeError:
-                continue
-            kind = ev.get("kind")
-            if kind == "__end__":
-                return
-            if kind == "__error__":
-                raise RuntimeError(ev.get("message") or "Copilot worker error")
-            yield ev
-    finally:
-        await r.aclose()
-
-
 @router.get("/config")
 async def copilot_config(
     user: User = Depends(get_current_user),
@@ -407,10 +452,7 @@ async def copilot_config(
 ):
     """Report which provider the copilot task is assigned to.
 
-    The dock uses this to decide whether the Claude-Code sign-in health check /
-    re-auth banner is relevant: the OAuth banner only applies when copilot runs
-    on the ``claude_code`` CLI. On Ollama (or any other provider) there is no
-    OAuth session, so the banner must not show.
+    The dock uses ``runs_cli`` to decide whether to show a CLI provider's sign-in banner.
     """
     from app.ai.caller import Caller
     from app.ai.engine import UserKeyRequired, provider_runs_tools, resolve_assignment
@@ -419,6 +461,7 @@ async def copilot_config(
         "configured": False,
         "provider_type": None,
         "provider_name": None,
+        "runs_cli": False,
         "default_tools": _default_copilot_tools(),
         "auto_approvable_tools": auto_approvable_tools(),
         "enabled_tools": None,
@@ -442,6 +485,8 @@ async def copilot_config(
         "configured": True,
         "provider_type": provider_model.provider_type,
         "provider_name": provider_model.name,
+        # A CLI provider: the dock shows its sign-in banner when it is signed out.
+        "runs_cli": provider_model.runs_cli,
         # The tools shown directly when the assignment sets no ``agent_tools``
         # (the rest stay reachable through find_tools / call_tool) — the
         # Prompt Workspace tools editor renders it as the default selection.
@@ -473,11 +518,21 @@ async def copilot_stream(
     """Stream a copilot answer over SSE, persisting the turn to an AIConversation.
 
     SSE event schema (each ``data:`` is a JSON object):
+      {"type": "conversation", "conversation_id": <uuid>}   (first, always)
       {"type": "chunk", "text": ...}
-      {"type": "tool_call", "id", "name", "args"}
+      {"type": "tool_call", "id", "name", "args", "at"}
       {"type": "tool_result", "id", "status", "summary"}
-      {"type": "done", "conversation_id": <uuid>, "answered_by": {...}}
+      {"type": "confirm_request", "action_id", "tool_name", "proposed", ...}
       {"type": "error", "message": ...}
+      {"type": "done", "conversation_id": <uuid>, "answered_by": {...}}
+
+    ``at`` is how many characters of answer text had streamed when the tool
+    was called, so the dock can tell the text written between tool calls
+    (folded with the steps) from the answer after the last one. A confirm
+    card is sent as soon as the tool call that staged it returns. An error is
+    sent even after part of the answer streamed, and is followed by ``done``.
+    If the client goes away mid-turn (the dock's Stop), the turn is saved as
+    far as it got, marked stopped, and a CLI run on the worker is told to quit.
     """
     from sse_starlette.sse import EventSourceResponse
 
@@ -492,7 +547,6 @@ async def copilot_stream(
         render_prompt,
         resolve_assignment,
     )
-    from app.ai.providers.claude_code_provider import ClaudeCodeProvider
 
     if not body.question.strip():
         raise AppError(code="bad_request", message="Question is required", status_code=400)
@@ -504,8 +558,8 @@ async def copilot_stream(
     turn_id = uuid.uuid4()
 
     # Resolve the copilot task -> provider: the person's own key when one
-    # applies, else the site assignment (seeded to the claude_code provider
-    # on startup). The lookup enforces the site allowance and the key policy.
+    # applies, else the site assignment. The lookup enforces the site
+    # allowance and the key policy.
     resolved = await resolve_assignment(db, Caller.user(user.id), "copilot")
     if resolved is None:
         raise AppError(
@@ -514,6 +568,9 @@ async def copilot_stream(
             status_code=422,
         )
     task, provider_model = resolved.task, resolved.provider
+    # Before the conversation is saved: a provider that refuses (a CLI turned
+    # off in AI_CLI_PROVIDERS answers 409) leaves no empty thread behind.
+    provider = _get_provider_instance(provider_model, extra_config=resolved.config)
 
     # Load or create the conversation (scoped to this user).
     scope_type, scope_id = _scope_from_context(ctx)
@@ -536,6 +593,9 @@ async def copilot_stream(
             title=title,
             scope_type=scope_type,
             scope_id=scope_id,
+            # The pinned articles of a multi-article thread, so reopening it
+            # from History pins the same articles again.
+            entry_ids=[str(e) for e in ctx.entry_ids] if scope_type == "multi_entry" and ctx.entry_ids else None,
             messages=[],
         )
         db.add(conv)
@@ -546,7 +606,7 @@ async def copilot_stream(
 
     # Build the prompt from the copilot task templates + ambient context.
     system_template, user_template, prompt_version = await get_active_prompt_versioned(db, task.id)
-    ambient = await _build_ambient_context(db, ctx)
+    ambient = await _build_ambient_context(db, ctx, user.id)
 
     prior = list(conv.messages or [])[-_MAX_HISTORY_MESSAGES:]
     history = [{"role": m.get("role"), "content": m.get("content")} for m in prior]
@@ -562,9 +622,7 @@ async def copilot_stream(
     rendered_system = render_prompt(system_template, variables) if system_template else None
     rendered_user = render_prompt(user_template, variables)
 
-    provider = _get_provider_instance(provider_model, extra_config=resolved.config)
     config = resolved.config
-    allowed_tools = config.get("allowed_tools")
     timeout_seconds = config.get("timeout_seconds")
     model = resolved.model_name
 
@@ -573,13 +631,65 @@ async def copilot_stream(
         assistant_parts: list[str] = []
         tool_events: list[dict] = []
         errored: str | None = None
-        # Usage/cost off the stream's terminal "done" event (see
-        # ClaudeCodeProvider._extract_usage). None when the CLI died before its
-        # result event or a non-CLI fallback provider handled the turn.
+        # Tokens and cost from the stream's final "done" event. None when the
+        # provider stopped before sending one.
         turn_usage: dict | None = None
         turn_cost: Decimal | None = None
         turn_started = time.monotonic()
         ledgered = False
+        persisted = False
+
+        async def _persist(*, stopped: bool) -> None:
+            """Append the question and the answer as far as it got to the conversation.
+
+            JSONB reassignment + flag_modified so SQLAlchemy sees the change
+            (mirrors ai_conversations.py). ``tool_events`` keep each call's
+            ``at`` offset, shifted to the saved (stripped) answer, so a
+            reopened thread folds its steps the way the live one did.
+            """
+            nonlocal persisted
+            persisted = True
+            raw = "".join(assistant_parts)
+            answer = raw.strip()
+            lead = len(raw) - len(raw.lstrip())
+            try:
+                new_messages = list(conv.messages or [])
+                new_messages.append({"role": "user", "content": body.question, "created_at": now_iso()})
+                assistant_msg: dict = {"role": "assistant", "content": answer, "created_at": now_iso()}
+                meta: dict = {"ms": int((time.monotonic() - turn_started) * 1000)}
+                if tool_events:
+                    meta["tool_events"] = [
+                        {**ev, "at": min(max(int(ev["at"]) - lead, 0), len(answer))} if "at" in ev else ev
+                        for ev in tool_events
+                    ]
+                if stopped:
+                    meta["stopped"] = True
+                if errored:
+                    meta["error"] = errored
+                    if not answer:
+                        assistant_msg["content"] = f"(error: {errored})"
+                assistant_msg["meta"] = meta
+                new_messages.append(assistant_msg)
+                conv.messages = new_messages
+                flag_modified(conv, "messages")
+                await db.commit()
+            except Exception as e:  # persistence failure shouldn't drop the answer
+                logger.error("copilot failed to persist conversation %s: %s", conversation_id, e)
+                await db.rollback()
+
+        async def _staged_cards():
+            """Confirm cards for the writes staged so far this turn, oldest first.
+
+            Called after every tool result, so a card shows up while the model
+            is still working rather than after the whole turn.
+            """
+            try:
+                from app.tools.gate import take_staged
+
+                for row in await take_staged(turn_id, user.id):
+                    yield {"data": json.dumps(_confirm_request_event(row))}
+            except Exception as e:  # a lost card is a missed write, not a broken stream
+                logger.error("copilot failed to collect staged tool calls: %s", e)
 
         async def _ledger(error: str | None) -> None:
             """Record the turn in ai_results so copilot usage shows up in the AI
@@ -655,67 +765,37 @@ async def copilot_stream(
             assistant_parts.append(text)
             return json.dumps({"type": "chunk", "text": text})
 
-        # Effective per-call timeout (shared by the CLI and Ollama agent paths).
-        cli_timeout = float(timeout_seconds) if timeout_seconds else None
-        # ``event_source`` is a stream of ClaudeCode-compatible {"kind": ...}
-        # events. Both the CLI provider and the Ollama native tool loop populate
-        # it, so the event-handling loop below is provider-agnostic. When it
-        # stays None we fall back to text-only streaming.
+        # The task's timeout, when it sets one; each provider has its own default.
+        turn_timeout = float(timeout_seconds) if timeout_seconds else None
+        # Every provider's stream_agent yields the same {"kind": ...} events,
+        # so one loop below handles them all. None means a provider without
+        # tools: it streams plain text instead.
         event_source = None
 
         try:
+            # The thread's id goes out first, so a client that stops this turn
+            # (and so never sees "done") still continues the same thread.
+            yield {"data": json.dumps({"type": "conversation", "conversation_id": str(conversation_id)})}
             try:
-                if isinstance(provider, ClaudeCodeProvider):
-                    # The CLI's IntelFeed tools act for this user: the provider
-                    # mints a propose token for this conversation, so a write
-                    # the model asks for is staged for the user's click.
-                    if settings.copilot_worker_dispatch:
-                        # Prod topology: run the CLI on the ai-queue worker
-                        # (celery-worker-ai, which owns the OAuth credentials volume)
-                        # and relay its events back over Redis. The api never needs
-                        # the CLI or its credentials.
-                        from app.workers.celery_app import celery_app
-
-                        run_id = str(uuid.uuid4())
-                        celery_app.send_task(
-                            "app.workers.copilot_tasks.run_copilot_stream",
-                            kwargs={
-                                "run_id": run_id,
-                                "prompt": rendered_user,
-                                "system": rendered_system,
-                                "model": model,
-                                "allowed_tools": allowed_tools,
-                                "timeout_seconds": cli_timeout,
-                                "provider_config": config,
-                                "agent_user_id": str(user.id),
-                                "agent_conversation_id": None if read_only_turn else str(conversation_id),
-                                "agent_turn_id": str(turn_id),
-                            },
-                            queue="ai",
-                        )
-                        # BLPOP window: the worker heartbeats between tokens, so any
-                        # single gap should be short; size it off the CLI ceiling
-                        # plus margin for queue pickup / first-token latency.
-                        blpop_timeout = (cli_timeout or 180.0) + 60.0
-                        event_source = _iter_worker_events(run_id, blpop_timeout)
-                    else:
-                        # In-process fallback (dev boxes where the api has the CLI +
-                        # credentials). Set copilot_worker_dispatch=false to use this.
-                        event_source = provider.stream_agent(
-                            prompt=rendered_user,
-                            system=rendered_system,
-                            model=model,
-                            allowed_tools=allowed_tools,
-                            timeout_seconds=cli_timeout,
-                            heartbeat_label="copilot stream",
-                            agent_user_id=user.id,
-                            agent_conversation_id=None if read_only_turn else conversation_id,
-                            agent_turn_id=turn_id,
-                        )
+                if getattr(provider, "runs_cli", False):
+                    # A CLI runs its own tool loop and reaches IntelFeed's tools
+                    # through the MCP server, acting as this user: writes are
+                    # staged on this conversation for the user's click, and a
+                    # read-only turn (no conversation) gets no write tools. The
+                    # provider runs it on the AI worker (app.ai.providers.remote_cli).
+                    event_source = provider.stream_agent(
+                        prompt=rendered_user,
+                        system=rendered_system,
+                        model=model,
+                        timeout_seconds=turn_timeout,
+                        heartbeat_label="copilot stream",
+                        agent_user_id=user.id,
+                        agent_conversation_id=None if read_only_turn else conversation_id,
+                        agent_turn_id=turn_id,
+                    )
                 elif getattr(provider, "supports_tools", False) and hasattr(provider, "stream_agent"):
-                    # In-process tool loop (Anthropic API, OpenAI-compatible,
-                    # Ollama): no CLI credentials, so copilot_worker_dispatch
-                    # does not apply. The executor is the tool gate, bound to
+                    # An API provider (Anthropic API, OpenAI-compatible, Ollama):
+                    # IntelFeed runs the tool loop, and the executor is the tool gate, bound to
                     # this user, this conversation and exactly the tools
                     # offered: reads run, writes are staged for the user's
                     # click, and a tool the model names without being offered
@@ -743,7 +823,7 @@ async def copilot_stream(
                         model=model,
                         tools=provider.render_tools(tool_defs),
                         tool_executor=gate,
-                        timeout_seconds=cli_timeout,
+                        timeout_seconds=turn_timeout,
                         heartbeat_label="copilot stream",
                     )
 
@@ -760,6 +840,7 @@ async def copilot_stream(
                                 "id": ev.get("id"),
                                 "name": ev.get("name"),
                                 "args": ev.get("args"),
+                                "at": sum(len(p) for p in assistant_parts),
                             }
                             tool_events.append(payload)
                             yield {"data": json.dumps(payload)}
@@ -772,6 +853,8 @@ async def copilot_stream(
                             }
                             tool_events.append(payload)
                             yield {"data": json.dumps(payload)}
+                            async for card in _staged_cards():
+                                yield card
                         elif kind == "done":
                             # Capture token usage / CLI-reported cost for the
                             # ai_results row below. The SSE "done" frame itself is
@@ -808,29 +891,8 @@ async def copilot_stream(
                 except Exception as e:  # never break the stream over it
                     logger.warning("copilot could not reload %s after a tool rollback: %s", type(loaded).__name__, e)
 
-            # Persist the turn: append the user question + the assembled assistant
-            # answer. JSONB reassignment + flag_modified so SQLAlchemy detects the
-            # mutation (mirrors ai_conversations.py).
             answer = "".join(assistant_parts).strip()
-            try:
-                new_messages = list(conv.messages or [])
-                new_messages.append({"role": "user", "content": body.question, "created_at": now_iso()})
-                assistant_msg: dict = {
-                    "role": "assistant",
-                    "content": answer,
-                    "created_at": now_iso(),
-                }
-                if tool_events:
-                    assistant_msg["meta"] = {"tool_events": tool_events}
-                if errored and not answer:
-                    assistant_msg["content"] = f"(error: {errored})"
-                new_messages.append(assistant_msg)
-                conv.messages = new_messages
-                flag_modified(conv, "messages")
-                await db.commit()
-            except Exception as e:  # persistence failure shouldn't drop the answer
-                logger.error("copilot failed to persist conversation %s: %s", conversation_id, e)
-                await db.rollback()
+            await _persist(stopped=False)
 
             # Bill the turn (see _ledger). Done before the footer is sent, so the
             # footer can carry the cost.
@@ -838,18 +900,13 @@ async def copilot_stream(
                 await _ledger(errored)
             ledgered = True
 
-            # Writes the model asked for through tools, staged by the gate (in
-            # this process, or by /api/tools/execute for the CLI's propose
-            # token). One confirm card each, oldest first.
-            try:
-                from app.tools.gate import take_staged
+            # Writes the gate staged since the last tool result (in this process,
+            # or through /api/tools/execute for a CLI run). _staged_cards drains
+            # them, so a card is sent once.
+            async for card in _staged_cards():
+                yield card
 
-                for row in await take_staged(turn_id, user.id):
-                    yield {"data": json.dumps(_confirm_request_event(row))}
-            except Exception as e:  # a lost card is a missed write, not a broken stream
-                logger.error("copilot failed to collect staged tool calls: %s", e)
-
-            if errored and not answer:
+            if errored:
                 yield {"data": json.dumps({"type": "error", "message": errored})}
             # The reply footer: which provider answered, whose key, and what the
             # turn cost when the provider reported it.
@@ -875,6 +932,8 @@ async def copilot_stream(
             # loop must not be free.
             if not ledgered:
                 with anyio.CancelScope(shield=True):
+                    if not persisted:
+                        await _persist(stopped=True)
                     await _ledger(errored or "client disconnected")
 
     return EventSourceResponse(generate())
@@ -901,6 +960,8 @@ def _confirm_request_event(row: dict) -> dict:
         "action_id": row["action_id"],
         "tool_name": tool_name,
         "proposed": row.get("args") or {},
+        # The change in a sentence, naming the records the ids really point at.
+        "description": row.get("description"),
         # What the ids in ``proposed`` name, and a delete's own summary.
         "targets": row.get("targets") or {},
         "preview": row.get("preview"),
@@ -1030,7 +1091,8 @@ async def copilot_confirm(
         await r.delete(claim_key)
         return {"status": "error", "message": str(result["error"])[:500]}
 
-    summary = f"Done: {pending.get('summary') or tool_name}"
+    said = (pending.get("description") or pending.get("summary") or tool_name).rstrip(".")
+    summary = f"Done: {said}"
     await _append_conversation_note(
         db,
         user,

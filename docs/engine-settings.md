@@ -99,7 +99,7 @@ Feeds of observables for other tools to pull: blocklists, SIEM lookup CSVs and a
 
 ## Extract stage
 
-Settings → Engine → *extract* stage panel. This stage uses pattern matching only, with no AI. It pulls CVE, ATT&CK technique and mitigation IDs out of the text. AI settings are on the [Analyze stage](#analyze-stage).
+Settings → Engine → *extract* stage panel. This stage uses pattern matching only, with no AI. It pulls CVE, ATT&CK technique and mitigation IDs out of the text. The AI settings are under [Analyze stage](#analyze-stage).
 
 | Setting | Type / default | What it does |
 |---|---|---|
@@ -110,7 +110,7 @@ Settings → Engine → *extract* stage panel. This stage uses pattern matching 
 
 ## Analyze stage
 
-Settings → Engine → *analyze* stage panel (`AnalyzeStageConfig.tsx`). This holds the AI analysis settings (group `ai`, minus the personal-key and copilot settings) and the entity creation checks (group `extraction`, minus the two above). The panel also sets the model and output-token limit for the `entry_analysis` AI task, and the list of names the AI may never create.
+The settings below are edited on **Settings → AI Configuration → Prompts → One-Pass Entry Analysis → Settings** (`AnalysisPolicyRows` in `PromptWorkspace.tsx`), beside the task's model and output-token limit. They are the AI analysis settings (group `ai`, minus the personal-key and copilot settings) and the entity creation checks (group `extraction`, minus the two extract-stage settings above). **Settings → Engine → *analyze* stage panel** (`AnalyzeStageConfig.tsx`) shows the status, queue and spend, and holds the list of names the AI may never create.
 
 ### One-pass AI analysis
 
@@ -124,7 +124,7 @@ Each article gets one AI call, `entry_analysis`, that extracts everything at onc
 | `ai_batch_max_requests` | int, `500` | Most articles per batch. |
 | `ai_analysis_content_max_chars` | int, `12000` | Characters of article text sent to the AI. Longer articles send the start plus the indicator section (see `observables_analysis_tail_reserve`). |
 | `ai_use_batches` | bool, `true` | Use the Anthropic Message Batches API (half price) when the provider is Anthropic. Other providers get one call per article. |
-| `ai_est_cost_per_request` | float, `0.0024` | Estimated cost per article, used to fit a batch inside the daily budget. Set it near zero for local models such as Ollama. |
+| `ai_est_cost_per_request` | float, `0.0024` | Estimated cost per article, used to fit a batch inside the daily budget. Ignored when the analysis provider is Ollama, since local inference is free. `0` turns off the budget cap for other providers; batches still stop at `ai_batch_max_requests`. |
 | `ai_tool_evidence_required` | bool, `true` | Only save an extracted **tool** when the AI names who used it and quotes the sentence that shows it. This stops every mention of a tool like `certutil` becoming an entity. A new tool is only created when that sentence names it and the user is an attacker; defender software links to an existing row but is not created. |
 | `ai_entity_evidence_required` | bool, `true` | Only create a new **threat actor** or **malware family** when the AI quotes a sentence naming it as the attacker or the malicious software. Without one, the name still links to an entity that exists. Turn off if the model stops filling the field. |
 
@@ -591,7 +591,7 @@ These 49 are not in `CONFIGURABLE_KEYS`. They come from the environment or `.env
 | Telegram | `telegram_api_id`, `telegram_api_hash`, `telegram_max_media_size_mb`, `telegram_flood_sleep_threshold`, `telegram_ocr_enabled`, `telegram_ocr_min_chars` |
 | Translation sidecar | `libretranslate_url`, `libretranslate_api_key`, `translation_timeout_seconds` |
 | Read-aloud | `gemini_tts_base_url`, `gemini_tts_timeout_seconds`, `tts_max_text_chars` |
-| Copilot | `copilot_worker_dispatch` |
+| AI CLIs | `ai_cli_providers` |
 
 Three networking keys need explanation:
 

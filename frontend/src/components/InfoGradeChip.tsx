@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { useSetInfoRating } from "@/hooks/useEntries";
-import { Hint } from "@/components/primitives";
+import { Hint, useAnchoredPosition } from "@/components/primitives";
 import styles from "./InfoGradeChip.module.css";
 
 /** Admiralty Table B-2: how credible one report is. */
@@ -53,12 +54,16 @@ interface Props {
 export function InfoGradeChip({ entryId, reliability, rating, ratingBy, aiRating, access, note, readOnly }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   const setRating = useSetInfoRating();
+  // Portaled so the reader's scroller (overflow-x hidden) doesn't clip the popover.
+  const popStyle = useAnchoredPosition(open && !!reliability, wrapRef, popRef, { gap: 6 });
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!wrapRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
@@ -103,8 +108,9 @@ export function InfoGradeChip({ entryId, reliability, rating, ratingBy, aiRating
           {number}
         </button>
       </Hint>
-      {open && (
-        <div className={styles.popover} role="dialog" aria-label="Admiralty grade">
+      {open &&
+        createPortal(
+        <div ref={popRef} className={styles.popover} style={popStyle} role="dialog" aria-label="Admiralty grade">
           <div className={styles.row}>
             <span className={styles.key}>{letter}</span>
             <span>
@@ -156,8 +162,9 @@ export function InfoGradeChip({ entryId, reliability, rating, ratingBy, aiRating
               )}
             </>
           )}
-        </div>
-      )}
+        </div>,
+        document.body,
+        )}
     </span>
   );
 }

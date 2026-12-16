@@ -1,10 +1,11 @@
 import { IconCheck, IconPlus, IconX } from "@tabler/icons-react";
 import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useDataSourceTaxonomy } from "@/hooks/useDetectionRules";
 import { Chip } from "./primitives";
 import styles from "./DataSourcePicker.module.css";
 
-import { Hint } from "@/components/primitives";
+import { Hint, useAnchoredPosition } from "@/components/primitives";
 interface DataSourcePickerProps {
   value: string[];
   onChange: (value: string[]) => void;
@@ -18,10 +19,15 @@ export default function DataSourcePicker({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const ref = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  // Portaled so the rule bench's scrolling side rail doesn't clip the list.
+  const dropdownStyle = useAnchoredPosition(open, ref, dropdownRef, { matchWidth: true, maxHeight: 300 });
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (dropdownRef.current?.contains(target)) return;
+      if (ref.current && !ref.current.contains(target)) {
         setOpen(false);
       }
     };
@@ -78,8 +84,13 @@ export default function DataSourcePicker({
         </button>
       </div>
 
-      {open && (
-        <div className={styles.dropdown}>
+      {open && createPortal(
+        <div
+          ref={dropdownRef}
+          className={styles.dropdown}
+          // The group list scrolls inside; the search box stays put.
+          style={{ ...dropdownStyle, overflowY: "hidden" }}
+        >
           <input
             className={styles.search}
             placeholder="Search data sources..."
@@ -107,7 +118,8 @@ export default function DataSourcePicker({
               </div>
             ))}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

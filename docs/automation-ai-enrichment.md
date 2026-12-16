@@ -290,14 +290,40 @@ The HTTP client enforces the same rule on the connection itself and does not fol
 
 Every backend implements `AIProvider` (`backend/app/ai/providers/base.py`): `complete()` (one prompt in, one `AIResponse` out with text, token counts, latency and an optional provider-reported cost), `stream_complete()` (text chunks; the default calls `complete()` once), `check_health()`, `list_models()`, and the optional `embed()`.
 
-There are four provider types (`backend/app/ai/providers/`):
+There are five provider types (`backend/app/ai/providers/`):
 
 | `provider_type` | Class | What it talks to | Tools? |
 |---|---|---|---|
 | `claude` | `ClaudeProvider` | The Anthropic API (API key) | Yes, a Messages API tool-use loop over the backend tool registry |
-| `claude_code` | `ClaudeCodeProvider` | The Claude Code CLI under an OAuth sign-in, run in `celery-worker-ai` (see [copilot.md](copilot.md)) | Yes, through the IntelFeed MCP server |
+| `claude_code` | `ClaudeCodeProvider` | The Claude Code CLI under an account sign-in, run in `celery-worker-ai` (see [copilot.md](copilot.md)) | Yes, through the IntelFeed MCP server |
+| `agy` | `AgyProvider` | Google's Antigravity CLI under a Google sign-in, run in `celery-worker-ai` | Yes, through the IntelFeed MCP server |
 | `ollama` | `OllamaProvider` | An Ollama server (`base_url`, default `http://localhost:11434`) | Yes, a native `/api/chat` tool loop over the backend tool registry |
 | `openai_compatible` | `OpenAICompatibleProvider` | Any `/v1/chat/completions` server: OpenAI, LM Studio, vLLM, llama.cpp, LiteLLM, OpenRouter, Groq. `base_url` is required | Yes, a `tools` / `tool_calls` loop, unless the row sets `tools_enabled: false` |
+
+### CLI providers (`AI_CLI_PROVIDERS`)
+
+A CLI provider runs an agent program on the AI worker under an account sign-in instead of calling an API with a key. `backend/app/ai/cli_registry.py` lists them (today `claude_code` and `agy`), and everything else reads that list: the provider factory, the AI worker's tasks, sign-in, the Add provider form, onboarding and the Configure panel. Each one is opt-in: `AI_CLI_PROVIDERS` in `.env` lists the ones to run (`claude_code`, `agy`, both, or empty for none; empty is the default). It is read from the environment only (`backend/app/ai/cli_providers.py`).
+
+- **Listed:** an admin can add it once under Settings > AI Configuration > Providers > Add ("Claude Code CLI", "Antigravity CLI"), with no key, or pick it in the onboarding AI step. Its Configure panel signs it in and holds its settings (`frontend/src/components/CliProviderConfig.tsx`). Startup assigns the tasks that default to Claude Code (`DEFAULT_PROVIDER_TYPE_ASSIGNMENTS`) to an added Claude Code provider.
+- **Not listed:** it can't be added or signed in to, and every call through an existing row is refused with 409 `cli_disabled` (`CliProviderDisabledError`). The row shows "Off: not in AI_CLI_PROVIDERS" in Settings. Startup assigns the tasks that default to Claude Code to the regular default provider.
+- **Neither can be a personal key**: each is one sign-in for the whole instance.
+
+`agy` lives entirely in the `agy_cli` volume, mounted at `/home/appuser/agy` (`AGY_HOME`), and runs with `HOME` set there: the binary, the Google sign-in and its MCP server list. The first sign-in or call installs it with Google's installer (`https://antigravity.google/cli/install.sh`, which checks the download's checksum), and agy updates itself after that, so it is the one dependency that isn't pinned. How a run is confined (`backend/app/ai/providers/agy_provider.py`):
+
+- The prompt goes on the command line (`-p=`), since agy doesn't read stdin, so a prompt is limited to 120,000 bytes. agy has no system-prompt flag; the system text leads the prompt.
+- Every run passes `--settings` with deny rules for `read_file(*)`, `write_file(*)` and `command(*)`. Headless agy already refuses shell commands and reads outside its folder, but it writes files anywhere the worker's user may. Runs without tools also deny `mcp(*)`.
+- The IntelFeed MCP server is registered once in agy's saved config behind a shell guard that starts it only when `INTELFEED_TOKEN` is set. A run with tools allows `mcp(intelfeed/*)` and passes a per-run agent token through agy's environment, the same read-only (or, on a copilot turn, propose) token the Claude CLI gets.
+- agy exits 0 on failure, so the provider reads `"status"` in its JSON. A quota error pauses the provider like the Claude CLI's.
+- agy reports tokens but no cost, so cost comes from the engine's price table.
+- agy keeps each MCP tool's argument names in a file that the model reads before calling the tool, and the `read_file(*)` rule blocks that read. The model then guesses argument names, so the IntelFeed MCP server accepts the likely guesses too: `id` and `type` for `entity_id`, `entry_id` and `entity_type` (`_ARG_ALIASES` in `intelfeed-mcp/intelfeed_mcp.py`).
+
+#### Adding a CLI provider
+
+1. **The provider.** A subclass of `CliProvider` (`backend/app/ai/providers/cli_base.py`) in `backend/app/ai/providers/`. Like every provider it answers `complete()` and `stream_agent()`, emitting the shared `text` / `tool_call` / `tool_result` / `done` events and attaching the IntelFeed MCP server for its tools. For sign-in it supplies the login command (`sign_in_command`), a pattern for the sign-in link it prints (`sign_in_url`), how to read its sign-in status (`sign_in_status`), and how to tell a new sign-in has worked (`signed_in_since`).
+2. **The registry entry.** A `CliSpec` in `backend/app/ai/cli_registry.py`: its type, label, description, provider class, starting models and config, the settings on its Configure panel, the words on its sign-in card, and whether it searches the web.
+3. **A volume** for its program and sign-in on `celery-worker-ai` in both compose files, with its folder created in `backend/Dockerfile`.
+
+`backend/tests/test_cli_registry.py` checks each entry: a `CliProvider` subclass with the same type and its own sign-in steps, starting models, and settings named once. Nothing else needs changing: calls from outside the AI worker go through `RemoteCliProvider`, the frontend builds its CLI screens from `GET /api/ai/cli-sign-in/clis`, and the new type stays off until `AI_CLI_PROVIDERS` lists it.
 
 Some tasks only work with tools: `copilot` and `entity_enrichment_research` (`TOOL_REQUIRED_TASKS` in `backend/app/ai/capabilities.py`).
 
@@ -310,6 +336,7 @@ Useful `config` keys by type (provider row, overridable per assignment):
 
 - All: `timeout_seconds`.
 - `claude_code`: `cli_path`, `cli_retries`, `allowed_tools`, `max_budget_usd`, `extra_args`, `mcp_server_path`, `agent_api_url`.
+- `agy`: `cli_retries`, `allowed_tools` (`IntelFeed` is the only tool it offers), `extra_args`, `mcp_server_path`, `agent_api_url`.
 - `ollama`: `default_model`, `keep_alive`, `model_overrides`.
 - `openai_compatible`: `default_model`, `model_overrides`, `model_filter`, `extra_headers`, `embedding_dimensions`, `pricing` (`input_per_mtok`, `output_per_mtok`), `tools_enabled` (default `true`).
 - Agentic tasks on `claude`, `ollama` or `openai_compatible`, per assignment: `agent_tools` (the tool allowlist) and `agent_tools_read_only` (default `true`).
@@ -378,14 +405,14 @@ An assignment links one task to one provider and model (`ai_task_assignments`, `
 
 Two functions decide who answers:
 
-- `get_task_assignment()` (`backend/app/ai/engine.py:839`) returns the site's enabled assignment whose provider is active and not paused. Background work uses this.
+- `get_task_assignment()` (`backend/app/ai/engine.py:852`) returns the site's enabled assignment whose provider is active and not paused. Background work uses this.
 - `resolve_assignment(db, caller, task_name)` (`backend/app/ai/engine.py:627`) is what everything else calls. It returns a `Resolved` (task, provider, model, merged config, and `source`: `"site"` or `"user"`), or `None` when nothing can answer. For any caller that is not a signed-in person, or while personal keys are off, it is the site assignment. For a person with personal keys on, it adds their own key on top ([Personal Keys](#personal-keys--the-lookup)).
 
-`run_task()` resolves first, then checks for a cached answer, then calls the provider. Code that streams (copilot, rule chat) or calls a provider directly (the shared Ask Agent, rule conversion, the workspace tool) resolves the same way. Report generation runs the lookup when the report is queued (`preflight_report`, `backend/app/ai/engine.py:745`), so a refusal comes back as the request's error before anything is written.
+`run_task()` resolves first, then checks for a cached answer, then calls the provider. Code that streams (copilot, rule chat) or calls a provider directly (the shared Ask Agent, rule conversion, the workspace tool) resolves the same way. Report generation runs the lookup when the report is queued (`preflight_report`, `backend/app/ai/engine.py:752`), so a refusal comes back as the request's error before anything is written.
 
 ### The `ai` queue
 
-Every Celery task that calls an AI provider is routed to the `ai` queue (`task_routes` in `backend/app/workers/celery_app.py`): entry analysis, adjudication and its backfill, actor profile refresh, name normalization, AI gap enrichment, duplicate review, thread timelines, the written products (threat briefs, daily summaries, the Reddit digest, full reports), copilot turns, and the two Claude sign-in tasks. Only the `celery-worker-ai` service reads that queue, at concurrency 1 (`CLAUDE_CODE_CONCURRENCY`). This keeps AI calls one at a time, which paces a single Ollama GPU and protects the Claude CLI's OAuth session. It is also the only container that mounts the CLI credentials.
+Every Celery task that calls an AI provider is routed to the `ai` queue (`task_routes` in `backend/app/workers/celery_app.py`): entry analysis, adjudication and its backfill, actor profile refresh, name normalization, AI gap enrichment, duplicate review, thread timelines, the written products (threat briefs, daily summaries, the Reddit digest, full reports). CLI calls from other processes, the provider Test and CLI sign-in go to `ai_interactive`. Only the `celery-worker-ai` service reads these two queues, at concurrency 1 (`CLAUDE_CODE_CONCURRENCY`), so AI calls run one at a time, which paces a single Ollama GPU. It is also the only container that mounts the CLI volumes (`claude_cli`, `agy_cli`).
 
 **A new task that calls a provider must be added to `task_routes`.** Left on the default queue, a slow AI call can fill the default worker and stop feed polling.
 
@@ -402,7 +429,7 @@ Every AI call runs for a `Caller` (`backend/app/ai/caller.py:41`): a *kind* plus
 | `automation` | The automation engine | The rule's owner | No | No |
 | `share` | The public share routes | The person who shared | No | No (the link has its own limit) |
 
-When `run_task` gets no `caller=`, it uses the one set by `caller_scope()` (`backend/app/ai/caller.py:97`), or derives one from `user_id` (`derive_caller`, `backend/app/ai/engine.py:406`): a real person is a `user`; the `system` account, the all-zero id some workers pass, and a deleted account are `system`. The automation engine wraps every action in `caller_scope(Caller.automation(owner))`, so a new action cannot spend its owner's key by mistake.
+When `run_task` gets no `caller=`, it uses the one set by `caller_scope()` (`backend/app/ai/caller.py:97`), or derives one from `user_id` (`derive_caller`, `backend/app/ai/engine.py:413`): a real person is a `user`; the `system` account, the all-zero id some workers pass, and a deleted account are `system`. The automation engine wraps every action in `caller_scope(Caller.automation(owner))`, so a new action cannot spend its owner's key by mistake.
 
 The kind is saved in `ai_results.caller_kind`. The cost dashboard's By-user table groups on it.
 
@@ -414,7 +441,7 @@ An admin can let people register their own AI keys and have the tasks *they* sta
 |---|---|---|
 | `allow_user_ai_providers` | `false` | The main switch. Off = every call uses the site assignment. Saved keys and routes stay but are ignored |
 | `require_user_ai_provider` | `false` | With the switch on: refuse an interactive task instead of falling back to the instance's providers |
-| `user_ai_provider_types` | `claude,openai_compatible` | Key types a person may register. `ollama` may be added. `claude_code` is never allowed (`PERSONAL_PROVIDER_TYPES`, `backend/app/ai/capabilities.py:94`) |
+| `user_ai_provider_types` | `claude,openai_compatible` | Key types a person may register. `ollama` may be added. A CLI provider is never allowed (`PERSONAL_PROVIDER_TYPES`, `backend/app/ai/capabilities.py:110`) |
 | `user_ai_allow_private_endpoints` | `false` | Let a personal key point at a private address (a LAN Ollama). Keep it off on a public instance: the server calls whatever URL people enter |
 | `user_ai_daily_request_cap` | `300` | Daily call limit on one person's keys. It counts calls, not dollars, because Ollama and unpriced models report $0. `0` = unlimited |
 | `site_ai_user_daily_requests` | `0` | Daily requests one person may make on the *instance's* providers. `0` = unlimited. See [Allowances & Caps](#allowances--caps) |
@@ -425,13 +452,13 @@ A person's routing lives in two tables (`backend/app/models/user_ai_route.py`):
 - `user_ai_routes`: one row per `(user, task)`, plus at most one default row (`task_id` NULL). A route names one of the person's own keys, a model, and optional config. A per-task row with no provider sends that task back to the instance's provider even when a default key exists (the picker calls it "Instance default").
 - `user_ai_preferences`: `fallback_to_site` (default `true`) and `monthly_cap_usd` (the person's own dollar cap; NULL = none).
 
-**Which tasks may use a personal key** is a per-task flag, `ai_tasks.allows_user_provider`. The rule: does the result belong to the person who clicked? Copilot turns, rule drafts, summaries and report sections do. Entity links, adjudication verdicts, briefs and thread timelines are read by everyone, so they always use the instance's providers. `USER_PROVIDER_ELIGIBLE_TASKS` (`backend/app/ai/capabilities.py:73`) lists the 14 tasks that may use one. The admin can turn the flag off for any of them, or on for a custom task, but not on for a task outside that set (`PATCH /api/ai/tasks/{id}` answers 400 `task_site_only`; the task API shows the lock as `user_provider_locked`).
+**Which tasks may use a personal key** is a per-task flag, `ai_tasks.allows_user_provider`. The rule: does the result belong to the person who clicked? Copilot turns, rule drafts, summaries and report sections do. Entity links, adjudication verdicts, briefs and thread timelines are read by everyone, so they always use the instance's providers. `USER_PROVIDER_ELIGIBLE_TASKS` (`backend/app/ai/capabilities.py:102`) lists the 14 tasks that may use one. The admin can turn the flag off for any of them, or on for a custom task, but not on for a task outside that set (`PATCH /api/ai/tasks/{id}` answers 400 `task_site_only`; the task API shows the lock as `user_provider_locked`).
 
-**The lookup**, for a `user` caller with the switch on (`resolve_assignment`, `backend/app/ai/engine.py:627`):
+**The lookup**, for a `user` caller with the switch on (`resolve_assignment`, `backend/app/ai/engine.py:634`):
 
 1. Read the site assignment. If the task does not allow personal keys, that is the answer.
-2. Find the person's route: the per-task row, else the default row (`_user_route`, `backend/app/ai/engine.py:567`). An opt-out row, a row pointing at a key that is not theirs, or no row means no key.
-3. Check the key can answer now (`_route_blocked`, `backend/app/ai/engine.py:589`), in this order: `key_disabled`, `key_paused`, `type_not_allowed`, `endpoint_blocked`, `monthly_cap`, `daily_cap`. The base URL is resolved on every call. An `ollama` or `openai_compatible` key with no address is blocked too, because the empty default would be the server's own localhost.
+2. Find the person's route: the per-task row, else the default row (`_user_route`, `backend/app/ai/engine.py:574`). An opt-out row, a row pointing at a key that is not theirs, or no row means no key.
+3. Check the key can answer now (`_route_blocked`, `backend/app/ai/engine.py:596`), in this order: `key_disabled`, `key_paused`, `type_not_allowed`, `endpoint_blocked`, `monthly_cap`, `daily_cap`. The base URL is resolved on every call. An `ollama` or `openai_compatible` key with no address is blocked too, because the empty default would be the server's own localhost.
 4. A usable key answers: `source = "user"`, no site allowance, and the result records `key_owner_id`.
 5. Otherwise, if the policy is Required, or the person has a key and turned fallback off, raise `UserKeyRequired`: HTTP 403, code `user_ai_key_required`, `details.reason` set to one of the codes above or `no_key`, and a message from `FALLBACK_REASONS`. Under the Optional policy with no key, the site answers silently.
 6. Otherwise the site's provider answers. `fallback_reason` is set only when the person *had* a key that could not answer. The site allowance applies. If the site has no provider for the task and the person's key is blocked, the refusal names the reason instead of saying the task is unassigned.
@@ -444,7 +471,7 @@ The person-facing API is `/api/ai/me` (`backend/app/api/user_ai.py`): `GET /poli
 
 Three limits, each counting something different. All read from `ai_results`; there is no separate counter table. Days reset at midnight UTC.
 
-- **Site allowance** (`site_ai_user_daily_requests`; `enforce_site_allowance`, `backend/app/ai/engine.py:384`): how many requests one *person* may make per day on the *instance's* providers. It counts rows with `caller_kind = user` and no `key_owner_id`. Failed calls count, so a broken provider cannot be retried for free. A cached answer costs nothing: `run_task` enforces the allowance after its cache check. Over the limit is HTTP 429 `ai_allowance_exceeded`. A report checks its whole section count up front; if the allowance still runs out between sections, the worker stops at that section, keeps the earlier ones, and says why. The pipeline, automation and share links are never counted here, and neither is a person's own key.
+- **Site allowance** (`site_ai_user_daily_requests`; `enforce_site_allowance`, `backend/app/ai/engine.py:391`): how many requests one *person* may make per day on the *instance's* providers. It counts rows with `caller_kind = user` and no `key_owner_id`. Failed calls count, so a broken provider cannot be retried for free. A cached answer costs nothing: `run_task` enforces the allowance after its cache check. Over the limit is HTTP 429 `ai_allowance_exceeded`. A report checks its whole section count up front; if the allowance still runs out between sections, the worker stops at that section, keeps the earlier ones, and says why. The pipeline, automation and share links are never counted here, and neither is a person's own key.
 - **Personal caps**: the person's own `monthly_cap_usd` (the admin sets no ceiling, since it is the person's money) and the operator's `user_ai_daily_request_cap` (how many calls per day this server makes on a personal key). Both count rows with `key_owner_id = that person`. A capped key falls back or refuses as above. The dollar figure is whatever the provider reports or its `config.pricing` says. Because a person sets their own OpenAI-compatible pricing, the request cap is the one limit a person cannot change by setting their own prices.
 - **Share limit** (`share_ai_daily_requests`): one budget per share link per day, across `POST /api/shared/{token}/run-ai-task` and `.../ask-agent`. Both report `remaining_today`. Both also sit under the per-minute `ai` rate-limit bucket, keyed on the client IP behind the proxy (the first `X-Forwarded-For` hop, or the header named in `TRUSTED_CLIENT_IP_HEADER` when an edge such as Cloudflare fronts the origin). Share traffic always uses the instance's providers.
 
@@ -454,9 +481,9 @@ Prompts run on a personal key are still the instance's templates. The result rec
 
 Admins edit prompts at Settings → AI Configuration → Prompts. Overrides are rows in `ai_prompt_templates` (`backend/app/models/ai_prompt_template.py`): `task_id`, `created_by`, `name`, `system_text`, `template_text`, `variables`, `is_active`, `version`.
 
-**Which prompt runs** (`get_active_prompt_versioned`, `backend/app/ai/engine.py:880`): the newest active override for the task (highest `version`) wins for everyone, workers included, whoever saved it. With no active override, the task's `default_system_template` and `default_prompt_template` are used. The system half may be empty.
+**Which prompt runs** (`get_active_prompt_versioned`, `backend/app/ai/engine.py:893`): the newest active override for the task (highest `version`) wins for everyone, workers included, whoever saved it. With no active override, the task's `default_system_template` and `default_prompt_template` are used. The system half may be empty.
 
-Prompts are Jinja2, rendered in a sandbox (`render_prompt`, `backend/app/ai/engine.py:833`). Per-entry prompts see `entry`; batch prompts see `entries`:
+Prompts are Jinja2, rendered in a sandbox (`render_prompt`, `backend/app/ai/engine.py:846`). Per-entry prompts see `entry`; batch prompts see `entries`:
 
 ```jinja2
 Summarize these {{ entry_count }} articles into a threat briefing.
@@ -472,7 +499,7 @@ A task's `variables` list only feeds the editor's sidebar. Rendering never check
 
 ### Task Execution & Results
 
-`run_task()` (`backend/app/ai/engine.py:918`) takes `user_id`, `task_name`, `variables`, and optionally `entry_id` (shorthand for target `entry`), `target_type`/`target_id`, `force`, `timeout_seconds` and `caller`. It:
+`run_task()` (`backend/app/ai/engine.py:931`) takes `user_id`, `task_name`, `variables`, and optionally `entry_id` (shorthand for target `entry`), `target_type`/`target_id`, `force`, `timeout_seconds` and `caller`. It:
 
 1. Resolves the provider for the caller. Returns `None` when nothing can answer.
 2. Returns the current result for the same target and task, if there is one (unless `force`). A stored provider error does not count as an answer, so a retry after an outage really retries.
@@ -480,7 +507,7 @@ A task's `variables` list only feeds the editor's sidebar. Rendering never check
 4. With `force`, marks older results for the target as not current.
 5. Picks the prompt and renders it.
 6. Calls the provider. `max_tokens` comes from the assignment config, else 16384 for `entry_analysis` and 8192 for everything else. For Ollama, tool-required tasks get the tool registry (read-only by default; non-admin users never get admin tools).
-7. Parses the JSON (`parse_ai_json`, `backend/app/ai/engine.py:179`). It recovers JSON from a code fence, repairs illegal backslash escapes, and salvages the complete part of a cut-off response (marked `_truncated: true`).
+7. Parses the JSON (`parse_ai_json`, `backend/app/ai/engine.py:186`). It recovers JSON from a code fence, repairs illegal backslash escapes, and salvages the complete part of a cut-off response (marked `_truncated: true`).
 8. Saves an `AIResult` and publishes an `ai_task_complete` event to the user over SSE.
 9. Returns the parsed dict.
 
@@ -495,7 +522,7 @@ Results live in `ai_results` (`backend/app/models/ai_result.py`):
 | `tokens_input`, `tokens_output`, `cost_estimate`, `processing_time_ms` | Usage |
 | `caller_kind`, `user_id`, `key_owner_id` | Who asked, and whose key paid (`key_owner_id` set = a personal key) |
 
-`attribution_fields()` (`backend/app/ai/engine.py:90`) fills the last group on every row, error rows included. Calls made outside `run_task` (copilot, rule chat, rule conversion, the shared Ask Agent, the workspace tool) write their own `ai_results` row; most use `record_direct_result()` (`backend/app/ai/engine.py:284`), which writes a spend record that is never current and never served as a cached answer. Two keys may appear in `parsed_result`: `_fallback_reason` (the person's key could not answer and the site did) and `_prompt_version` (an override ran).
+`attribution_fields()` (`backend/app/ai/engine.py:97`) fills the last group on every row, error rows included. Calls made outside `run_task` (copilot, rule chat, rule conversion, the shared Ask Agent, the workspace tool) write their own `ai_results` row; most use `record_direct_result()` (`backend/app/ai/engine.py:291`), which writes a spend record that is never current and never served as a cached answer. Two keys may appear in `parsed_result`: `_fallback_reason` (the person's key could not answer and the site did) and `_prompt_version` (an override ran).
 
 **Cost.** When the provider reports a dollar figure (the Claude Code CLI's `total_cost_usd`, an OpenAI-compatible `pricing` block), that is saved. Otherwise the cost comes from `COST_TABLE` (`backend/app/ai/engine.py:54`), dollars per million tokens:
 

@@ -25,6 +25,12 @@
   font-size: var(--fs-base);
 }
 
+/* Shared: the article has a public link. Accent, as the Shared column on the Notes and Reports tables. */
+.shared {
+  color: var(--accent);
+  font-size: var(--fs-base);
+}
+
 .sourceCell {
   display: flex;
   align-items: center;

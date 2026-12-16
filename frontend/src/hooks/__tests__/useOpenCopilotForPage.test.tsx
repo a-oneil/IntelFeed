@@ -29,6 +29,7 @@ describe("useOpenCopilotForPage", () => {
       copilotCollapsed: false,
       copilotSeed: null,
       copilotPinnedKey: null,
+      copilotActiveConversationId: null,
       readerOpen: false,
       selectedEntryId: null,
     });
@@ -53,6 +54,16 @@ describe("useOpenCopilotForPage", () => {
     const open = setup();
     act(() => open.current());
     expect(useUIStore.getState().copilotSeed?.context).toEqual({ entity_type: "threat_actor", entity_id: "a1" });
+  });
+
+  it("reopens a conversation under way as it was, on another page", () => {
+    useUIStore.setState({ readerOpen: true, selectedEntryId: "e1", copilotPinnedKey: "entry:e0", copilotActiveConversationId: "c1" });
+    const open = setup();
+    act(() => open.current());
+    const s = useUIStore.getState();
+    expect(s.copilotOpen).toBe(true);
+    expect(s.copilotSeed).toBeNull();
+    expect(s.copilotActiveConversationId).toBe("c1");
   });
 
   it("keeps the thread when it is already pinned to this page", () => {

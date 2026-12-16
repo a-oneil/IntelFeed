@@ -1,10 +1,12 @@
 import { IconCheck, IconClock, IconRefresh, IconX } from "@tabler/icons-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import api from "@/api/client";
 import { skipReason, waitingOn } from "@/components/engine/adjudicationCopy";
+import { useAnchoredPosition } from "@/components/primitives";
 import { useAuthStore } from "@/stores/authStore";
 
 import styles from "./EntryPipelineStatus.module.css";
@@ -158,12 +160,16 @@ export function EntryPipelineStatus({
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   const { data } = useEntryRuns(entryId, open);
+  // Portaled so the reader's scroller (overflow-x hidden) doesn't clip the popover.
+  const popStyle = useAnchoredPosition(open, wrapRef, popRef, { gap: 6 });
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!wrapRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
@@ -187,12 +193,14 @@ export function EntryPipelineStatus({
       >
         {children}
       </button>
-      {open && (
-        <div className={styles.popover} role="dialog" aria-label="Pipeline processing">
-          <div className={styles.popoverTitle}>Processing</div>
-          <PipelineStageList entryId={entryId} data={data} />
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div ref={popRef} className={styles.popover} style={popStyle} role="dialog" aria-label="Pipeline processing">
+            <div className={styles.popoverTitle}>Processing</div>
+            <PipelineStageList entryId={entryId} data={data} />
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }

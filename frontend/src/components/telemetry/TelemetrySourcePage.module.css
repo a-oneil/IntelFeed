@@ -1,0 +1,167 @@
+/* TelemetrySourcePage: the frame (page, back link, card, top bar, header, column) comes from NoteViewer.module.css, so a telemetry source reads like an open note. Only what a source adds is set here. */
+
+/* The source's category, at the left of the top bar. */
+.category {
+  padding: 0 10px;
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* Log types: a labelled row of chips; the label sits in its own column so wrapped chips line up under the first. */
+.logTypes {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-4);
+  margin-top: var(--sp-4);
+}
+
+.logTypesLabel {
+  flex-shrink: 0;
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.logTypeChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+/* The new-note card: a link field above the editor. */
+.linkField {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex: 1;
+  min-width: 0;
+}
+
+.linkLabel {
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: var(--h-md);
+  padding: 0 var(--sp-3);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
+.input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.group + .group {
+  margin-top: var(--sp-6);
+}
+
+.section {
+  font-family: var(--font-ui);
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.note + .note {
+  margin-top: var(--sp-4);
+}
+
+.linkTitle {
+  display: flex;
+  flex-direction: column;
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.linkTitle:hover {
+  text-decoration: underline;
+}
+
+.host {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.quote {
+  margin: 0;
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+  white-space: pre-wrap;
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--text-muted);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+
+/* Dialog: the rule editor's rail opens the same card centered over the page. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-6);
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(960px, 100%);
+  height: min(85dvh, 900px);
+  min-height: 0;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  border-radius: var(--r-md);
+}
+
+@media (max-width: 767px) {
+  .overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .dialog {
+    height: 90dvh;
+    border-radius: var(--r-md) var(--r-md) 0 0;
+  }
+  .input {
+    min-height: 44px;
+  }
+}

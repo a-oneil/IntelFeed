@@ -27,6 +27,15 @@ vi.mock("@tanstack/react-virtual", () => ({
   }),
 }));
 
+// Which articles have a public link: the State column marks them. One shared article in these fixtures.
+vi.mock("@/hooks/useEntryShares", () => ({
+  useSharedEntryIds: () => ({ data: ["e-standalone"] }),
+}));
+
+vi.mock("@/hooks/useThreadShares", () => ({
+  useSharedThreadIds: () => ({ data: ["t1"] }),
+}));
+
 import { EntryTableView } from "../EntryTableView";
 
 function entry(overrides: Partial<Entry> = {}): Entry {
@@ -197,5 +206,29 @@ describe("EntryTableView thread rows", () => {
 
     expect(screen.getByText("Patch Tuesday lands")).toBeInTheDocument();
     expect(screen.queryByText("BlueMoon exploit kit")).not.toBeInTheDocument();
+  });
+});
+
+describe("EntryTableView shared articles", () => {
+  beforeEach(() => {
+    useUIStore.setState({ tables: {}, selectedEntryId: null, selectedThreadSlug: null, selectedEntryIds: new Set<string>() });
+  });
+
+  it("marks an article with a public link in the State column", () => {
+    renderTable([entry(), entry({ id: "e-other", title: "Not shared", url: "https://example.com/other" })]);
+    expect(screen.getAllByRole("img", { name: "Shared" })).toHaveLength(1);
+  });
+
+  it("marks a shared story row in the State column too", () => {
+    renderQueue();
+    // The fixture story (t1) and the standalone article are both shared.
+    expect(screen.getAllByRole("img", { name: "Shared" })).toHaveLength(2);
+  });
+
+  it("filters the State column to shared articles", () => {
+    useUIStore.getState().setTableChoiceFilter("entries", "status", "shared");
+    renderTable([entry(), entry({ id: "e-other", title: "Not shared", url: "https://example.com/other" })]);
+    expect(screen.getByText("Patch Tuesday lands")).toBeInTheDocument();
+    expect(screen.queryByText("Not shared")).not.toBeInTheDocument();
   });
 });

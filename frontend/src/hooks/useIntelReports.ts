@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/api/client";
+import { makeShareHooks } from "./shareLinks";
 import type {
   PaginatedResponse,
   IntelReport,
@@ -11,18 +12,19 @@ import type {
   ReportTemplate,
   SectionGenerateResponse,
   ExposureGenerateRequest,
-  ShareLink,
 } from "@/api/types";
 
 export function useIntelReports(params?: {
   status?: string;
   template_type?: string;
+  entry_id?: string;
   sort_by?: string;
   sort_order?: string;
   limit?: number;
   offset?: number;
-}) {
+}, options?: { enabled?: boolean }) {
   return useQuery({
+    enabled: options?.enabled ?? true,
     queryKey: ["intel-reports", params],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<IntelReport>>(
@@ -66,6 +68,8 @@ export function useUpdateIntelReport() {
     onSuccess: (_, vars) => {
       qc.invalidateQueries({ queryKey: ["intel-reports"] });
       qc.invalidateQueries({ queryKey: ["intel-report", vars.id] });
+      // A TLP change can stop a shared link from opening, so the Shared column must refresh.
+      qc.invalidateQueries({ queryKey: ["report-shares", "ids"] });
     },
   });
 }
@@ -308,36 +312,17 @@ export function useAttachToReport() {
   });
 }
 
-// --- Public share links (the report counterpart of an article's share link) ---
+// --- Public share links (see shareLinks.ts) ---
 
-export function useReportShareLink(id: string | undefined) {
-  return useQuery({
-    queryKey: ["intel-report-share", id],
-    queryFn: async () => {
-      const { data } = await api.get<ShareLink | null>(`/intel-reports/${id}/share`);
-      return data;
-    },
-    enabled: !!id,
-  });
-}
+const reportShares = makeShareHooks<string>({
+  idsKey: ["report-shares", "ids"],
+  idsUrl: "/report-shares",
+  linkKey: (id) => ["intel-report-share", id],
+  linkUrl: (id) => `/intel-reports/${id}/share`,
+});
 
-export function useCreateReportShareLink() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) => {
-      const { data } = await api.post<ShareLink>(`/intel-reports/${id}/share`);
-      return data;
-    },
-    onSuccess: (link, id) => qc.setQueryData(["intel-report-share", id], link),
-  });
-}
-
-export function useRevokeReportShareLink() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) => {
-      await api.delete(`/intel-reports/${id}/share`);
-    },
-    onSuccess: (_, id) => qc.setQueryData(["intel-report-share", id], null),
-  });
-}
+/** IDs of every report with a public link that opens (not AMBER or RED): the Reports table's Shared column. */
+export const useSharedReportIds = reportShares.useSharedIds;
+export const useReportShareLink = reportShares.useShareLink;
+export const useCreateReportShareLink = reportShares.useCreateShareLink;
+export const useRevokeReportShareLink = reportShares.useRevokeShareLink;

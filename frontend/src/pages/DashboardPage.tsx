@@ -99,6 +99,7 @@ export function DashboardPage() {
 
   // Seed the instance's default boards once, the first time a signed-in user has no boards of their own (visitors are skipped). The ref prevents seeding twice across rerenders; the endpoint is idempotent regardless.
   const autoCreateRef = useRef(false);
+  const settingsAnchorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!dashboardsData) return;
     if (dashboardsData.items.length > 0 || isVisitor) return;
@@ -281,7 +282,10 @@ export function DashboardPage() {
               return (
                 <div key={widget.id} className={styles.widgetCell}>
                   <div className={styles.widgetCard}>
-                    <div className={styles.widgetHeader}>
+                    <div
+                      className={styles.widgetHeader}
+                      ref={settingsWidgetId === widget.id ? settingsAnchorRef : undefined}
+                    >
                       <div
                         className={`${styles.dragHandle} ${styles.dragArea} ${dashboardLocked ? styles.dragLocked : ""}`}
                       >
@@ -317,6 +321,7 @@ export function DashboardPage() {
                           config={widget.config as Record<string, unknown>}
                           onSave={(patch) => handleSaveWidgetConfig(widget.id, patch)}
                           onClose={() => setSettingsWidgetId(null)}
+                          anchorRef={settingsAnchorRef}
                         />
                       )}
                     </div>

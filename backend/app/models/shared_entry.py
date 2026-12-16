@@ -9,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
 
-def _generate_token() -> str:
+def generate_token() -> str:
     return secrets.token_urlsafe(32)
 
 
@@ -20,7 +20,7 @@ class SharedEntry(Base):
     entry_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("entries.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, default=_generate_token)
+    token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, default=generate_token)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

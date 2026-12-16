@@ -99,9 +99,14 @@
   cursor: not-allowed;
 }
 
-.cancelBtn {
-  display: block;
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
   margin-top: 1rem;
+}
+
+.cancelBtn {
   padding: 0.35rem 0.75rem;
   font-size: var(--fs-base);
   color: var(--text-secondary);
@@ -114,4 +119,26 @@
 .cancelBtn:hover {
   color: var(--text-primary);
   border-color: var(--text-secondary);
+}
+
+/* Mobile: a bottom sheet with 44px controls, like the other modals. */
+@media (max-width: 767px) {
+  .overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal {
+    max-width: none;
+    max-height: 90dvh;
+    overflow-y: auto;
+    border-radius: var(--r-md) var(--r-md) 0 0;
+    padding-bottom: calc(1.5rem + var(--safe-area-bottom, 0px));
+  }
+
+  .actions button,
+  .codeRow button,
+  .codeRow input {
+    min-height: 44px;
+  }
 }

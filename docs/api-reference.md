@@ -171,7 +171,7 @@ Limits are counted in Redis by `_get_limit()` (`backend/app/core/rate_limit.py:9
 | Requests | Limit |
 | --- | --- |
 | `POST /api/auth/login`, `/register`, `/refresh` | 10 per 5 minutes |
-| Everything under `/api/ai/` except `/tasks`, `/providers`, `/prompts` and `/copilot-auth`; also creating or testing a provider | 20 per minute |
+| Everything under `/api/ai/` except `/tasks`, `/providers`, `/prompts` and `/cli-sign-in`; also creating or testing a provider | 20 per minute |
 | `POST /api/shared/{token}/run-ai-task` and `/ask-agent` | 20 per minute (plus a per-link daily cap, `share_ai_daily_requests`) |
 | Anonymous visitors (public read-only mode), most routes | 180 per minute and 1500 per hour |
 | Anonymous: one full article (`GET /api/entries/{id}`) | 20 per minute and 150 per hour |
@@ -1179,6 +1179,13 @@ A task is one AI job (summarize an article, extract entities, write a report sec
 | GET | `/api/ai/tasks/assignments/all` | User | Every task's provider and model |
 | GET | `/api/ai/tasks/{task_id}/assignments` | User | One task's provider and model, or null |
 | PUT | `/api/ai/tasks/{task_id}/assignments` | Admin | Set which provider and model run a task |
+| PUT | `/api/ai/tasks/assignments/bulk` | Admin | Change up to 500 tasks in one request: `{items: [{task_id, provider_id?, model_name?, is_enabled?}]}`. Each item moves a task to a provider/model, switches it on or off, or both, under the same rules as the single PUT; stored config is never touched. Returns `{updated, skipped}`, where each skip says why (task not found, no model assigned yet, a provider that can't run the tools the task needs) |
+| GET | `/api/ai/tasks/usage` | Admin | Per task: runs, failed runs and spend over 30 days, the most recent run in the last 90 days (and its error if it failed), and the active prompt's version and whether it is custom. Tasks with no runs and no saved prompt are left out |
+| GET | `/api/ai/tasks/group-routes` | Admin | The provider and model stored for each group of tasks on the Prompts tab (`article`, `scheduled`, `click`, `copilot`, `reports`, `extraction`, `custom`); a group with none is absent |
+| PUT | `/api/ai/tasks/group-routes/{group}` | Admin | Store one group's `{provider_id, model_name}` (an instance provider). It records the choice only; the Prompts tab moves the group's tasks with the bulk PUT. 404 for an unknown group or provider |
+| DELETE | `/api/ai/tasks/group-routes/{group}` | Admin | Forget one group's choice; its tasks keep their models |
+
+A failed run is one whose result has an `_error` key or an `_extraction_status` of `provider_error` or `parse_error`. The partial index `ix_ai_results_failed_created` holds only those rows, so the usage counts never read a successful run's output.
 
 #### AI Prompts
 
@@ -1224,7 +1231,7 @@ The copilot is the chat assistant that looks up platform data and proposes chang
 | POST | `/api/ai/conversations/{conversation_id}/share` | User | Make a read-only public link (read at `GET /api/shared/copilot/{token}`) |
 | DELETE | `/api/ai/conversations/{conversation_id}/share` | User | Revoke the link |
 
-The copilot's Claude sign-in, for the `claude_code` provider (all Admin): `GET /api/ai/copilot-auth/status`, `POST /api/ai/copilot-auth/refresh`, `POST /api/ai/copilot-auth/start`, `GET /api/ai/copilot-auth/session/{session_id}`, `POST /api/ai/copilot-auth/session/{session_id}/code`, `POST /api/ai/copilot-auth/session/{session_id}/cancel`.
+The CLI providers' sign-ins, `claude_code` and `agy` (all Admin). `GET /api/ai/cli-sign-in/clis` lists every CLI provider in the registry (`backend/app/ai/cli_registry.py`) with its label, description, settings fields and sign-in wording, and whether `AI_CLI_PROVIDERS` turns it on. These take `?cli=` with one of those types (404 `unknown_cli` otherwise): `GET /api/ai/cli-sign-in/status`, `POST /api/ai/cli-sign-in/refresh`, `POST /api/ai/cli-sign-in/start`. These take the id `/start` returned: `GET /api/ai/cli-sign-in/session/{session_id}`, `POST /api/ai/cli-sign-in/session/{session_id}/code`, `POST /api/ai/cli-sign-in/session/{session_id}/cancel`. A CLI that is turned off answers 409 `cli_disabled`, and so does adding it as a provider; a CLI already added answers 409 `provider_exists`.
 
 #### Enrichment
 
@@ -1356,6 +1363,7 @@ Enrichment fills in entity details from outside sources (NVD, EPSS, CISA KEV, Ma
 | POST | `/api/entries/{entry_id}/share` | User | Make a public link to an article, or return yours if it exists. It never sets an expiry. With read-aloud on, the audio is prepared in advance |
 | GET | `/api/entries/{entry_id}/share` | User | Your link for this article, or null |
 | DELETE | `/api/entries/{entry_id}/share` | User | Turn your link off |
+| GET | `/api/entry-shares` | User | IDs of every article with an active public link, whoever made it: the article table's State column marks them |
 | GET | `/api/shared/{token}` | Share token | The shared article and its intel (TTPs, CVEs, actors, malware, rules, glossary terms, saved AI results) |
 | GET | `/api/shared/{token}/og` | Share token | An HTML page with link-preview (Open Graph) tags for the shared article |
 | POST | `/api/shared/{token}/run-ai-task` | Share token | Run an allowed AI task on the shared article (each task once per article). Detection and report tasks are not allowed |
@@ -1365,12 +1373,20 @@ Enrichment fills in entity details from outside sources (NVD, EPSS, CISA KEV, Ma
 | GET | `/api/shared/copilot/{token}` | Share token | A shared copilot conversation |
 | POST | `/api/intel-reports/{report_id}/share` | User | Make a public link to a report, or return yours if it exists. Only TLP:CLEAR and TLP:GREEN reports can be shared; AMBER and RED are refused |
 | GET | `/api/intel-reports/{report_id}/share` | User | Your link for this report, or null |
+| GET | `/api/report-shares` | User | IDs of every report with an active public link that opens (not expired, not marked AMBER or RED), whoever made it: the Reports table's Shared column |
 | DELETE | `/api/intel-reports/{report_id}/share` | User | Turn your link off (admins turn off every link for the report) |
 | GET | `/api/shared/report/{token}` | Share token | The shared report: its sections in template order with text bodies and data rows (timeline rows oldest first), plus `entities`, the auto-linker's matches over the text so the page highlights entities without a session. 403 while the report is marked AMBER or RED |
 | GET | `/api/shared/report/{token}/export` | Share token | Download it as Markdown, HTML or PDF (`format=`) |
 | GET | `/api/shared/report/{token}/og` | Share token | An HTML page with link-preview (Open Graph) tags for the shared report |
+| POST | `/api/note-shares/{kind}/{note_id}` | User | Make a public link to a note, or return yours if it exists. `kind` is `note` (article, story and standalone notes), `entity` or `telemetry`. Only the note's author, or an admin, can share it |
+| GET | `/api/note-shares/{kind}/{note_id}` | User | Your link for this note, or null |
+| GET | `/api/note-shares` | User | IDs of every note with an active public link, by kind (`note`, `entity`, `telemetry`), whoever made it: the Notes table's Shared column |
+| DELETE | `/api/note-shares/{kind}/{note_id}` | User | Turn your link off (admins turn off every link for the note) |
+| GET | `/api/shared/note/{token}` | Share token | The shared note: title, what it is attached to, its text, and `entities`, the auto-linker's matches over the text. No author |
+| GET | `/api/shared/note/{token}/og` | Share token | An HTML page with link-preview (Open Graph) tags for the shared note |
 | POST | `/api/threads/{thread_id}/share` | User | Make a public link to a story, or return yours if it exists. The link opens the story and every article in it |
 | GET | `/api/threads/{thread_id}/share` | User | Your link for this story, or null |
+| GET | `/api/thread-shares` | User | IDs of every story with an active public link, whoever made it: the article table's State column marks story rows with them |
 | DELETE | `/api/threads/{thread_id}/share` | User | Turn your link off (admins turn off every link for the story) |
 | GET | `/api/shared/story/{token}` | Share token | The shared story: title, summary, status, dates, counts, key entities, timeline beats, member articles (title, feed, outlet, date, role) and its yield. No nearest threads and no reader state |
 | GET | `/api/shared/story/{token}/entries/{entry_id}` | Share token | One member article of the shared story, in the same shape as `GET /api/shared/{token}`, with `ai_tasks` empty. Any article outside the story is a 404 |

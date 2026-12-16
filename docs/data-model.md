@@ -517,7 +517,7 @@ Table `ai_tasks`: one kind of AI job, for example `entry_analysis`, `entry_adjud
 - `variables` (JSONB) — hints for the prompt editor only. The backend never checks them when rendering.
 - `is_system` (built-in), `is_deprecated` (hidden from pickers; the row stays because `ai_results` rows point at it)
 - `show_in_entry_actions`, `entry_action_order`, `show_in_entity_actions` — where the task appears as a one-click action
-- `allows_user_provider` (default false) — a person's own key may answer this task. It starts true for the tasks in `USER_PROVIDER_ELIGIBLE_TASKS` (`backend/app/ai/capabilities.py:73`). The admin can turn it off, or on for a custom task, but not on for a pipeline task outside that set.
+- `allows_user_provider` (default false) — a person's own key may answer this task. It starts true for the tasks in `USER_PROVIDER_ELIGIBLE_TASKS` (`backend/app/ai/capabilities.py:102`). The admin can turn it off, or on for a custom task, but not on for a pipeline task outside that set.
 
 Has many prompt templates, assignments and user routes (all CASCADE).
 
@@ -568,7 +568,7 @@ Table `ai_results`: one row per AI call. It is either the answer from `run_task`
 - `user_id` (SET NULL) — who the call counts against: the person, the rule's author or the sharer
 - `key_owner_id` (SET NULL) — set when a personal key paid; NULL means the instance's provider did
 
-Index `ix_ai_results_target_task_current` on `(target_type, target_id, task_id, is_current)`, plus `(user_id, created_at)` and `(key_owner_id, created_at)` for spending sums.
+Index `ix_ai_results_target_task_current` on `(target_type, target_id, task_id, is_current)`, plus `(user_id, created_at)` and `(key_owner_id, created_at)` for spending sums. The partial index `ix_ai_results_failed_created` on `(created_at, task_id)` holds only failed runs (`parsed_result` has `_error`, or `_extraction_status` is `provider_error` / `parse_error`), so the Prompts table counts failures without reading every row's `parsed_result`. Its condition is written out in full in `FAILED_RUN_SQL` (`backend/app/api/ai_tasks.py`) and must match the index exactly.
 
 #### AIConversation
 Table `ai_conversations`: saved copilot chat threads.
@@ -858,7 +858,7 @@ Table `notes`: a free-form note, optionally on an entry or a story thread.
 
 ### 9. System & Configuration
 
-**Tables:** `system_settings`, `themes`, `categories`, `intelligence_requirements`, `requirement_matches`, `glossary_terms`, `ai_providers`, `webhook_presets`, `shared_entries`, `shared_reports`, `shared_threads`, `telegram_channel_mentions`, `telegram_link_mentions`, `false_positive_records`, `tts_audio`
+**Tables:** `system_settings`, `themes`, `categories`, `intelligence_requirements`, `requirement_matches`, `glossary_terms`, `ai_providers`, `webhook_presets`, `shared_entries`, `shared_reports`, `shared_notes`, `shared_threads`, `telegram_channel_mentions`, `telegram_link_mentions`, `false_positive_records`, `tts_audio`
 
 #### SystemSettings (Singleton)
 Table `system_settings`: one row only (`id = 1`, enforced by the `singleton_row` CHECK constraint).
@@ -901,7 +901,7 @@ Table `glossary_terms`.
 #### AIProvider
 Table `ai_providers`: one AI endpoint and its credentials.
 - `name`
-- `provider_type` — `claude`, `claude_code`, `ollama` or `openai_compatible`
+- `provider_type` — `claude`, `claude_code`, `agy`, `ollama` or `openai_compatible`
 - `base_url`, `models` (JSONB), `config` (JSONB), `is_active`
 - `api_key_encrypted` — encrypted with the instance's `ENCRYPTION_KEY`, personal keys included
 - `user_id` (FK, CASCADE, nullable):
@@ -926,6 +926,12 @@ Table `shared_reports`: a public share link for one intel report, same shape as 
 - `report_id` (FK `intel_reports`, CASCADE), `token` (String 64, unique, random)
 - `is_active` (default true), `expires_at`, `created_by` (SET NULL)
 - Only TLP:CLEAR and TLP:GREEN reports resolve through a link; the marking is checked when the link is made and on every public read (`backend/app/api/shared_reports.py`).
+
+#### SharedNote
+Table `shared_notes`: a public share link for one note, same shape as `shared_reports`.
+- Exactly one of `note_id` (FK `notes`), `entity_note_id` (FK `entity_notes`) or `telemetry_note_id` (FK `telemetry_source_notes`) is set, enforced by the check `ck_shared_notes_one_note`. Each FK cascades, so deleting a note deletes its links.
+- `token` (String 64, unique, random), `is_active` (default true), `expires_at`, `created_by` (SET NULL)
+- Only the note's author, or an admin, can make a link (`backend/app/api/shared_notes.py`).
 
 #### SharedThread
 Table `shared_threads`: a public share link for one story thread, same shape as `shared_entries`.

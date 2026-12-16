@@ -1,5 +1,6 @@
 import { IconArrowDown, IconArrowForwardUp, IconArrowRight, IconArrowsExchange, IconBan, IconCheck, IconChevronDown, IconChevronRight, IconDiamondFilled, IconExternalLink, IconHourglass, IconLink, IconScissors, IconSearch, IconTarget, IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -24,7 +25,7 @@ import {
 import { useExtractionStats } from "@/hooks/useExtraction";
 import { useHygieneStats } from "@/hooks/useHygiene";
 import { Chip } from "@/components/primitives/Chip";
-import { Hint, Select, Spinner } from "@/components/primitives";
+import { Hint, Select, Spinner, useAnchoredPosition, useDismiss } from "@/components/primitives";
 import { useFeeds } from "@/hooks/useFeeds";
 import { useUIStore } from "@/stores/uiStore";
 
@@ -339,8 +340,12 @@ export function EngineMatrix({
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [peek, setPeek] = useState<{ stage: string; left: number; top: number } | null>(null);
-  const popWrapRef = useRef<HTMLDivElement>(null);
+  const [peek, setPeek] = useState<{ stage: string } | null>(null);
+  // Portaled so the scrolling console pane doesn't cut it off.
+  const peekAnchorRef = useRef<HTMLElement | null>(null);
+  const peekRef = useRef<HTMLDivElement>(null);
+  const peekStyle = useAnchoredPosition(!!peek, peekAnchorRef, peekRef, { gap: 8 });
+  useDismiss(!!peek, [peekAnchorRef, peekRef], () => setPeek(null));
 
   // The open tab is kept in the URL (?view=, and ?lens= on Review), so Back from a page the console links to returns to the same tab. It is written with history.replaceState, outside the router: the console already shows the tab, and a router navigation would remount the console for no reason.
   useEffect(() => {
@@ -546,13 +551,8 @@ export function EngineMatrix({
       setPeek(null);
       return;
     }
-    const wrap = popWrapRef.current;
-    const r = target.getBoundingClientRect();
-    const w = wrap?.getBoundingClientRect();
-    const raw = w ? r.left - w.left + r.width / 2 - 175 : 0;
-    const left = Math.max(8, Math.min(raw, (w?.width ?? 800) - 360));
-    const top = w ? r.bottom - w.top + 8 : 96;
-    setPeek({ stage: st, left, top });
+    peekAnchorRef.current = target;
+    setPeek({ stage: st });
   };
 
   // The entries table's own filter, in words, for the "showing …" readout. A stage alone means "errored at that stage" (the API's default).
@@ -735,9 +735,13 @@ export function EngineMatrix({
       <CheckEngineBanner />
 
       {/* matrix */}
-      <div className={m.popWrap} ref={popWrapRef}>
-        {peek && (
-          <div className={m.pop} style={{ left: peek.left, top: peek.top }}>
+      <div className={m.popWrap}>
+        {peek && createPortal(
+          <div
+            ref={peekRef}
+            className={m.pop}
+            style={peekStyle}
+          >
             <div className={m.popHead}>
               <h4 className={m.popName}>{peek.stage.replace(/_/g, " ")}</h4>
               <span className={m.popKind}>{(peekInfo?.kind ?? "").replace(/_/g, " ")}</span>
@@ -850,7 +854,8 @@ export function EngineMatrix({
                 Manage plans
               </button>
             </div>
-          </div>
+          </div>,
+          document.body,
         )}
 
         <div className={`${styles.tablecard} ${m.card}`}>

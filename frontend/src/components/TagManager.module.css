@@ -308,8 +308,8 @@
   height: 16px;
   border-radius: var(--r-sm);
   cursor: pointer;
-  /* A hairline overlay on an arbitrary user-chosen tag color, not a themed border: it has to stay visible against every swatch, so it is a literal value. */
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  /* A hairline that separates an arbitrary user-chosen tag color from the page. Mixed from the text color, so it contrasts with the background on light and dark themes alike. */
+  border: 1px solid color-mix(in srgb, var(--text-primary) 20%, transparent);
   padding: 0;
   display: block;
 }

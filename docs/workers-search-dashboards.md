@@ -42,7 +42,7 @@ The `enrichment` worker runs one dispatcher tick at a time, so ticks never overl
 
 The `ai` worker runs one AI call at a time, whatever the provider. That paces a single Ollama GPU. It is also the only container that mounts the Claude Code CLI credentials, so CLI-provider tasks must run there.
 
-`task_routes` sends these tasks to `ai`: `run_entry_analysis_task` (one-pass entry analysis), `adjudicate_entry_task` and `backfill_entry_adjudications` (the adjudicate stage), `refresh_actor_profile`, `process_name_normalization_batch`, `ai_enrich_gap_batch`, `review_duplicate_entities`, `narrate_story_threads`, `generate_threat_briefs`, `generate_daily_summaries`, `generate_reddit_digest`, `generate_full_report`, `run_copilot_stream`, `run_claude_auth` and `refresh_claude_auth_status`. Some jobs also send their AI work there by hand with `apply_async(queue="ai")`, for example `kickoff_assessment_backfill` and `kickoff_actor_profile_refresh`.
+`task_routes` sends these tasks to `ai`: `run_entry_analysis_task` (one-pass entry analysis), `adjudicate_entry_task` and `backfill_entry_adjudications` (the adjudicate stage), `refresh_actor_profile`, `process_name_normalization_batch`, `ai_enrich_gap_batch`, `review_duplicate_entities`, `narrate_story_threads`, `generate_threat_briefs`, `generate_daily_summaries`, `generate_reddit_digest`, `generate_full_report`, `sweep_relationships` and `draft_hunt_pack`. CLI work someone is waiting on goes to `ai_interactive` instead, on the same worker: everything in `cli_tasks` (CLI calls from other processes, the provider Test) and `cli_signin_tasks` (sign-in). Some jobs also send their AI work to `ai` by hand with `apply_async(queue="ai")`, for example `kickoff_assessment_backfill` and `kickoff_actor_profile_refresh`.
 
 **Any new task that calls an AI provider must be routed to `ai`.** On the default queue, a long AI call fills the worker's slots and blocks `poll_due_feeds`, which stops ingest.
 
@@ -173,7 +173,7 @@ When `sync_cybergeist_feeds` creates new entities, it queues `refresh_autolinker
 | `retry_failed_indexing` | Every 5 min | Re-index entries that failed to index |
 | `retro_sight_observables` | Every 6 h at :40 | Look for newly confirmed observables in older articles (exact match) |
 | `retry_untranslated_entries` | Every 30 min | Translate entries missed while the LibreTranslate service was off (auto-translate feeds) |
-| `refresh_claude_auth_status` | Every 30 min | Check the copilot's Claude Code login is still valid (`ai` queue) |
+| `refresh_sign_in_status` | Every 30 min | Check each CLI provider's sign-in and when it expires (`ai_interactive` queue) |
 
 #### Automation and Saved Searches
 
@@ -623,7 +623,7 @@ Recurring:
   Every 5 min     refresh_saved_search_counts, sync_campaign_saved_searches, retry_failed_indexing
   Every 10 min    poll_analysis_batches
   Every 15 min    embed_pending_entries, sync_campaign_sources
-  Every 30 min    sync_ransomware_victims, refresh_autolinker_vocabulary, refresh_claude_auth_status,
+  Every 30 min    sync_ransomware_victims, refresh_autolinker_vocabulary, refresh_sign_in_status,
                   retry_untranslated_entries, submit_analysis_batches
   Hourly          run_cve_nvd_refresh (:00), refresh_correlation_cache (:10), run_cvelist_backfill (:20),
                   run_cvelist_delta_sync (:40), run_osv_delta_sync (:40), learn_cve_nicknames (:40)

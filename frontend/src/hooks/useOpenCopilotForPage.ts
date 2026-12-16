@@ -48,7 +48,8 @@ export function useOpenCopilotForPage(isMobile: boolean) {
     const subject = opening ? getSubject() : null;
     const key = copilotSubjectKey(subject);
 
-    if (subject && key !== ui.copilotPinnedKey) {
+    // A conversation already under way stays as it is: changing pages never swaps its context (the panel offers "Add this page" instead). Only a copilot with nothing asked yet starts on the page in front of the user.
+    if (subject && key !== ui.copilotPinnedKey && !ui.copilotActiveConversationId) {
       ui.openCopilotWith({ context: subject, lockContext: true });
       return;
     }

@@ -2,7 +2,6 @@ import { IconDots, IconEyeOff, IconFilePlus, IconLink, IconListDetails, IconNote
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
-import api from "@/api/client";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import {
   useMarkThreadRead,
@@ -12,6 +11,8 @@ import {
   useToggleThreadStar,
 } from "@/hooks/useThreads";
 import { useIsVisitor } from "@/stores/authStore";
+import { useCreateThreadShareLink, useRevokeThreadShareLink, useThreadShareLink } from "@/hooks/useThreadShares";
+import { ShareLinkItems, useShareActions } from "./ShareLinkItems";
 import { useIntelStore } from "@/stores/intelStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useOpenEntry, useOpenThread } from "@/utils/openEntry";
@@ -111,6 +112,9 @@ export function ThreadReader({ slug }: ThreadReaderProps) {
   const toggleBookmark = useToggleThreadBookmark();
   const markRead = useMarkThreadRead();
   const isVisitor = useIsVisitor();
+  const { data: shareLink } = useThreadShareLink(thread?.id, !isVisitor);
+  const createShare = useCreateThreadShareLink();
+  const revokeShare = useRevokeThreadShareLink();
   const dismissThread = useUIStore((s) => s.dismissThread);
   const activeReaderPanel = useUIStore((s) => s.activeReaderPanel);
   const setActiveReaderPanel = useUIStore((s) => s.setActiveReaderPanel);
@@ -172,17 +176,8 @@ export function ThreadReader({ slug }: ThreadReaderProps) {
     }
   };
 
-  // Same as the article reader's Share: make (or reuse) a public link and copy it. The link opens the story and every article in it, with no sign-in.
-  const shareStory = async () => {
-    if (!thread) return;
-    try {
-      const { data } = await api.post<{ token: string; url: string }>(`/threads/${thread.id}/share`);
-      await navigator.clipboard.writeText(`${window.location.origin}${data.url}`);
-      toast.success("Share link copied to clipboard");
-    } catch {
-      toast.error("Failed to create share link");
-    }
-  };
+  // Same as the article reader's Share. The link opens the story and every article in it, with no sign-in.
+  const { share: shareStory, stopSharing } = useShareActions(thread?.id, createShare, revokeShare);
 
   const contents = thread
     ? [
@@ -250,16 +245,17 @@ export function ThreadReader({ slug }: ThreadReaderProps) {
             hideChevron
             trigger={<IconDots size={17} stroke={1.75} aria-hidden />}
           >
-            {!isVisitor && (
-              <DropdownItem
-                icon={
-                  <IconShare size={14} stroke={1.75} aria-hidden />
-                }
-                label="Share"
-                title="Copy a public link to this story. Anyone with the link can read the story and its articles without signing in."
-                onClick={shareStory}
-              />
-            )}
+            {!isVisitor &&
+              (shareLink ? (
+                <ShareLinkItems link={shareLink} onStop={stopSharing} />
+              ) : (
+                <DropdownItem
+                  icon={<IconShare size={14} stroke={1.75} aria-hidden />}
+                  label="Share"
+                  title="Copy a public link to this story. Anyone with the link can read the story and its articles without signing in."
+                  onClick={shareStory}
+                />
+              ))}
             {!isVisitor && (
               <DropdownItem
                 icon={

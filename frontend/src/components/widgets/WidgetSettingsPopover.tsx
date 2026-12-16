@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Select } from "@/components/primitives";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { Select, useAnchoredPosition } from "@/components/primitives";
 import type { WidgetConfigField } from "./registry";
 import styles from "./WidgetSettingsPopover.module.css";
 
@@ -8,15 +9,19 @@ interface Props {
   config: Record<string, unknown>;
   onSave: (patch: Record<string, unknown>) => void;
   onClose: () => void;
+  /** The widget header the popover opens under (right-aligned to it). */
+  anchorRef: RefObject<HTMLElement | null>;
 }
 
-export default function WidgetSettingsPopover({ fields, config, onSave, onClose }: Props) {
+export default function WidgetSettingsPopover({ fields, config, onSave, onClose, anchorRef }: Props) {
   const [draft, setDraft] = useState<Record<string, unknown>>(() => {
     const initial: Record<string, unknown> = {};
     for (const f of fields) initial[f.key] = config[f.key];
     return initial;
   });
   const ref = useRef<HTMLDivElement>(null);
+  // Portaled so the widget card (overflow hidden, inside a transformed grid item) doesn't clip it.
+  const floatStyle = useAnchoredPosition(true, anchorRef, ref, { align: "end", gap: 0, inset: 4 });
 
   useEffect(() => {
     function onDocClick(e: MouseEvent) {
@@ -53,8 +58,8 @@ export default function WidgetSettingsPopover({ fields, config, onSave, onClose 
     onSave(patch);
   }
 
-  return (
-    <div className={styles.popover} ref={ref} role="dialog" aria-label="Widget settings">
+  return createPortal(
+    <div className={styles.popover} ref={ref} style={floatStyle} role="dialog" aria-label="Widget settings">
       {fields.map((field) => (
         <div key={field.key} className={styles.field}>
           <label className={styles.label} htmlFor={`wcfg-${field.key}`}>
@@ -109,6 +114,7 @@ export default function WidgetSettingsPopover({ fields, config, onSave, onClose 
         </button>
       </div>
       <p className={styles.hint}>Time range follows the dashboard selector.</p>
-    </div>
+    </div>,
+    document.body,
   );
 }

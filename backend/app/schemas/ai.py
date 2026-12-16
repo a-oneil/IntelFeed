@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.ai.cli_registry import CLIS
+
 # --- AI Provider Schemas ---
 
 
@@ -30,11 +32,15 @@ def _check_provider_config(config: dict | None) -> dict | None:
     return config
 
 
+# The provider types a provider row may have: the API ones and every CLI in app/ai/cli_registry.py.
+_PROVIDER_TYPE_PATTERN = r"^(" + "|".join(["claude", "ollama", "openai_compatible", *CLIS]) + r")$"
+
+
 class AIProviderCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
-    # claude_code is accepted by the schema so the route can say why it is
-    # refused (one CLI sign-in for the whole instance) instead of a bare 422.
-    provider_type: str = Field(default="claude", pattern=r"^(claude|claude_code|ollama|openai_compatible)$")
+    # Any CLI in the registry is accepted here; the route decides whether it may
+    # be added (turned on, added once, never as a personal key).
+    provider_type: str = Field(default="claude", pattern=_PROVIDER_TYPE_PATTERN)
     base_url: str | None = None
     api_key: str | None = None  # plaintext, encrypted before storage
     config: dict = {}
@@ -97,6 +103,10 @@ class AIProviderResponse(BaseModel):
     owner_username: str | None = None
     # Whether this provider type can execute tool calls (agent harness).
     supports_tools: bool = False
+    # A CLI provider: signs in with an account instead of a key, runs on the AI worker.
+    runs_cli: bool = False
+    # A CLI provider that AI_CLI_PROVIDERS doesn't turn on: every call to it is refused.
+    cli_disabled: bool = False
     paused_until: datetime | None = None
     paused_reason: str | None = None
     # Outcome of the last connectivity test; error None = it passed.
@@ -129,6 +139,9 @@ class AIProviderCommissionResult(BaseModel):
     # Agentic tasks left where they were because this provider can't run tools.
     # Not a failure — a plain chat provider would return merges it never applied.
     tasks_skipped_agentic: list[str] = []
+    # Commissioning a CLI provider with take_over turns the other CLI providers
+    # off: one CLI runs the instance's tasks. Their names, for the caller to say so.
+    providers_turned_off: list[str] = []
 
 
 # --- AI Task Schemas ---
@@ -244,6 +257,86 @@ class AITaskAssignmentCreate(BaseModel):
                 "is_enabled": True,
                 "config": {"max_tokens": 4096},
             }
+        }
+    )
+
+
+class AITaskUsage(BaseModel):
+    """One prompt's recent activity, for the Prompts table."""
+
+    task_id: uuid.UUID
+    runs_30d: int = 0
+    failed_30d: int = 0
+    cost_30d: float = 0.0
+    last_run_at: datetime | None = None
+    # Whether the most recent run failed, and why (a provider error or unparseable output).
+    last_failed: bool = False
+    last_error: str | None = None
+    # The active prompt: its version, and whether someone wrote it (False = the shipped default).
+    prompt_version: int | None = None
+    prompt_custom: bool = False
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "task_id": "7b1f0c2e-5d4a-4e8b-9a61-2c3d4e5f6a7b",
+                "runs_30d": 412,
+                "failed_30d": 3,
+                "cost_30d": 1.84,
+                "last_run_at": "2026-12-15T21:00:05Z",
+                "last_failed": False,
+                "last_error": None,
+                "prompt_version": 2,
+                "prompt_custom": True,
+            }
+        }
+    )
+
+
+class BulkAssignmentItem(BaseModel):
+    """One prompt's change in a bulk update. Give provider_id and model_name to move it, is_enabled to
+    switch it, or both. Its stored config is never touched."""
+
+    task_id: uuid.UUID
+    provider_id: uuid.UUID | None = None
+    model_name: str | None = Field(default=None, min_length=1, max_length=100)
+    is_enabled: bool | None = None
+
+
+class BulkAssignmentRequest(BaseModel):
+    items: list[BulkAssignmentItem] = Field(min_length=1, max_length=500)
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "items": [
+                    {
+                        "task_id": "7b1f0c2e-5d4a-4e8b-9a61-2c3d4e5f6a7b",
+                        "provider_id": "1511250f-7780-4fbc-8415-3e010ea7ba4a",
+                        "model_name": "qwen3.5:9b",
+                    },
+                    {"task_id": "0e9d8c7b-6a5f-4e3d-2c1b-0a9f8e7d6c5b", "is_enabled": False},
+                ]
+            }
+        }
+    )
+
+
+class BulkAssignmentSkip(BaseModel):
+    task_id: uuid.UUID
+    reason: str
+
+
+PROMPT_RUN_GROUPS = ("article", "scheduled", "click", "copilot", "reports", "extraction", "custom")
+
+
+class PromptGroupRoute(BaseModel):
+    provider_id: uuid.UUID
+    model_name: str = Field(min_length=1, max_length=100)
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {"provider_id": "1511250f-7780-4fbc-8415-3e010ea7ba4a", "model_name": "qwen3.5:9b"}
         }
     )
 
@@ -590,3 +683,8 @@ class UserAIOverview(BaseModel):
     # The person's default key (task_id null), listed on its own because a
     # task row only carries it when the task has no route of its own.
     default_route: UserAIRouteResponse | None = None
+
+
+class BulkAssignmentResult(BaseModel):
+    updated: list[AITaskAssignmentResponse]
+    skipped: list[BulkAssignmentSkip]

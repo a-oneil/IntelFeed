@@ -91,6 +91,7 @@ from app.models.sector import CampaignSector, MalwareTargetSector, Sector, Threa
 
 # Sharing
 from app.models.shared_entry import SharedEntry
+from app.models.shared_note import SharedNote
 from app.models.shared_report import SharedReport
 from app.models.shared_thread import SharedThread
 from app.models.story_thread import (
@@ -236,6 +237,7 @@ __all__ = [
     "SystemSettings",
     # Sharing
     "SharedEntry",
+    "SharedNote",
     "SharedReport",
     "SharedThread",
     "StoryThread",

@@ -1,6 +1,6 @@
 import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import type { AIProvider } from "@/api/types";
 import {
   useAIProviders,
@@ -17,7 +17,8 @@ import {
 } from "@/hooks/useAI";
 import { formatDate } from "@/utils/formatDate";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
-import ClaudeCodeConfigEditor from "./ClaudeCodeConfigEditor";
+import CliProviderConfig from "./CliProviderConfig";
+import { useClis } from "@/hooks/useCliSignIn";
 import PromptWorkspace from "./PromptWorkspace";
 import { Chip, Segmented, Select } from "./primitives";
 import { UserKeysSection } from "./UserKeysSection";
@@ -45,10 +46,6 @@ export default function AISettings() {
             : () => setActiveSection("providers")
         }
       />
-      <div className={styles.engineNote}>
-        Extraction model, budget, and batching are configured in{" "}
-        <Link to="/settings?section=engine&tab=pipeline&stage=extract">Engine → extract stage</Link>.
-      </div>
       <div className={styles.tabs}>
         <button
           className={
@@ -332,7 +329,7 @@ function OllamaConfigEditor({ provider, onClose }: { provider: AIProvider; onClo
       </details>
       <div className={styles.formActions}>
         <button className={styles.saveBtn} onClick={handleSave} disabled={updateProvider.isPending}>
-          {updateProvider.isPending ? "Saving..." : "Save"}
+          {updateProvider.isPending ? "Saving…" : "Save"}
         </button>
         <button className={styles.cancelBtn} onClick={onClose}>
           Cancel
@@ -560,7 +557,7 @@ function OpenAICompatConfigEditor({ provider, onClose }: { provider: AIProvider;
       </p>
       <div className={styles.formActions}>
         <button className={styles.saveBtn} onClick={handleSave} disabled={updateProvider.isPending}>
-          {updateProvider.isPending ? "Saving..." : "Save"}
+          {updateProvider.isPending ? "Saving…" : "Save"}
         </button>
         <button className={styles.cancelBtn} onClick={onClose}>
           Cancel
@@ -585,23 +582,28 @@ function ProvidersSection() {
   const [testResult, setTestResult] = useState<{ id: string; success: boolean; message: string } | null>(null);
   const [newProvider, setNewProvider] = useState({
     name: "",
-    provider_type: "claude" as "claude" | "ollama" | "openai_compatible",
+    provider_type: "claude" as string,
     base_url: "",
     api_key: "",
   });
+  // A CLI can be added once, and only when AI_CLI_PROVIDERS turns it on.
+  const { data: clis } = useClis();
+  const addableClis = (clis ?? []).filter((c) => c.enabled && !providers?.some((p) => p.provider_type === c.type));
+  const newCli = clis?.find((c) => c.type === newProvider.provider_type);
+  const isCli = !!newCli;
   const isOllama = newProvider.provider_type === "ollama";
   const isOpenAICompatible = newProvider.provider_type === "openai_compatible";
   const requiresBaseUrl = isOllama || isOpenAICompatible;
   const canSave =
-    !!newProvider.name && (requiresBaseUrl ? !!newProvider.base_url : !!newProvider.api_key);
+    isCli || (!!newProvider.name && (requiresBaseUrl ? !!newProvider.base_url : !!newProvider.api_key));
 
   const baseUrlPlaceholder = isOllama
     ? "Base URL (e.g. https://ollama.example.com)"
     : "Base URL (e.g. http://localhost:1234/v1, https://api.openai.com/v1)";
 
   const handleAdd = async () => {
-    await createProvider.mutateAsync({
-      name: newProvider.name,
+    const created = await createProvider.mutateAsync({
+      name: newCli ? newCli.provider_name : newProvider.name,
       provider_type: newProvider.provider_type,
       // ClaudeProvider forwards base_url straight to the Anthropic SDK, so a stale value from another type must never reach it.
       base_url: requiresBaseUrl ? newProvider.base_url || undefined : undefined,
@@ -609,6 +611,8 @@ function ProvidersSection() {
     });
     setShowAdd(false);
     setNewProvider({ name: "", provider_type: "claude", base_url: "", api_key: "" });
+    // A CLI needs a sign-in before it can answer: open its panel.
+    if (isCli) setConfigureId(created.id);
   };
 
   if (isLoading) return <AsyncStateLoading label="Loading providers…" />;
@@ -621,8 +625,9 @@ function ProvidersSection() {
 
       <p className={styles.hint}>
         Add a provider to enable AI features: an API key provider (Claude), a self-hosted
-        server (Ollama), or any OpenAI-compatible endpoint (OpenAI, LM Studio, vLLM, llama.cpp,
-        OpenRouter, LiteLLM, Groq).
+        server (Ollama), any OpenAI-compatible endpoint (OpenAI, LM Studio, vLLM, llama.cpp,
+        OpenRouter, LiteLLM, Groq), or a CLI that signs in with an account (Claude Code,
+        Antigravity) when AI_CLI_PROVIDERS turns it on.
       </p>
 
       <div className={styles.sectionHeader} style={{ marginTop: "1rem" }}>
@@ -636,7 +641,7 @@ function ProvidersSection() {
           <Select
             value={newProvider.provider_type}
             onChange={(v) => {
-              const nextType = v as "claude" | "ollama" | "openai_compatible";
+              const nextType = v as typeof newProvider.provider_type;
               setNewProvider({
                 ...newProvider,
                 provider_type: nextType,
@@ -649,7 +654,19 @@ function ProvidersSection() {
             <option value="openai_compatible">
               OpenAI-compatible (OpenAI, LM Studio, vLLM, llama.cpp, OpenRouter, LiteLLM, Groq)
             </option>
+            {addableClis.map((c) => (
+              <option key={c.type} value={c.type}>
+                {c.provider_name} (runs on the AI worker, signs in with an account)
+              </option>
+            ))}
           </Select>
+          {newCli && (
+            <p className={styles.hint}>
+              {newCli.description} It needs no API key. After you save, sign in from the panel that opens.
+            </p>
+          )}
+          {!isCli && (
+          <>
           <input
             placeholder={requiresBaseUrl ? "Name (e.g. LM Studio)" : "Name (e.g. Claude Production)"}
             value={newProvider.name}
@@ -680,6 +697,8 @@ function ProvidersSection() {
               setNewProvider({ ...newProvider, api_key: e.target.value })
             }
           />
+          </>
+          )}
           <div className={styles.formActions}>
             <button
               className={styles.saveBtn}
@@ -714,6 +733,11 @@ function ProvidersSection() {
               </label>
               <span className={styles.providerName}>{p.name}</span>
               <Chip className={styles.providerType}>{p.provider_type}</Chip>
+              {p.cli_disabled && (
+                <Chip pill tone="toned" tint="var(--warning)">
+                  Turned off by AI_CLI_PROVIDERS
+                </Chip>
+              )}
               {p.base_url && (
                 <span className={styles.providerUrl}>{p.base_url}</span>
               )}
@@ -751,9 +775,7 @@ function ProvidersSection() {
               )}
             </div>
             <div className={styles.providerActions}>
-              {(p.provider_type === "ollama" ||
-                p.provider_type === "claude_code" ||
-                p.provider_type === "openai_compatible") && (
+              {(p.provider_type === "ollama" || p.provider_type === "openai_compatible" || p.runs_cli) && (
                 <button
                   className={styles.testBtn}
                   onClick={() => setConfigureId(configureId === p.id ? null : p.id)}
@@ -762,7 +784,7 @@ function ProvidersSection() {
                       ? "Per-model settings: thinking, context window, timeout"
                       : p.provider_type === "openai_compatible"
                         ? "Structured output mode, token/temperature params, pricing"
-                        : "Copilot authentication and CLI settings"
+                        : "Sign-in and CLI settings"
                   }
                 >
                   Configure
@@ -812,8 +834,8 @@ function ProvidersSection() {
           {configureId === p.id && p.provider_type === "ollama" && (
             <OllamaConfigEditor provider={p} onClose={() => setConfigureId(null)} />
           )}
-          {configureId === p.id && p.provider_type === "claude_code" && (
-            <ClaudeCodeConfigEditor provider={p} onClose={() => setConfigureId(null)} />
+          {configureId === p.id && p.runs_cli && (
+            <CliProviderConfig provider={p} onClose={() => setConfigureId(null)} />
           )}
           {configureId === p.id && p.provider_type === "openai_compatible" && (
             <OpenAICompatConfigEditor provider={p} onClose={() => setConfigureId(null)} />

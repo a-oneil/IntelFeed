@@ -404,7 +404,7 @@ function AccountSection() {
                 })
               }
               disabled={replayOnboarding.isPending}
-              className={styles.btnPrimary}
+              className={styles.btnSecondary}
             >
               {replayOnboarding.isPending ? "Opening…" : "Resume the tour"}
             </button>
@@ -1013,7 +1013,7 @@ function AISection() {
     <div className={styles.sectionContent}>
       <h2 className={styles.sectionTitle}>AI Configuration</h2>
       <p className={styles.sectionDesc}>
-        Manage AI providers, assign models to tasks, edit prompts, and monitor costs.
+        Manage AI providers, choose which model runs each prompt, edit prompts, and monitor costs.
       </p>
 
       <AISettings />

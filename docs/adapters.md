@@ -979,10 +979,10 @@ folder. With per-user subscriptions on, it holds the feeds you read.
 ### Starter feed packs
 
 A fresh install has no feeds. The starter packs in `backend/app/feed_packs/`
-fix that: ten curated OPML files with the `intelfeed:` extension, listed in
+fix that: nine curated OPML files with the `intelfeed:` extension, listed in
 `packs.json`. **Core** is the recommended one; the others are news and
 government, vendor advisories, vendor research, detection engineering,
-GitHub rule repos (needs a GitHub token), blogs, Reddit, YouTube and
+GitHub rule repos (needs a GitHub token), blogs, YouTube and
 podcasts. Telegram and Bluesky sources are never included, because they need
 setup or credentials.
 

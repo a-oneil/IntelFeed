@@ -1,6 +1,5 @@
 """Public sharing API — create share links (authenticated) and view shared entries (public)."""
 
-import html
 import logging
 import re
 import uuid
@@ -13,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import false, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.share_links import link_for, link_is_live, og_description, og_not_found, og_page, resolve_token
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
 from app.database import get_db
@@ -122,6 +122,29 @@ class SharedEntryResponse(BaseModel):
 # --- Authenticated endpoints (manage share links) ---
 
 
+@router.get("/entry-shares", response_model=list[uuid.UUID])
+async def list_shared_entry_ids(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """IDs of articles with an active, unexpired public link, from any user, limited to the feeds
+    this user can see."""
+    from app.services.feed_visibility import subscriptions_enabled, visible_feed_ids_query
+    from app.services.manual_ingest import MANUAL_FEED_URL
+
+    visible = visible_feed_ids_query(user.id, enabled=await subscriptions_enabled(db), include_muted=True)
+    manual = select(Feed.id).where(Feed.url == MANUAL_FEED_URL)
+    rows = (
+        await db.execute(
+            select(SharedEntry.entry_id)
+            .join(Entry, Entry.id == SharedEntry.entry_id)
+            .where(link_is_live(SharedEntry), Entry.feed_id.in_(visible.union(manual)))
+            .distinct()
+        )
+    ).scalars()
+    return sorted(rows)
+
+
 @router.post("/entries/{entry_id}/share", response_model=ShareLinkResponse)
 async def create_share_link(
     entry_id: uuid.UUID = Path(..., description="ID of the entry to share"),
@@ -137,15 +160,15 @@ async def create_share_link(
     if not entry:
         raise AppError(code="not_found", message="Entry not found", status_code=404)
 
-    # Check for the caller's existing active share
+    # Reuse the live link the caller sees (their own, or for an admin anyone's).
+    where, first = link_for(SharedEntry, user)
     existing = await db.execute(
-        select(SharedEntry).where(
-            SharedEntry.entry_id == entry_id,
-            SharedEntry.created_by == user.id,
-            SharedEntry.is_active.is_(True),
-        )
+        select(SharedEntry)
+        .where(SharedEntry.entry_id == entry_id, where)
+        .order_by(first, SharedEntry.created_at)
+        .limit(1)
     )
-    share = existing.scalar_one_or_none()
+    share = existing.scalars().first()
 
     if not share:
         share = SharedEntry(entry_id=entry_id, created_by=user.id)
@@ -205,15 +228,15 @@ async def get_share_link(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Return the caller's active share link for this entry, or null if they have not shared it."""
+    """Return the live share link for this entry: the caller's own, or for an admin anyone's. Null if none."""
+    where, first = link_for(SharedEntry, user)
     result = await db.execute(
-        select(SharedEntry).where(
-            SharedEntry.entry_id == entry_id,
-            SharedEntry.created_by == user.id,
-            SharedEntry.is_active.is_(True),
-        )
+        select(SharedEntry)
+        .where(SharedEntry.entry_id == entry_id, where)
+        .order_by(first, SharedEntry.created_at)
+        .limit(1)
     )
-    share = result.scalar_one_or_none()
+    share = result.scalars().first()
     if not share:
         return None
     return ShareLinkResponse(
@@ -235,15 +258,7 @@ async def get_shared_entry(
     """Public, unauthenticated view of a shared entry: the article plus its linked
     intelligence (TTPs, CVEs, actors, malware, notes, media, etc.).
     Returns 410 if the share link has expired."""
-    # Look up share link
-    result = await db.execute(select(SharedEntry).where(SharedEntry.token == token, SharedEntry.is_active.is_(True)))
-    share = result.scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-
-    # Check expiry
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedEntry, token)
 
     # Fetch entry
     entry_result = await db.execute(select(Entry).where(Entry.id == share.entry_id))
@@ -720,12 +735,7 @@ async def build_shared_entry_response(
 
 async def _resolve_active_share_entry(token: str, db: AsyncSession) -> Entry:
     """Validate a public share token and return its entry (same checks as the reader)."""
-    result = await db.execute(select(SharedEntry).where(SharedEntry.token == token, SharedEntry.is_active.is_(True)))
-    share = result.scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedEntry, token)
     entry = (await db.execute(select(Entry).where(Entry.id == share.entry_id))).scalar_one_or_none()
     if not entry:
         raise AppError(code="not_found", message="Entry not found", status_code=404)
@@ -852,14 +862,7 @@ async def run_shared_ai_task(
     from app.ai.caller import Caller
     from app.ai.engine import run_task
 
-    # Validate share token
-    result = await db.execute(select(SharedEntry).where(SharedEntry.token == token, SharedEntry.is_active.is_(True)))
-    share = result.scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedEntry, token)
 
     entry_id = share.entry_id
 
@@ -1015,13 +1018,7 @@ async def shared_ask_agent(
         resolve_assignment,
     )
 
-    # Validate share token
-    result = await db.execute(select(SharedEntry).where(SharedEntry.token == token, SharedEntry.is_active.is_(True)))
-    share = result.scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedEntry, token)
 
     entry = await db.get(Entry, share.entry_id)
     if not entry:
@@ -1101,18 +1098,6 @@ async def shared_ask_agent(
 # carry per-article OG/Twitter meta tags so link previews show the article — not
 # the generic site card.
 
-_OG_DESCRIPTION_LIMIT = 280
-
-
-def _truncate(text: str | None, limit: int) -> str:
-    if not text:
-        return ""
-    no_tags = re.sub(r"<[^>]+>", " ", text)
-    cleaned = re.sub(r"\s+", " ", html.unescape(no_tags)).strip()
-    if len(cleaned) <= limit:
-        return cleaned
-    return cleaned[: limit - 1].rstrip() + "…"
-
 
 @router.get("/shared/{token}/og", response_class=HTMLResponse, include_in_schema=False)
 async def get_shared_entry_og(
@@ -1125,55 +1110,20 @@ async def get_shared_entry_og(
     if not share or (share.expires_at and share.expires_at < datetime.now(UTC)):
         # Crawlers handle 404 gracefully; humans still get the SPA via the normal
         # /shared/{token} path so they see the in-app expired/not-found state.
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
 
     entry_result = await db.execute(select(Entry).where(Entry.id == share.entry_id))
     entry = entry_result.scalar_one_or_none()
     if not entry:
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
 
     feed_result = await db.execute(select(Feed.title).where(Feed.id == entry.feed_id))
     feed_title = feed_result.scalar_one_or_none() or "IntelFeed"
 
     title = entry.title or "Shared article"
-    description = _truncate(entry.summary or entry.content_text, _OG_DESCRIPTION_LIMIT) or feed_title
+    description = og_description(entry.summary or entry.content_text) or feed_title
     image = entry.image_url or ""
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.hostname or ""
-    canonical_url = f"{proto}://{host}/shared/{token}"
-
-    e = html.escape
-    image_tag = (
-        f'<meta property="og:image" content="{e(image)}" /><meta name="twitter:image" content="{e(image)}" />'
-        if image
-        else ""
-    )
-    body = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<title>{e(title)}</title>
-<link rel="canonical" href="{e(canonical_url)}" />
-<meta name="description" content="{e(description)}" />
-<meta property="og:type" content="article" />
-<meta property="og:site_name" content="IntelFeed" />
-<meta property="og:title" content="{e(title)}" />
-<meta property="og:description" content="{e(description)}" />
-<meta property="og:url" content="{e(canonical_url)}" />
-<meta property="article:section" content="{e(feed_title)}" />
-<meta name="twitter:card" content="{"summary_large_image" if image else "summary"}" />
-<meta name="twitter:title" content="{e(title)}" />
-<meta name="twitter:description" content="{e(description)}" />
-{image_tag}
-</head>
-<body>
-<h1>{e(title)}</h1>
-<p>{e(description)}</p>
-<p><a href="{e(canonical_url)}">Open in IntelFeed</a></p>
-</body>
-</html>
-"""
-    return HTMLResponse(content=body, headers={"Cache-Control": "public, max-age=300"})
+    return og_page(request, f"/shared/{token}", title, description, section=feed_title, image=image)
 
 
 @router.get("/shared/copilot/{token}")

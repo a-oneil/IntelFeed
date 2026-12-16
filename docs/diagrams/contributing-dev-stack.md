@@ -12,7 +12,7 @@ flowchart TD
 
     worker["celery-worker<br/>default queue"] --> db
     worker --> redis
-    cli["celery-worker-ai<br/>ai queue (all AI calls, one at a time)"] --> db
+    cli["celery-worker-ai<br/>ai_interactive + ai queues (all AI calls, one at a time)"] --> db
     cli --> redis
     enr["celery-worker-enrichment<br/>enrichment queue (the dispatcher)"] --> db
     enr --> redis

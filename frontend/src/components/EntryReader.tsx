@@ -21,9 +21,8 @@ import {
   IconVolume,
   type IconProps,
 } from "@tabler/icons-react";
-import { useState, useMemo, useRef, useEffect, useCallback, type ComponentType } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback, useId, type ComponentType } from "react";
 import { toast } from "sonner";
-import api from "@/api/client";
 import { useEntry, useToggleStar, useToggleBookmark, useMarkRead, useMarkUnread, useSimilarEntries, useTranslateEntry } from "@/hooks/useEntries";
 import { useFeeds } from "@/hooks/useFeeds";
 import { exportEntry } from "@/hooks/useExport";
@@ -44,6 +43,8 @@ import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { EntryNotePanel } from "@/components/EntryNotePanel";
 import { TagInput } from "@/components/TagInput";
 import { ToolbarDropdown, DropdownItem } from "@/components/ToolbarDropdown";
+import { useCreateEntryShareLink, useEntryShareLink, useRevokeEntryShareLink } from "@/hooks/useEntryShares";
+import { ShareLinkItems, useShareActions } from "@/components/ShareLinkItems";
 import { ReaderSidePanel, ReaderCloseButton } from "@/components/ReaderSidePanel";
 import { readerPanelMode, ReaderStateToggles, ReaderTabStrip, ReaderToolbarPanels, type ReaderTab } from "@/components/ReaderChrome";
 import { FeedNameMenuButton } from "@/components/FeedNameMenuButton";
@@ -73,6 +74,10 @@ import { ReaderTypography } from "@/components/ReaderTypography";
 import { SpeechHighlighter } from "@/components/SpeechHighlighter";
 import { useDetectionRules, useEntryCVEs, useEntryTTPs, useEntryThreatActors, useEntryMalware, useEntryCountries, useEntryVendors, useEntryProducts, useEntryTools, useEntryMitigations, useEntryCWEs, useEntryObservables } from "@/hooks/useIntelligence";
 import { useEntryIntelBadges } from "@/hooks/useEntryIntelBadges";
+import { useEntryNotes } from "@/hooks/useNotes";
+import { useAIResults } from "@/hooks/useAI";
+import { useCampaignsForEntry } from "@/hooks/useCampaigns";
+import { useIntelReports } from "@/hooks/useIntelReports";
 import { useIntelStore } from "@/stores/intelStore";
 import { useOpenEntry, useOpenLinkedEntry, useOpenThread } from "@/utils/openEntry";
 import { keepReaderScroll, registerReaderScroll, restoreReaderScroll } from "@/utils/readerScroll";
@@ -192,6 +197,14 @@ export function EntryReader({ entryId }: EntryReaderProps) {
     [setActiveReaderPanel],
   );
   const intelEntity = intelEntityStack[intelEntityStack.length - 1];
+  // Tell the copilot which profile this reader's Intel tab is showing, so "Add this page" can include it.
+  const readerInstanceId = useId();
+  const setReaderPanelEntity = useUIStore((s) => s.setReaderPanelEntity);
+  const shownIntelEntity = activeReaderPanel === "intel" ? intelEntity : undefined;
+  useEffect(() => {
+    setReaderPanelEntity(readerInstanceId, shownIntelEntity ? { type: shownIntelEntity.type, id: shownIntelEntity.id } : null);
+  }, [setReaderPanelEntity, readerInstanceId, shownIntelEntity]);
+  useEffect(() => () => setReaderPanelEntity(readerInstanceId, null), [setReaderPanelEntity, readerInstanceId]);
   // The panel's Expand rail (offered while an entity is open in it) covers the article; it restores when the entity view goes.
   const [panelExpanded, setPanelExpanded] = useState(false);
   useEffect(() => {
@@ -302,16 +315,11 @@ export function EntryReader({ entryId }: EntryReaderProps) {
     playerMode === "audio" && currentTrack?.kind === "tts" && currentTrack?.entryId === entryId;
   const isReadingThisEntry = isSpeechForThisEntry || isTtsForThisEntry;
 
-  const handleShare = useCallback(async () => {
-    try {
-      const { data } = await api.post<{ token: string; url: string }>(`/entries/${entryId}/share`);
-      const shareUrl = `${window.location.origin}${data.url}`;
-      await navigator.clipboard.writeText(shareUrl);
-      toast.success("Share link copied to clipboard");
-    } catch {
-      toast.error("Failed to create share link");
-    }
-  }, [entryId]);
+  // The public link: Share makes it and copies it; once it exists the menu offers copy, open and stop sharing, as on a note.
+  const { data: shareLink } = useEntryShareLink(entryId, !isVisitor);
+  const createShare = useCreateEntryShareLink();
+  const revokeShare = useRevokeEntryShareLink();
+  const { share: handleShare, stopSharing: handleStopSharing } = useShareActions(entryId, createShare, revokeShare);
 
   // Reset find when the entry changes (speech keeps playing in the bottom bar)
   useEffect(() => {
@@ -389,6 +397,10 @@ export function EntryReader({ entryId }: EntryReaderProps) {
   // Tab-strip badges. Both queries share their cache with the panels they label (Rules, Pipeline).
   const { data: entryRulesData } = useDetectionRules({ entry_id: entryId }, { enabled: !isVisitor && !!entryId });
   const { data: entryRuns } = useEntryRuns(entryId, !isVisitor);
+  const { data: entryCampaigns } = useCampaignsForEntry(isVisitor ? undefined : entryId);
+  const { data: entryReports } = useIntelReports({ entry_id: entryId, limit: 1 }, { enabled: !isVisitor && !!entryId });
+  const { data: entryAIResults } = useAIResults("entry", entryId);
+  const { data: entryNotes } = useEntryNotes(isVisitor ? null : entryId);
   const summary = useArticleSummary(entryId, !isVisitor);
 
 
@@ -637,14 +649,14 @@ export function EntryReader({ entryId }: EntryReaderProps) {
 
   const tabs: TabDef[] = (
     [
-    !isVisitor && { id: "ai", label: "AI", icon: IconSparkles, hint: "AI summary, analysis and suggested next steps for this article.", shortcut: "a" },
+    !isVisitor && { id: "ai", label: "AI", icon: IconSparkles, hint: "AI summary, analysis and suggested next steps for this article.", shortcut: "a", badge: entryAIResults?.length ?? 0 },
     toc.entries.length > 0 && { id: "contents", label: "Contents", icon: IconListDetails, hint: "Jump to a section of the article." },
     { id: "intel", label: "Intel", icon: IconAffiliateFilled, hint: "Every entity, technique, CVE and indicator this article mentions.", shortcut: "w", badge: intelCount },
     !isVisitor && { id: "rules", label: "Rules", icon: IconShieldCheck, hint: "Detection rules extracted from or generated for this article.", badge: ruleCount },
-    !isVisitor && { id: "notes", label: "Notes", icon: IconNotes, hint: "Your notes on this article.", shortcut: "n" },
+    !isVisitor && { id: "notes", label: "Notes", icon: IconNotes, hint: "Your notes on this article.", shortcut: "n", badge: entryNotes?.length ?? 0 },
     !isVisitor && { id: "tag", label: "Tags", icon: IconTag, hint: "Tag this article.", shortcut: "t" },
-    !isVisitor && { id: "report", label: "Report", icon: IconFilePlus, hint: "Add this article to a report draft, or start a new report." },
-    !isVisitor && { id: "campaign", label: "Campaign", icon: IconFolder, hint: "Add this article to a campaign." },
+    !isVisitor && { id: "report", label: "Report", icon: IconFilePlus, hint: "Add this article to a report draft, or start a new report.", badge: entryReports?.total ?? 0 },
+    !isVisitor && { id: "campaign", label: "Campaign", icon: IconFolder, hint: "Add this article to a campaign.", badge: entryCampaigns?.length ?? 0 },
     !isVisitor && {
       id: "pipeline",
       label: "Pipeline",
@@ -945,7 +957,11 @@ export function EntryReader({ entryId }: EntryReaderProps) {
             {!isVisitor && (
               <>
                 <DropdownItem icon={menuIcon(IconDownload)} label="Export" shortcut="e" onClick={() => exportEntry(entryId)} />
-                <DropdownItem icon={menuIcon(IconShare)} label="Share" onClick={handleShare} />
+                {shareLink ? (
+                  <ShareLinkItems link={shareLink} onStop={handleStopSharing} />
+                ) : (
+                  <DropdownItem icon={menuIcon(IconShare)} label="Share" onClick={handleShare} />
+                )}
               </>
             )}
             <DropdownItem

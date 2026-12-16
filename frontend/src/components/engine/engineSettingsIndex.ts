@@ -22,8 +22,8 @@ export interface SettingHit {
 /** Setting group → the console surface that renders it. Mirrors every `<SystemSettings filterGroups={…}>` call under components/engine/ plus the two groups that only exist on the Settings page. */
 const GROUP_DEST: Record<string, EngineDest> = {
   autolink: { kind: "stage", stage: "autolink" },
-  ai: { kind: "stage", stage: "analyze" },
-  extraction: { kind: "stage", stage: "analyze" },
+  ai: { kind: "settings", section: "ai", tab: "prompts" },
+  extraction: { kind: "settings", section: "ai", tab: "prompts" },
   scoring: { kind: "stage", stage: "score" },
   threads: { kind: "stage", stage: "score" },
   intelligence: { kind: "stage", stage: "correlation" },
@@ -118,9 +118,9 @@ const PANELS: { label: string; hint: string; terms: string; dest: EngineDest }[]
   },
   {
     label: "AI model for extraction",
-    hint: "Provider, model and token budget for the entry_analysis task",
+    hint: "Provider, model and token budget for the entry_analysis task (AI Configuration → Prompts)",
     terms: "model provider ollama claude openai token budget assignment extraction",
-    dest: { kind: "stage", stage: "analyze" },
+    dest: { kind: "settings", section: "ai", tab: "prompts" },
   },
   {
     label: "False-positive names",

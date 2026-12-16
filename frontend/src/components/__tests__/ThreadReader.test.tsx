@@ -50,6 +50,18 @@ vi.mock("@/components/ToolbarDropdown", () => ({
   ),
 }));
 
+// The story's own share link. Create posts through the mocked api client, so the copy-and-toast path runs for real.
+const shareLink = { current: null as { token: string; url: string } | null };
+const revokeShare = vi.fn();
+vi.mock("@/hooks/useThreadShares", () => ({
+  useThreadShareLink: () => ({ data: shareLink.current }),
+  useCreateThreadShareLink: () => ({
+    mutate: (id: string, opts: { onSuccess: (l: { url: string }) => void }) =>
+      apiPost(`/threads/${id}/share`).then((r: { data: { url: string } }) => opts.onSuccess(r.data)),
+  }),
+  useRevokeThreadShareLink: () => ({ mutate: revokeShare }),
+}));
+
 import { useUIStore } from "@/stores/uiStore";
 import { ThreadReader } from "../ThreadReader";
 
@@ -187,6 +199,16 @@ describe("ThreadReader", () => {
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Share link copied to clipboard"));
     expect(apiPost).toHaveBeenCalledWith("/threads/t1/share");
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/shared/story/tok`);
+  });
+
+  it("offers Copy share link and Stop sharing once the story is shared", () => {
+    shareLink.current = { token: "tok", url: "/shared/story/tok" };
+    renderReader();
+    expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy share link" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop sharing" }));
+    expect(revokeShare).toHaveBeenCalledWith("t1", expect.anything());
+    shareLink.current = null;
   });
 
   it("steps to the neighbouring rows with ‹ ›", () => {

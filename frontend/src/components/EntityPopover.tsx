@@ -100,7 +100,12 @@ interface EntityPopoverProps {
   onNavigate: (e?: React.MouseEvent) => void;
   readOnly?: boolean;
   entryId?: string;
+  /** The mention the card was opened by hovering. When set, the card closes shortly after the pointer leaves both the mention and the card, as the glossary card does, until the user clicks inside the card. Leave unset for a card opened by a click. */
+  hoverAnchor?: HTMLElement | null;
 }
+
+/** Grace period before a hover-opened card closes, long enough to cross the gap between the mention and the card. */
+const HOVER_CLOSE_DELAY_MS = 250;
 
 /** Clamp popover position so it stays within the viewport */
 function useClampPosition(
@@ -156,6 +161,7 @@ export function EntityPopover({
   onNavigate,
   readOnly,
   entryId,
+  hoverAnchor,
 }: EntityPopoverProps) {
   // Public read-only mode: visitors get Profile and Copy only. Search is hidden from them, and Look up and Wrong? are hidden because they write.
   const isVisitor = useIsVisitor();
@@ -353,6 +359,34 @@ export function EntityPopover({
     onClose();
   };
 
+  // A click inside the card pins it for the mention it was opened from: the user is working with it, so moving the pointer away no longer closes it. Hovering another mention opens a fresh, unpinned card.
+  const [pinnedFor, setPinnedFor] = useState<HTMLElement | null>(null);
+  const hoverClose = !!hoverAnchor && pinnedFor !== hoverAnchor && !mergeOpen;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!hoverClose || !hoverAnchor) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const handleMove = (e: PointerEvent) => {
+      const target = e.target as Node;
+      const inside = hoverAnchor.contains(target) || !!ref.current?.contains(target);
+      if (inside) {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      } else if (!timer) {
+        timer = setTimeout(() => onCloseRef.current(), HOVER_CLOSE_DELAY_MS);
+      }
+    };
+    document.addEventListener("pointermove", handleMove);
+    return () => {
+      document.removeEventListener("pointermove", handleMove);
+      if (timer) clearTimeout(timer);
+    };
+  }, [hoverClose, hoverAnchor]);
+
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
       // The merge modal is portaled to <body>, so clicks inside it count as "outside the popover"; closing here would unmount the modal mid-task.
@@ -421,6 +455,7 @@ export function EntityPopover({
       ref={ref}
       className={styles.popover}
       style={pos}
+      onMouseDown={() => setPinnedFor(hoverAnchor ?? null)}
       role="dialog"
       aria-label={`${getEntityLabel(entity.type)}: ${entity.value}`}
     >

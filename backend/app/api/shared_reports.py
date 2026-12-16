@@ -5,9 +5,8 @@ for a report, and anyone holding the token reads the rendered report at
 ``/shared/report/{token}`` with no login — the same shape as a shared article.
 """
 
-import html
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import HTMLResponse, Response
@@ -16,7 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.intelligence import scan_text_matches
-from app.api.shared import _OG_DESCRIPTION_LIMIT, ShareLinkResponse, _truncate
+from app.api.share_links import link_for, link_is_live, og_description, og_not_found, og_page, resolve_token
+from app.api.shared import ShareLinkResponse
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
 from app.database import get_db
@@ -85,6 +85,27 @@ def _link(share: SharedReport) -> ShareLinkResponse:
 # --- Authenticated: manage a report's share link ---
 
 
+@router.get("/report-shares", response_model=list[uuid.UUID])
+async def list_shared_report_ids(
+    _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """IDs of reports with an active, unexpired public link, from any user. A report marked AMBER
+    or RED is left out: its link exists but doesn't open."""
+    rows = (
+        await db.execute(
+            select(SharedReport.report_id)
+            .join(IntelReport, IntelReport.id == SharedReport.report_id)
+            .where(
+                link_is_live(SharedReport),
+                IntelReport.tlp_marking.notin_(_UNSHAREABLE_TLP),
+            )
+            .distinct()
+        )
+    ).scalars()
+    return sorted(rows)
+
+
 @router.post("/intel-reports/{report_id}/share", response_model=ShareLinkResponse)
 async def create_report_share_link(
     report_id: uuid.UUID = Path(..., description="ID of the report to share"),
@@ -103,14 +124,14 @@ async def create_report_share_link(
             status_code=400,
         )
 
+    where, first = link_for(SharedReport, user)
     existing = await db.execute(
-        select(SharedReport).where(
-            SharedReport.report_id == report_id,
-            SharedReport.created_by == user.id,
-            SharedReport.is_active.is_(True),
-        )
+        select(SharedReport)
+        .where(SharedReport.report_id == report_id, where)
+        .order_by(first, SharedReport.created_at)
+        .limit(1)
     )
-    share = existing.scalar_one_or_none()
+    share = existing.scalars().first()
     if not share:
         share = SharedReport(report_id=report_id, created_by=user.id)
         db.add(share)
@@ -145,15 +166,19 @@ async def get_report_share_link(
     db: AsyncSession = Depends(get_db),
 ):
     """Return the caller's active share link for this report, or null if they have not shared it."""
+    where, first = link_for(SharedReport, user)
     share = (
-        await db.execute(
-            select(SharedReport).where(
-                SharedReport.report_id == report_id,
-                SharedReport.created_by == user.id,
-                SharedReport.is_active.is_(True),
+        (
+            await db.execute(
+                select(SharedReport)
+                .where(SharedReport.report_id == report_id, where)
+                .order_by(first, SharedReport.created_at)
+                .limit(1)
             )
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .first()
+    )
     return _link(share) if share else None
 
 
@@ -161,13 +186,7 @@ async def get_report_share_link(
 
 
 async def _resolve_share(token: str, db: AsyncSession) -> tuple[SharedReport, IntelReport]:
-    share = (
-        await db.execute(select(SharedReport).where(SharedReport.token == token, SharedReport.is_active.is_(True)))
-    ).scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedReport, token)
     report = await db.get(IntelReport, share.report_id)
     if not report:
         raise AppError(code="not_found", message="Report not found", status_code=404)
@@ -260,39 +279,16 @@ async def get_shared_report_og(
     try:
         _, report = await _resolve_share(token, db)
     except AppError:
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
 
     template_name, template_sections = await _template_for(report, db)
     first_body = next((s["body"] for s in ordered_sections(report, template_sections) if s["body"]), "")
-    description = _truncate(report.summary or first_body, _OG_DESCRIPTION_LIMIT) or template_name
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.hostname or ""
-    canonical_url = f"{proto}://{host}/shared/report/{token}"
-
-    e = html.escape
-    body = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<title>{e(report.title)}</title>
-<link rel="canonical" href="{e(canonical_url)}" />
-<meta name="description" content="{e(description)}" />
-<meta property="og:type" content="article" />
-<meta property="og:site_name" content="IntelFeed" />
-<meta property="og:title" content="{e(report.title)}" />
-<meta property="og:description" content="{e(description)}" />
-<meta property="og:url" content="{e(canonical_url)}" />
-<meta property="article:section" content="{e(template_name)}" />
-<meta name="twitter:card" content="summary" />
-<meta name="twitter:title" content="{e(report.title)}" />
-<meta name="twitter:description" content="{e(description)}" />
-</head>
-<body>
-<h1>{e(report.title)}</h1>
-<p>{e(report.tlp_marking)} · {e(template_name)}</p>
-<p>{e(description)}</p>
-<p><a href="{e(canonical_url)}">Open in IntelFeed</a></p>
-</body>
-</html>
-"""
-    return HTMLResponse(content=body, headers={"Cache-Control": "public, max-age=300"})
+    description = og_description(report.summary or first_body) or template_name
+    return og_page(
+        request,
+        f"/shared/report/{token}",
+        report.title,
+        description,
+        section=template_name,
+        subtitle=f"{report.tlp_marking} · {template_name}",
+    )

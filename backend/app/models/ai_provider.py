@@ -13,7 +13,7 @@ class AIProvider(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    # claude, claude_code, ollama, openai_compatible
+    # claude, claude_code, agy, ollama, openai_compatible
     provider_type: Mapped[str] = mapped_column(String(30), nullable=False)
     base_url: Mapped[str | None] = mapped_column(Text)
     api_key_encrypted: Mapped[str | None] = mapped_column(Text)
@@ -44,6 +44,20 @@ class AIProvider(Base):
         from app.ai.capabilities import provider_type_supports_tools
 
         return provider_type_supports_tools(self.provider_type, self.config)
+
+    @property
+    def runs_cli(self) -> bool:
+        """A CLI provider (app/ai/cli_registry.py): signs in with an account and runs on the AI worker."""
+        from app.ai.capabilities import CLI_PROVIDER_TYPES
+
+        return self.provider_type in CLI_PROVIDER_TYPES
+
+    @property
+    def cli_disabled(self) -> bool:
+        """A CLI provider that AI_CLI_PROVIDERS doesn't turn on."""
+        from app.ai.cli_providers import is_disabled
+
+        return is_disabled(self.provider_type)
 
     @property
     def is_personal(self) -> bool:

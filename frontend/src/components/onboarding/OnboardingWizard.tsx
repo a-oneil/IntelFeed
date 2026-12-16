@@ -145,7 +145,7 @@ function OnboardingSession() {
             </span>
           </span>
           <button type="button" className={styles.close} onClick={close}>
-            Close (resumes here)
+            Close (resume later)
           </button>
         </div>
 

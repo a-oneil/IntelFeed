@@ -7,6 +7,7 @@ person's key is invisible, unroutable and untestable, and share, automation
 and system callers never see a personal key at all.
 """
 
+import json
 import uuid
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
@@ -19,6 +20,7 @@ from sqlalchemy import select
 from app.ai.caller import Caller
 from app.config import settings as env_settings
 from app.core.security import create_access_token, hash_password
+from app.models.ai_conversation import AIConversation
 from app.models.ai_provider import AIProvider
 from app.models.ai_result import AIResult
 from app.models.ai_task import AITask
@@ -733,10 +735,26 @@ async def test_admin_registers_site_providers_or_their_own_key(
         "/api/ai/providers", json={"name": "Own", "provider_type": "claude", "personal": True}, headers=admin_headers
     )
     assert own.status_code == 201 and own.json()["user_id"] == str(admin_user.id)
-    cli = await client.post(
-        "/api/ai/providers", json={"name": "CLI", "provider_type": "claude_code"}, headers=admin_headers
-    )
-    assert cli.status_code == 400
+
+
+async def test_admin_adds_a_turned_on_cli_once(client: AsyncClient, admin_headers, monkeypatch):
+    """A CLI has one sign-in for the whole instance: it can be added once, and only when turned on."""
+    from app.config import settings
+
+    body = {"name": "Antigravity CLI", "provider_type": "agy"}
+    monkeypatch.setattr(settings, "ai_cli_providers", "")
+    off = await client.post("/api/ai/providers", json=body, headers=admin_headers)
+    assert off.status_code == 409 and off.json()["error"]["code"] == "cli_disabled"
+
+    monkeypatch.setattr(settings, "ai_cli_providers", "agy")
+    added = await client.post("/api/ai/providers", json=body, headers=admin_headers)
+    assert added.status_code == 201
+    # It starts with the CLI's known models and a timeout.
+    assert "gemini-4-neon-medium" in added.json()["models"]
+    assert added.json()["config"]["timeout_seconds"] == 180
+
+    again = await client.post("/api/ai/providers", json=body, headers=admin_headers)
+    assert again.status_code == 409 and again.json()["error"]["code"] == "provider_exists"
 
 
 async def test_test_and_save_writes_nothing_when_the_key_cannot_answer(
@@ -1485,6 +1503,8 @@ async def test_a_copilot_turn_the_client_abandons_still_counts(
 
     response = await copilot_stream(body=CopilotStreamRequest(question="hi"), user=test_user, db=db_session)
     events = response.body_iterator
+    opening = await anext(events)
+    assert '"conversation"' in opening["data"]
     first = await anext(events)
     assert '"chunk"' in first["data"]
     await events.aclose()  # the client went away
@@ -1493,6 +1513,10 @@ async def test_a_copilot_turn_the_client_abandons_still_counts(
     assert row.parsed_result["_extraction_status"] == "provider_error"
     assert row.parsed_result["_error"] == "client disconnected"
     assert row.key_owner_id == test_user.id and row.caller_kind == "user"
+    # The turn is saved as far as it got, marked stopped, so the thread still shows it.
+    conv = await db_session.get(AIConversation, uuid.UUID(json.loads(opening["data"])["conversation_id"]))
+    assert [m["role"] for m in conv.messages] == ["user", "assistant"]
+    assert conv.messages[-1]["meta"]["stopped"] is True
     assert (await engine.user_key_usage(db_session, test_user.id))[1] == 1
 
 

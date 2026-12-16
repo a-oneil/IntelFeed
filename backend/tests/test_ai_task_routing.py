@@ -18,7 +18,6 @@ AI_TASKS = [
     "app.workers.entity_maintenance_tasks.ai_enrich_gap_batch",
     "app.workers.entity_maintenance_tasks.review_duplicate_entities",
     "app.workers.thread_tasks.narrate_story_threads",
-    "app.workers.copilot_tasks.run_copilot_stream",
     "app.workers.maintenance.generate_threat_briefs",
     "app.workers.daily_summary_tasks.generate_daily_summaries",
     "app.workers.reddit_digest_tasks.generate_reddit_digest",
@@ -31,3 +30,21 @@ def test_ai_task_is_routed_to_ai_queue(task_name):
     celery_app.loader.import_default_modules()  # register the tasks in `include`
     assert task_name in celery_app.tasks, f"{task_name} is not a registered task"
     assert celery_app.conf.task_routes.get(task_name, {}).get("queue") == "ai"
+
+
+CLI_TASKS = [
+    "app.workers.cli_tasks.run_cli_complete",
+    "app.workers.cli_tasks.run_cli_stream",
+    "app.workers.cli_tasks.check_cli_provider",
+    "app.workers.cli_signin_tasks.run_sign_in",
+    "app.workers.cli_signin_tasks.refresh_sign_in_status",
+]
+
+
+@pytest.mark.parametrize("task_name", CLI_TASKS)
+def test_cli_work_is_routed_to_the_interactive_queue(task_name):
+    """Someone is waiting on these, and only celery-worker-ai (which reads ai_interactive) has the CLIs."""
+    celery_app.loader.import_default_modules()
+    assert task_name in celery_app.tasks, f"{task_name} is not a registered task"
+    route = celery_app.amqp.router.route({}, task_name)
+    assert route["queue"].name == "ai_interactive"

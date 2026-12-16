@@ -190,27 +190,25 @@ async def _seed_ai_tasks() -> None:
 
         await db.flush()
 
-        # Auto-create a 'claude_code' provider on first startup so the tasks
-        # pinned to that provider type (DEFAULT_PROVIDER_TYPE_ASSIGNMENTS: the
-        # copilot) have an assignment target. The provider only works once
-        # OAuth credentials are bootstrapped (see setup.md section 14), but
-        # seeding it now means the task assignment exists from day one.
-        cc_provider_result = await db.execute(
-            select(AIProviderModel).where(AIProviderModel.provider_type == "claude_code").limit(1)
-        )
-        cc_provider = cc_provider_result.scalar_one_or_none()
-        if not cc_provider:
-            cc_provider = AIProviderModel(
-                name="Claude Code CLI",
-                provider_type="claude_code",
-                base_url=None,
-                api_key_encrypted=None,
-                models=["sonnet", "opus", "haiku"],
-                is_active=True,
-                config={"cli_path": "claude", "timeout_seconds": 180},
-            )
-            db.add(cc_provider)
-            await db.flush()
+        # Tasks pinned to Claude Code (DEFAULT_PROVIDER_TYPE_ASSIGNMENTS) go to
+        # an added, turned-on Claude Code provider when there is one; otherwise
+        # to the default provider like every other task.
+        from app.ai.capabilities import CLI_PROVIDER_TYPES
+        from app.ai.cli_providers import is_disabled as cli_is_disabled
+
+        cc_provider = None
+        if not cli_is_disabled("claude_code"):
+            cc_provider = (
+                await db.execute(
+                    select(AIProviderModel)
+                    .where(
+                        AIProviderModel.provider_type == "claude_code",
+                        AIProviderModel.user_id.is_(None),
+                        AIProviderModel.is_active.is_(True),
+                    )
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
 
         # Auto-create default model assignments for system tasks missing an assignment.
         # openai_compatible excluded: its model catalog is too varied to guess a safe default.
@@ -219,7 +217,7 @@ async def _seed_ai_tasks() -> None:
             .where(
                 AIProviderModel.is_active.is_(True),
                 AIProviderModel.user_id.is_(None),
-                AIProviderModel.provider_type.not_in(["claude_code", "openai_compatible"]),
+                AIProviderModel.provider_type.not_in([*CLI_PROVIDER_TYPES, "openai_compatible"]),
             )
             .limit(1)
         )
@@ -256,7 +254,7 @@ async def _seed_ai_tasks() -> None:
                     continue
                 # Tasks pinned to a provider type get that one; others use the default.
                 required_type = DEFAULT_PROVIDER_TYPE_ASSIGNMENTS.get(task_name)
-                if required_type == "claude_code":
+                if required_type == "claude_code" and cc_provider is not None:
                     chosen = cc_provider
                 else:
                     chosen = default_provider
@@ -365,10 +363,11 @@ async def _warn_unknown_provider_types() -> None:
     """
     from sqlalchemy import select
 
+    from app.ai.cli_registry import CLIS
     from app.database import async_session
     from app.models.ai_provider import AIProvider
 
-    known = {"claude", "claude_code", "ollama", "openai_compatible", ""}
+    known = {"claude", "ollama", "openai_compatible", "", *CLIS}
     async with async_session() as db:
         result = await db.execute(select(AIProvider.name, AIProvider.provider_type))
         for name, provider_type in result.all():
@@ -496,7 +495,7 @@ _OPENAPI_TAG_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
             ("ai-conversations", "Saved AI copilot conversations."),
             ("ai-results", "Stored AI analysis results."),
             ("ai-copilot", "Interactive AI copilot sessions."),
-            ("ai-copilot-auth", "OAuth flow for the Claude Code copilot provider."),
+            ("ai-cli-sign-in", "Sign-in for the CLI providers (Claude Code, agy), run on the AI worker."),
         ],
     ),
     (
@@ -800,9 +799,9 @@ from app.api.automation import router as automation_router
 from app.api.backup import router as backup_router
 from app.api.campaigns import router as campaigns_router
 from app.api.categories import router as categories_router
+from app.api.cli_signin import router as cli_signin_router
 from app.api.comments import router as comments_router
 from app.api.copilot import router as copilot_router
-from app.api.copilot_auth import router as copilot_auth_router
 from app.api.correlation import router as correlation_router
 from app.api.coverage_workspace import router as coverage_workspace_router
 from app.api.dashboards import router as dashboards_router
@@ -848,6 +847,7 @@ from app.api.requirements import router as requirements_router
 from app.api.saved_searches import router as saved_searches_router
 from app.api.search import router as search_router
 from app.api.shared import router as shared_router
+from app.api.shared_notes import router as shared_notes_router
 from app.api.shared_reports import router as shared_reports_router
 from app.api.shared_threads import router as shared_threads_router
 from app.api.system_settings import router as system_settings_router
@@ -898,7 +898,7 @@ app.include_router(user_ai_router, prefix="/api/ai/me", tags=["ai-personal"])
 app.include_router(ai_prompts_router, prefix="/api/ai/prompts", tags=["ai-prompts"])
 app.include_router(ai_conversations_router, prefix="/api/ai/conversations", tags=["ai-conversations"])
 app.include_router(copilot_router, prefix="/api/ai/copilot", tags=["ai-copilot"])
-app.include_router(copilot_auth_router, prefix="/api/ai/copilot-auth", tags=["ai-copilot-auth"])
+app.include_router(cli_signin_router, prefix="/api/ai/cli-sign-in", tags=["ai-cli-sign-in"])
 app.include_router(intelligence_router, prefix="/api", tags=["intelligence"])
 app.include_router(entity_merge_router, prefix="/api", tags=["entity-maintenance"])
 app.include_router(automation_router, prefix="/api/automation", tags=["automation"])
@@ -948,6 +948,7 @@ app.include_router(tools_router, prefix="/api/tools", tags=["tools"])
 app.include_router(ai_results_router, prefix="/api", tags=["ai-results"])
 app.include_router(system_settings_router, prefix="/api/system-settings", tags=["system-settings"])
 app.include_router(shared_reports_router, prefix="/api", tags=["sharing"])
+app.include_router(shared_notes_router, prefix="/api", tags=["sharing"])
 app.include_router(shared_threads_router, prefix="/api", tags=["sharing"])
 app.include_router(shared_router, prefix="/api", tags=["sharing"])
 app.include_router(job_schedules_router, prefix="/api/job-schedules", tags=["job-schedules"])

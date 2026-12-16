@@ -1,13 +1,17 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import api from "@/api/client";
-import { useAuthStore, useIsVisitor } from "@/stores/authStore";
+import api, { getStreamToken } from "@/api/client";
+import { useIsVisitor } from "@/stores/authStore";
 import type {
   AIProvider,
   AIProviderCommissionResult,
   AIProviderTestResult,
   AITask,
   AITaskAssignment,
+  AITaskUsage,
   AIPromptTemplate,
+  BulkAssignmentItem,
+  BulkAssignmentResult,
+  PromptGroupRoute,
   AICostSummary,
   AIResult,
   UserAIOverview,
@@ -649,12 +653,23 @@ export interface CopilotContext {
   entity_type?: string;
   entity_id?: string;
   campaign_id?: string;
+  /** More entities and campaigns, added from other pages with "Add this page". The single fields above hold the first one. */
+  extra_entities?: { entity_type: string; entity_id: string }[];
+  extra_campaign_ids?: string[];
   search_query?: string;
   route?: string;
   /** Documentation page being read — puts the copilot in docs mode. */
   doc_slug?: string;
   /** Read tools only: for a surface that can't show confirm cards. */
   read_only?: boolean;
+  /** Records picked with @ in this question (`type: "entry"` for an article). They don't change the thread's scope. */
+  mentions?: CopilotMention[];
+}
+
+/** A record picked with @ in a copilot question. */
+export interface CopilotMention {
+  type: string;
+  id: string;
 }
 
 /** A pending "write-with-confirm" action proposed by the agent. Arrives on the copilot stream (right before `done`) as a `confirm_request` event, one per write the model asked for. Nothing has run yet: the user must approve or cancel it via {@link CopilotConfirmResponse}. */
@@ -664,6 +679,8 @@ export interface CopilotConfirmRequest {
   tool_name: string;
   /** Its exact arguments. */
   proposed: Record<string, unknown>;
+  /** The change in one plain sentence, naming the records the ids really point at. */
+  description?: string | null;
   /** What each id-holding argument names, e.g. { feed_id: "feed 'Krebs'" }. */
   targets?: Record<string, string>;
   /** A delete's own summary of what it will remove (its first, harmless call). */
@@ -696,17 +713,19 @@ export interface StreamCopilotOptions {
   conversationId: string | null;
   /** Ambient context, or null when none is available. */
   context: CopilotContext | null;
+  /** The thread's id, sent before anything else, so a stopped turn still continues the same thread. */
+  onConversation?: (conversationId: string) => void;
   /** Assistant text delta — append progressively. */
   onChunk: (text: string) => void;
-  /** A tool started — render a pending trace chip. */
-  onToolCall?: (call: { id: string; name: string; args: Record<string, unknown> }) => void;
+  /** A tool started — render a pending step. `at` is how much answer text had streamed when it was called. */
+  onToolCall?: (call: { id: string; name: string; args: Record<string, unknown>; at?: number }) => void;
   /** A tool finished — resolve the chip. */
   onToolResult?: (result: { id: string; status: "success" | "error"; summary: string }) => void;
   /** The agent proposed a write requiring confirmation before it commits. */
   onConfirmRequest?: (req: CopilotConfirmRequest) => void;
   /** Terminal success — adopt/persist the returned conversation id, and who answered. */
   onDone: (conversationId: string | null, answeredBy?: CopilotAnsweredBy) => void;
-  /** Terminal failure. */
+  /** The turn failed. It may come after part of the answer, and `done` usually follows it. */
   onError: (message: string) => void;
 }
 
@@ -714,39 +733,48 @@ export interface StreamCopilotOptions {
  * Streams the global copilot answer via SSE-over-fetch. EventSource can't set an Authorization header, so this uses fetch() + a ReadableStream reader that parses SSE `data:` frames.
  *
  * Backend events (discriminated by `type`):
+ *   - {type:"conversation", conversation_id}                      → onConversation (first)
  *   - {type:"chunk", text}                                        → onChunk
- *   - {type:"tool_call", id, name, args}                          → onToolCall
+ *   - {type:"tool_call", id, name, args, at}                      → onToolCall
  *   - {type:"tool_result", id, status, summary}                   → onToolResult
  *   - {type:"confirm_request", action_id, tool_name, proposed, ...} → onConfirmRequest
+ *   - {type:"error", message}                                     → onError (keeps reading: `done` follows)
  *   - {type:"done", conversation_id}                              → onDone
- *   - {type:"error", message}                                     → onError
  *
  * Tolerates absence of tool_call/tool_result frames (degrades to plain text).
+ * The fetch skips axios, so it refreshes the login token itself: before the
+ * request when it is about to expire, and once more after a 401.
  * Uses the same "/api" base URL as api/client.ts.
  */
 export async function streamCopilotChat(
   options: StreamCopilotOptions,
   signal?: AbortSignal,
 ): Promise<void> {
-  const token = useAuthStore.getState().accessToken;
-
   const body = {
     question: options.question,
     conversation_id: options.conversationId,
     context: options.context,
   };
 
-  let resp: Response;
-  try {
-    resp = await fetch("/api/ai/copilot/stream", {
+  const post = (token: string | null) =>
+    fetch("/api/ai/copilot/stream", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(body),
       signal,
     });
+
+  let resp: Response;
+  try {
+    resp = await post(await getStreamToken());
+    if (resp.status === 401) {
+      // The access token lapsed between the check and the request (or was revoked): refresh and try once more.
+      const fresh = await getStreamToken(true);
+      if (fresh) resp = await post(fresh);
+    }
   } catch (err) {
     if (signal?.aborted) return;
     options.onError(err instanceof Error ? err.message : "Request failed");
@@ -793,6 +821,9 @@ export async function streamCopilotChat(
         try {
           const data = JSON.parse(dataStr);
           switch (data.type) {
+            case "conversation":
+              if (typeof data.conversation_id === "string") options.onConversation?.(data.conversation_id);
+              break;
             case "chunk":
               if (typeof data.text === "string") options.onChunk(data.text);
               break;
@@ -801,6 +832,7 @@ export async function streamCopilotChat(
                 id: String(data.id ?? ""),
                 name: String(data.name ?? "tool"),
                 args: (data.args ?? {}) as Record<string, unknown>,
+                at: typeof data.at === "number" ? data.at : undefined,
               });
               break;
             case "tool_result":
@@ -815,6 +847,7 @@ export async function streamCopilotChat(
                 action_id: String(data.action_id ?? ""),
                 tool_name: String(data.tool_name ?? ""),
                 proposed: (data.proposed ?? {}) as Record<string, unknown>,
+                description: typeof data.description === "string" ? data.description : null,
                 targets: (data.targets ?? {}) as Record<string, string>,
                 preview: typeof data.preview === "string" ? data.preview : null,
                 destructive: data.destructive === true,
@@ -830,8 +863,9 @@ export async function streamCopilotChat(
               );
               return;
             case "error":
+              // Not terminal: the backend still saves the turn and sends `done` with the conversation id.
               options.onError(data.message || "Stream error");
-              return;
+              break;
             default:
               // Tolerate untyped chunk frames (plain-text fallback).
               if (typeof data.text === "string") options.onChunk(data.text);
@@ -1060,6 +1094,61 @@ export function usePromptPreview() {
         },
       );
       return data;
+    },
+  });
+}
+
+/** Each prompt's last 30 days, last run and active prompt version (admin only). */
+export function useTaskUsage() {
+  return useQuery({
+    queryKey: ["ai-task-usage"],
+    queryFn: async () => {
+      const { data } = await api.get<AITaskUsage[]>("/ai/tasks/usage");
+      const byTask: Record<string, AITaskUsage> = {};
+      for (const row of data) byTask[row.task_id] = row;
+      return byTask;
+    },
+    staleTime: 60 * 1000,
+  });
+}
+
+/** The stored provider/model per group of prompts on the Prompts tab. */
+export function useGroupRoutes() {
+  return useQuery({
+    queryKey: ["ai-prompt-group-routes"],
+    queryFn: async () => {
+      const { data } = await api.get<Record<string, PromptGroupRoute>>("/ai/tasks/group-routes");
+      return data;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+/** Store (route) or forget (null) one group's provider/model. */
+export function useSetGroupRoute() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ group, route }: { group: string; route: PromptGroupRoute | null }) => {
+      const { data } = route
+        ? await api.put<Record<string, PromptGroupRoute>>(`/ai/tasks/group-routes/${group}`, route)
+        : await api.delete<Record<string, PromptGroupRoute>>(`/ai/tasks/group-routes/${group}`);
+      return data;
+    },
+    onSuccess: (data) => qc.setQueryData(["ai-prompt-group-routes"], data),
+  });
+}
+
+/** Change many prompts' assignments in one request; items it can't apply come back in `skipped`. */
+export function useBulkAssignments() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (items: BulkAssignmentItem[]) => {
+      const { data } = await api.put<BulkAssignmentResult>("/ai/tasks/assignments/bulk", { items });
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["ai-task-assignments-all"] });
+      qc.invalidateQueries({ queryKey: ["copilot-config"] });
     },
   });
 }

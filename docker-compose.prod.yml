@@ -168,12 +168,8 @@ services:
       - ./telegram_media:/app/data/telegram_media
       - ./tts_media:/app/data/tts_media
       - ./ingest_files:/app/data/ingest_files
-      # Global copilot (/api/ai/copilot/stream): the api does NOT run the `claude`
-      # CLI. With copilot_worker_dispatch=true (default) it enqueues the CLI turn
-      # on the `ai` queue — celery-worker-ai owns the OAuth credentials volume and
-      # is the only service that writes credentials — and relays the streamed
-      # events back over Redis. So the api needs neither the CLI nor the
-      # credentials volume here.
+      # No CLI here: calls to the CLI providers run on celery-worker-ai, which
+      # holds their sign-ins (app/ai/providers/remote_cli.py).
     env_file:
       - .env
     environment:
@@ -296,9 +292,10 @@ services:
         limits:
           memory: 384M
 
-  # Serialized AI worker: one task at a time on the "ai" queue, whatever the
-  # assigned provider (paces the Ollama GPU; also the only service mounting
-  # the claude_code CLI credentials volume for CLI-provider tasks).
+  # Serialized AI worker: one task at a time from the "ai_interactive" and "ai"
+  # queues, whatever the provider. It paces the Ollama GPU and is the only
+  # service mounting the CLI volumes (claude_cli, agy_cli); AI_CLI_PROVIDERS in
+  # .env picks which CLIs run (default none).
   # It has no compose profile, so update.sh rebuilds it with the rest of the
   # stack and it can't run stale worker code.
   celery-worker-ai:
@@ -311,6 +308,9 @@ services:
     volumes:
       - ./logs:/app/logs
       - claude_cli:/home/appuser/.claude
+      # agy's binary (installed on first use, updated by agy itself), its
+      # Google sign-in and its MCP server list: agy runs with HOME here.
+      - agy_cli:/home/appuser/agy
       # The IntelFeed MCP server the Claude CLI provider attaches for
       # tool-using tasks. It calls the api with a read-only agent token minted
       # per run; the CLI itself gets no shell, file or fetch tools.
@@ -319,6 +319,8 @@ services:
       - .env
     environment:
       - ENV=production
+      # This container holds the CLI sign-ins; elsewhere CLI calls are sent here.
+      - INTELFEED_CLI_HOST=1
       # CLAUDE_CODE_OAUTH_TOKEN intentionally not forwarded — when present it
       # overrides ~/.claude/.credentials.json and disables silent OAuth refresh.
       # The CLI reads access_token + refresh_token from the credentials file
@@ -333,16 +335,13 @@ services:
         condition: service_healthy
     # Same as celery-worker: first to be killed under memory pressure.
     oom_score_adj: 600
-    # "claude_code" is the legacy queue name — kept in --queues only to drain
-    # messages enqueued before the rename to "ai"; safe to drop once empty.
-    # Run by the interpreter copy named intelfeed-ai (backend/Dockerfile), so
-    # EDR on the host sees AI calls under that process name instead of the
-    # python3.14 every other service runs as.
-    command: intelfeed-ai -m celery -A app.workers.celery_app worker --loglevel=info --concurrency=${CLAUDE_CODE_CONCURRENCY:-1} --queues=ai,claude_code --prefetch-multiplier=1 --max-tasks-per-child=20
+    command: intelfeed-ai -m celery -A app.workers.celery_app worker --loglevel=info --concurrency=${CLAUDE_CODE_CONCURRENCY:-1} --queues=ai_interactive,ai --prefetch-multiplier=1 --max-tasks-per-child=20
+    # 2G: the worker idles at ~500M, and a CLI run adds its own process
+    # (agy measured ~285M) plus the IntelFeed MCP server.
     deploy:
       resources:
         limits:
-          memory: 1G
+          memory: 2G
 
   celery-beat:
     build:
@@ -472,3 +471,4 @@ volumes:
   caddy_config:
   libretranslate_models:
   claude_cli:
+  agy_cli:

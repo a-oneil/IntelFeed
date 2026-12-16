@@ -44,6 +44,27 @@
   cursor: not-allowed;
 }
 
+.actionBtnSecondary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-md);
+  padding: 0 var(--sp-4);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.actionBtnSecondary:hover {
+  border-color: var(--text-secondary);
+  color: var(--text-primary);
+}
+
 .actionBtnAuto {
   display: inline-flex;
   align-items: center;
@@ -1392,6 +1413,7 @@
 
 @media (max-width: 767px) {
   .actionBtnPrimary,
+  .actionBtnSecondary,
   .actionBtnAuto {
     min-height: 44px;
   }

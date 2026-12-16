@@ -10,7 +10,9 @@ import { useAuthStore } from "@/stores/authStore";
 import { formatDate } from "@/utils/formatDate";
 import { fallbackFixLabel, fallbackMessage } from "@/utils/aiProvenance";
 import { formatUsd } from "@/utils/format";
+import { plainError } from "@/utils/copilotWork";
 import { Chip, Hint } from "./primitives";
+import { DropdownItem, ToolbarDropdown } from "./ToolbarDropdown";
 import styles from "./AIResultsDisplay.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 
@@ -110,7 +112,6 @@ function AIResultCard({
 }) {
   const [collapsed, setCollapsed] = useState(true);
   const [showHistory, setShowHistory] = useState(false);
-  const [showTurnInto, setShowTurnInto] = useState(false);
   const openCopilotWith = useUIStore((s) => s.openCopilotWith);
   const myId = useAuthStore((s) => s.user?.id);
   const mine = !!result.key_owner_id && result.key_owner_id === myId;
@@ -147,7 +148,6 @@ function AIResultCard({
       lockContext: true,
       prompt: `Based on this ${displayName}:\n\n${resultToContext(result)}\n\n${instruction}`,
     });
-    setShowTurnInto(false);
   };
 
   return (
@@ -201,34 +201,16 @@ function AIResultCard({
         </button>
         {!hideActions && (
           <div className={styles.resultActions}>
-            <div className={styles.turnIntoWrap}>
-              <button
-                className={styles.followUpBtn}
-                onClick={() => setShowTurnInto((v) => !v)}
-                title="Turn this result into a campaign, report, rules, or note via the copilot"
-              >
-                Turn into <IconChevronDown size={14} stroke={1.75} aria-hidden />
-              </button>
-              {showTurnInto && (
-                <>
-                  <div
-                    className={styles.turnIntoBackdrop}
-                    onClick={() => setShowTurnInto(false)}
-                  />
-                  <div className={styles.turnIntoMenu}>
-                    {TURN_INTO_ACTIONS.map((a) => (
-                      <button
-                        key={a.key}
-                        className={styles.turnIntoItem}
-                        onClick={() => handleTurnInto(a.instruction)}
-                      >
-                        {a.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
+            <ToolbarDropdown
+              label="Turn into"
+              trigger={<>Turn into</>}
+              triggerClassName={styles.followUpBtn}
+              title="Turn this result into a campaign, report, rules, or note via the copilot"
+            >
+              {TURN_INTO_ACTIONS.map((a) => (
+                <DropdownItem key={a.key} label={a.label} onClick={() => handleTurnInto(a.instruction)} />
+              ))}
+            </ToolbarDropdown>
             {targetType === "entry" && (
               <button
                 className={styles.followUpBtn}
@@ -303,8 +285,9 @@ export function ResultContent({
   taskName: string;
   result: Record<string, unknown>;
 }) {
-  if (result._extraction_status === "provider_error") {
-    return <div className={styles.resultError}>{String(result._error || "Provider error")}</div>;
+  // Any result that carries an error shows it as a sentence, whatever its status. Some paths store only {"_error": …}.
+  if (result._extraction_status === "provider_error" || (typeof result._error === "string" && result._error)) {
+    return <div className={styles.resultError}>{plainError(String(result._error || "Provider error"))}</div>;
   }
 
   if (taskName === "article_summary" && result.summary) {

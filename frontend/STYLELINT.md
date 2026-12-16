@@ -11,10 +11,9 @@ pnpm lint:css            # enforce — exit 0 on a clean tree, exit 2 on new vio
 pnpm lint:css:baseline   # regenerate the frozen baseline (see "Maintaining the baseline")
 ```
 
-There is **no CI pipeline** in this repo (self-hosted Gitea, no workflow files),
-so nothing runs this for you. Run `pnpm lint:css` alongside `pnpm lint` and
-`pnpm build` before pushing, same as the rest of the pre-push checks in
-[CLAUDE.md](../CLAUDE.md).
+CI (`.github/workflows/ci.yml`) does **not** run this check: the suppressions
+baseline is stale, and it gets regenerated before the check is added to CI. Run
+`pnpm lint:css` yourself alongside `pnpm lint` and `pnpm build` before pushing.
 
 ## What it flags
 

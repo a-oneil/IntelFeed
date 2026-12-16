@@ -501,13 +501,18 @@ export interface EntryTag {
 export interface AIProvider {
   id: string;
   name: string;
-  provider_type: "claude" | "claude_code" | "ollama" | "openai_compatible";
+  /** "claude", "ollama", "openai_compatible", or a CLI type from the backend's registry (see `runs_cli`). */
+  provider_type: string;
   base_url: string | null;
   models: string[];
   is_active: boolean;
   config: Record<string, unknown>;
   /** Whether this provider type can execute tool calls (agent harness). */
   supports_tools: boolean;
+  /** A CLI provider: signs in with an account instead of a key, and runs on the AI worker. */
+  runs_cli?: boolean;
+  /** A CLI provider that AI_CLI_PROVIDERS doesn't turn on: every call to it is refused. */
+  cli_disabled?: boolean;
   paused_until: string | null;
   paused_reason: string | null;
   /** null = the instance's provider; set = a personal key owned by that user. */
@@ -519,6 +524,39 @@ export interface AIProvider {
   last_test_error?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** One prompt's recent activity (GET /ai/tasks/usage). */
+export interface AITaskUsage {
+  task_id: string;
+  runs_30d: number;
+  failed_30d: number;
+  cost_30d: number;
+  last_run_at: string | null;
+  last_failed: boolean;
+  last_error: string | null;
+  prompt_version: number | null;
+  /** False = the shipped default prompt is active. */
+  prompt_custom: boolean;
+}
+
+/** One prompt's change in PUT /ai/tasks/assignments/bulk: a new provider/model, an on/off state, or both. */
+export interface BulkAssignmentItem {
+  task_id: string;
+  provider_id?: string;
+  model_name?: string;
+  is_enabled?: boolean;
+}
+
+export interface BulkAssignmentResult {
+  updated: AITaskAssignment[];
+  skipped: { task_id: string; reason: string }[];
+}
+
+/** The stored provider/model for one group of prompts. */
+export interface PromptGroupRoute {
+  provider_id: string;
+  model_name: string;
 }
 
 export interface AIProviderTestResult {
@@ -2352,7 +2390,24 @@ export interface SharedReportSection {
   items: Record<string, unknown>[];
 }
 
-/** What the public shared-report page gets — no author, no source ids. */
+/** A note as the public share page shows it (GET /shared/note/{token}): no author, no ids. */
+export interface SharedNote {
+  title: string;
+  kind: "note" | "entity" | "telemetry";
+  /** Article, Story, Standalone, Entity or Telemetry source. */
+  attached_to: string;
+  linked_label: string | null;
+  entity_type: string | null;
+  /** Markdown, except a legacy note saved only as HTML. */
+  content: string;
+  format: "markdown" | "html";
+  entities: EntityScanMatch[];
+  created_at: string;
+  updated_at: string;
+  shared_at: string;
+}
+
+/** What the public shared-report page gets: no author, no source ids. */
 export interface SharedReport {
   id: string;
   title: string;
@@ -3342,4 +3397,6 @@ export interface AIProviderCommissionResult {
   tasks_reassigned: number;
   /** Agentic and web-research tasks left on their current provider because this provider can't run tools or web search. */
   tasks_skipped_agentic: string[];
+  /** Commissioning a CLI provider with take_over turns the other CLI providers off; their names. */
+  providers_turned_off?: string[];
 }

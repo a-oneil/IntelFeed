@@ -43,26 +43,26 @@ server's copy matches the version it runs. Once the app is up, the same pages ar
 also in the app (the docs button in the header), which is the easiest place to point
 the user.
 
-| Topic | Read |
-| --- | --- |
-| Production install, start to finish | `setup.md` |
-| Local development setup, ports, hybrid mode, tests | `docs/contributing.md` (Quickstart, Local Development Setups) |
-| Dev vs prod compose, services and ports, Caddy and TLS | `docs/operations.md` (Deployment Architecture, Service Inventory) |
-| `.env` variables, which settings are env-only | `.env.example`, `docs/operations.md` (Configuration & Secrets), `docs/engine-settings.md` |
-| What a setting in the UI does, and its default | `docs/engine-settings.md` |
-| HTTPS, CORS, rate limits, Cloudflare origin lockdown, encrypted columns | `docs/operations.md` (Security) |
-| Health endpoints, logs, metrics | `docs/operations.md` (Observability) |
-| Backups, restore, volume layout | `docs/operations.md` (Backups & Recovery) |
-| Memory, scaling, slow pages | `docs/operations.md` (Performance & Scaling) |
-| First login, onboarding tour, day-one settings | `docs/guide/getting-started.md` |
-| Registration, invite codes, roles, read-only public access | `docs/guide/users-and-access.md`, `docs/public-read-only-mode.md` |
-| Adding feeds, bulk import, Telegram setup | `docs/guide/feeds.md`, `docs/adapters.md` |
-| AI providers (Claude, OpenAI, Ollama, OpenAI-compatible), enrichment sources | `docs/integrations.md` (Configuration Recipes), `docs/automation-ai-enrichment.md` |
-| The copilot and Claude sign-in | `docs/copilot.md` |
-| Slack, Discord, Teams, SIEM, MISP and other connections | `docs/integrations.md` |
-| CLI and MCP access | `docs/cli-reference.md`, `intelfeed-mcp/README.md` |
-| Something not working once it's running (feeds, search, empty profiles, images, rate limits) | `docs/guide/troubleshooting.md`, then `docs/operations.md` |
-| Settings pages, admin sections | `docs/guide/settings.md` |
+| Topic                                                                                        | Read                                                                                      |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Production install, start to finish                                                          | `setup.md`                                                                                |
+| Local development setup, ports, hybrid mode, tests                                           | `docs/contributing.md` (Quickstart, Local Development Setups)                             |
+| Dev vs prod compose, services and ports, Caddy and TLS                                       | `docs/operations.md` (Deployment Architecture, Service Inventory)                         |
+| `.env` variables, which settings are env-only                                                | `.env.example`, `docs/operations.md` (Configuration & Secrets), `docs/engine-settings.md` |
+| What a setting in the UI does, and its default                                               | `docs/engine-settings.md`                                                                 |
+| HTTPS, CORS, rate limits, Cloudflare origin lockdown, encrypted columns                      | `docs/operations.md` (Security)                                                           |
+| Health endpoints, logs, metrics                                                              | `docs/operations.md` (Observability)                                                      |
+| Backups, restore, volume layout                                                              | `docs/operations.md` (Backups & Recovery)                                                 |
+| Memory, scaling, slow pages                                                                  | `docs/operations.md` (Performance & Scaling)                                              |
+| First login, onboarding tour, day-one settings                                               | `docs/guide/getting-started.md`                                                           |
+| Registration, invite codes, roles, read-only public access                                   | `docs/guide/users-and-access.md`, `docs/public-read-only-mode.md`                         |
+| Adding feeds, bulk import, Telegram setup                                                    | `docs/guide/feeds.md`, `docs/adapters.md`                                                 |
+| AI providers (Claude, OpenAI, Ollama, OpenAI-compatible), enrichment sources                 | `docs/integrations.md` (Configuration Recipes), `docs/automation-ai-enrichment.md`        |
+| The copilot and CLI sign-in                                                                  | `docs/copilot.md`                                                                         |
+| Slack, Discord, Teams, SIEM, MISP and other connections                                      | `docs/integrations.md`                                                                    |
+| CLI and MCP access                                                                           | `docs/cli-reference.md`, `intelfeed-mcp/README.md`                                        |
+| Something not working once it's running (feeds, search, empty profiles, images, rate limits) | `docs/guide/troubleshooting.md`, then `docs/operations.md`                                |
+| Settings pages, admin sections                                                               | `docs/guide/settings.md`                                                                  |
 
 ## Step 0: ask what they're setting up
 
@@ -186,12 +186,12 @@ with nested quotes.
 . /etc/os-release; echo "$PRETTY_NAME"; nproc; free -h; df -h /; swapon --show
 ```
 
-| Need | Minimum |
-| --- | --- |
-| OS | A current Linux that runs Docker Engine with Compose v2 (Ubuntu LTS, Debian, Amazon Linux 2023, …) |
+| Need   | Minimum                                                                                                                                                                                            |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OS     | A current Linux that runs Docker Engine with Compose v2 (Ubuntu LTS, Debian, Amazon Linux 2023, …)                                                                                                 |
 | Memory | **8 GB plus 4 GB of swap**; 16 GB to also run local translation. The compose file's per-container memory caps add up to about 12 GB, so a small host relies on swap during busy periods and builds |
-| Disk | 30 GB free to start. The database and search index grow with the number of articles kept; check `setup.md` for current guidance and leave room to grow |
-| CPU | 2 cores works; 4 or more makes the first build much faster |
+| Disk   | 30 GB free to start. The database and search index grow with the number of articles kept; check `setup.md` for current guidance and leave room to grow                                             |
+| CPU    | 2 cores works; 4 or more makes the first build much faster                                                                                                                                         |
 
 If memory is 8 GB or less and there's no swap, add it before building (ask first):
 
@@ -236,11 +236,11 @@ sudo chown 1000:1000 tts_media ingest_files telegram_data telegram_media   # the
 
 Run `fill-env.sh` on the server, passing what Caddy should serve as the third argument:
 
-| Access | Third argument | What Caddy does |
-| --- | --- | --- |
-| Public IP | `intelfeed.example.com` | Gets a Let's Encrypt certificate, serves HTTPS on 443 |
-| Behind a proxy or tunnel | `http://intelfeed.example.com` | Serves plain HTTP on 80; the proxy handles TLS |
-| Private network only | `http://intelfeed.lan` (the name people type) | Plain HTTP on 80 |
+| Access                   | Third argument                                | What Caddy does                                       |
+| ------------------------ | --------------------------------------------- | ----------------------------------------------------- |
+| Public IP                | `intelfeed.example.com`                       | Gets a Let's Encrypt certificate, serves HTTPS on 443 |
+| Behind a proxy or tunnel | `http://intelfeed.example.com`                | Serves plain HTTP on 80; the proxy handles TLS        |
+| Private network only     | `http://intelfeed.lan` (the name people type) | Plain HTTP on 80                                      |
 
 For a remote host, from their machine:
 
@@ -348,13 +348,13 @@ docker compose -f docker-compose.prod.yml exec -T db sh -c 'psql -U "$POSTGRES_U
 Within about half an hour of adding feeds, the article count should be climbing and
 articles should show highlighted actors, malware and CVEs. Have the user open a few.
 
-| They see | Likely cause |
-| --- | --- |
-| Articles arrive but nothing is highlighted, entity pages empty | Seeding (B8) didn't run or failed |
-| No certificate | DNS doesn't point at the host yet, or 80/443 are blocked |
-| A feed fails with HTTP 403 but opens in a browser | The source blocks datacenter IPs. Nothing to fix |
-| Logged out on every refresh, or API calls blocked | `CORS_ORIGINS` doesn't match the URL in the browser |
-| Pages slow, a container near its memory cap in `docker stats` | Host too small, or no swap (B1) |
+| They see                                                       | Likely cause                                             |
+| -------------------------------------------------------------- | -------------------------------------------------------- |
+| Articles arrive but nothing is highlighted, entity pages empty | Seeding (B8) didn't run or failed                        |
+| No certificate                                                 | DNS doesn't point at the host yet, or 80/443 are blocked |
+| A feed fails with HTTP 403 but opens in a browser              | The source blocks datacenter IPs. Nothing to fix         |
+| Logged out on every refresh, or API calls blocked              | `CORS_ORIGINS` doesn't match the URL in the browser      |
+| Pages slow, a container near its memory cap in `docker stats`  | Host too small, or no swap (B1)                          |
 
 ### B11. Updates and backups
 
@@ -381,11 +381,12 @@ All optional; each can be added once the instance is running. Details are in
 `setup.md` and `docs/integrations.md`.
 
 - **AI provider.** Settings → AI Configuration: add a provider (Ollama, Claude API,
-  Claude Code CLI, or any OpenAI-compatible server), then **assign tasks to it**. A
+  Claude Code CLI, Antigravity CLI, or any OpenAI-compatible server), then **assign
+  tasks to it**. A CLI provider needs `AI_CLI_PROVIDERS` in `.env` first. A
   provider with no tasks assigned does nothing. IntelFeed works without AI; it adds
   summaries, link checking and the copilot. For a local model, it must fit entirely
   in GPU memory (`ollama ps` shows `100% GPU`), or it runs many times slower.
-- **Telegram.** Needs a dedicated Telegram *user* account (bots can't read channels,
+- **Telegram.** Needs a dedicated Telegram _user_ account (bots can't read channels,
   and heavy use can get the account banned). The user creates an app at
   my.telegram.org, puts `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` in `.env`, and
   recreates `api celery-worker telegram-listener`. The login is interactive, so the
@@ -399,7 +400,7 @@ All optional; each can be added once the instance is running. Details are in
   Uses about 2 GB of memory.
 - **Read-aloud.** Settings → System, with a Google Gemini API key.
 - **Data from an existing install.** Put the old install's `ENCRYPTION_KEY` in the new
-  `.env` *before* restoring. Then dump the old database
+  `.env` _before_ restoring. Then dump the old database
   (`pg_dump --clean --if-exists --no-owner`), stop the services that write to the new
   one, restore with
   `gunzip -c dump.gz | docker compose -f docker-compose.prod.yml exec -T db psql -U intelfeed intelfeed --single-transaction -v ON_ERROR_STOP=1`,

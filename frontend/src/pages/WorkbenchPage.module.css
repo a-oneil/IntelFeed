@@ -1800,3 +1800,8 @@
     padding: 10px var(--sp-4);
   }
 }
+
+/* The Reports table's Shared column: the report has a public link. */
+.sharedIcon {
+  color: var(--accent);
+}

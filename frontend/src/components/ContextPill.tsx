@@ -1,4 +1,4 @@
-import { IconX } from "@tabler/icons-react";
+import { IconPlus, IconX } from "@tabler/icons-react";
 import { Chip, Hint } from "@/components/primitives";
 import { getEntityCssVar, getEntityLabel } from "@/utils/entityTheme";
 import type { CopilotContext } from "@/hooks/useAI";
@@ -6,24 +6,19 @@ import type { EntitySearchResult } from "@/api/types";
 import { usePivot } from "@/hooks/useCorrelation";
 import { useEntry } from "@/hooks/useEntries";
 import { useCampaign } from "@/hooks/useCampaigns";
-import type { CopilotContextKey } from "@/utils/copilotContext";
+import { contextItems, type ContextItem } from "@/utils/copilotContext";
 import styles from "./ContextPill.module.css";
 
 interface ContextPillProps {
   context: CopilotContext;
-  /** Names already known (from an "Ask Copilot" seed), keyed by the item they describe. Items without one are looked up. */
+  /** Names already known (from an "Ask Copilot" seed) for the first item of each kind. Items without one are looked up. */
   labels?: { entry?: string; entity?: string; campaign?: string };
-  /** Remove one item from the context. */
-  onRemove: (key: CopilotContextKey) => void;
+  /** Remove one item (by `ContextItem.key`). */
+  onRemove: (itemKey: string) => void;
   /** Remove all of it for this thread. */
   onDismiss: () => void;
-}
-
-interface Pill {
-  key: CopilotContextKey;
-  label: string;
-  value: string;
-  color?: string;
+  /** Add what the user is looking at (the page and its side panel) to the context. Passed only when that adds something. */
+  onAddPage?: () => void;
 }
 
 /** Display name for a pivot entity, across types. */
@@ -44,88 +39,96 @@ function shown(name: string | undefined, loading: boolean, id: string): string {
   return loading ? "Loading…" : id;
 }
 
-/** Renders the current context as removable pills, by name, so the user can see (and drop) what the copilot is grounded on. */
-export function ContextPill({ context, labels, onRemove, onDismiss }: ContextPillProps) {
-  const entityType = context.entity_id ? context.entity_type : undefined;
-  const entityId = entityType && !labels?.entity ? context.entity_id : undefined;
-  const entryId = context.entry_id && !labels?.entry ? context.entry_id : null;
-  const campaignId = context.campaign_id && !labels?.campaign ? context.campaign_id : undefined;
+/** One item's chip. Each looks up its own name (the same query keys the profile page, reader and campaign page use, so on those pages it comes from cache), which lets the bar show any number of articles, entities and campaigns by name. */
+function ContextChip({ item, known, onRemove }: { item: ContextItem; known?: string; onRemove: (key: string) => void }) {
+  const lookup = !known;
+  const pivot = usePivot(item.kind === "entity" && lookup ? item.entityType : undefined, item.kind === "entity" && lookup ? item.id : undefined);
+  const entry = useEntry(item.kind === "entry" && lookup ? item.id : null);
+  const campaign = useCampaign(item.kind === "campaign" && lookup ? item.id : undefined);
 
-  // The same query keys the profile page, reader and campaign page use, so on those pages the names come from cache.
-  const pivot = usePivot(entityType, entityId);
-  const entry = useEntry(entryId);
-  const campaign = useCampaign(campaignId);
-
-  const pills: Pill[] = [];
-
-  if (context.entity_type && context.entity_id) {
-    pills.push({
-      key: "entity",
-      label: getEntityLabel(context.entity_type),
-      value: shown(labels?.entity || entityName(pivot.data?.entity), pivot.isLoading, context.entity_id),
-      color: getEntityCssVar(context.entity_type),
-    });
-  }
-  if (context.campaign_id) {
-    pills.push({
-      key: "campaign",
-      label: "Campaign",
-      value: shown(labels?.campaign || campaign.data?.name, campaign.isLoading, context.campaign_id),
-      color: "var(--entity-campaign)",
-    });
-  }
-  if (context.entry_id) {
-    pills.push({
-      key: "entry",
-      label: "Entry",
-      value: shown(labels?.entry || entry.data?.title, entry.isLoading, context.entry_id),
-    });
-  } else if (context.entry_ids?.length) {
-    const n = context.entry_ids.length;
-    pills.push({ key: "entry", label: "Entries", value: `${n} selected` });
-  }
-  if (context.search_query) {
-    pills.push({ key: "search", label: "Search", value: context.search_query });
+  let label: string;
+  let value: string;
+  let color: string | undefined;
+  switch (item.kind) {
+    case "entity":
+      label = getEntityLabel(item.entityType ?? "");
+      value = shown(known || entityName(pivot.data?.entity), pivot.isLoading, item.id);
+      color = getEntityCssVar(item.entityType ?? "");
+      break;
+    case "campaign":
+      label = "Campaign";
+      value = shown(known || campaign.data?.name, campaign.isLoading, item.id);
+      color = "var(--entity-campaign)";
+      break;
+    case "entry":
+      label = "Article";
+      value = shown(known || entry.data?.title, entry.isLoading, item.id);
+      break;
+    default:
+      label = "Search";
+      value = item.id;
   }
 
-  if (pills.length === 0) return null;
+  return (
+    <Chip className={styles.pill} pill tone={color ? "toned" : "default"} tint={color}>
+      {color && <span className={styles.dot} style={{ backgroundColor: color }} />}
+      <span className={styles.pillLabel}>{label}:</span>
+      <span className={styles.pillValue} title={`${label}: ${value}`}>
+        {value}
+      </span>
+      <Hint title={`Remove ${label.toLowerCase()}`}>
+        <button
+          type="button"
+          className={styles.remove}
+          onClick={() => onRemove(item.key)}
+          aria-label={`Remove ${label.toLowerCase()} ${value} from context`}
+        >
+          <IconX size={12} stroke={2} aria-hidden />
+        </button>
+      </Hint>
+    </Chip>
+  );
+}
+
+/** Renders the current context as removable chips, by name, so the user can see (and drop) what the copilot is grounded on. */
+export function ContextPill({ context, labels, onRemove, onDismiss, onAddPage }: ContextPillProps) {
+  const items = contextItems(context);
+  if (items.length === 0 && !onAddPage) return null;
+  // A seed's label names the first item of its kind only.
+  const knownFor = (item: ContextItem, index: number) => {
+    const firstOfKind = items.findIndex((i) => i.kind === item.kind) === index;
+    if (!firstOfKind) return undefined;
+    return item.kind === "entity" ? labels?.entity : item.kind === "entry" ? labels?.entry : item.kind === "campaign" ? labels?.campaign : undefined;
+  };
 
   return (
     <div className={styles.bar}>
       <span className={styles.prefix}>Context</span>
-      {pills.map((p) => (
-        <Chip
-          key={p.key}
-          pill
-          tone={p.color ? "toned" : "default"}
-          tint={p.color}
-          title={`${p.label}: ${p.value}`}
-        >
-          {p.color && (
-            <span className={styles.dot} style={{ backgroundColor: p.color }} />
-          )}
-          <span className={styles.pillLabel}>{p.label}:</span>
-          <span className={styles.pillValue}>{p.value}</span>
-          <Hint title={`Remove ${p.label.toLowerCase()}`}>
-            <button
-              type="button"
-              className={styles.remove}
-              onClick={() => onRemove(p.key)}
-              aria-label={`Remove ${p.label.toLowerCase()} from context`}
-            >
-              <IconX size={12} stroke={2} aria-hidden />
+      {/* Chips wrap inside their own column, so a second line lines up with the first chip rather than under the label. */}
+      <div className={styles.chips}>
+        {items.map((item, i) => (
+          <ContextChip key={item.key} item={item} known={knownFor(item, i)} onRemove={onRemove} />
+        ))}
+        {items.length === 0 && <span className={styles.none}>None</span>}
+      </div>
+      <div className={styles.actions}>
+        {onAddPage && (
+          <Hint title="Add this page" body="Adds what you have open, including the side panel, to what the copilot already uses.">
+            <button type="button" className={styles.action} onClick={onAddPage}>
+              <IconPlus size={12} stroke={2} aria-hidden />
+              Add this page
             </button>
           </Hint>
-        </Chip>
-      ))}
-      <Hint title="Ignore context for this thread"><button
-        className={styles.dismiss}
-        onClick={onDismiss}
-
-        aria-label="Dismiss context"
-      >
-        <IconX size={16} stroke={1.75} aria-hidden />
-      </button></Hint>
+        )}
+        {/* A text button, not a ✕: the panel's ✕ already means close. */}
+        {items.length > 0 && (
+          <Hint title="Ignore context" body="The copilot stops using these items for the rest of this conversation.">
+            <button type="button" className={styles.action} onClick={onDismiss}>
+              Ignore
+            </button>
+          </Hint>
+        )}
+      </div>
     </div>
   );
 }

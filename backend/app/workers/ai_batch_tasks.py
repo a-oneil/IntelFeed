@@ -200,7 +200,10 @@ async def _submit_analysis_batches() -> dict | None:
         spent = await _spent_today(db, task.id)
         remaining = max(0.0, budget - spent)
         max_batch = int(await get_setting("ai_batch_max_requests", db) or 500)
-        est_cost = float(await get_setting("ai_est_cost_per_request", db) or EST_COST_PER_REQUEST)
+        est_setting = await get_setting("ai_est_cost_per_request", db)
+        est_cost = EST_COST_PER_REQUEST if est_setting is None else float(est_setting)
+        if provider_model.provider_type == "ollama":
+            est_cost = 0.0  # local inference costs nothing, so the daily budget must not cap the batch
         max_requests = min(int(remaining / est_cost), max_batch) if est_cost > 0 else max_batch
         if max_requests <= 0:
             await db.commit()

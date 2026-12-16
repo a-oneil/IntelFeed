@@ -27,7 +27,7 @@ export type { DataTableColumn as ColumnDef, SortDir };
 
 const relLabel = (t: RelationshipSignalTop) =>
   `${t.direction === "outbound" ? "→" : "←"} ${t.verb.replace(/_/g, " ")} ${t.other_label ?? t.other_type}` +
-  (t.confidence === "confirmed" ? " ✓" : "");
+  (t.confidence === "confirmed" ? " (confirmed)" : "");
 
 /** The top relationship as shown in its cell: direction and confirmed status as icons, ahead of the text. The tooltip and the CSV export use relLabel's text. */
 function RelCell({ top }: { top: RelationshipSignalTop }) {

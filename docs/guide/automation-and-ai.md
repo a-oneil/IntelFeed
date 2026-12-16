@@ -76,8 +76,8 @@ A chat panel that docks on the right of every page. Open it with the
 **Copilot** button in the header, or `Ctrl+Shift+K` (`⌘⇧K` on a Mac).
 
 It uses tools to search your articles, look up entities and read these docs,
-each shown as a chip. An
-answer with no tool chips came from the model alone, not your data.
+each one listed as a step under the reply. An answer with no steps came from
+the model alone, not your data.
 
 **Context.** A pill shows what it is looking at, such as the open article.
 **Ask Copilot** buttons open it focused on one thing. Remove the pill to ask
@@ -152,11 +152,27 @@ Two limits:
 Run everything locally on Ollama, on a hosted API, or a mix: cheap bulk work on
 a local model, analysis on a stronger one.
 
-**Adding a provider does not turn AI on by itself.** Each task needs an
-assignment naming a provider and a model. The AI step in the onboarding tour
-tests the provider and assigns the tasks for you. After that, change
-assignments on the Prompts tab: pick a task, then its provider and model, or
-use **Assign all…** under the task list.
+**Adding a provider does not turn AI on by itself.** Each prompt needs a
+provider and a model. The AI step in the onboarding tour tests the provider and
+assigns the prompts for you. After that, use the **Prompts** tab:
+
+- **Quick setup** points whole groups of prompts at a provider in one step: one
+  provider for everything, a split (articles on a cheap model, the rest on a
+  stronger one), only what people click, or a provider per group (**Custom**).
+  Prompts on a model of their own stay put unless you tick **Also move prompts
+  that have their own model**.
+- **The table** groups prompts by what makes them run: every new article,
+  scheduled jobs and Engine reviews, clicks in the reader, the copilot, and
+  reports and automation rules. Each row says when it runs and where: **Group's
+  choice** means the model picked for the group in Quick setup or, if none was
+  picked, the one most of the group uses. Tick rows to change several
+  at once.
+- **The switch** on a row turns a prompt off everywhere. For a scheduled prompt
+  it turns its job off as well, once no other prompt uses that job.
+- **Click a prompt** to open its page: **Prompt** (the editor, variables and
+  output schema), **Settings** (Runs on, When it runs, output tokens, tools, where
+  it shows), **Try it** (render it against an article and run it) and
+  **History**.
 
 Tasks that use tools, such as the copilot, run on any provider type: Claude
 Code, the Claude API, OpenAI-compatible and Ollama. An OpenAI-compatible

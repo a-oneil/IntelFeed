@@ -20,7 +20,18 @@ import type {
 import { KEY_GROUPS, type StepId } from "./steps";
 import { PivotSchematic, QueueSchematic, ReaderSchematic } from "./visuals";
 import styles from "./OnboardingWizard.module.css";
-import { Spinner } from "@/components/primitives";
+import { Select, Spinner } from "@/components/primitives";
+import { toast } from "sonner";
+import {
+  READER_FONT_SIZES,
+  saveReadingPrefs,
+  useReadingPrefs,
+  type ReaderFontSize,
+  type ReadingPrefs,
+} from "@/hooks/useReadingPrefs";
+import { QUERY_LANGUAGES } from "@/utils/queryLanguage";
+import CliSignInCard from "@/components/CliSignInCard";
+import { useClis } from "@/hooks/useCliSignIn";
 
 interface ThemeControl {
   list: Theme[];
@@ -64,6 +75,8 @@ export function StepBody(props: Props) {
       return <Workbench />;
     case "intel":
       return <Intel />;
+    case "reading":
+      return <ReadingStep />;
     case "theme":
       return <ThemeStep themes={props.themes} />;
     case "shortcuts":
@@ -119,7 +132,9 @@ function Welcome({ Logo, isAdmin }: { Logo: ComponentType<{ className?: string }
     <>
       <div className={styles.welcomeHead}>
         <Logo className={styles.logo} />
-        <Title>Welcome to IntelFeed</Title>
+        <Title>
+          Welcome to Intel<span className={styles.brandAccent}>Feed</span>
+        </Title>
       </div>
       <Lead>
         IntelFeed reads security sources, extracts the actors, malware, CVEs and techniques they
@@ -289,7 +304,7 @@ function Feeds() {
         </button>
       )}
 
-      <div className={styles.orRow}>
+      <div className={`${styles.orRow} ${styles.orRowSpaced}`}>
         <input
           ref={fileRef}
           type="file"
@@ -332,7 +347,19 @@ function Feeds() {
   );
 }
 
-const AI_CHOICES = [
+type AIChoice = {
+  id: string;
+  title: string;
+  desc: string;
+  tag?: string;
+  needsUrl?: boolean;
+  needsKey?: boolean;
+  optionalKey?: boolean;
+  cli?: boolean;
+};
+
+/** The API providers. The CLIs that AI_CLI_PROVIDERS turns on come from the backend's registry. */
+const AI_CHOICES: AIChoice[] = [
   {
     id: "ollama",
     title: "Ollama",
@@ -355,12 +382,14 @@ const AI_CHOICES = [
     needsUrl: true,
     optionalKey: true,
   },
-  {
-    id: "none",
-    title: "Skip: run without AI",
-    desc: "You keep ingest, autolinking, search, dedup and regex detection-rule extraction. You lose summaries, the one-pass entry analysis and AI entity assessments. Add a provider any time.",
-  },
-] as const;
+];
+
+/** Last in the list, after any CLIs that are turned on. */
+const SKIP_AI: AIChoice = {
+  id: "none",
+  title: "Skip: run without AI",
+  desc: "You keep ingest, autolinking, search, dedup and regex detection-rule extraction. You lose summaries, the one-pass entry analysis and AI entity assessments. Add a provider any time.",
+};
 
 function AIStep() {
   const createProvider = useCreateAIProvider();
@@ -375,7 +404,14 @@ function AIStep() {
   const [result, setResult] = useState<AIProviderCommissionResult | null>(null);
   const [error, setError] = useState("");
 
-  const current = AI_CHOICES.find((c) => c.id === choice)!;
+  // A CLI is offered only when AI_CLI_PROVIDERS turns it on.
+  const { data: clis } = useClis();
+  const cliChoices: AIChoice[] = (clis ?? [])
+    .filter((c) => c.enabled)
+    .map((c) => ({ id: c.type, title: c.provider_name, desc: c.description, tag: "Account sign-in", cli: true }));
+  const choices = [...AI_CHOICES, ...cliChoices, SKIP_AI];
+  const current = choices.find((c) => c.id === choice) ?? choices[0];
+  const isCli = !!current.cli;
   const busy = createProvider.isPending || updateProvider.isPending || commission.isPending;
 
   const save = async () => {
@@ -396,12 +432,14 @@ function AIStep() {
                 api_key: apiKey.trim() || undefined,
                 config: { ...(existing?.config || {}), default_model: model.trim() },
               }
-            : { name: "Anthropic Claude", provider_type: "claude", api_key: apiKey.trim() };
+            : isCli
+              ? { name: current.title, provider_type: choice }
+              : { name: "Anthropic Claude", provider_type: "claude", api_key: apiKey.trim() };
       const provider = existing
         ? await updateProvider.mutateAsync({ id: existing.id, ...fields, is_active: true })
         : await createProvider.mutateAsync(fields);
 
-      // Registering a provider routes no work to it: commission tests the provider and assigns the AI tasks to it. take_over also moves the tasks the startup seeder assigned to the CLI provider; left there, a fresh install runs no AI.
+      // Adding a provider routes no work to it: commission tests the provider and assigns the AI tasks to it. take_over also moves tasks off whatever provider they were on, and choosing a CLI turns the other CLI off.
       const outcome = await commission.mutateAsync({ id: provider.id, takeOver: true });
       if (!outcome.success) {
         setError(
@@ -409,7 +447,9 @@ function AIStep() {
             ? `Could not set up that endpoint: ${outcome.message}.`
             : choice === "ollama"
               ? `Could not reach that host: ${outcome.message}.`
-              : `That key was rejected: ${outcome.message}.`,
+              : isCli
+                ? `The CLI did not answer: ${outcome.message}. Sign in first, then try again.`
+                : `That key was rejected: ${outcome.message}.`,
         );
         return;
       }
@@ -430,7 +470,7 @@ function AIStep() {
       </Lead>
 
       <div className={styles.cards}>
-        {AI_CHOICES.map((c) => (
+        {choices.map((c) => (
           <button
             key={c.id}
             type="button"
@@ -447,14 +487,14 @@ function AIStep() {
           >
             <span className={styles.cardTitle}>
               {c.title}
-              {"tag" in c && c.tag && <span className={styles.badge}>{c.tag}</span>}
+              {c.tag && <span className={styles.badge}>{c.tag}</span>}
             </span>
             <span className={styles.cardDesc}>{c.desc}</span>
           </button>
         ))}
       </div>
 
-      {!saved && "needsUrl" in current && current.needsUrl && (
+      {!saved && current.needsUrl && (
         <div className={styles.orRow}>
           <label htmlFor="onb-provider-url" className={styles.srOnly}>
             Base URL
@@ -467,7 +507,7 @@ function AIStep() {
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
           />
-          {"optionalKey" in current && current.optionalKey && (
+          {current.optionalKey && (
             <>
               <label htmlFor="onb-provider-key" className={styles.srOnly}>
                 API key (optional)
@@ -508,7 +548,7 @@ function AIStep() {
         </div>
       )}
 
-      {!saved && "needsKey" in current && current.needsKey && (
+      {!saved && current.needsKey && (
         <div className={styles.orRow}>
           <label htmlFor="onb-claude-key" className={styles.srOnly}>
             Anthropic API key
@@ -532,6 +572,19 @@ function AIStep() {
         </div>
       )}
 
+      {isCli && (
+        <>
+          <CliSignInCard embedded cli={choice} />
+          {!saved && (
+            <div className={styles.orRow}>
+              <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={save} disabled={busy}>
+                {busy ? "Checking the CLI…" : "Use this CLI"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
       {choice === "none" && (
         <div className={styles.callout}>
           Nothing to configure. Add a provider later under <b>Settings → AI Configuration</b>.
@@ -544,12 +597,15 @@ function AIStep() {
           <code>{result.model}</code>
           {result.models.length > 1 && ` (${result.models.length} models available)`}. Change any of
           them under <b>Settings → AI Configuration</b>.
+          {!!result.providers_turned_off?.length && <> IntelFeed turned off {result.providers_turned_off.join(" and ")}.</>}
           {result.tasks_skipped_agentic.length > 0 && (
             <>
               {" "}
               {result.tasks_skipped_agentic.length} agentic task
-              {result.tasks_skipped_agentic.length !== 1 ? "s" : ""} stayed where they were: they need
-              tool calling or web search, which this provider does not have enabled.
+              {result.tasks_skipped_agentic.length !== 1 ? "s" : ""}{" "}
+              {result.providers_turned_off?.length
+                ? "now have no provider: they need tool calling or web search, which this provider does not have."
+                : "stayed where they were: they need tool calling or web search, which this provider does not have enabled."}
             </>
           )}
         </div>
@@ -634,8 +690,8 @@ function Verify() {
             <span className={styles.checkCount}>{feeds.errored}</span>
           </li>
         )}
-        {/* Shown only when an active provider other than the startup claude_code one exists: an instance deliberately running without AI shouldn't be told it is missing something. */}
-        {!!status?.ai.active && status.ai.active !== "claude_code" && (
+        {/* Shown only when a provider is on: an instance deliberately running without AI shouldn't be told it is missing something. */}
+        {!!status?.ai.active && (
           <li
             className={`${styles.check} ${status.ai.tasks_assigned > 0 ? styles.checkOk : styles.checkBad}`}
           >
@@ -789,9 +845,16 @@ function Intel() {
     <>
       <Title>Detection rules and intel products</Title>
       <Lead>
-        Rules are extracted from articles automatically and syntax-checked. Six formats:
+        Rules are pulled out of articles automatically, with no AI, and syntax-checked. Six formats are
+        extracted:
       </Lead>
-      <Chips items={["Sigma", "Splunk SPL", "CrowdStrike QL", "Elastic QL", "KQL", "YARA"]} lit />
+      <Chips items={["Sigma", "Splunk SPL", "Elastic QL", "KQL", "YARA", "Snort/Suricata"]} lit />
+      <Lead>
+        The rule library stores more than that. CrowdStrike QL, Nuclei and Panther rules are syntax-checked
+        when you add them, and YARA-L, AQL, Sumo Logic and SQL are saved as written, without a check. IntelFeed
+        doesn't extract any of these from articles: you write them, or convert a rule into your{" "}
+        <b>query language</b> in the rule editor.
+      </Lead>
       <Facts
         rows={[
           [
@@ -805,6 +868,108 @@ function Intel() {
           ["Reports", "Markdown or HTML, with CSV and ATT&CK Navigator export"],
         ]}
       />
+    </>
+  );
+}
+
+function ReadingStep() {
+  const prefs = useReadingPrefs();
+  const save = (patch: Partial<ReadingPrefs>) => {
+    saveReadingPrefs(patch).catch(() => toast.error("Couldn't save that setting"));
+  };
+  const toggles: { key: "mark_read_on_scroll" | "open_links_new_tab" | "show_entry_preview" | "compact_view"; label: string; hint: string }[] = [
+    { key: "mark_read_on_scroll", label: "Mark read on scroll", hint: "Entries you scroll past are marked read." },
+    { key: "open_links_new_tab", label: "Open links in a new tab", hint: "Article links leave the app in a new browser tab." },
+    { key: "show_entry_preview", label: "Show entry previews", hint: "Shows a snippet under each title in the list." },
+    { key: "compact_view", label: "Compact list", hint: "Shows denser rows in the entry list." },
+  ];
+  return (
+    <>
+      <Title>Reading and queries</Title>
+      <Lead>
+        These settings are saved on your account, so they follow you between devices. Change any of them later under{" "}
+        <b>Settings → Reading</b>.
+      </Lead>
+
+      <div className={styles.prefList}>
+        <div className={styles.prefRow}>
+          <div className={styles.prefInfo}>
+            <span className={styles.prefLabel}>Query language</span>
+            <span className={styles.prefHint}>
+              Used wherever IntelFeed writes queries or detection logic for you: hunt packs, default rule
+              formats, the copilot and detection summaries.
+            </span>
+          </div>
+          <Select aria-label="Query language" value={prefs.query_language} onChange={(v) => save({ query_language: v as ReadingPrefs["query_language"] })}>
+            {QUERY_LANGUAGES.map((d) => (
+              <option key={d.value} value={d.value}>
+                {d.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className={styles.prefRow}>
+          <div className={styles.prefInfo}>
+            <span className={styles.prefLabel}>Default view</span>
+            <span className={styles.prefHint}>The view a feed opens on.</span>
+          </div>
+          <Select aria-label="Default view" value={prefs.default_view} onChange={(v) => save({ default_view: v as ReadingPrefs["default_view"] })}>
+            <option value="all">All entries</option>
+            <option value="unread">Unread only</option>
+          </Select>
+        </div>
+
+        <div className={styles.prefRow}>
+          <div className={styles.prefInfo}>
+            <span className={styles.prefLabel}>Sort order</span>
+            <span className={styles.prefHint}>The order the list loads in.</span>
+          </div>
+          <Select aria-label="Sort order" value={prefs.default_sort} onChange={(v) => save({ default_sort: v as ReadingPrefs["default_sort"] })}>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </Select>
+        </div>
+
+        <div className={styles.prefRow}>
+          <div className={styles.prefInfo}>
+            <span className={styles.prefLabel}>Article text size</span>
+            <span className={styles.prefHint}>Font size in the reader, in pixels.</span>
+          </div>
+          <Select
+            value={prefs.reader_font_size}
+            onChange={(v) => save({ reader_font_size: Number(v) as ReaderFontSize })}
+          >
+            {READER_FONT_SIZES.map((n) => (
+              <option key={n} value={n}>
+                {n}px
+              </option>
+            ))}
+          </Select>
+        </div>
+
+        <div className={styles.prefRow}>
+          <div className={styles.prefInfo}>
+            <span className={styles.prefLabel}>Dates</span>
+            <span className={styles.prefHint}>How dates and times are shown.</span>
+          </div>
+          <Select aria-label="Date format" value={prefs.date_format} onChange={(v) => save({ date_format: v as ReadingPrefs["date_format"] })}>
+            <option value="relative">Relative (2 hours ago)</option>
+            <option value="absolute">Absolute (Mar 11, 2026)</option>
+            <option value="both">Both</option>
+          </Select>
+        </div>
+
+        {toggles.map((t) => (
+          <label key={t.key} className={`${styles.prefRow} ${styles.prefToggle}`}>
+            <div className={styles.prefInfo}>
+              <span className={styles.prefLabel}>{t.label}</span>
+              <span className={styles.prefHint}>{t.hint}</span>
+            </div>
+            <input type="checkbox" checked={prefs[t.key]} onChange={(e) => save({ [t.key]: e.target.checked })} />
+          </label>
+        ))}
+      </div>
     </>
   );
 }

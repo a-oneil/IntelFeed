@@ -67,7 +67,7 @@ describe("EntityGraph covering rules in the inspector", () => {
     fireEvent.click(await screen.findByText("T1047"));
 
     // Inspector shows the coverage line with the library count.
-    await waitFor(() => expect(screen.getByText(/covered ✓ · 39 rules/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/covered · 39 rules/)).toBeInTheDocument());
     expect(onFetchCoveringRules).toHaveBeenCalledTimes(1);
     expect(onFetchCoveringRules.mock.calls[0][0].id).toBe("ttp-abc");
 

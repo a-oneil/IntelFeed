@@ -115,9 +115,6 @@ services:
       - image_cache:/app/data/image_cache
       - telegram_data:/data
       - telegram_media:/app/data/telegram_media
-      # The in-process copilot path (copilot_worker_dispatch=false) runs the
-      # `claude` CLI here, with the IntelFeed MCP server as its only tools.
-      - ./intelfeed-mcp:/opt/intelfeed-mcp:ro
     env_file:
       - .env
     environment:
@@ -182,9 +179,10 @@ services:
         condition: service_healthy
     command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=1 --prefetch-multiplier=1 --max-tasks-per-child=200 --queues=enrichment
 
-  # Serialized AI worker: one task at a time on the "ai" queue, whatever the
-  # assigned provider (paces a single Ollama GPU; also the only service
-  # mounting the claude_code CLI credentials volume for CLI-provider tasks).
+  # Serialized AI worker: one task at a time from the "ai_interactive" and "ai"
+  # queues, whatever the provider. It paces a single Ollama GPU and is the only
+  # service mounting the CLI volumes (claude_cli, agy_cli); AI_CLI_PROVIDERS in
+  # .env picks which CLIs run.
   celery-worker-ai:
     restart: unless-stopped
     build:
@@ -195,11 +193,15 @@ services:
       - ./backend:/app
       - ./logs:/app/logs
       - claude_cli:/home/appuser/.claude
+      # agy's binary, sign-in and MCP server list (it runs with HOME here).
+      - agy_cli:/home/appuser/agy
       - ./intelfeed-mcp:/opt/intelfeed-mcp:ro
     env_file:
       - .env
     environment:
       - CLAUDE_CODE_OAUTH_TOKEN=${CLAUDE_CODE_OAUTH_TOKEN:-}
+      # This container holds the CLI sign-ins; elsewhere CLI calls are sent here.
+      - INTELFEED_CLI_HOST=1
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -209,9 +211,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    # "claude_code" is the legacy queue name — kept in --queues only to drain
-    # messages enqueued before the rename to "ai"; safe to drop once empty.
-    command: intelfeed-ai -m celery -A app.workers.celery_app worker --loglevel=info --concurrency=${CLAUDE_CODE_CONCURRENCY:-1} --queues=ai,claude_code --prefetch-multiplier=1
+    command: intelfeed-ai -m celery -A app.workers.celery_app worker --loglevel=info --concurrency=${CLAUDE_CODE_CONCURRENCY:-1} --queues=ai_interactive,ai --prefetch-multiplier=1
 
   celery-beat:
     restart: unless-stopped
@@ -284,6 +284,7 @@ volumes:
   meilidata:
   image_cache:
   claude_cli:
+  agy_cli:
   telegram_data:
   telegram_media:
   libretranslate_models:

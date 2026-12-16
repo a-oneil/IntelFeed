@@ -320,3 +320,16 @@ async def test_merge_carries_the_threats_board_decision(db_session: AsyncSession
     # The decision now sits on the survivor's slug, and nothing is left on the folded one.
     assert [(r.entity_key, r.state) for r in rows] == [(keep_slug, "muted")]
     assert drop_slug != keep_slug
+
+
+async def test_shared_thread_ids_list_active_links(
+    client: AsyncClient, db_session: AsyncSession, story: StoryThread, test_user: User, auth_headers: dict
+):
+    assert (await client.get("/api/thread-shares", headers=auth_headers)).json() == []
+    share = SharedThread(thread_id=story.id, created_by=test_user.id)
+    db_session.add(share)
+    await db_session.flush()
+    assert (await client.get("/api/thread-shares", headers=auth_headers)).json() == [str(story.id)]
+    share.is_active = False
+    await db_session.flush()
+    assert (await client.get("/api/thread-shares", headers=auth_headers)).json() == []

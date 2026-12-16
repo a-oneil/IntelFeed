@@ -64,7 +64,8 @@
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-  z-index: 100;
+  /* Portaled to the body, so it has to sit above modals (1000) and entity popovers it can be opened from; below Hint cards (1300). */
+  z-index: 1100;
   padding: 4px 0;
   animation: dropdownFadeIn 0.1s ease-out;
 }

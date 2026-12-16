@@ -58,65 +58,65 @@ came from.
 
 ### Using the app (`docs/guide/`)
 
-| Question is about | Page |
-| --- | --- |
-| First login, the setup tour, what to set on day one | `guide/getting-started.md` |
-| Adding feeds, source types, categories, OPML, dead feeds, Telegram | `guide/feeds.md` |
-| The reader, the three panes, triage, keyboard shortcuts | `guide/reading-and-triage.md` |
-| The search box, filters, saved searches | `guide/searching.md`, `query-language.md` (exact syntax) |
-| What gets linked in an article, entity profile pages | `guide/entities.md` |
-| The Priority sort, watching, steering the ranking | `guide/priority-queue.md` |
-| Story threads (one row per story) | `guide/story-threads.md` |
-| The Workbench, dashboard, entity lists | `guide/workbench.md` |
-| The Threats board | `guide/threats-board.md` |
-| Detection rules, the editor, the rule library | `guide/detection-rules.md` |
-| Campaigns and reports | `guide/campaigns-and-reports.md` |
-| Automation rules, the copilot | `guide/automation-and-ai.md` |
-| Notes, comments, share links, exports | `guide/notes-and-sharing.md` |
-| Themes, reading preferences, tags, where a setting lives | `guide/settings.md` |
-| Registration, invites, roles, accounts, public read-only mode | `guide/users-and-access.md` |
-| Something not working (feeds, wrong links, duplicates, search, empty profiles, images, rate limits) | `guide/troubleshooting.md` |
-| The Android app | `android-app.md` |
-| The browser extension | `browser-extension.md` |
+| Question is about                                                                                   | Page                                                     |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| First login, the setup tour, what to set on day one                                                 | `guide/getting-started.md`                               |
+| Adding feeds, source types, categories, OPML, dead feeds, Telegram                                  | `guide/feeds.md`                                         |
+| The reader, the three panes, triage, keyboard shortcuts                                             | `guide/reading-and-triage.md`                            |
+| The search box, filters, saved searches                                                             | `guide/searching.md`, `query-language.md` (exact syntax) |
+| What gets linked in an article, entity profile pages                                                | `guide/entities.md`                                      |
+| The Priority sort, watching, steering the ranking                                                   | `guide/priority-queue.md`                                |
+| Story threads (one row per story)                                                                   | `guide/story-threads.md`                                 |
+| The Workbench, dashboard, entity lists                                                              | `guide/workbench.md`                                     |
+| The Threats board                                                                                   | `guide/threats-board.md`                                 |
+| Detection rules, the editor, the rule library                                                       | `guide/detection-rules.md`                               |
+| Campaigns and reports                                                                               | `guide/campaigns-and-reports.md`                         |
+| Automation rules, the copilot                                                                       | `guide/automation-and-ai.md`                             |
+| Notes, comments, share links, exports                                                               | `guide/notes-and-sharing.md`                             |
+| Themes, reading preferences, tags, where a setting lives                                            | `guide/settings.md`                                      |
+| Registration, invites, roles, accounts, public read-only mode                                       | `guide/users-and-access.md`                              |
+| Something not working (feeds, wrong links, duplicates, search, empty profiles, images, rate limits) | `guide/troubleshooting.md`                               |
+| The Android app                                                                                     | `android-app.md`                                         |
+| The browser extension                                                                               | `browser-extension.md`                                   |
 
 ### Running an instance
 
-| Question is about | Page |
-| --- | --- |
-| Installing on a server, step by step | `setup.md` (repo root) |
-| Dev vs prod stacks, services, ports, Caddy and TLS | `operations.md` (Deployment Architecture, Service Inventory) |
-| Environment variables, secrets, which settings are env-only | `.env.example`, `operations.md` (Configuration & Secrets) |
-| What any runtime setting does, its default, where it's edited | `engine-settings.md` |
-| Auth, HTTPS, CORS, rate limits, origin lockdown, encryption | `operations.md` (Security) |
-| Logs, metrics, health endpoints | `operations.md` (Observability) |
-| Backups, restore, volumes | `operations.md` (Backups & Recovery) |
-| Performance and scaling | `operations.md` (Performance & Scaling) |
-| Letting anyone browse without an account | `public-read-only-mode.md` |
+| Question is about                                                            | Page                                                                     |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Installing on a server, step by step                                         | `setup.md` (repo root)                                                   |
+| Dev vs prod stacks, services, ports, Caddy and TLS                           | `operations.md` (Deployment Architecture, Service Inventory)             |
+| Environment variables, secrets, which settings are env-only                  | `.env.example`, `operations.md` (Configuration & Secrets)                |
+| What any runtime setting does, its default, where it's edited                | `engine-settings.md`                                                     |
+| Auth, HTTPS, CORS, rate limits, origin lockdown, encryption                  | `operations.md` (Security)                                               |
+| Logs, metrics, health endpoints                                              | `operations.md` (Observability)                                          |
+| Backups, restore, volumes                                                    | `operations.md` (Backups & Recovery)                                     |
+| Performance and scaling                                                      | `operations.md` (Performance & Scaling)                                  |
+| Letting anyone browse without an account                                     | `public-read-only-mode.md`                                               |
 | AI providers (Claude, OpenAI, Ollama, OpenAI-compatible), enrichment sources | `integrations.md` (Configuration Recipes), `automation-ai-enrichment.md` |
-| Slack, Discord, Teams, email, SIEM, MISP, webhooks, exports | `integrations.md` |
-| The copilot, its tools, Claude sign-in, cost | `copilot.md` |
-| The command-line tool and the MCP server | `cli-reference.md`, `intelfeed-mcp/README.md` |
-| The REST API | `api-reference.md` |
+| Slack, Discord, Teams, email, SIEM, MISP, webhooks, exports                  | `integrations.md`                                                        |
+| The copilot, its tools, CLI sign-in, cost                                    | `copilot.md`                                                             |
+| The command-line tool and the MCP server                                     | `cli-reference.md`, `intelfeed-mcp/README.md`                            |
+| The REST API                                                                 | `api-reference.md`                                                       |
 
 ### How it works and changing it
 
-| Question is about | Page |
-| --- | --- |
-| The big picture, where code lives | `architecture.md`, then `CLAUDE.md` |
-| Local setup, tests, CI, migrations, code style | `contributing.md` |
-| What happens to one article from poll to linked intelligence | `entries.md` |
-| Feed adapters, polling, dedup, adding a source type | `adapters.md` |
-| The autolinker, correlation, relationships, ATT&CK/CVE pipelines | `intelligence-engine.md` |
-| Pipeline stages and plans, priority scoring, the Engine console | `engine.md` |
-| Detection rule extraction and validation | `detection-engineering.md` |
-| Automation engine, AI task assignments, prompts, enrichment pipeline | `automation-ai-enrichment.md` |
-| Observables / IOCs | `observables.md` |
-| Embeddings and story-thread clustering | `story-threads.md` |
-| Entity profile pages and their data | `entity-profiles.md` |
-| Celery workers and schedule, search indexing, dashboard widgets | `workers-search-dashboards.md` |
-| The React app | `frontend.md` |
-| Database tables, enums, migration conventions | `data-model.md` |
-| Diagrams | `diagrams/` (one Mermaid file each; linked from the pages above) |
+| Question is about                                                    | Page                                                             |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| The big picture, where code lives                                    | `architecture.md`, then `CLAUDE.md`                              |
+| Local setup, tests, CI, migrations, code style                       | `contributing.md`                                                |
+| What happens to one article from poll to linked intelligence         | `entries.md`                                                     |
+| Feed adapters, polling, dedup, adding a source type                  | `adapters.md`                                                    |
+| The autolinker, correlation, relationships, ATT&CK/CVE pipelines     | `intelligence-engine.md`                                         |
+| Pipeline stages and plans, priority scoring, the Engine console      | `engine.md`                                                      |
+| Detection rule extraction and validation                             | `detection-engineering.md`                                       |
+| Automation engine, AI task assignments, prompts, enrichment pipeline | `automation-ai-enrichment.md`                                    |
+| Observables / IOCs                                                   | `observables.md`                                                 |
+| Embeddings and story-thread clustering                               | `story-threads.md`                                               |
+| Entity profile pages and their data                                  | `entity-profiles.md`                                             |
+| Celery workers and schedule, search indexing, dashboard widgets      | `workers-search-dashboards.md`                                   |
+| The React app                                                        | `frontend.md`                                                    |
+| Database tables, enums, migration conventions                        | `data-model.md`                                                  |
+| Diagrams                                                             | `diagrams/` (one Mermaid file each; linked from the pages above) |
 
 Paths in these tables are relative to `docs/` except `setup.md`, `.env.example`,
 `CLAUDE.md` and `intelfeed-mcp/README.md`, which are at the repo root.

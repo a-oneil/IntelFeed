@@ -11,13 +11,18 @@ author-or-admin rule), but never tests or runs one: that would call the
 person's endpoint with the person's key.
 """
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
 
+from celery.exceptions import TimeoutError as CeleryTimeoutError
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai import cli_registry
+from app.ai.capabilities import CLI_PROVIDER_LABELS, CLI_PROVIDER_TYPES
+from app.ai.cli_providers import require_enabled as require_cli_enabled
 from app.ai.engine import EndpointProblem, allowed_personal_types, personal_endpoint_problem
 from app.ai.engine import _get_provider_instance as build_provider_instance
 from app.ai.providers.base import AIProvider as AIProviderInterface
@@ -36,12 +41,13 @@ from app.schemas.ai import (
     AIProviderUpdate,
 )
 from app.services.system_settings import get_setting
+from app.workers.celery_app import celery_app
 
 router = APIRouter()
 
 
 def _get_provider_instance(provider: AIProvider) -> AIProviderInterface:
-    # Shared engine factory — routes claude / claude_code / ollama / openai_compatible by provider_type.
+    # The engine's provider factory (app.ai.engine.build_provider_instance).
     return build_provider_instance(provider)
 
 
@@ -102,12 +108,13 @@ async def _check_personal_policy(db: AsyncSession, provider_type: str, base_url:
             message="Personal AI keys are turned off on this instance. Ask your admin to enable them.",
             status_code=403,
         )
-    if provider_type == "claude_code":
+    if provider_type in CLI_PROVIDER_TYPES:
+        label = CLI_PROVIDER_LABELS[provider_type]
         raise AppError(
             code="provider_type_not_allowed",
             message=(
-                "Claude Code cannot be a personal key. It uses one CLI sign-in shared by the whole "
-                "instance. Use a Claude API key instead."
+                f"{label} cannot be a personal key. It uses one CLI sign-in shared by the whole "
+                "instance. Use an API key instead."
             ),
             status_code=400,
         )
@@ -122,6 +129,37 @@ async def _check_personal_policy(db: AsyncSession, provider_type: str, base_url:
     problem = await _personal_url_problem(db, provider_type, base_url)
     if problem:
         raise AppError(code="endpoint_not_allowed", message=problem, status_code=400)
+
+
+_CLI_CHECK_TASK = "app.workers.cli_tasks.check_cli_provider"
+_CLI_CHECK_WAIT = 240
+
+
+async def _health_and_models(provider: AIProvider) -> list[str]:
+    """Health-check a provider, then list its models; raises ValueError with the reason when it fails.
+
+    A CLI provider (claude_code, agy) is checked on the AI worker, where its
+    program and sign-in are (app.workers.cli_tasks.check_cli_provider).
+    """
+    if provider.provider_type in CLI_PROVIDER_TYPES:
+        require_cli_enabled(provider.provider_type)
+        pending = celery_app.send_task(
+            _CLI_CHECK_TASK,
+            kwargs={"provider_type": provider.provider_type, "config": provider.config or {}},
+        )
+        try:
+            outcome = await asyncio.to_thread(pending.get, timeout=_CLI_CHECK_WAIT)
+        except CeleryTimeoutError as e:
+            raise ValueError(
+                "The AI worker didn't answer in time. It runs one task at a time, so it may be busy; try again shortly."
+            ) from e
+        if not outcome.get("healthy"):
+            raise ValueError(outcome.get("message") or "The CLI did not answer.")
+        return list(outcome.get("models") or [])
+    instance = _get_provider_instance(provider)
+    if not await instance.check_health():
+        raise ValueError("The provider did not answer its health check. Check the address and the key.")
+    return await instance.list_models()
 
 
 @router.get("", response_model=list[AIProviderResponse])
@@ -174,36 +212,44 @@ async def create_provider(
 
     An admin registers the instance's providers. Anyone may register a personal key (``personal``
     is implied for non-admins) when the admin allows it: the type must be one the admin permits,
-    never ``claude_code``, and the endpoint must not resolve to a private address unless the admin
-    allows those. With ``test`` set, the provider is contacted before anything is written, so a
+    never a CLI provider, and the endpoint must not resolve to a private address unless the admin
+    allows those. A CLI provider (claude_code, agy) can be added once, when AI_CLI_PROVIDERS
+    turns it on. With ``test`` set, the provider is contacted before anything is written, so a
     key that can't answer is never saved.
     """
     personal = body.personal or user.role != "admin"
     if personal:
         await _check_personal_policy(db, body.provider_type, body.base_url)
-    elif body.provider_type == "claude_code":
-        raise AppError(
-            code="provider_type_not_allowed",
-            message="Claude Code is set up by the instance at startup and cannot be added here.",
-            status_code=400,
+    elif body.provider_type in CLI_PROVIDER_TYPES:
+        # A CLI has one sign-in for the whole instance, so it is added once.
+        require_cli_enabled(body.provider_type)
+        existing = await db.scalar(
+            select(AIProvider.id).where(AIProvider.provider_type == body.provider_type, AIProvider.user_id.is_(None))
         )
+        if existing is not None:
+            raise AppError(
+                code="provider_exists",
+                message=f"{CLI_PROVIDER_LABELS[body.provider_type]} is already added. Configure it on its row.",
+                status_code=409,
+            )
 
+    cli = cli_registry.get(body.provider_type) if not personal else None
     provider = AIProvider(
         name=body.name,
         provider_type=body.provider_type,
         base_url=body.base_url,
         api_key_encrypted=encrypt_value(body.api_key) if body.api_key else None,
-        config=body.config,
+        # A CLI starts with its known models and settings; Test replaces the models with the CLI's own list.
+        config={**cli.config, **(body.config or {})} if cli else body.config,
         user_id=user.id if personal else None,
     )
+    if cli:
+        provider.models = list(cli.models)
 
     if test:
         # Not in the session yet: a failure here leaves nothing behind.
         try:
-            instance = _get_provider_instance(provider)
-            if not await instance.check_health():
-                raise RuntimeError("health check failed")
-            provider.models = await instance.list_models()
+            provider.models = await _health_and_models(provider)
             provider.last_tested_at = datetime.now(UTC)
         except Exception as e:
             raise AppError(
@@ -327,11 +373,7 @@ async def test_provider(
             return await _outcome(problem)
 
     try:
-        instance = _get_provider_instance(provider)
-        healthy = await instance.check_health()
-        if not healthy:
-            return await _outcome("The provider did not answer its health check. Check the address and the key.")
-        models = await instance.list_models()
+        models = await _health_and_models(provider)
     except Exception as e:
         return await _outcome(str(e))
     return await _outcome("Connected", models=models)
@@ -372,13 +414,8 @@ async def commission_provider(
             status_code=400,
         )
 
-    instance = _get_provider_instance(provider)
     try:
-        if not await instance.check_health():
-            return AIProviderCommissionResult(
-                success=False, message="The provider did not answer its health check. Check the address and the key."
-            )
-        models = await instance.list_models()
+        models = await _health_and_models(provider)
     except Exception as e:
         return AIProviderCommissionResult(success=False, message=str(e))
 
@@ -393,6 +430,32 @@ async def commission_provider(
 
     routing = await route_tasks_to_provider(db, provider, created_by=user.id, take_over=take_over)
 
+    # Choosing a CLI to run the tasks (onboarding does, with take_over) means
+    # choosing it over the other CLI, so the other one is turned off. Tasks
+    # that stayed on it (ones this provider can't run, listed in
+    # tasks_skipped_agentic, and ones with no default model) stop running
+    # until someone assigns them a provider.
+    turned_off: list[str] = []
+    if take_over and provider.provider_type in CLI_PROVIDER_TYPES:
+        others = (
+            (
+                await db.execute(
+                    select(AIProvider).where(
+                        AIProvider.provider_type.in_(CLI_PROVIDER_TYPES),
+                        AIProvider.id != provider.id,
+                        AIProvider.user_id.is_(None),
+                        AIProvider.is_active.is_(True),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for other in others:
+            other.is_active = False
+            turned_off.append(other.name)
+        await db.flush()
+
     return AIProviderCommissionResult(
         success=True,
         message="Connected",
@@ -401,4 +464,5 @@ async def commission_provider(
         tasks_assigned=len(routing.assigned),
         tasks_reassigned=len(routing.reassigned),
         tasks_skipped_agentic=routing.skipped_agentic,
+        providers_turned_off=turned_off,
     )

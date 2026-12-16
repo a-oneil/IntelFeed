@@ -801,3 +801,18 @@ def test_concurrent_401_renews_once(monkeypatch):
     assert not errors
     assert renew_calls == 1
     assert results == [(200, {"ok": True, "token": "token-1"})] * 4
+
+
+def test_other_names_for_id_and_type_are_accepted():
+    """get_profile takes id, pivot_entity entity_id, get_entry entry_id; a model guessing across them still lands."""
+    server, fake = new_server({"pivot_entity": {"entity": {"id": UUID_A, "name": "APT29"}, "related": {}}})
+    server.call("pivot_entity", {"type": "threat_actor", "id": UUID_A})
+    server.call("get_entry", {"id": UUID_B})
+    tool, args = fake.calls[0]
+    assert tool == "pivot_entity" and (args["entity_type"], args["entity_id"]) == ("threat_actor", UUID_A)
+    assert "id" not in args and "type" not in args
+    assert fake.calls[1][0] == "get_entry" and fake.calls[1][1]["entry_id"] == UUID_B
+
+
+def test_the_tools_own_argument_name_wins_over_another_name():
+    assert m._real_arg_names("get_entry", {"entry_id": "u1", "id": "u2"}) == {"entry_id": "u1", "id": "u2"}

@@ -178,7 +178,6 @@ list of security sources as selectable packs:
 | Detection engineering | 12 | Building, testing and tuning detections |
 | Detection rule repositories | 16 | Sigma, Elastic, Splunk, YARA, Nuclei, Atomic Red Team. **Needs a GitHub token** |
 | Practitioner blogs | 33 | Independent researchers and responders |
-| Reddit | 5 | Security subreddits |
 | YouTube | 22 | Conference talks and technical channels |
 | Podcasts | 3 | Playable in the reader |
 
@@ -308,11 +307,13 @@ export INTELFEED_PASSWORD=your-password
 
 ## 14. (Optional) Claude Code CLI authentication
 
-The `claude_code` AI provider runs the Claude Code CLI shipped inside the backend image. It is the default provider assignment for the **copilot** task (the global streaming assistant, see [docs/copilot.md](docs/copilot.md)), and any other AI task an operator assigns to it under Settings → AI Configuration runs through it too. CLI turns execute on the dedicated `celery-worker-ai` service, which mounts a named volume (`claude_cli`) at `/home/appuser/.claude` to keep OAuth tokens across container rebuilds. Skip this section if every task is assigned to Ollama or an API-key provider.
+The `claude_code` AI provider runs the Claude Code CLI shipped inside the backend image, signed in with a Claude subscription instead of an API key. Any AI task assigned to it under Settings → AI Configuration, the copilot included (see [docs/copilot.md](docs/copilot.md)), runs on the `celery-worker-ai` service, which keeps the sign-in in a named volume (`claude_cli`) at `/home/appuser/.claude`. Skip this section if every task is assigned to Ollama or an API-key provider.
+
+To use it, add `claude_code` to `AI_CLI_PROVIDERS` in `.env` and recreate the containers, then add it under **Settings → AI Configuration → Providers → Add** (or pick it in the onboarding AI step).
 
 Until you sign in, each `claude -p` call exits with an auth-required error and the task that invoked it fails. Nothing else is affected.
 
-**Sign in from the app** (works on a server with no browser). In your browser, open **Settings → AI Configuration**, click **Configure** on the **Claude Code CLI** provider, then **Authenticate** on the **Copilot authentication** card. Open the sign-in link, authorize, and paste the code it gives you back into the card. The login is saved in the `claude_cli` volume.
+**Sign in from the app** (works on a server with no browser). In your browser, open **Settings → AI Configuration**, click **Configure** on the **Claude Code CLI** provider, then **Sign in** on the **Claude Code sign-in** card. Open the sign-in link, authorize, and paste the code it gives you back into the card. The login is saved in the `claude_cli` volume.
 
 Check it, on the server:
 
@@ -331,7 +332,7 @@ docker compose -f docker-compose.dev.yml exec -it celery-worker-ai claude /login
 **Notes:**
 
 - The `claude_cli` named volume persists across rebuilds. Only `docker compose down -v` wipes it.
-- If the login expires or is revoked at claude.ai, click **Re-authenticate** on the same card. Credential health is checked every 30 minutes (`refresh_claude_auth_status`) and shown there.
+- If the login expires or is revoked at claude.ai, click **Sign in** on the same card. The sign-in is checked every 30 minutes (`refresh_sign_in_status`) and shown there.
 - Emergency fallback: set `ANTHROPIC_API_KEY` in `.env` to switch to pay-per-token billing if the OAuth token lapses. The provider uses the env var when it is present.
 
 ## 15. (Optional) Add an AI provider

@@ -59,13 +59,12 @@ send one message per article. That can flood a channel.
 
 ## The copilot isn't answering
 
-- **A sign-in prompt in the copilot panel**: the AI service's sign-in has
-  expired. An admin can sign in again at **Settings → AI Configuration**, with
-  **Re-authenticate** on the Claude Code CLI provider's **Copilot
-  authentication** card.
+- **A sign-in prompt in the copilot panel**: the CLI provider's sign-in has
+  lapsed. An admin signs in again at **Settings → AI Configuration**:
+  **Configure** on that provider, then **Sign in** on its sign-in card.
 - **No provider set**: an admin needs to give the copilot task a provider
   and model under **Settings → AI Configuration → Prompts**.
-- **Answers with no tool chips**: the copilot answered from the AI model's
+- **Answers with no steps**: the copilot answered from the AI model's
   general knowledge, not from your data. Ask again more specifically. If it
   still does not use tools, the provider may not support tool calling.
 

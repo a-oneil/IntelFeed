@@ -1,4 +1,6 @@
-import { IconBookmarkFilled, IconStarFilled } from "@tabler/icons-react";
+import { IconBookmarkFilled, IconShare, IconStarFilled } from "@tabler/icons-react";
+import { useSharedEntryIds } from "@/hooks/useEntryShares";
+import { useSharedThreadIds } from "@/hooks/useThreadShares";
 import { useCallback, useMemo } from "react";
 import { formatDate } from "@/utils/formatDate";
 import { useIsVisitor } from "@/stores/authStore";
@@ -16,8 +18,8 @@ import styles from "./EntryTableView.module.css";
 
 /** A row is an article, or a story thread standing in for the articles it folded. The main list serves both, and the API withholds every member of a live thread from it, so a table that only knew about entries would lose the thread row *and* the articles behind it. */
 type TableRow =
-  | { kind: "entry"; entry: Entry; counts?: EntryIntelCounts }
-  | { kind: "thread"; thread: StoryThread; score: number | null };
+  | { kind: "entry"; entry: Entry; counts?: EntryIntelCounts; shared?: boolean }
+  | { kind: "thread"; thread: StoryThread; score: number | null; shared?: boolean };
 
 /** Thread ids and entry ids are both UUIDs, so a thread row's id is namespaced to keep anything from mistaking one for the other. Keyed on the slug rather than the id because `selectedThreadSlug` is what the store holds, which makes the active-row highlight a comparison instead of a lookup. */
 const threadRowId = (slug: string) => `thread:${slug}`;
@@ -115,7 +117,7 @@ const SERVER_SORTS: Record<string, { asc: SortOrder; desc: SortOrder }> = {
 /* Client filters: a column's `textValue` is the text its cell shows, and a cell showing the "·" placeholder contributes "". So a thread matches the filters it has a value for (title, summary, actors/malware, state, the outlet count under Source) and drops out of the ones it doesn't, including every ">0" toggle over per-entry intel counts. Passing a filter it can't satisfy would claim the row holds a value it doesn't have. */
 const COLUMNS: DataTableColumn<TableRow>[] = [
   {
-    key: "status", label: "State", width: 64, minWidth: 48, hideable: true,
+    key: "status", label: "State", width: 84, minWidth: 48, hideable: true,
     sortValue: (r) => r.kind === "thread"
       ? (r.thread.unread_count > 0 ? 0 : 1)
       : (r.entry.is_read ? 1 : 0) + (r.entry.is_starred ? -2 : 0),
@@ -125,19 +127,22 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
       { value: "read", label: "Read" },
       { value: "starred", label: "Starred" },
       { value: "bookmarked", label: "Bookmarked" },
+      { value: "shared", label: "Shared" },
     ],
     choiceMatch: (r, v) => {
       // A thread is unread while any member is; it is never starred or bookmarked, since those are marks an analyst puts on an article.
       if (r.kind === "thread") {
         return v === "unread" ? r.thread.unread_count > 0
           : v === "read" ? r.thread.unread_count === 0
-            : v === "all";
+            : v === "shared" ? !!r.shared
+              : v === "all";
       }
       return v === "unread" ? !r.entry.is_read
         : v === "read" ? r.entry.is_read
           : v === "starred" ? !!r.entry.is_starred
             : v === "bookmarked" ? !!r.entry.is_bookmarked
-              : true;
+              : v === "shared" ? !!r.shared
+                : true;
     },
     render: (r) => r.kind === "thread" ? (
       <span className={styles.statusCell}>
@@ -149,6 +154,9 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
             />
           </Hint>
         )}
+        {r.shared && <Hint title="Shared" body="The story has a public, read-only link.">
+                       <span className={styles.shared} aria-label="Shared" role="img"><IconShare size={14} stroke={2} aria-hidden /></span>
+                     </Hint>}
       </span>
     ) : (
       <span className={styles.statusCell}>
@@ -161,6 +169,9 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
         {r.entry.is_bookmarked && <Hint title="Bookmarked">
                                     <span className={styles.bookmark} aria-label="Bookmarked" role="img"><IconBookmarkFilled size={14} aria-hidden /></span>
                                   </Hint>}
+        {r.shared && <Hint title="Shared" body="The article has a public, read-only link.">
+                       <span className={styles.shared} aria-label="Shared" role="img"><IconShare size={14} stroke={2} aria-hidden /></span>
+                     </Hint>}
       </span>
     ),
   },
@@ -477,6 +488,11 @@ export function EntryTableView({
   const setEntrySelection = useUIStore((s) => s.setEntrySelection);
   // A visitor has no bulk actions, so no row checkboxes either.
   const isVisitor = useIsVisitor();
+  // Articles with a public link, marked in the State column. A visitor can't share, so it skips the request.
+  const { data: sharedIdList } = useSharedEntryIds(!isVisitor);
+  const sharedIds = useMemo(() => new Set(sharedIdList ?? []), [sharedIdList]);
+  const { data: sharedThreadIdList } = useSharedThreadIds(!isVisitor && !!queueRows?.some((r) => r.kind === "thread"));
+  const sharedThreadIds = useMemo(() => new Set(sharedThreadIdList ?? []), [sharedThreadIdList]);
 
   // Defensive dedupe: a duplicate row id would collide as a React key and as a virtualizer position-cache key, rendering stacked duplicate rows.
   const rows: TableRow[] = useMemo(() => {
@@ -485,7 +501,7 @@ export function EntryTableView({
     const pushEntry = (entry: Entry) => {
       if (seen.has(entry.id)) return;
       seen.add(entry.id);
-      out.push({ kind: "entry", entry, counts: intelBadges?.[entry.id] });
+      out.push({ kind: "entry", entry, counts: intelBadges?.[entry.id], shared: sharedIds.has(entry.id) });
     };
     if (queueRows) {
       for (const row of queueRows) {
@@ -494,7 +510,7 @@ export function EntryTableView({
           const id = threadRowId(row.thread.slug);
           if (seen.has(id)) continue;
           seen.add(id);
-          out.push({ kind: "thread", thread: row.thread, score: row.score });
+          out.push({ kind: "thread", thread: row.thread, score: row.score, shared: sharedThreadIds.has(row.thread.id) });
         } else if (row.entry) {
           pushEntry(row.entry);
         }
@@ -503,7 +519,7 @@ export function EntryTableView({
     }
     for (const entry of entries) pushEntry(entry);
     return out;
-  }, [queueRows, entries, intelBadges]);
+  }, [queueRows, entries, intelBadges, sharedIds, sharedThreadIds]);
 
   const threads = useMemo(
     () => rows.flatMap((r) => (r.kind === "thread" ? [r.thread] : [])),

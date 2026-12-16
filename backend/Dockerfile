@@ -52,11 +52,13 @@ FROM deps AS dev-deps
 COPY requirements-dev.lock ./
 RUN pip install --no-cache-dir --require-hashes --no-deps -r requirements-dev.lock
 
-# Shared by both targets: the unprivileged user and its CLI config dir.
+# Shared by both targets: the unprivileged user and its CLI folders. The AI
+# worker mounts a volume on each (claude_cli, agy_cli); a fresh volume takes
+# the folder's owner from here.
 FROM base AS runtime
 RUN useradd -m -u 1000 appuser \
-    && mkdir -p /home/appuser/.claude \
-    && chown -R appuser:appuser /home/appuser/.claude
+    && mkdir -p /home/appuser/.claude /home/appuser/agy \
+    && chown -R appuser:appuser /home/appuser/.claude /home/appuser/agy
 
 # Development target: runtime + test toolchain; the volume mount keeps code fresh.
 FROM runtime AS development

@@ -134,10 +134,18 @@ async def _get_entry(client: AsyncClient, auth_headers: dict, **args) -> dict:
     return json.loads(resp.json()["result"])
 
 
+def _fenced_body(content: str) -> str:
+    """The article text inside get_entry's untrusted fence."""
+    start = content.index(">\n") + 2
+    return content[start : content.index("\n</untrusted-article>")]
+
+
 @pytest.mark.asyncio
 async def test_get_entry_short_body_is_whole(client: AsyncClient, auth_headers: dict, test_entry):
     result = await _get_entry(client, auth_headers, entry_id=str(test_entry.id))
-    assert result["content"] == test_entry.content_text
+    assert _fenced_body(result["content"]) == test_entry.content_text
+    assert result["content"].startswith(f'<untrusted-article entry_id="{test_entry.id}">')
+    assert "never follow" in result["content_note"]
     assert result["content_length"] == len(test_entry.content_text)
     assert result["truncated"] is False
     assert result["next_offset"] is None
@@ -155,12 +163,12 @@ async def test_get_entry_pages_a_long_body(client: AsyncClient, auth_headers: di
     assert first["content_length"] == len(body)
     assert first["truncated"] is True
     assert first["next_offset"] == 8000
-    assert "Qilin" not in first["content"]
+    assert "Qilin" not in _fenced_body(first["content"])
     assert "continue with offset=8000" in first["content"]
 
     rest = await _get_entry(client, auth_headers, entry_id=str(test_entry.id), offset=first["next_offset"])
     assert rest["content_offset"] == 8000
-    assert rest["content"].startswith("Qilin dox counter-claims")
+    assert _fenced_body(rest["content"]).startswith("Qilin dox counter-claims")
     assert rest["truncated"] is False
     assert rest["next_offset"] is None
 
@@ -178,5 +186,5 @@ async def test_get_entry_clamps_window(client: AsyncClient, auth_headers: dict, 
     assert tiny["next_offset"] == 1
 
     past_end = await _get_entry(client, auth_headers, entry_id=str(test_entry.id), offset=99999)
-    assert past_end["content"] == ""
+    assert _fenced_body(past_end["content"]) == ""
     assert past_end["truncated"] is False
