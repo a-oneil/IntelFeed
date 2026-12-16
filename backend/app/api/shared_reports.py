@@ -15,8 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.intelligence import scan_text_matches
-from app.api.share_links import link_for, link_is_live, og_not_found, og_page, resolve_token
-from app.api.shared import _OG_DESCRIPTION_LIMIT, ShareLinkResponse, _truncate
+from app.api.share_links import link_for, link_is_live, og_description, og_not_found, og_page, resolve_token
+from app.api.shared import ShareLinkResponse
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
 from app.database import get_db
@@ -283,7 +283,7 @@ async def get_shared_report_og(
 
     template_name, template_sections = await _template_for(report, db)
     first_body = next((s["body"] for s in ordered_sections(report, template_sections) if s["body"]), "")
-    description = _truncate(report.summary or first_body, _OG_DESCRIPTION_LIMIT) or template_name
+    description = og_description(report.summary or first_body) or template_name
     return og_page(
         request,
         f"/shared/report/{token}",

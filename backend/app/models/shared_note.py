@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
-from app.models.shared_entry import _generate_token
+from app.models.shared_entry import generate_token
 
 
 class SharedNote(Base):
@@ -36,7 +36,7 @@ class SharedNote(Base):
     telemetry_note_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("telemetry_source_notes.id", ondelete="CASCADE"), index=True
     )
-    token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, default=_generate_token)
+    token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, default=generate_token)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

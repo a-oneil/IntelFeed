@@ -22,8 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import entity_types
 from app.api.entity_notes import _ENTITY_NAME_MAP
 from app.api.intelligence import scan_text_matches
-from app.api.share_links import link_for, link_is_live, og_not_found, og_page, resolve_token
-from app.api.shared import _OG_DESCRIPTION_LIMIT, ShareLinkResponse, _truncate
+from app.api.share_links import link_for, link_is_live, og_description, og_not_found, og_page, resolve_token
+from app.api.shared import ShareLinkResponse
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
 from app.database import get_db
@@ -317,5 +317,5 @@ async def get_shared_note_og(
     except AppError:
         return og_not_found()
     note = await _public_note(share, db)
-    description = _truncate(note.content, _OG_DESCRIPTION_LIMIT) or note.attached_to
+    description = og_description(note.content) or note.attached_to
     return og_page(request, f"/shared/note/{token}", note.title, description)

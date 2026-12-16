@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
-from app.models.shared_entry import _generate_token
+from app.models.shared_entry import generate_token
 
 
 class SharedReport(Base):
@@ -18,7 +18,7 @@ class SharedReport(Base):
     report_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("intel_reports.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, default=_generate_token)
+    token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, default=generate_token)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

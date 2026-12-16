@@ -21,13 +21,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.share_links import link_for, link_is_live, og_not_found, og_page, resolve_token
+from app.api.share_links import link_for, link_is_live, og_description, og_not_found, og_page, resolve_token
 from app.api.shared import (
-    _OG_DESCRIPTION_LIMIT,
     SharedEntryResponse,
     ShareLinkResponse,
     _entry_tts_text,
-    _truncate,
     build_shared_entry_response,
 )
 from app.core.exceptions import AppError
@@ -368,5 +366,5 @@ async def get_shared_story_og(
 
     title = thread.title or "Shared story"
     counts = f"{thread.entry_count} articles from {thread.source_count} sources"
-    description = _truncate(thread.summary, _OG_DESCRIPTION_LIMIT) or counts
+    description = og_description(thread.summary) or counts
     return og_page(request, f"/shared/story/{token}", title, description, section="Story", image=image)

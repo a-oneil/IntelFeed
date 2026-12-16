@@ -1,6 +1,5 @@
 """Public sharing API — create share links (authenticated) and view shared entries (public)."""
 
-import html
 import logging
 import re
 import uuid
@@ -13,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import false, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.share_links import link_for, link_is_live, og_not_found, og_page, resolve_token
+from app.api.share_links import link_for, link_is_live, og_description, og_not_found, og_page, resolve_token
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
 from app.database import get_db
@@ -1094,18 +1093,6 @@ async def shared_ask_agent(
 # carry per-article OG/Twitter meta tags so link previews show the article — not
 # the generic site card.
 
-_OG_DESCRIPTION_LIMIT = 280
-
-
-def _truncate(text: str | None, limit: int) -> str:
-    if not text:
-        return ""
-    no_tags = re.sub(r"<[^>]+>", " ", text)
-    cleaned = re.sub(r"\s+", " ", html.unescape(no_tags)).strip()
-    if len(cleaned) <= limit:
-        return cleaned
-    return cleaned[: limit - 1].rstrip() + "…"
-
 
 @router.get("/shared/{token}/og", response_class=HTMLResponse, include_in_schema=False)
 async def get_shared_entry_og(
@@ -1129,7 +1116,7 @@ async def get_shared_entry_og(
     feed_title = feed_result.scalar_one_or_none() or "IntelFeed"
 
     title = entry.title or "Shared article"
-    description = _truncate(entry.summary or entry.content_text, _OG_DESCRIPTION_LIMIT) or feed_title
+    description = og_description(entry.summary or entry.content_text) or feed_title
     image = entry.image_url or ""
     return og_page(request, f"/shared/{token}", title, description, section=feed_title, image=image)
 

@@ -1,6 +1,7 @@
 """Query helpers shared by the public share-link modules (articles, stories, notes, reports)."""
 
 import html
+import re
 from datetime import UTC, datetime
 
 from fastapi import Request
@@ -38,6 +39,17 @@ async def resolve_token(db: AsyncSession, model, token: str):
     if share.expires_at and share.expires_at < datetime.now(UTC):
         raise AppError(code="expired", message="Share link has expired", status_code=410)
     return share
+
+
+def og_description(text: str | None, limit: int = 280) -> str:
+    """Plain text for a preview's description: tags stripped, whitespace collapsed, cut at ``limit``."""
+    if not text:
+        return ""
+    no_tags = re.sub(r"<[^>]+>", " ", text)
+    cleaned = re.sub(r"\s+", " ", html.unescape(no_tags)).strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    return cleaned[: limit - 1].rstrip() + "…"
 
 
 def og_not_found() -> HTMLResponse:
