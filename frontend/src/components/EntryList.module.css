@@ -201,6 +201,7 @@
 }
 
 .entryItem:hover .checkboxWrapper,
+.checked .checkboxWrapper,
 .bulkMode .checkboxWrapper {
   width: 24px;
   margin-right: var(--sp-3);
@@ -684,7 +685,8 @@
   position: relative;
 }
 
-.magazineCheckbox .checkbox:checked {
+.magazineCheckbox .checkbox:checked,
+.magazineCheckbox .checkbox:indeterminate {
   background: var(--accent);
 }
 
@@ -698,6 +700,16 @@
   border: solid var(--accent-text);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+}
+
+.magazineCheckbox .checkbox:indeterminate::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 8px;
+  width: 10px;
+  height: 2px;
+  background: var(--accent-text);
 }
 
 .magazineCard:hover .magazineCheckbox,

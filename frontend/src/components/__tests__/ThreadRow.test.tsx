@@ -120,4 +120,23 @@ describe("ThreadRow", () => {
     expect(screen.queryByLabelText("Starred")).toBeNull();
     expect(screen.queryByLabelText("Bookmarked")).toBeNull();
   });
+
+  it("renders a selection checkbox that toggles without opening the story", () => {
+    const onCheck = vi.fn();
+    const { onOpenThread } = renderRow({ onCheck, isChecked: true, bulkMode: true });
+
+    const checkbox = screen.getByRole("checkbox", { name: "Select BlueMoon exploit kit" });
+    expect(checkbox).toBeChecked();
+    fireEvent.click(checkbox);
+    expect(onCheck).toHaveBeenCalledTimes(1);
+    expect(onOpenThread).not.toHaveBeenCalled();
+  });
+
+  it("marks the checkbox indeterminate when only some member articles are selected", () => {
+    renderRow({ onCheck: vi.fn(), isIndeterminate: true });
+    const checkbox = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Select BlueMoon exploit kit",
+    });
+    expect(checkbox.indeterminate).toBe(true);
+  });
 });

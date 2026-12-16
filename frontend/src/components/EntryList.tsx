@@ -43,7 +43,7 @@ import { MagazineThreadCard } from "@/components/MagazineThreadCard";
 import { EntrySignalLine, EntryStateMarks, RowDate, ScoreMark, entryHasSignalLine } from "@/components/EntryIntelLine";
 import { EntryTableView } from "@/components/EntryTableView";
 import { IntelLevelBadge } from "@/components/IntelLevelBadge";
-import type { Entry } from "@/api/types";
+import type { Entry, ReadingListRow, StoryThread } from "@/api/types";
 import type { EntryIntelCounts } from "@/hooks/useEntryIntelBadges";
 import { FeedNameMenuButton } from "@/components/FeedNameMenuButton";
 import { Hint, Segmented, Select, type SegmentedOption } from "@/components/primitives";
@@ -960,9 +960,8 @@ export function EntryList() {
     return raw.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
   }, [mergedList, queueEntries, listQuery.data]);
 
-  // A story acts like an article made of many: Starred and Bookmarked list the stories this user starred or bookmarked as story rows beside the articles. (Table view lists articles only.)
-  const threadFolder =
-    !isTableView && (virtualFolder === "starred" || virtualFolder === "bookmarked");
+  // A story acts like an article made of many: Starred and Bookmarked list the stories this user starred or bookmarked as story rows beside the articles.
+  const threadFolder = virtualFolder === "starred" || virtualFolder === "bookmarked";
   const folderThreadQuery = useThreadList(
     {
       starred: virtualFolder === "starred" || undefined,
@@ -1069,7 +1068,11 @@ export function EntryList() {
   const dividersShown = priorityMode || showDividers;
   // Rows in the whole list, for the day dividers' progress. The merged list's count comes with its first page: a story is one row and the articles it holds are not counted.
   const { data: articleCount } = useEntriesCount(filters, !mergedList);
-  const totalCount = mergedList ? (firstPage?.total ?? undefined) : articleCount;
+  const totalCount = mergedList
+    ? (firstPage?.total ?? undefined)
+    : articleCount != null
+      ? articleCount + folderThreads.length
+      : undefined;
   const virtualItems2D = useMemo<ListItem[]>(() => {
     // The rows arrive in order with stories already folded; what's left is the CVE grouping and the day dividers. A story files under the day of its newest article, the same day the server grouped it by.
     const dated = filterCollapsedDays(injectDayDividers(listItems, dividersShown), collapsedDays);
@@ -1299,30 +1302,156 @@ export function EntryList() {
     setSelectedEntry(entry.id);
   }, [setSelectedEntry]);
 
+  // Selectable rows (articles and stories) in visual order, so Shift+click range selection, Select All, and the bulk toolbar cover stories alongside articles in every view.
+  const {
+    selectableUnits,
+    entryUnitIndex,
+    threadUnitIndex,
+    visibleThreads,
+    allSelectableEntryIds,
+  } = useMemo(() => {
+    const units: string[][] = [];
+    const byEntry = new Map<string, number>();
+    const byThread = new Map<string, number>();
+    const threads: StoryThread[] = [];
+    const seenThreads = new Set<string>();
+    const pushEntry = (entry: Entry) => {
+      if (byEntry.has(entry.id)) return;
+      byEntry.set(entry.id, units.length);
+      units.push([entry.id]);
+    };
+    const pushThread = (thread: StoryThread) => {
+      if (seenThreads.has(thread.id)) return;
+      seenThreads.add(thread.id);
+      threads.push(thread);
+      byThread.set(thread.id, units.length);
+      units.push(thread.entry_ids);
+    };
+
+    if (effectiveViewMode === "magazine") {
+      for (const section of magazineSections) {
+        for (const item of [...section.featured, ...section.lower, ...section.briefs]) {
+          if (item.type === "thread") pushThread(item.thread);
+          else pushEntry(item.entry);
+        }
+      }
+    } else {
+      for (const item of listItems) {
+        if (item.type === "thread") pushThread(item.thread);
+        else if (item.type === "single") pushEntry(item.entry);
+        else for (const entry of item.entries) pushEntry(entry);
+      }
+    }
+
+    const allIds = new Set<string>();
+    for (const ids of units) {
+      for (const id of ids) allIds.add(id);
+    }
+    return {
+      selectableUnits: units,
+      entryUnitIndex: byEntry,
+      threadUnitIndex: byThread,
+      visibleThreads: threads,
+      allSelectableEntryIds: Array.from(allIds),
+    };
+  }, [effectiveViewMode, magazineSections, listItems]);
+
+  const isThreadChecked = useCallback(
+    (thread: StoryThread) =>
+      thread.entry_ids.length > 0 && thread.entry_ids.every((id) => selectedEntryIds.has(id)),
+    [selectedEntryIds],
+  );
+
+  const isThreadIndeterminate = useCallback(
+    (thread: StoryThread) =>
+      thread.entry_ids.some((id) => selectedEntryIds.has(id)) &&
+      !thread.entry_ids.every((id) => selectedEntryIds.has(id)),
+    [selectedEntryIds],
+  );
+
+  const selectedThreads = useMemo(
+    () =>
+      visibleThreads.filter(
+        (t) => t.entry_ids.length > 0 && t.entry_ids.every((id) => selectedEntryIds.has(id)),
+      ),
+    [visibleThreads, selectedEntryIds],
+  );
+
+  const tableQueueRows = useMemo(() => {
+    if (mergedList) return serverRows;
+    if (folderThreads.length === 0) return undefined;
+    type TableQueueRow = Pick<ReadingListRow, "kind" | "score" | "entry" | "thread">;
+    return listItems.flatMap<TableQueueRow>((item) => {
+      if (item.type === "thread") {
+        return [{ kind: "thread", thread: item.thread, score: item.score, entry: null }];
+      }
+      const itemEntries = item.type === "single" ? [item.entry] : item.entries;
+      return itemEntries.map((entry) => ({
+        kind: "entry",
+        entry,
+        score: entry.priority_score ?? null,
+        thread: null,
+      }));
+    });
+  }, [mergedList, serverRows, folderThreads.length, listItems]);
+
   const handleCheckboxClick = useCallback((index: number, entryId: string, e: React.MouseEvent) => {
     // Bulk actions all write; a visitor never enters bulk mode.
     if (isVisitor) return;
-    if (e.shiftKey && lastSelectedIndex !== null) {
-      // Range select
-      const start = Math.min(lastSelectedIndex, index);
-      const end = Math.max(lastSelectedIndex, index);
-      const rangeIds = entries.slice(start, end + 1).map((en) => en.id);
+    const unitIndex = entryUnitIndex.get(entryId) ?? index;
+    if (e.shiftKey && lastSelectedIndex !== null && lastSelectedIndex < selectableUnits.length) {
+      // Range select across articles and stories in visual order
+      const start = Math.min(lastSelectedIndex, unitIndex);
+      const end = Math.max(lastSelectedIndex, unitIndex);
       const merged = new Set(selectedEntryIds);
-      rangeIds.forEach((id) => merged.add(id));
+      for (let i = start; i <= end; i++) {
+        for (const id of selectableUnits[i] ?? []) merged.add(id);
+      }
       setEntrySelection(Array.from(merged));
     } else {
       toggleEntrySelection(entryId);
     }
-    setLastSelectedIndex(index);
-  }, [isVisitor, entries, lastSelectedIndex, selectedEntryIds, toggleEntrySelection, setEntrySelection, setLastSelectedIndex]);
+    setLastSelectedIndex(unitIndex);
+  }, [isVisitor, entryUnitIndex, selectableUnits, lastSelectedIndex, selectedEntryIds, toggleEntrySelection, setEntrySelection, setLastSelectedIndex]);
+
+  const handleThreadCheckboxClick = useCallback((thread: StoryThread, e?: React.MouseEvent) => {
+    if (isVisitor || thread.entry_ids.length === 0) return;
+    const unitIndex = threadUnitIndex.get(thread.id) ?? null;
+    if (
+      e?.shiftKey &&
+      unitIndex !== null &&
+      lastSelectedIndex !== null &&
+      lastSelectedIndex < selectableUnits.length
+    ) {
+      const start = Math.min(lastSelectedIndex, unitIndex);
+      const end = Math.max(lastSelectedIndex, unitIndex);
+      const merged = new Set(selectedEntryIds);
+      for (let i = start; i <= end; i++) {
+        for (const id of selectableUnits[i] ?? []) merged.add(id);
+      }
+      setEntrySelection(Array.from(merged));
+    } else {
+      const next = new Set(selectedEntryIds);
+      if (thread.entry_ids.every((id) => next.has(id))) {
+        for (const id of thread.entry_ids) next.delete(id);
+      } else {
+        for (const id of thread.entry_ids) next.add(id);
+      }
+      setEntrySelection(Array.from(next));
+    }
+    if (unitIndex !== null) setLastSelectedIndex(unitIndex);
+  }, [isVisitor, threadUnitIndex, selectableUnits, lastSelectedIndex, selectedEntryIds, setEntrySelection, setLastSelectedIndex]);
 
   const handleSelectAll = useCallback(() => {
-    if (selectedEntryIds.size === entries.length) {
+    if (
+      allSelectableEntryIds.length > 0 &&
+      allSelectableEntryIds.every((id) => selectedEntryIds.has(id))
+    ) {
       clearEntrySelection();
     } else {
-      setEntrySelection(entries.map((e) => e.id));
+      setEntrySelection(allSelectableEntryIds);
     }
-  }, [entries, selectedEntryIds.size, clearEntrySelection, setEntrySelection]);
+  }, [allSelectableEntryIds, selectedEntryIds, clearEntrySelection, setEntrySelection]);
 
   // Mark all entries above the currently selected entry as read
   const handleMarkAboveAsRead = useCallback(() => {
@@ -1517,12 +1646,18 @@ export function EntryList() {
         e.preventDefault();
         if (keyTarget) markRead.mutate(keyTarget);
       } else if (e.key === "x") {
-        // Toggle checkbox for current entry (a visitor has no bulk actions)
+        // Toggle checkbox for the selected story or entry (a visitor has no bulk actions)
         e.preventDefault();
-        const current = navEntries[currentIndex];
-        if (current && !isVisitor) {
-          toggleEntrySelection(current.id);
-          setLastSelectedIndex(currentIndex);
+        if (isVisitor) return;
+        if (selectedThreadSlug) {
+          const activeThread = visibleThreads.find((t) => t.slug === selectedThreadSlug);
+          if (activeThread) handleThreadCheckboxClick(activeThread);
+        } else {
+          const current = navEntries[currentIndex];
+          if (current) {
+            toggleEntrySelection(current.id);
+            setLastSelectedIndex(entryUnitIndex.get(current.id) ?? currentIndex);
+          }
         }
       }
     };
@@ -1596,7 +1731,11 @@ export function EntryList() {
           thread={item.thread}
           score={item.score}
           isSelected={selectedThreadSlug === item.thread.slug}
+          isChecked={isThreadChecked(item.thread)}
+          isIndeterminate={isThreadIndeterminate(item.thread)}
+          bulkMode={bulkMode}
           onOpen={() => setSelectedThread(item.thread.slug)}
+          onCheck={(e) => handleThreadCheckboxClick(item.thread, e)}
         />
       );
     }
@@ -1623,7 +1762,8 @@ export function EntryList() {
       {bulkMode ? (
         <BulkActionsToolbar
           selectedIds={selectedEntryIds}
-          totalCount={entries.length}
+          selectedThreads={selectedThreads}
+          totalCount={allSelectableEntryIds.length}
           onSelectAll={handleSelectAll}
           onClearSelection={() => { clearEntrySelection(); setBatchResult(null); }}
         />
@@ -1897,8 +2037,8 @@ export function EntryList() {
         <EntryTableView
           entries={entries}
           intelBadges={intelBadges}
-          // The main list's rows carry its stories; `entries` alone has neither a story's row nor the articles it holds.
-          queueRows={mergedList ? serverRows : undefined}
+          // Stories sit in the main list and in the Starred / Bookmarked folders; `entries` alone has neither a story's row nor the articles a live story withholds.
+          queueRows={tableQueueRows}
           totalCount={totalCount ?? undefined}
           hasNextPage={!!hasNextPage}
           isFetchingNextPage={isFetchingNextPage}
@@ -1952,6 +2092,10 @@ export function EntryList() {
                           score={item.score}
                           onOpenThread={() => setSelectedThread(item.thread.slug)}
                           isSelected={selectedThreadSlug === item.thread.slug}
+                          isChecked={isThreadChecked(item.thread)}
+                          isIndeterminate={isThreadIndeterminate(item.thread)}
+                          bulkMode={bulkMode}
+                          onCheck={(e) => handleThreadCheckboxClick(item.thread, e)}
                           viewMode="compact"
                         />
                       ) : (
@@ -2083,6 +2227,10 @@ export function EntryList() {
                           score={item.score}
                           onOpenThread={() => setSelectedThread(item.thread.slug)}
                           isSelected={selectedThreadSlug === item.thread.slug}
+                          isChecked={isThreadChecked(item.thread)}
+                          isIndeterminate={isThreadIndeterminate(item.thread)}
+                          bulkMode={bulkMode}
+                          onCheck={(e) => handleThreadCheckboxClick(item.thread, e)}
                           viewMode={brief ? "compact" : (effectiveViewMode as "compact" | "expanded")}
                           showSummary={!brief && effectiveViewMode === "expanded" && showEntryPreview}
                         />

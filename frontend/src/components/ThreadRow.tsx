@@ -14,6 +14,14 @@ interface ThreadRowProps {
   onOpenThread: () => void;
   /** The story is the one open in the reader. */
   isSelected?: boolean;
+  /** Every member article of this story is in the bulk selection. */
+  isChecked?: boolean;
+  /** Some, but not all, member articles of this story are in the bulk selection. */
+  isIndeterminate?: boolean;
+  /** Bulk selection mode is active on the list, keeping every row's checkbox visible. */
+  bulkMode?: boolean;
+  /** Toggle this story in the bulk selection. */
+  onCheck?: (e: React.MouseEvent) => void;
   /** The list view the row sits in; it lays out the way an article row does there. */
   viewMode?: "compact" | "expanded";
   /** Show the story's summary under the name, as article rows do in the expanded view. */
@@ -30,6 +38,10 @@ export function ThreadRow({
   score,
   onOpenThread,
   isSelected = false,
+  isChecked = false,
+  isIndeterminate = false,
+  bulkMode = false,
+  onCheck,
   viewMode = "expanded",
   showSummary = false,
 }: ThreadRowProps) {
@@ -37,16 +49,41 @@ export function ThreadRow({
   const compact = viewMode === "compact";
   const read = thread.unread_count === 0 || isVisitor;
   const updated = formatDate(thread.last_seen, "");
+  const hasCheck = isChecked || isIndeterminate;
 
   return (
     <div
-      className={`${entryStyles.entryItem} ${entryStyles[viewMode]} ${styles.thread} ${styles[viewMode]} ${
+      className={`${entryStyles.entryItem} ${entryStyles[viewMode]} ${
         read ? entryStyles.read : ""
-      } ${isVisitor ? entryStyles.undimRead : ""} ${isSelected ? entryStyles.selected : ""}`}
+      } ${isVisitor ? entryStyles.undimRead : ""} ${isSelected ? entryStyles.selected : ""} ${
+        hasCheck ? entryStyles.checked : ""
+      } ${bulkMode ? entryStyles.bulkMode : ""}`}
       data-reveal=""
       data-selected={isSelected ? "true" : undefined}
+      onClick={onOpenThread}
     >
-      <button type="button" className={styles.header} onClick={onOpenThread}>
+      {!isVisitor && onCheck && (
+        <div
+          className={entryStyles.checkboxWrapper}
+          onClick={(e) => {
+            e.stopPropagation();
+            onCheck(e);
+          }}
+        >
+          <input
+            type="checkbox"
+            className={entryStyles.checkbox}
+            aria-label={`Select ${thread.title}`}
+            checked={isChecked}
+            ref={(el) => {
+              if (el) el.indeterminate = isIndeterminate;
+            }}
+            onChange={() => {}}
+            tabIndex={-1}
+          />
+        </div>
+      )}
+      <button type="button" className={styles.header}>
         <span className={entryStyles.entryContent}>
           <span className={entryStyles.l1}>
             <span className={entryStyles.lead}>
