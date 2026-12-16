@@ -868,9 +868,9 @@ describe("EntryList, Priority sort", () => {
     expect(row.className).toContain("compact");
     expect(within(row).getByText("Story")).toBeInTheDocument();
     expect(within(row).getByText("3 articles from 2 outlets")).toBeInTheDocument();
-    // The ranked rows are cards, and the divider counts the whole day.
+    // The ranked rows are cards, and the divider counts the whole day (the count sits in the day's mark-read button).
     expect(screen.getByText("BlueMoon exploit kit").closest("[class*='magazineCard']")).not.toBeNull();
-    expect(screen.getByText("1236")).toBeInTheDocument();
+    expect(screen.getByText("1,236 entries")).toBeInTheDocument();
   });
 
   it("Focus off: the lower rows are cards under the same heading", () => {
