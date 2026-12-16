@@ -15,11 +15,28 @@ sign in, which app/workers/cli_signin_tasks.py runs the same way for every CLI:
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import os
 import re
+import time
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar
 
 from app.ai.providers.base import AIProvider
+
+logger = logging.getLogger(__name__)
+
+
+async def heartbeat(name: str, label: str, started: float, interval: float) -> None:
+    """Log every ``interval`` seconds while a CLI call is still running, until cancelled."""
+    try:
+        while True:
+            await asyncio.sleep(interval)
+            logger.warning("%s: still waiting on %s — %.0fs elapsed", name, label, time.monotonic() - started)
+    except asyncio.CancelledError:
+        return
 
 
 class QuotaExhaustedError(RuntimeError):
@@ -117,3 +134,44 @@ class CliProvider(AIProvider):
     def not_ready(cls) -> str | None:
         """Why a quick check can't run yet (for example, not installed), or None."""
         return None
+
+    def intelfeed_tool_env(
+        self,
+        agent_user_id: uuid.UUID | None,
+        ttl_seconds: float,
+        *,
+        conversation_id: uuid.UUID | None = None,
+        turn_id: uuid.UUID | None = None,
+    ) -> dict[str, str] | None:
+        """The IntelFeed MCP server's environment for one run, or None when it cannot run.
+
+        The token is minted per run and lives no longer than the run. It is read-only,
+        or with ``conversation_id`` a propose token: writes are staged on that copilot
+        conversation for the user's click. It travels in the server's environment,
+        which the agent cannot read: its shell and file tools are denied.
+        """
+        name = self.provider_type
+        if agent_user_id is None:
+            logger.warning("%s: IntelFeed tools requested without a user to act for; answering without them", name)
+            return None
+        server = getattr(self, "mcp_server_path", "")
+        if not os.path.isfile(server):
+            logger.warning("%s: IntelFeed MCP server not found at %s; answering without it", name, server)
+            return None
+        from app.core.security import create_agent_token
+
+        api_url = self.agent_api_url
+        env = {
+            "INTELFEED_API_URL": api_url,
+            "INTELFEED_TOKEN": create_agent_token(
+                agent_user_id, ttl_seconds, conversation_id=conversation_id, turn_id=turn_id
+            ),
+            # Both CLIs read far more than the small local models the server's 7k default was sized for.
+            "INTELFEED_MCP_RESULT_CHARS": "20000",
+        }
+        if conversation_id:
+            env["INTELFEED_MCP_PROPOSE_WRITES"] = "1"
+        if api_url.startswith("http://"):
+            # The api on the compose network; the token never leaves the host.
+            env["INTELFEED_ALLOW_INSECURE_HTTP"] = "1"
+        return env

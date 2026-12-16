@@ -35,7 +35,7 @@ from jsonschema.exceptions import ValidationError as JsonSchemaError
 
 from app.ai.providers.base import AIResponse
 from app.ai.providers.cli_base import QUOTA_SENTINELS as _QUOTA_SENTINELS
-from app.ai.providers.cli_base import CliProvider, QuotaExhaustedError
+from app.ai.providers.cli_base import CliProvider, QuotaExhaustedError, heartbeat
 from app.ai.providers.cli_base import parse_reset_hint as _parse_reset_hint
 
 logger = logging.getLogger(__name__)
@@ -351,39 +351,10 @@ class ClaudeCodeProvider(CliProvider):
         conversation_id: uuid.UUID | None = None,
         turn_id: uuid.UUID | None = None,
     ) -> str | None:
-        """--mcp-config JSON for the IntelFeed server, or None when it cannot run.
-
-        The token is minted per run and lives no longer than the run. It is
-        read-only, or with ``conversation_id`` a propose token: writes are
-        staged on that copilot conversation for the user's click, and the
-        server offers them as ``write_action``. It travels in the server's
-        environment, which the agent cannot read: the agent has no shell or
-        file tools.
-        """
-        if agent_user_id is None:
-            logger.warning("claude-code: IntelFeed tools requested without a user to act for; answering without them")
+        """--mcp-config JSON for the IntelFeed server, or None when it cannot run (see ``intelfeed_tool_env``)."""
+        env = self.intelfeed_tool_env(agent_user_id, ttl_seconds, conversation_id=conversation_id, turn_id=turn_id)
+        if env is None:
             return None
-        if not os.path.isfile(self.mcp_server_path):
-            logger.warning(
-                "claude-code: IntelFeed MCP server not found at %s; answering without it", self.mcp_server_path
-            )
-            return None
-        from app.core.security import create_agent_token
-
-        env = {
-            "INTELFEED_API_URL": self.agent_api_url,
-            "INTELFEED_TOKEN": create_agent_token(
-                agent_user_id, ttl_seconds, conversation_id=conversation_id, turn_id=turn_id
-            ),
-            # Claude reads far more than the small local models the server's
-            # 7k default was sized for.
-            "INTELFEED_MCP_RESULT_CHARS": "20000",
-        }
-        if conversation_id:
-            env["INTELFEED_MCP_PROPOSE_WRITES"] = "1"
-        if self.agent_api_url.startswith("http://"):
-            # The api on the compose network; the token never leaves the host.
-            env["INTELFEED_ALLOW_INSECURE_HTTP"] = "1"
         return json.dumps(
             {"mcpServers": {_MCP_SERVER_NAME: {"command": sys.executable, "args": [self.mcp_server_path], "env": env}}}
         )
@@ -615,14 +586,7 @@ class ClaudeCodeProvider(CliProvider):
         return _MODEL_TIMEOUTS.get(_normalize_model(model), _DEFAULT_TIMEOUT_FALLBACK)
 
     async def _heartbeat(self, label: str, started: float, interval: float) -> None:
-        """Log every `interval` seconds while a subprocess wait is in flight."""
-        try:
-            while True:
-                await asyncio.sleep(interval)
-                elapsed = time.monotonic() - started
-                logger.warning("claude-code: still waiting on %s — %.0fs elapsed", label, elapsed)
-        except asyncio.CancelledError:
-            return
+        await heartbeat("claude-code", label, started, interval)
 
     # ---------------------------------------------------------------- AIProvider
 

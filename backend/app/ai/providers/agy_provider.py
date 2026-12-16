@@ -45,7 +45,7 @@ from jsonschema.exceptions import ValidationError as JsonSchemaError
 from app.ai.providers.base import AIResponse
 from app.ai.providers.claude_code_provider import _INTELFEED_ALIASES
 from app.ai.providers.cli_base import QUOTA_SENTINELS as _QUOTA_SENTINELS
-from app.ai.providers.cli_base import CliProvider, QuotaExhaustedError
+from app.ai.providers.cli_base import CliProvider, QuotaExhaustedError, heartbeat
 from app.ai.providers.cli_base import parse_reset_hint as _parse_reset_hint
 
 logger = logging.getLogger(__name__)
@@ -258,33 +258,10 @@ class AgyProvider(CliProvider):
         conversation_id: uuid.UUID | None = None,
         turn_id: uuid.UUID | None = None,
     ) -> dict[str, str] | None:
-        """agy's environment additions that turn the IntelFeed tools on, or None.
-
-        The token is minted per run, lives no longer than the run, and is
-        read-only, or with ``conversation_id`` a propose token whose writes wait
-        for the user's click. agy can't read its own environment: shell and file
-        tools are denied.
-        """
-        if agent_user_id is None:
-            logger.warning("agy: IntelFeed tools requested without a user to act for; answering without them")
-            return None
-        if not os.path.isfile(self.mcp_server_path):
-            logger.warning("agy: IntelFeed MCP server not found at %s; answering without it", self.mcp_server_path)
-            return None
-        _register_mcp(cli, sys.executable, self.mcp_server_path)
-        from app.core.security import create_agent_token
-
-        env = {
-            "INTELFEED_API_URL": self.agent_api_url,
-            "INTELFEED_TOKEN": create_agent_token(
-                agent_user_id, ttl_seconds, conversation_id=conversation_id, turn_id=turn_id
-            ),
-            "INTELFEED_MCP_RESULT_CHARS": "20000",
-        }
-        if conversation_id:
-            env["INTELFEED_MCP_PROPOSE_WRITES"] = "1"
-        if self.agent_api_url.startswith("http://"):
-            env["INTELFEED_ALLOW_INSECURE_HTTP"] = "1"
+        """agy's environment additions that turn the IntelFeed tools on, or None (see ``intelfeed_tool_env``)."""
+        env = self.intelfeed_tool_env(agent_user_id, ttl_seconds, conversation_id=conversation_id, turn_id=turn_id)
+        if env is not None:
+            _register_mcp(cli, sys.executable, self.mcp_server_path)
         return env
 
     @staticmethod
@@ -377,12 +354,7 @@ class AgyProvider(CliProvider):
 
     @staticmethod
     async def _heartbeat(label: str, started: float) -> None:
-        try:
-            while True:
-                await asyncio.sleep(_HEARTBEAT_INTERVAL_SECONDS)
-                logger.warning("agy: still waiting on %s — %.0fs elapsed", label, time.monotonic() - started)
-        except asyncio.CancelledError:
-            return
+        await heartbeat("agy", label, started, _HEARTBEAT_INTERVAL_SECONDS)
 
     @staticmethod
     async def _cli() -> str:
