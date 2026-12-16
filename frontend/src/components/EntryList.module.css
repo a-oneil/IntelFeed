@@ -1319,22 +1319,10 @@
   display: none;
 }
 
-/* The mark-read and Summarize buttons sit at the divider's top right; the intel chips take their own row under the header. */
-.dayDividerActions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.dayDividerChips {
-  flex-basis: 100%;
+/* The mark-read and Summarize buttons sit at the divider's top right: the spacer takes the free width of the first line and pushes them over. The summary panel is a flex child of the divider itself (full width, own line), so the buttons must not be wrapped in a box that contains it. */
+.dayDividerSpacer {
+  flex: 1 1 0;
   min-width: 0;
-}
-
-.dayDividerChips:empty {
-  display: none;
 }
 
 /* A collapsed day's header stands alone; its chips get room below before the next day. */

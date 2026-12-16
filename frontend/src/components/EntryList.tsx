@@ -1563,7 +1563,7 @@ export function EntryList() {
             </span>
           </span></>)}
           {/* Visitors: no read state to mark, no AI summary. */}
-          {!isVisitor && (<span className={styles.dayDividerActions}>
+          {!isVisitor && (<><span className={styles.dayDividerSpacer} aria-hidden />
           {/* Marks every article published that day, including the ones folded into its stories. Under every sort a divider covers its whole day, so the button always matches what the day lists. */}
           <MarkDayReadButton
             dayKey={item.dayKey}
@@ -1577,15 +1577,13 @@ export function EntryList() {
             filters={summaryFilters}
             label={item.label}
           />
-          </span>)}
-          <div className={styles.dayDividerChips}>
+          </>)}
           <DayIntelChips
             dayKey={item.dayKey}
             filters={summaryFilters}
             focus={dayFocus}
             onFocus={onDayFocus}
           />
-          </div>
         </div>
       
       );
@@ -2050,7 +2048,7 @@ export function EntryList() {
                             </span>
                           </span></>)}
                           {/* Visitors: no read state to mark, no AI summary. */}
-                          {!isVisitor && (<span className={styles.dayDividerActions}>
+                          {!isVisitor && (<><span className={styles.dayDividerSpacer} aria-hidden />
                           <MarkDayReadButton
                             dayKey={item.dayKey}
                             dayCount={item.dayCount}
@@ -2063,15 +2061,13 @@ export function EntryList() {
                             filters={summaryFilters}
                             label={item.label}
                           />
-                          </span>)}
-                          <div className={styles.dayDividerChips}>
+                          </>)}
                           <DayIntelChips
                             dayKey={item.dayKey}
                             filters={summaryFilters}
                             focus={dayFocus}
                             onFocus={onDayFocus}
                           />
-                          </div>
                         </div>
                       );
                     })()
