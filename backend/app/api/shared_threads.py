@@ -12,7 +12,6 @@ survivor with the rest of the story's reader state
 is deleted with it.
 """
 
-import html
 import uuid
 from datetime import datetime
 
@@ -22,7 +21,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.share_links import link_for, link_is_live, resolve_token
+from app.api.share_links import link_for, link_is_live, og_not_found, og_page, resolve_token
 from app.api.shared import (
     _OG_DESCRIPTION_LIMIT,
     SharedEntryResponse,
@@ -346,10 +345,10 @@ async def get_shared_story_og(
     try:
         share = await _resolve_share(token, db)
     except AppError:
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
     thread = await db.get(StoryThread, share.thread_id)
     if thread is None:
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
 
     # The picture of the story's best article that has one.
     image = (
@@ -370,40 +369,4 @@ async def get_shared_story_og(
     title = thread.title or "Shared story"
     counts = f"{thread.entry_count} articles from {thread.source_count} sources"
     description = _truncate(thread.summary, _OG_DESCRIPTION_LIMIT) or counts
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.hostname or ""
-    canonical_url = f"{proto}://{host}/shared/story/{token}"
-
-    e = html.escape
-    image_tag = (
-        f'<meta property="og:image" content="{e(image)}" /><meta name="twitter:image" content="{e(image)}" />'
-        if image
-        else ""
-    )
-    body = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<title>{e(title)}</title>
-<link rel="canonical" href="{e(canonical_url)}" />
-<meta name="description" content="{e(description)}" />
-<meta property="og:type" content="article" />
-<meta property="og:site_name" content="IntelFeed" />
-<meta property="og:title" content="{e(title)}" />
-<meta property="og:description" content="{e(description)}" />
-<meta property="og:url" content="{e(canonical_url)}" />
-<meta property="article:section" content="Story" />
-<meta name="twitter:card" content="{"summary_large_image" if image else "summary"}" />
-<meta name="twitter:title" content="{e(title)}" />
-<meta name="twitter:description" content="{e(description)}" />
-{image_tag}
-</head>
-<body>
-<h1>{e(title)}</h1>
-<p>{e(counts)}</p>
-<p>{e(description)}</p>
-<p><a href="{e(canonical_url)}">Open in IntelFeed</a></p>
-</body>
-</html>
-"""
-    return HTMLResponse(content=body, headers={"Cache-Control": "public, max-age=300"})
+    return og_page(request, f"/shared/story/{token}", title, description, section="Story", image=image)

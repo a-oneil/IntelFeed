@@ -8,7 +8,6 @@ on an entity profile) and ``telemetry`` (notes and saved links about a
 telemetry source).
 """
 
-import html
 import re
 import uuid
 from datetime import datetime
@@ -23,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import entity_types
 from app.api.entity_notes import _ENTITY_NAME_MAP
 from app.api.intelligence import scan_text_matches
-from app.api.share_links import link_for, link_is_live, resolve_token
+from app.api.share_links import link_for, link_is_live, og_not_found, og_page, resolve_token
 from app.api.shared import _OG_DESCRIPTION_LIMIT, ShareLinkResponse, _truncate
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
@@ -316,35 +315,7 @@ async def get_shared_note_og(
     try:
         share = await _resolve_share(token, db)
     except AppError:
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
     note = await _public_note(share, db)
     description = _truncate(note.content, _OG_DESCRIPTION_LIMIT) or note.attached_to
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.hostname or ""
-    canonical_url = f"{proto}://{host}/shared/note/{token}"
-
-    e = html.escape
-    body = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<title>{e(note.title)}</title>
-<link rel="canonical" href="{e(canonical_url)}" />
-<meta name="description" content="{e(description)}" />
-<meta property="og:type" content="article" />
-<meta property="og:site_name" content="IntelFeed" />
-<meta property="og:title" content="{e(note.title)}" />
-<meta property="og:description" content="{e(description)}" />
-<meta property="og:url" content="{e(canonical_url)}" />
-<meta name="twitter:card" content="summary" />
-<meta name="twitter:title" content="{e(note.title)}" />
-<meta name="twitter:description" content="{e(description)}" />
-</head>
-<body>
-<h1>{e(note.title)}</h1>
-<p>{e(description)}</p>
-<p><a href="{e(canonical_url)}">Open in IntelFeed</a></p>
-</body>
-</html>
-"""
-    return HTMLResponse(content=body, headers={"Cache-Control": "public, max-age=300"})
+    return og_page(request, f"/shared/note/{token}", note.title, description)

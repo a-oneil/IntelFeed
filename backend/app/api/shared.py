@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import false, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.share_links import link_for, link_is_live, resolve_token
+from app.api.share_links import link_for, link_is_live, og_not_found, og_page, resolve_token
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
 from app.database import get_db
@@ -1118,12 +1118,12 @@ async def get_shared_entry_og(
     if not share or (share.expires_at and share.expires_at < datetime.now(UTC)):
         # Crawlers handle 404 gracefully; humans still get the SPA via the normal
         # /shared/{token} path so they see the in-app expired/not-found state.
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
 
     entry_result = await db.execute(select(Entry).where(Entry.id == share.entry_id))
     entry = entry_result.scalar_one_or_none()
     if not entry:
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
 
     feed_result = await db.execute(select(Feed.title).where(Feed.id == entry.feed_id))
     feed_title = feed_result.scalar_one_or_none() or "IntelFeed"
@@ -1131,42 +1131,7 @@ async def get_shared_entry_og(
     title = entry.title or "Shared article"
     description = _truncate(entry.summary or entry.content_text, _OG_DESCRIPTION_LIMIT) or feed_title
     image = entry.image_url or ""
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.hostname or ""
-    canonical_url = f"{proto}://{host}/shared/{token}"
-
-    e = html.escape
-    image_tag = (
-        f'<meta property="og:image" content="{e(image)}" /><meta name="twitter:image" content="{e(image)}" />'
-        if image
-        else ""
-    )
-    body = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<title>{e(title)}</title>
-<link rel="canonical" href="{e(canonical_url)}" />
-<meta name="description" content="{e(description)}" />
-<meta property="og:type" content="article" />
-<meta property="og:site_name" content="IntelFeed" />
-<meta property="og:title" content="{e(title)}" />
-<meta property="og:description" content="{e(description)}" />
-<meta property="og:url" content="{e(canonical_url)}" />
-<meta property="article:section" content="{e(feed_title)}" />
-<meta name="twitter:card" content="{"summary_large_image" if image else "summary"}" />
-<meta name="twitter:title" content="{e(title)}" />
-<meta name="twitter:description" content="{e(description)}" />
-{image_tag}
-</head>
-<body>
-<h1>{e(title)}</h1>
-<p>{e(description)}</p>
-<p><a href="{e(canonical_url)}">Open in IntelFeed</a></p>
-</body>
-</html>
-"""
-    return HTMLResponse(content=body, headers={"Cache-Control": "public, max-age=300"})
+    return og_page(request, f"/shared/{token}", title, description, section=feed_title, image=image)
 
 
 @router.get("/shared/copilot/{token}")

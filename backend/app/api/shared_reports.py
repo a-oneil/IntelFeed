@@ -5,7 +5,6 @@ for a report, and anyone holding the token reads the rendered report at
 ``/shared/report/{token}`` with no login — the same shape as a shared article.
 """
 
-import html
 import uuid
 from datetime import datetime
 
@@ -16,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.intelligence import scan_text_matches
-from app.api.share_links import link_for, link_is_live, resolve_token
+from app.api.share_links import link_for, link_is_live, og_not_found, og_page, resolve_token
 from app.api.shared import _OG_DESCRIPTION_LIMIT, ShareLinkResponse, _truncate
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
@@ -280,39 +279,16 @@ async def get_shared_report_og(
     try:
         _, report = await _resolve_share(token, db)
     except AppError:
-        return HTMLResponse(status_code=404, content="<!doctype html><title>Not found</title>")
+        return og_not_found()
 
     template_name, template_sections = await _template_for(report, db)
     first_body = next((s["body"] for s in ordered_sections(report, template_sections) if s["body"]), "")
     description = _truncate(report.summary or first_body, _OG_DESCRIPTION_LIMIT) or template_name
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.hostname or ""
-    canonical_url = f"{proto}://{host}/shared/report/{token}"
-
-    e = html.escape
-    body = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<title>{e(report.title)}</title>
-<link rel="canonical" href="{e(canonical_url)}" />
-<meta name="description" content="{e(description)}" />
-<meta property="og:type" content="article" />
-<meta property="og:site_name" content="IntelFeed" />
-<meta property="og:title" content="{e(report.title)}" />
-<meta property="og:description" content="{e(description)}" />
-<meta property="og:url" content="{e(canonical_url)}" />
-<meta property="article:section" content="{e(template_name)}" />
-<meta name="twitter:card" content="summary" />
-<meta name="twitter:title" content="{e(report.title)}" />
-<meta name="twitter:description" content="{e(description)}" />
-</head>
-<body>
-<h1>{e(report.title)}</h1>
-<p>{e(report.tlp_marking)} · {e(template_name)}</p>
-<p>{e(description)}</p>
-<p><a href="{e(canonical_url)}">Open in IntelFeed</a></p>
-</body>
-</html>
-"""
-    return HTMLResponse(content=body, headers={"Cache-Control": "public, max-age=300"})
+    return og_page(
+        request,
+        f"/shared/report/{token}",
+        report.title,
+        description,
+        section=template_name,
+        subtitle=f"{report.tlp_marking} · {template_name}",
+    )
