@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.share_links import link_for, link_is_live
 from app.api.shared import (
     _OG_DESCRIPTION_LIMIT,
     SharedEntryResponse,
@@ -110,8 +111,7 @@ async def list_shared_thread_ids(
         await db.execute(
             select(SharedThread.thread_id)
             .where(
-                SharedThread.is_active.is_(True),
-                (SharedThread.expires_at.is_(None)) | (SharedThread.expires_at > datetime.now(UTC)),
+                link_is_live(SharedThread),
             )
             .distinct()
         )
@@ -131,14 +131,10 @@ async def create_thread_share_link(
     share = (
         await db.execute(
             select(SharedThread)
-            .where(
-                SharedThread.thread_id == thread_id,
-                SharedThread.created_by == user.id,
-                SharedThread.is_active.is_(True),
-            )
-            # A merge can leave one sharer two active links (one from each
-            # half); both keep working, and the older one is the one shown.
-            .order_by(SharedThread.created_at)
+            .where(SharedThread.thread_id == thread_id, link_for(SharedThread, user)[0])
+            # The caller's own link first. A merge can leave one sharer two live
+            # links (one from each half); both keep working, and the older is shown.
+            .order_by(link_for(SharedThread, user)[1], SharedThread.created_at)
             .limit(1)
         )
     ).scalar_one_or_none()
@@ -176,18 +172,14 @@ async def get_thread_share_link(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Return the caller's active share link for this story, or null if they have not shared it."""
+    """Return the live share link for this story: the caller's own, or for an admin anyone's. Null if none."""
     share = (
         await db.execute(
             select(SharedThread)
-            .where(
-                SharedThread.thread_id == thread_id,
-                SharedThread.created_by == user.id,
-                SharedThread.is_active.is_(True),
-            )
-            # A merge can leave one sharer two active links (one from each
-            # half); both keep working, and the older one is the one shown.
-            .order_by(SharedThread.created_at)
+            .where(SharedThread.thread_id == thread_id, link_for(SharedThread, user)[0])
+            # The caller's own link first. A merge can leave one sharer two live
+            # links (one from each half); both keep working, and the older is shown.
+            .order_by(link_for(SharedThread, user)[1], SharedThread.created_at)
             .limit(1)
         )
     ).scalar_one_or_none()

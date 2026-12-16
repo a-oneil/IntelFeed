@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.intelligence import scan_text_matches
+from app.api.share_links import link_is_live
 from app.api.shared import _OG_DESCRIPTION_LIMIT, ShareLinkResponse, _truncate
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
@@ -98,8 +99,7 @@ async def list_shared_report_ids(
             select(SharedReport.report_id)
             .join(IntelReport, IntelReport.id == SharedReport.report_id)
             .where(
-                SharedReport.is_active.is_(True),
-                (SharedReport.expires_at.is_(None)) | (SharedReport.expires_at > datetime.now(UTC)),
+                link_is_live(SharedReport),
                 IntelReport.tlp_marking.notin_(_UNSHAREABLE_TLP),
             )
             .distinct()

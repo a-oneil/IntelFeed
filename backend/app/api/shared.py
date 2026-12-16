@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import false, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.share_links import link_for, link_is_live
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
 from app.database import get_db
@@ -133,8 +134,7 @@ async def list_shared_entry_ids(
         await db.execute(
             select(SharedEntry.entry_id)
             .where(
-                SharedEntry.is_active.is_(True),
-                (SharedEntry.expires_at.is_(None)) | (SharedEntry.expires_at > datetime.now(UTC)),
+                link_is_live(SharedEntry),
             )
             .distinct()
         )
@@ -157,15 +157,15 @@ async def create_share_link(
     if not entry:
         raise AppError(code="not_found", message="Entry not found", status_code=404)
 
-    # Check for the caller's existing active share
+    # Reuse the live link the caller sees (their own, or for an admin anyone's).
+    where, first = link_for(SharedEntry, user)
     existing = await db.execute(
-        select(SharedEntry).where(
-            SharedEntry.entry_id == entry_id,
-            SharedEntry.created_by == user.id,
-            SharedEntry.is_active.is_(True),
-        )
+        select(SharedEntry)
+        .where(SharedEntry.entry_id == entry_id, where)
+        .order_by(first, SharedEntry.created_at)
+        .limit(1)
     )
-    share = existing.scalar_one_or_none()
+    share = existing.scalars().first()
 
     if not share:
         share = SharedEntry(entry_id=entry_id, created_by=user.id)
@@ -225,15 +225,15 @@ async def get_share_link(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Return the caller's active share link for this entry, or null if they have not shared it."""
+    """Return the live share link for this entry: the caller's own, or for an admin anyone's. Null if none."""
+    where, first = link_for(SharedEntry, user)
     result = await db.execute(
-        select(SharedEntry).where(
-            SharedEntry.entry_id == entry_id,
-            SharedEntry.created_by == user.id,
-            SharedEntry.is_active.is_(True),
-        )
+        select(SharedEntry)
+        .where(SharedEntry.entry_id == entry_id, where)
+        .order_by(first, SharedEntry.created_at)
+        .limit(1)
     )
-    share = result.scalar_one_or_none()
+    share = result.scalars().first()
     if not share:
         return None
     return ShareLinkResponse(

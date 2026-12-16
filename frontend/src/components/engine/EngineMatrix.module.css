@@ -349,9 +349,6 @@
   position: relative;
 }
 .pop {
-  position: absolute;
-  z-index: 30;
-  top: 96px;
   width: 350px;
   background: var(--card-bg);
   border: 1px solid var(--text-muted);

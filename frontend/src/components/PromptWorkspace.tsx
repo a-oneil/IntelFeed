@@ -367,13 +367,21 @@ export default function PromptWorkspace() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createSeed, setCreateSeed] = useState<CreateSeed | null>(null);
   // `?task=<name>` opens that prompt (the Engine's analyze panel links here).
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedTask = searchParams.get("task");
   useEffect(() => {
-    if (!requestedTask) return;
-    const match = tasks?.find((t) => t.name === requestedTask);
+    if (!requestedTask || !tasks) return;
+    const match = tasks.find((t) => t.name === requestedTask);
     if (match) setSelectedId(match.id);
-  }, [requestedTask, tasks]);
+    // Drop the param once read, so "All prompts" doesn't re-open the prompt.
+    setSearchParams(
+      (p) => {
+        p.delete("task");
+        return p;
+      },
+      { replace: true },
+    );
+  }, [requestedTask, tasks, setSearchParams]);
 
   // Each prompt shown in article actions, by position, for the table's "When it runs".
   const actionOrder = useMemo(() => {
@@ -490,9 +498,12 @@ function CreateTaskPane({
   const userEditorRef = useRef<PromptEditorHandle>(null);
   const { data: copied } = useActivePrompt(copyFrom || undefined);
 
-  // Copying a prompt fills in its current text, system prompt and output schema.
+  // Copying a prompt fills in its current text, system prompt and output schema,
+  // once per chosen prompt, so a refetch doesn't overwrite the user's edits.
+  const appliedCopyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!copyFrom || !copied) return;
+    if (!copyFrom || !copied || appliedCopyRef.current === copyFrom) return;
+    appliedCopyRef.current = copyFrom;
     const source = allTasks.find((t) => t.id === copyFrom);
     setForm((f) => ({
       ...f,
@@ -518,17 +529,21 @@ function CreateTaskPane({
       default_system_template: form.system || undefined,
       output_schema: form.output_schema ?? undefined,
     });
-    updateTask.mutate({
-      taskId: task.id,
-      show_in_entry_actions: trigger === "click",
-      show_in_entity_actions: trigger === "click" && showInProfiles,
-    });
     const target =
       runsOn === "group" && groupDefault ? `${groupDefault.providerId}|${groupDefault.model}` : runsOn === "group" ? "" : runsOn;
     const [providerId, model] = target.split("|");
-    if (providerId && model) {
-      // A draft gets its model but stays off until someone turns it on.
-      upsertAssignment.mutate({ taskId: task.id, provider_id: providerId, model_name: model, is_enabled: trigger !== "test" });
+    try {
+      await updateTask.mutateAsync({
+        taskId: task.id,
+        show_in_entry_actions: trigger === "click",
+        show_in_entity_actions: trigger === "click" && showInProfiles,
+      });
+      if (providerId && model) {
+        // A draft gets its model but stays off until someone turns it on.
+        await upsertAssignment.mutateAsync({ taskId: task.id, provider_id: providerId, model_name: model, is_enabled: trigger !== "test" });
+      }
+    } catch {
+      toast.error("The prompt was created, but its model or where it shows could not be saved. Set them on its page.");
     }
     onCreated(task);
   };

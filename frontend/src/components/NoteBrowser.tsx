@@ -235,6 +235,15 @@ export function NoteBrowser() {
   // --- The open note, kept in the URL ---
   const openKey = searchParams.get("note");
   const openRow = useMemo(() => (openKey ? rows.find((r) => r.key === openKey) : undefined), [openKey, rows]);
+  // A link to a note that isn't in the loaded list (deleted, hidden by the search, or past the first 200).
+  const listsLoaded = !isLoading && !entityNotesLoading && !telemetryNotesLoading;
+  useEffect(() => {
+    if (!openKey || openRow || !listsLoaded) return;
+    toast.error(q ? "That note isn't in the search results. Clear the search to open it." : "Note not found.");
+    const next = new URLSearchParams(searchParams);
+    next.delete("note");
+    setSearchParams(next, { replace: true });
+  }, [openKey, openRow, listsLoaded, q, searchParams, setSearchParams]);
 
   const openNote = useCallback(
     (row: NoteRow, edit = false) => {
@@ -371,7 +380,7 @@ export function NoteBrowser() {
       const n = item.data;
       return {
         ...common,
-        // A note with no title of its own shows its first line; the editor starts with that line in full, so saving keeps it whole.
+        // A note with no title of its own shows its first line; the editor starts with that whole line, not the 120-character table title.
         editorTitle: n.title || firstLine(n.content, Infinity),
         content: n.content,
         bodyFormat: "markdown",

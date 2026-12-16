@@ -64,7 +64,7 @@ Both the assignment and the prompt are editable at **Settings → AI Configurati
 
 1. **Pick the provider**: `resolve_assignment(db, Caller.user(user.id), "copilot")`. This is where a turn can be refused before anything streams: 403 `user_ai_key_required` (personal keys are required, or the person turned off fallback and their key cannot answer; `details.reason` says why) or 429 `ai_allowance_exceeded` (the person used up today's `site_ai_user_daily_requests`).
 2. **Load or create the conversation.** A given `conversation_id` must belong to the caller (404 otherwise). A new conversation is titled from the first 60 characters of the question. Its scope comes from the context (`_scope_from_context`, `backend/app/api/copilot.py:425`): `entry`, `multi_entry` (the pinned ids go in `entry_ids`), `entity` (`scope_id = "{entity_type}:{entity_id}"`) or `global`.
-3. **Describe where the analyst is** (`_build_ambient_context`, `backend/app/api/copilot.py:322`) from the optional `CopilotContext` (`backend/app/api/copilot.py:111`). Each lookup is best effort; a failure drops that line.
+3. **Describe where the analyst is** (`_build_ambient_context`, `backend/app/api/copilot.py:333`) from the optional `CopilotContext` (`backend/app/api/copilot.py:111`). Each lookup is best effort; a failure drops that line.
 
    | Context field | What the model gets |
    |---|---|

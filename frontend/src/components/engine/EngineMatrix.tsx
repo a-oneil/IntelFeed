@@ -1,5 +1,5 @@
 import { IconArrowDown, IconArrowForwardUp, IconArrowRight, IconArrowsExchange, IconBan, IconCheck, IconChevronDown, IconChevronRight, IconDiamondFilled, IconExternalLink, IconHourglass, IconLink, IconScissors, IconSearch, IconTarget, IconX } from "@tabler/icons-react";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -25,7 +25,7 @@ import {
 import { useExtractionStats } from "@/hooks/useExtraction";
 import { useHygieneStats } from "@/hooks/useHygiene";
 import { Chip } from "@/components/primitives/Chip";
-import { Hint, Select, Spinner } from "@/components/primitives";
+import { Hint, Select, Spinner, useAnchoredPosition, useDismiss } from "@/components/primitives";
 import { useFeeds } from "@/hooks/useFeeds";
 import { useUIStore } from "@/stores/uiStore";
 
@@ -341,39 +341,11 @@ export function EngineMatrix({
   const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [peek, setPeek] = useState<{ stage: string } | null>(null);
-  // The peek is portaled with fixed, window-clamped coordinates: inside the matrix it was cut off by the scrolling console pane.
+  // Portaled so the scrolling console pane doesn't cut it off.
   const peekAnchorRef = useRef<HTMLElement | null>(null);
   const peekRef = useRef<HTMLDivElement>(null);
-  const [peekPos, setPeekPos] = useState<{ left: number; top: number } | null>(null);
-  useLayoutEffect(() => {
-    if (!peek) {
-      setPeekPos(null);
-      return;
-    }
-    const place = () => {
-      const anchor = peekAnchorRef.current;
-      const pop = peekRef.current;
-      if (!anchor || !pop || !anchor.isConnected) return;
-      const r = anchor.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const w = pop.offsetWidth;
-      const h = pop.offsetHeight;
-      const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, vw - w - 8));
-      const top = Math.max(8, Math.min(r.bottom + 8, vh - h - 8));
-      setPeekPos({ left, top });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
-    if (ro && peekRef.current) ro.observe(peekRef.current);
-    return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-      ro?.disconnect();
-    };
-  }, [peek]);
+  const peekStyle = useAnchoredPosition(!!peek, peekAnchorRef, peekRef, { gap: 8 });
+  useDismiss(!!peek, [peekAnchorRef, peekRef], () => setPeek(null));
 
   // The open tab is kept in the URL (?view=, and ?lens= on Review), so Back from a page the console links to returns to the same tab. It is written with history.replaceState, outside the router: the console already shows the tab, and a router navigation would remount the console for no reason.
   useEffect(() => {
@@ -768,13 +740,7 @@ export function EngineMatrix({
           <div
             ref={peekRef}
             className={m.pop}
-            style={{
-              position: "fixed",
-              zIndex: 1100,
-              left: peekPos?.left ?? 0,
-              top: peekPos?.top ?? 0,
-              visibility: peekPos ? undefined : "hidden",
-            }}
+            style={peekStyle}
           >
             <div className={m.popHead}>
               <h4 className={m.popName}>{peek.stage.replace(/_/g, " ")}</h4>

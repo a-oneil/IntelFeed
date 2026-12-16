@@ -1,5 +1,6 @@
 import { IconArrowLeft, IconPlus, IconX } from "@tabler/icons-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import type { TelemetrySourceNote } from "@/api/types";
 import { InlineNoteEditor, type InlineNoteSubmit } from "@/components/InlineNoteEditor";
@@ -14,6 +15,7 @@ import {
   useUpdateTelemetryNote,
 } from "@/hooks/useTelemetrySources";
 import { useAuthStore } from "@/stores/authStore";
+import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { confirmDialog } from "@/utils/dialog";
 import { formatDate } from "@/utils/formatDate";
 import reader from "@/components/EntryReader.module.css";
@@ -222,18 +224,9 @@ export function TelemetrySourcePage({
 
   if (variant === "dialog") {
     return (
-      <div className={styles.overlay} onClick={onClose}>
-        <div
-          className={styles.dialog}
-          style={typeStyle}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${source.name} notes`}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {card}
-        </div>
-      </div>
+      <SourceDialog label={`${source.name} notes`} style={typeStyle} onClose={onClose}>
+        {card}
+      </SourceDialog>
     );
   }
 
@@ -244,6 +237,31 @@ export function TelemetrySourcePage({
       </button>
       {card}
     </div>
+  );
+}
+
+/** The rule editor's dialog frame: portaled, focus trapped, and keys kept away from the editor behind it. */
+function SourceDialog({ label, style, onClose, children }: { label: string; style: CSSProperties; onClose: () => void; children: ReactNode }) {
+  const trapRef = useFocusTrap<HTMLDivElement>();
+  return createPortal(
+    <div className={styles.overlay} onClick={onClose}>
+      <div
+        ref={trapRef}
+        className={styles.dialog}
+        style={style}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Escape" && !document.querySelector("[role=menu], [role=listbox]")) onClose();
+        }}
+      >
+        {children}
+      </div>
+    </div>,
+    document.body,
   );
 }
 

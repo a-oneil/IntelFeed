@@ -104,7 +104,9 @@ async def get_status(cli: str = Depends(_known_cli), user: User = Depends(get_ad
     r = await get_redis()
     raw = await r.get(sign_in_status_key(cli))
     if raw is None:
-        celery_app.send_task(_REFRESH_TASK, kwargs={"cli": cli})
+        # One refresh per 60s: polls while the AI worker is busy must not queue up more.
+        if await r.set(f"{sign_in_status_key(cli)}:refreshing", "1", nx=True, ex=60):
+            celery_app.send_task(_REFRESH_TASK, kwargs={"cli": cli})
         return {"state": "unknown"}
     return json.loads(raw)
 

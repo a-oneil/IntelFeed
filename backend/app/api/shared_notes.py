@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import entity_types
 from app.api.entity_notes import _ENTITY_NAME_MAP
 from app.api.intelligence import scan_text_matches
+from app.api.share_links import link_for, link_is_live
 from app.api.shared import _OG_DESCRIPTION_LIMIT, ShareLinkResponse, _truncate
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
@@ -133,8 +134,7 @@ async def list_shared_note_ids(
     rows = (
         await db.execute(
             select(SharedNote.note_id, SharedNote.entity_note_id, SharedNote.telemetry_note_id).where(
-                SharedNote.is_active.is_(True),
-                (SharedNote.expires_at.is_(None)) | (SharedNote.expires_at > datetime.now(UTC)),
+                link_is_live(SharedNote),
             )
         )
     ).all()
@@ -160,12 +160,17 @@ async def create_note_share_link(
 
     column = _KEY_COLUMN[kind]
     share = (
-        await db.execute(
-            select(SharedNote).where(
-                column == note_id, SharedNote.created_by == user.id, SharedNote.is_active.is_(True)
+        (
+            await db.execute(
+                select(SharedNote)
+                .where(column == note_id, link_for(SharedNote, user)[0])
+                .order_by(link_for(SharedNote, user)[1], SharedNote.created_at)
+                .limit(1)
             )
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .first()
+    )
     if not share:
         share = SharedNote(created_by=user.id, **{column.key: note_id})
         db.add(share)
@@ -181,14 +186,19 @@ async def get_note_share_link(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Return the caller's active share link for this note, or null if they have not shared it."""
+    """Return the live share link for this note: the caller's own, or for an admin anyone's. Null if none."""
     share = (
-        await db.execute(
-            select(SharedNote).where(
-                _KEY_COLUMN[kind] == note_id, SharedNote.created_by == user.id, SharedNote.is_active.is_(True)
+        (
+            await db.execute(
+                select(SharedNote)
+                .where(_KEY_COLUMN[kind] == note_id, link_for(SharedNote, user)[0])
+                .order_by(link_for(SharedNote, user)[1], SharedNote.created_at)
+                .limit(1)
             )
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .first()
+    )
     return _link(share) if share else None
 
 

@@ -70,10 +70,12 @@ function ContextChip({ item, known, onRemove }: { item: ContextItem; known?: str
   }
 
   return (
-    <Chip className={styles.pill} pill tone={color ? "toned" : "default"} tint={color} title={`${label}: ${value}`}>
+    <Chip className={styles.pill} pill tone={color ? "toned" : "default"} tint={color}>
       {color && <span className={styles.dot} style={{ backgroundColor: color }} />}
       <span className={styles.pillLabel}>{label}:</span>
-      <span className={styles.pillValue}>{value}</span>
+      <span className={styles.pillValue} title={`${label}: ${value}`}>
+        {value}
+      </span>
       <Hint title={`Remove ${label.toLowerCase()}`}>
         <button
           type="button"

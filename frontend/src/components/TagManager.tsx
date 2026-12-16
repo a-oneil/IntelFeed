@@ -10,7 +10,7 @@ import {
   useMergeTags,
 } from "@/hooks/useTags";
 import { AxiosError } from "axios";
-import { Select, Hint, useAnchoredPosition } from "./primitives";
+import { Select, Hint, useAnchoredPosition, useDismiss } from "./primitives";
 import styles from "./TagManager.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 import { useOpenSavedSearch } from "@/hooks/useOpenSavedSearch";
@@ -46,6 +46,7 @@ export function TagManager() {
   const recolorAnchorRef = useRef<HTMLDivElement>(null);
   const recolorPopRef = useRef<HTMLDivElement>(null);
   const recolorStyle = useAnchoredPosition(recolorId !== null, recolorAnchorRef, recolorPopRef);
+  useDismiss(recolorId !== null, [recolorAnchorRef, recolorPopRef], () => setRecolorId(null));
   const [describingId, setDescribingId] = useState<string | null>(null);
   const [describeVal, setDescribeVal] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);

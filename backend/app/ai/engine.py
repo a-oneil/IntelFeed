@@ -819,8 +819,9 @@ def _get_provider_instance(
 
     cli = cli_registry.get(provider_type)
     if cli is not None:
-        # On the AI worker: the real CLI provider (Claude Code uses the key, when
-        # one is stored, if its sign-in fails).
+        # On the AI worker: the real CLI provider. Claude Code falls back to the
+        # stored key, if there is one, when its sign-in fails. Calls relayed from
+        # other processes (RemoteCliProvider) build the provider without the key.
         return cli.provider_class()(base_url=provider_model.base_url, api_key=api_key, config=merged_config)
 
     if provider_type == "ollama":

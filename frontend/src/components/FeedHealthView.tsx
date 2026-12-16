@@ -10,7 +10,7 @@ import { describeHealthWarning } from "@/utils/feedHealth";
 import type { FeedHealthFeed, FeedValueScore } from "@/api/types";
 import { ReliabilityBadge } from "./ReliabilityBadge";
 import { FeedSubscribersPanel } from "./FeedSubscribersPanel";
-import { Select, useAnchoredPosition } from "./primitives";
+import { Select, useAnchoredPosition, useDismiss } from "./primitives";
 import styles from "./FeedHealthView.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 
@@ -25,6 +25,7 @@ function ReachCell({ feed }: { feed: FeedHealthFeed }) {
   const popRef = useRef<HTMLDivElement>(null);
   // Portaled: the feed table's scrolling rows cut the subscribers panel off.
   const popStyle = useAnchoredPosition(open && !!feed.reach, anchorRef, popRef);
+  useDismiss(open, [anchorRef, popRef], () => setOpen(false));
   if (!feed.reach) return <span className={styles.reachCol} />;
 
   const { subscriber_count, muted_count } = feed.reach;

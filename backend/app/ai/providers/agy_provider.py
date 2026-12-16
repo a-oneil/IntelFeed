@@ -190,8 +190,9 @@ class AgyProvider(CliProvider):
 
     provider_type: ClassVar[str] = "agy"
     sign_in_url: ClassVar[re.Pattern[str]] = re.compile(r"https://accounts\.google\.com/o/oauth2/\S+")
-    # Google's installer runs on the first sign-in (~350 MB).
-    sign_in_setup_seconds: ClassVar[int] = 300
+    # Google's installer runs on the first sign-in (~350 MB). The wait covers the
+    # whole install (download 120s + installer 900s), so the code wait isn't eaten.
+    sign_in_setup_seconds: ClassVar[int] = 1020
 
     # ------------------------------------------------------------------ sign-in
 
@@ -224,7 +225,7 @@ class AgyProvider(CliProvider):
 
     @classmethod
     def not_ready(cls) -> str | None:
-        # A check must stay short; the first install takes minutes, so it belongs to sign-in.
+        # A Test must stay short, so it doesn't install agy; a sign-in or the first call does.
         return None if is_installed() else "agy isn't installed yet. Sign in to install it."
 
     def __init__(self, base_url: str | None = None, api_key: str | None = None, config: dict | None = None):

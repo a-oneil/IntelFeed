@@ -17,12 +17,14 @@ import type {
 export function useIntelReports(params?: {
   status?: string;
   template_type?: string;
+  entry_id?: string;
   sort_by?: string;
   sort_order?: string;
   limit?: number;
   offset?: number;
-}) {
+}, options?: { enabled?: boolean }) {
   return useQuery({
+    enabled: options?.enabled ?? true,
     queryKey: ["intel-reports", params],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<IntelReport>>(
@@ -66,6 +68,8 @@ export function useUpdateIntelReport() {
     onSuccess: (_, vars) => {
       qc.invalidateQueries({ queryKey: ["intel-reports"] });
       qc.invalidateQueries({ queryKey: ["intel-report", vars.id] });
+      // A TLP change can stop a shared link from opening, so the Shared column must refresh.
+      qc.invalidateQueries({ queryKey: ["report-shares", "ids"] });
     },
   });
 }

@@ -103,7 +103,7 @@ class CopilotMention(BaseModel):
     id: uuid.UUID
 
 
-# Mentions beyond this are ignored; mentioned articles bring at most this much text each.
+# Most @-mentions one question can carry; each mentioned article brings at most this much text.
 _MAX_MENTIONS = 10
 _MENTION_ARTICLE_MAX_CHARS = 4_000
 
@@ -132,7 +132,7 @@ class CopilotContext(BaseModel):
     # Records the analyst picked with @ in this question. They name exactly
     # which record "APT29" means, so the model starts from its id instead of
     # searching for the name. They don't change the thread's scope.
-    mentions: list[CopilotMention] | None = None
+    mentions: list[CopilotMention] | None = Field(default=None, max_length=_MAX_MENTIONS)
 
 
 # Directory under docs/ holding the user-facing guide, as opposed to the
@@ -341,7 +341,7 @@ async def _build_ambient_context(db: AsyncSession, ctx: CopilotContext | None, u
     from app.ai.untrusted import UNTRUSTED_RULE
 
     lines: list[str] = []
-    mentions = (ctx.mentions or [])[:_MAX_MENTIONS]
+    mentions = ctx.mentions or []
     if ctx.entry_id is not None or ctx.entry_ids or any(m.type == "entry" for m in mentions):
         lines.append(UNTRUSTED_RULE)
 
