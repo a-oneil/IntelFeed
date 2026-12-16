@@ -51,7 +51,7 @@ export default function CorrelationBrowserWidget({ config }: Props) {
     showAdvancedFilters && showEventTypePicker,
     eventTypePickerRef,
     eventTypeMenuRef,
-    { gap: 8 },
+    { gap: 8, maxHeight: 360 },
   );
 
   const setCorrFilter = useCallback(
@@ -278,7 +278,7 @@ export default function CorrelationBrowserWidget({ config }: Props) {
               <div
                 className={styles.eventTypeMenu}
                 ref={eventTypeMenuRef}
-                style={{ ...eventTypeMenuStyle, maxHeight: Math.min(360, (eventTypeMenuStyle.maxHeight as number | undefined) ?? 360) }}
+                style={eventTypeMenuStyle}
               >
                 <button
                   className={styles.eventTypeAllRow}

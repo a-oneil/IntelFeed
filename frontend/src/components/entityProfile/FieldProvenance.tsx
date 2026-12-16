@@ -92,8 +92,7 @@ export function FieldProvenance({
   const popRef = useRef<HTMLDivElement>(null);
   const claimCount = bucket?.claims?.length ?? 0;
   // Portaled so profile cards (overflow hidden) don't clip the popover. The hook flips it to right-aligned when it would leave the window (markers often sit near the right edge).
-  const anchored = useAnchoredPosition(open && (claimCount > 0 || !!unsourced), wrapRef, popRef, { gap: 6 });
-  const popStyle = { ...anchored, maxHeight: Math.min(420, (anchored.maxHeight as number | undefined) ?? 420) };
+  const popStyle = useAnchoredPosition(open && (claimCount > 0 || !!unsourced), wrapRef, popRef, { gap: 6, maxHeight: 420 });
 
   useEffect(() => {
     if (!open) return;

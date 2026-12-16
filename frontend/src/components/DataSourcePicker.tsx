@@ -21,7 +21,7 @@ export default function DataSourcePicker({
   const ref = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   // Portaled so the rule bench's scrolling side rail doesn't clip the list.
-  const dropdownStyle = useAnchoredPosition(open, ref, dropdownRef, { matchWidth: true });
+  const dropdownStyle = useAnchoredPosition(open, ref, dropdownRef, { matchWidth: true, maxHeight: 300 });
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -89,7 +89,7 @@ export default function DataSourcePicker({
           ref={dropdownRef}
           className={styles.dropdown}
           // The group list scrolls inside; the search box stays put.
-          style={{ ...dropdownStyle, maxHeight: Math.min(300, (dropdownStyle.maxHeight as number) ?? 300), overflowY: "hidden" }}
+          style={{ ...dropdownStyle, overflowY: "hidden" }}
         >
           <input
             className={styles.search}

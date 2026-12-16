@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.intelligence import scan_text_matches
-from app.api.share_links import link_is_live
+from app.api.share_links import link_for, link_is_live
 from app.api.shared import _OG_DESCRIPTION_LIMIT, ShareLinkResponse, _truncate
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
@@ -125,14 +125,14 @@ async def create_report_share_link(
             status_code=400,
         )
 
+    where, first = link_for(SharedReport, user)
     existing = await db.execute(
-        select(SharedReport).where(
-            SharedReport.report_id == report_id,
-            SharedReport.created_by == user.id,
-            SharedReport.is_active.is_(True),
-        )
+        select(SharedReport)
+        .where(SharedReport.report_id == report_id, where)
+        .order_by(first, SharedReport.created_at)
+        .limit(1)
     )
-    share = existing.scalar_one_or_none()
+    share = existing.scalars().first()
     if not share:
         share = SharedReport(report_id=report_id, created_by=user.id)
         db.add(share)
@@ -167,15 +167,19 @@ async def get_report_share_link(
     db: AsyncSession = Depends(get_db),
 ):
     """Return the caller's active share link for this report, or null if they have not shared it."""
+    where, first = link_for(SharedReport, user)
     share = (
-        await db.execute(
-            select(SharedReport).where(
-                SharedReport.report_id == report_id,
-                SharedReport.created_by == user.id,
-                SharedReport.is_active.is_(True),
+        (
+            await db.execute(
+                select(SharedReport)
+                .where(SharedReport.report_id == report_id, where)
+                .order_by(first, SharedReport.created_at)
+                .limit(1)
             )
         )
-    ).scalar_one_or_none()
+        .scalars()
+        .first()
+    )
     return _link(share) if share else None
 
 

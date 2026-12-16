@@ -11,6 +11,8 @@ export interface AnchoredOptions {
   preferUp?: boolean;
   /** Pull the aligned edges in by this many px on each side, for an overlay that sits inset from its anchor. Applies to `matchWidth` too. */
   inset?: number;
+  /** The tallest the overlay may be, in px, even when the window has more room. */
+  maxHeight?: number;
 }
 
 const EDGE = 8;
@@ -30,7 +32,7 @@ export function useAnchoredPosition(
   open: boolean,
   anchorRef: RefObject<HTMLElement | null>,
   floatRef: RefObject<HTMLElement | null>,
-  { align = "start", gap = 4, matchWidth = false, preferUp = false, inset = 0 }: AnchoredOptions = {},
+  { align = "start", gap = 4, matchWidth = false, preferUp = false, inset = 0, maxHeight: cap = Infinity }: AnchoredOptions = {},
 ): CSSProperties {
   const [style, setStyle] = useState<CSSProperties>(HIDDEN);
 
@@ -64,7 +66,7 @@ export function useAnchoredPosition(
         left,
         right: "auto",
         ...(up ? { top: "auto", bottom: vh - a.top + gap } : { top: a.bottom + gap, bottom: "auto" }),
-        maxHeight: Math.max(120, up ? above : below),
+        maxHeight: Math.min(cap, Math.max(120, up ? above : below)),
         maxWidth: vw - EDGE * 2,
         overflowY: "auto",
         transform: "none",
@@ -85,7 +87,7 @@ export function useAnchoredPosition(
       window.removeEventListener("scroll", place, true);
       ro?.disconnect();
     };
-  }, [open, anchorRef, floatRef, align, gap, matchWidth, preferUp, inset]);
+  }, [open, anchorRef, floatRef, align, gap, matchWidth, preferUp, inset, cap]);
 
   return style;
 }

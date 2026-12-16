@@ -1,5 +1,5 @@
 import { IconArrowLeft, IconPlus, IconX } from "@tabler/icons-react";
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import type { TelemetrySourceNote } from "@/api/types";
@@ -7,7 +7,7 @@ import { InlineNoteEditor, type InlineNoteSubmit } from "@/components/InlineNote
 import { NoteCard } from "@/components/NoteCard";
 import { Chip, Hint, Spinner } from "@/components/primitives";
 import { ReaderTypography } from "@/components/ReaderTypography";
-import { useReadingPrefs } from "@/hooks/useReadingPrefs";
+import { useNoteTypeStyle } from "@/hooks/useNoteTypeStyle";
 import {
   useCreateTelemetryNote,
   useDeleteTelemetryNote,
@@ -66,15 +66,7 @@ export function TelemetrySourcePage({
   const create = useCreateTelemetryNote();
   const [composing, setComposing] = useState(false);
   const [url, setUrl] = useState("");
-  const { reader_font_size: fontSize, reader_line_height: lineHeight, reader_max_width: maxWidth } = useReadingPrefs();
-  const typeStyle = useMemo<React.CSSProperties>(
-    () => ({
-      ["--note-font-size" as string]: `${fontSize}px`,
-      ["--note-line-height" as string]: String(lineHeight),
-      ["--note-col-width" as string]: maxWidth === 0 ? "100%" : `${maxWidth}px`,
-    }),
-    [fontSize, lineHeight, maxWidth],
-  );
+  const typeStyle = useNoteTypeStyle();
 
   // Escape closes the view, unless the editor (which handles its own Escape) or a text field has the key.
   useEffect(() => {

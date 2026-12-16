@@ -13,7 +13,7 @@ import {
   IconShare,
   IconTrash,
 } from "@tabler/icons-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { InlineNoteEditor, type InlineNoteSubmit } from "./InlineNoteEditor";
 import { NoteBody } from "./NoteBody";
@@ -21,7 +21,7 @@ import { Hint } from "@/components/primitives";
 import { DropdownItem, ToolbarDropdown } from "./ToolbarDropdown";
 import { ReaderTypography } from "./ReaderTypography";
 import reader from "./EntryReader.module.css";
-import { useReadingPrefs } from "@/hooks/useReadingPrefs";
+import { useNoteTypeStyle } from "@/hooks/useNoteTypeStyle";
 import {
   shareUrlOf,
   useCreateNoteShareLink,
@@ -96,17 +96,7 @@ export function NoteViewer({
   const [editing, setEditing] = useState(startInEdit || startEditing);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { reader_font_size: fontSize, reader_line_height: lineHeight, reader_max_width: maxWidth } = useReadingPrefs();
-
-  // The reader's typography, handed to NoteBody and the editor as variables so both set the text the same way.
-  const typeStyle = useMemo<React.CSSProperties>(
-    () => ({
-      ["--note-font-size" as string]: `${fontSize}px`,
-      ["--note-line-height" as string]: String(lineHeight),
-      ["--note-col-width" as string]: maxWidth === 0 ? "100%" : `${maxWidth}px`,
-    }),
-    [fontSize, lineHeight, maxWidth],
-  );
+  const typeStyle = useNoteTypeStyle();
 
   // Escape goes back to the list from the read view; while editing, the editor's own Escape cancels the edit first.
   useEffect(() => {

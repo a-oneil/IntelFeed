@@ -131,7 +131,7 @@ export function TagPicker({ value, onChange, placeholder = "Add or create tag…
 
   const menuOpen = open && (suggestions.length > 0 || (!!q && !exactExists));
   // Portaled so the automation rule editor's scrolling panel doesn't clip the list.
-  const menuStyle = useAnchoredPosition(menuOpen, controlRef, menuRef, { matchWidth: true });
+  const menuStyle = useAnchoredPosition(menuOpen, controlRef, menuRef, { matchWidth: true, maxHeight: 220 });
 
   // Only once the tag list has loaded can "doesn't exist yet" be trusted.
   const pending = presentation && isSuccess ? value.filter((v) => !existing(tagSpecName(v))) : [];
@@ -186,7 +186,7 @@ export function TagPicker({ value, onChange, placeholder = "Add or create tag…
         <div
           ref={menuRef}
           className={styles.menu}
-          style={{ ...menuStyle, maxHeight: Math.min(220, (menuStyle.maxHeight as number) ?? 220) }}
+          style={menuStyle}
           onMouseDown={(e) => e.preventDefault()}
         >
           {suggestions.map((t) => (
