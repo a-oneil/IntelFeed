@@ -19,8 +19,8 @@ from app.ai.caller import Caller, current_caller
 from app.ai.capabilities import CLI_PROVIDER_TYPES
 from app.ai.cli_providers import require_enabled as require_cli_enabled
 from app.ai.providers.base import AIProvider, AIResponse
-from app.ai.providers.claude_code_provider import QuotaExhaustedError
 from app.ai.providers.claude_provider import ClaudeProvider
+from app.ai.providers.cli_base import QuotaExhaustedError
 from app.ai.providers.ollama_provider import OllamaProvider
 from app.ai.providers.openai_provider import OpenAICompatibleProvider
 from app.ai.providers.remote_cli import RemoteCliProvider, is_cli_host

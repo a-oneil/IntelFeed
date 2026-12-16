@@ -511,7 +511,6 @@ function AddKeyForm({
           This instance allows personal keys of type {policy.provider_types.join(" and ") || "none"} only.
         </div>
       )}
-      <>
           <label className={styles.field}>
             <span>Name</span>
             <input className={page.input} value={name} onChange={(e) => setName(e.target.value)} placeholder="OpenRouter personal" aria-label="Name" />
@@ -556,7 +555,6 @@ function AddKeyForm({
             <input type="checkbox" checked={asDefault} onChange={(e) => setAsDefault(e.target.checked)} /> Make this my
             default key for all allowed prompts
           </label>
-      </>
       {error && <div className={styles.formError}>{error}</div>}
       <div className={styles.formActions}>
         <button className={page.btnPrimary} onClick={submit} disabled={!canSave || createProvider.isPending}>

@@ -43,13 +43,10 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as JsonSchemaError
 
 from app.ai.providers.base import AIResponse
-from app.ai.providers.claude_code_provider import (
-    _INTELFEED_ALIASES,
-    _QUOTA_SENTINELS,
-    QuotaExhaustedError,
-    _parse_reset_hint,
-)
-from app.ai.providers.cli_base import CliProvider
+from app.ai.providers.claude_code_provider import _INTELFEED_ALIASES
+from app.ai.providers.cli_base import QUOTA_SENTINELS as _QUOTA_SENTINELS
+from app.ai.providers.cli_base import CliProvider, QuotaExhaustedError
+from app.ai.providers.cli_base import parse_reset_hint as _parse_reset_hint
 
 logger = logging.getLogger(__name__)
 
@@ -190,9 +187,6 @@ class AgyProvider(CliProvider):
 
     provider_type: ClassVar[str] = "agy"
     sign_in_url: ClassVar[re.Pattern[str]] = re.compile(r"https://accounts\.google\.com/o/oauth2/\S+")
-    # Google's installer runs on the first sign-in (~350 MB). The wait covers the
-    # whole install (download 120s + installer 900s), so the code wait isn't eaten.
-    sign_in_setup_seconds: ClassVar[int] = 1020
 
     # ------------------------------------------------------------------ sign-in
 

@@ -26,7 +26,7 @@ import anyio
 from celery.exceptions import TimeoutError as CeleryTimeoutError
 
 from app.ai.providers.base import AIProvider, AIResponse
-from app.ai.providers.claude_code_provider import QuotaExhaustedError
+from app.ai.providers.cli_base import QuotaExhaustedError
 
 CLI_HOST_ENV = "INTELFEED_CLI_HOST"
 QUEUE = "ai_interactive"

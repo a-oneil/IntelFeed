@@ -1919,7 +1919,6 @@ function RoutingPanel({
           </div>
         </div>
         <div className={styles.settingCtl}>
-          {eligible ? (
             <>
               <div className={styles.orderCtl}>
                 <button aria-label={`Move ${task.display_name} up`} onClick={() => move(-1)}>
@@ -1946,7 +1945,6 @@ function RoutingPanel({
                 <span className={styles.slider} />
               </label>
             </>
-          ) : null}
         </div>
       </div>
       )}
@@ -1960,7 +1958,6 @@ function RoutingPanel({
           </div>
         </div>
         <div className={styles.settingCtl}>
-          {eligible ? (
             <label className={styles.switch}>
               <input
                 type="checkbox"
@@ -1972,7 +1969,6 @@ function RoutingPanel({
               />
               <span className={styles.slider} />
             </label>
-          ) : null}
         </div>
       </div>
       )}

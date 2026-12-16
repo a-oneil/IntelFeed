@@ -160,7 +160,7 @@ def _diagnose_failure(cleaned: str, returncode: int | None) -> str:
 
 
 # The longest first-sign-in setup any CLI needs, such as installing the program.
-_SETUP_WAIT = max(spec.provider_class().sign_in_setup_seconds for spec in cli_registry.CLIS.values())
+_SETUP_WAIT = max(spec.sign_in_setup_seconds for spec in cli_registry.CLIS.values())
 
 
 @celery_app.task(

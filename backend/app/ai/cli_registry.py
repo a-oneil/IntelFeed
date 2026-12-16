@@ -63,6 +63,8 @@ class CliSpec:
     sign_in: SignInText | None = None
     # Searches the web on its own side (the enrichment research task needs that).
     web_search: bool = False
+    # Extra seconds a sign-in may spend before the sign-in link appears (agy installs itself then).
+    sign_in_setup_seconds: int = 0
 
     def provider_class(self) -> type:
         module, _, name = self.provider.partition(":")
@@ -107,6 +109,8 @@ CLIS: dict[str, CliSpec] = {
             provider_name="Antigravity CLI",
             description="Runs Google's Antigravity (agy) CLI on the AI worker, signed in with a Google account.",
             provider="app.ai.providers.agy_provider:AgyProvider",
+            # The first sign-in runs Google's installer (~350 MB): download 120s + installer 900s.
+            sign_in_setup_seconds=1020,
             models=(
                 "gemini-4-carbon-medium",
                 "gemini-4-neon-medium",

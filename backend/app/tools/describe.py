@@ -19,6 +19,9 @@ from collections.abc import Callable
 
 _MAX_TEXT = 80
 
+# What name_targets() (app/tools/gate.py) gives an id that matches no record.
+NOT_FOUND = "not found"
+
 
 def _clip(value: object, limit: int = _MAX_TEXT) -> str:
     text = value if isinstance(value, str) else json.dumps(value, default=str, ensure_ascii=False)
@@ -51,7 +54,7 @@ class _Call:
         if names:
             ids = value if isinstance(value, list) else [value]
             named = [
-                f"record {i} (no name found)" if name == "not found" else _article(name)
+                f"record {i} (no name found)" if name == NOT_FOUND else _article(name)
                 for name, i in zip(names, ids, strict=False)
             ]
             return _join(named)

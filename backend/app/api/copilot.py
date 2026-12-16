@@ -777,7 +777,7 @@ async def copilot_stream(
             # (and so never sees "done") still continues the same thread.
             yield {"data": json.dumps({"type": "conversation", "conversation_id": str(conversation_id)})}
             try:
-                if provider.runs_cli:
+                if getattr(provider, "runs_cli", False):
                     # A CLI runs its own tool loop and reaches IntelFeed's tools
                     # through the MCP server, acting as this user: writes are
                     # staged on this conversation for the user's click, and a

@@ -38,6 +38,7 @@ from app.tools import (
     TOOL_DEFINITIONS,
     execute_tool,
 )
+from app.tools.describe import NOT_FOUND
 
 logger = logging.getLogger(__name__)
 
@@ -315,7 +316,7 @@ async def name_targets(db: AsyncSession, args: dict) -> dict[str, list[str]]:
                 names.append(f"record {raw}")
                 continue
             looked_up += 1
-            name = "not found"
+            name = NOT_FOUND
             for etype in _LABELED_TYPES:
                 model_path, display_name, _ = _DELETABLE_ENTITIES[etype]
                 Model = _load_model(model_path)

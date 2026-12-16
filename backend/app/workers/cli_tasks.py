@@ -58,7 +58,7 @@ def _ids(call: dict, *keys: str) -> dict:
 def run_cli_complete(provider_type: str, config: dict, call: dict) -> dict:
     """One ``complete()``. Returns ``{"response": ...}`` or ``{"error", "kind"}`` and never raises,
     so the caller gets the provider's own error message."""
-    from app.ai.providers.claude_code_provider import QuotaExhaustedError
+    from app.ai.providers.cli_base import QuotaExhaustedError
 
     async def _run() -> dict:
         provider = _provider(provider_type, config)
