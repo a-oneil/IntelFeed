@@ -3,14 +3,14 @@ import type { AIProvider, AITask, AITaskAssignment, PromptGroupRoute } from "@/a
 /** What makes a prompt run. The Prompts tab groups by this, and each group can be pointed at one provider in Quick setup. */
 export type RunGroup = "article" | "scheduled" | "click" | "copilot" | "reports" | "extraction" | "custom";
 
-export const RUN_GROUPS: { key: RunGroup; label: string; sub: string }[] = [
-  { key: "article", label: "Every new article", sub: "Runs as articles arrive" },
-  { key: "scheduled", label: "Scheduled and maintenance", sub: "Background jobs and Engine reviews" },
-  { key: "click", label: "When someone clicks", sub: "Article actions, profiles, Ask" },
-  { key: "copilot", label: "Copilot", sub: "The chat dock" },
-  { key: "reports", label: "Reports and automations", sub: "When a report or rule runs" },
-  { key: "extraction", label: "Extraction by type", sub: "One prompt per entity type" },
-  { key: "custom", label: "Your prompts", sub: "Prompts made on this instance" },
+export const RUN_GROUPS: { key: RunGroup; label: string }[] = [
+  { key: "article", label: "Every new article" },
+  { key: "scheduled", label: "Scheduled and maintenance" },
+  { key: "click", label: "When someone clicks" },
+  { key: "copilot", label: "Copilot" },
+  { key: "reports", label: "Reports and automations" },
+  { key: "extraction", label: "Extraction by type" },
+  { key: "custom", label: "Your prompts" },
 ];
 
 const GROUP_OF: Record<string, RunGroup> = {

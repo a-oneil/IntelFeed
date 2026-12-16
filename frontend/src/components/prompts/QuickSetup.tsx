@@ -120,7 +120,7 @@ export default function QuickSetup({
       const left = ownModels + result.skipped.length;
       toast.success(
         `${changed} prompt${changed === 1 ? "" : "s"} updated` +
-          (left ? `, ${left} left on their own model or a provider they need` : ""),
+          (left ? `, ${left} not changed: they have their own model or need tools the provider lacks` : ""),
       );
       setOpen(false);
       onApplied?.();

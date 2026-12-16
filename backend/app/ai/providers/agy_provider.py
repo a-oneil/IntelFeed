@@ -37,7 +37,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import AsyncGenerator
-from typing import ClassVar
+from typing import ClassVar, NoReturn
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as JsonSchemaError
@@ -351,7 +351,7 @@ class AgyProvider(CliProvider):
         }
 
     @staticmethod
-    def _raise_for_error(message: str) -> None:
+    def _raise_for_error(message: str) -> NoReturn:
         lower = message.lower()
         if any(s in lower for s in _QUOTA_SENTINELS) or "quota" in lower or "resource_exhausted" in lower:
             raise QuotaExhaustedError(message[:500], reset_at=_parse_reset_hint(message))
@@ -375,7 +375,6 @@ class AgyProvider(CliProvider):
                 return payload
         err = (stderr.decode("utf-8", errors="replace").strip() or raw)[:500]
         AgyProvider._raise_for_error(err or "no output")
-        raise AssertionError("unreachable")
 
     def _resolve_timeout(self, override: float | None) -> float:
         if override is not None:

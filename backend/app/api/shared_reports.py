@@ -91,9 +91,8 @@ async def list_shared_report_ids(
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """IDs of the reports that have an active, unexpired public link, whoever made it: what the Reports
-    table's Shared column reads. A report re-marked AMBER or RED keeps its link but the link stops
-    resolving, so it is left out."""
+    """IDs of reports with an active, unexpired public link, from any user. A report marked AMBER
+    or RED is left out: its link exists but doesn't open."""
     rows = (
         await db.execute(
             select(SharedReport.report_id)

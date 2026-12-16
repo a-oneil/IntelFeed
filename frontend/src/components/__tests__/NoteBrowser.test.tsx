@@ -305,14 +305,14 @@ describe("NoteBrowser", () => {
     expect(mockCreateShare).toHaveBeenCalledWith({ kind: "note", id: "n1" }, expect.anything());
   });
 
-  it("shows a shared note as shared, with Copy link and Stop sharing in its Share menu", () => {
+  it("shows a shared note as shared, with Copy share link and Stop sharing in its Share menu", () => {
     shareState.link = { token: "tok", url: "/shared/note/tok", created_at: "2026-03-01T00:00:00Z", expires_at: null };
     renderAt("/workbench/notes?note=entity:en1");
     const note = screen.getByRole("region", { name: "Pivoted to edge devices in March" });
     // Shared shows on the bar's Share icon only, not as a label in the note.
     expect(within(note).queryByText("Shared", { selector: "span" })).not.toBeInTheDocument();
     fireEvent.click(within(note).getByRole("button", { name: "Shared" }));
-    expect(screen.getByRole("menuitem", { name: /Copy link/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Copy share link/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: /Stop sharing/ }));
     expect(mockRevokeShare).toHaveBeenCalledWith({ kind: "entity", id: "en1" }, expect.anything());
   });

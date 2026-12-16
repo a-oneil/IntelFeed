@@ -39,40 +39,12 @@
   color: var(--text-secondary);
 }
 
-.modelRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
 
-.modelLabel {
-  font-size: var(--fs-base);
-  font-weight: 600;
-}
 
-.modelRow [data-select] {
-  font-size: var(--fs-base);
-}
 
-.tokenInput {
-  padding: 4px 8px;
-  font-size: var(--fs-base);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  width: 7rem;
-}
 
 .modelHint {
   font-size: var(--fs-sm);
   color: var(--text-secondary);
 }
 
-.batchesNote {
-  margin-top: 4px;
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
-  font-style: italic;
-}

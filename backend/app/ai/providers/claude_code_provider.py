@@ -20,6 +20,7 @@ import logging
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -227,7 +228,6 @@ def _claude_auth_status() -> dict:
     CLAUDE_CODE_OAUTH_TOKEN variable. Runs with the environment every Claude
     Code call uses.
     """
-    import subprocess
 
     try:
         out = subprocess.run(

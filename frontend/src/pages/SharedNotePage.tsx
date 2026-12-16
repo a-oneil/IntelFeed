@@ -9,6 +9,7 @@ import { NoteBody } from "@/components/NoteBody";
 import { ToolbarDropdown, DropdownItem } from "@/components/ToolbarDropdown";
 import { Chip } from "@/components/primitives/Chip";
 import { useReadingPrefs } from "@/hooks/useReadingPrefs";
+import { publicApi } from "@/hooks/useShared";
 import { exportMarkdownNote } from "@/hooks/useExport";
 import { getEntityCssVar } from "@/utils/entityTheme";
 import { formatDateTime } from "@/utils/formatDate";
@@ -18,7 +19,6 @@ import sharedStyles from "./SharedEntryPage.module.css";
 import reportStyles from "./SharedReportPage.module.css";
 import styles from "./SharedNotePage.module.css";
 
-const publicApi = axios.create({ baseURL: "/api", timeout: 15000 });
 
 function useSharedNote(token: string | undefined) {
   return useQuery({

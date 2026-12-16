@@ -86,7 +86,7 @@ function CliSettingsForm({
       </ul>
       <div className={styles.formActions}>
         <button className={styles.saveBtn} onClick={save} disabled={updateProvider.isPending}>
-          {updateProvider.isPending ? "Saving..." : "Save"}
+          {updateProvider.isPending ? "Saving…" : "Save"}
         </button>
         <button className={styles.cancelBtn} onClick={onClose}>
           Cancel

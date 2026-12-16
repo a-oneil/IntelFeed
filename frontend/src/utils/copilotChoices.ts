@@ -1,7 +1,6 @@
 /**
  * The choices a copilot reply ends on, so the dock can offer them as buttons
- * instead of leaving the analyst to type one back. Ported from ai-room
- * (public/reply-choices.mjs). Only a clear shape counts: a question with a
+ * instead of leaving the analyst to type one back. Only a clear shape counts: a question with a
  * short list of options right after it, or right before it, at the very end
  * of the reply. The text decides, so it works the same for every provider.
  */

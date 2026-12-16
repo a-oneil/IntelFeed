@@ -126,7 +126,7 @@ export default function CliSignInModal({ open, onClose, onSuccess, cli }: Props)
       >
         <h3 className={styles.title}>{text.title}</h3>
 
-        {(flowState === "starting" || flowState === undefined) && (
+        {flowState === "starting" && (
           <p className={styles.note}>{text.starting}</p>
         )}
 
@@ -164,18 +164,18 @@ export default function CliSignInModal({ open, onClose, onSuccess, cli }: Props)
 
         {flowState === "exchanging" && <p className={styles.note}>Completing sign-in…</p>}
 
-        {failed && (
-          <>
-            <p className={styles.error}>{session?.message || "Sign-in failed."}</p>
+        {failed && <p className={styles.error}>{session?.message || "Sign-in failed."}</p>}
+
+        <div className={styles.actions}>
+          <button className={styles.cancelBtn} onClick={handleClose}>
+            Cancel
+          </button>
+          {failed && (
             <button className={styles.primaryBtn} onClick={retry}>
               Try again
             </button>
-          </>
-        )}
-
-        <button className={styles.cancelBtn} onClick={handleClose}>
-          Cancel
-        </button>
+          )}
+        </div>
       </div>
     </div>,
     document.body,

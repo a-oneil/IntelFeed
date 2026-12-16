@@ -56,7 +56,7 @@ import {
   type JobSchedule,
 } from "@/hooks/useJobSchedules";
 import { ScheduleEditor } from "./JobSchedules";
-import { Chip, Select } from "./primitives";
+import { Chip, Hint, Select } from "./primitives";
 import styles from "./PromptWorkspace.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 import SystemSettings from "@/components/SystemSettings";
@@ -1007,16 +1007,18 @@ function TaskDetail({
             </button>
           )}
           <span className={styles.onLabel}>{assignment?.is_enabled ? "On" : "Off"}</span>
-          <label className={styles.switch} title={assignment ? undefined : "Choose a model under Settings first"}>
-            <input
-              type="checkbox"
-              checked={!!assignment?.is_enabled}
-              disabled={!assignment}
-              aria-label={`Run ${task.display_name}`}
-              onChange={(e) => void setPromptOn(task, e.target.checked)?.catch(() => toast.error("Could not change it"))}
-            />
-            <span className={styles.slider} />
-          </label>
+          <Hint title={assignment ? `Run ${task.display_name}` : "Choose a model on the Settings tab first"}>
+            <label className={styles.switch}>
+              <input
+                type="checkbox"
+                checked={!!assignment?.is_enabled}
+                disabled={!assignment}
+                aria-label={`Run ${task.display_name}`}
+                onChange={(e) => void setPromptOn(task, e.target.checked)?.catch(() => toast.error("Could not turn the prompt on or off"))}
+              />
+              <span className={styles.slider} />
+            </label>
+          </Hint>
         </div>
         <p className={styles.runSentence}>{runSentence}</p>
         {task.description && <div className={styles.workDesc}>{task.description}</div>}
@@ -1813,7 +1815,7 @@ function RoutingPanel({
           <div className={styles.settingInfo}>
             <div className={styles.settingLabel}>When it runs</div>
             <div className={styles.settingHint}>
-              Its job, {jobSchedule.name}. The switch at the top turns the job on and off with the prompt.
+              Runs as the {jobSchedule.name} job. The switch at the top turns the job on and off with the prompt.
               {jobSchedule.is_customized && ` IntelFeed's default is ${jobSchedule.human_default_schedule.toLowerCase()}.`}
             </div>
             {editingSchedule && (
@@ -1851,8 +1853,8 @@ function RoutingPanel({
               title={assignment?.is_enabled ? undefined : "Turn the prompt on first"}
               onClick={() =>
                 runJobNow.mutate(jobSchedule.name, {
-                  onSuccess: () => toast.success("Started"),
-                  onError: () => toast.error("Could not start it"),
+                  onSuccess: () => toast.success("Job started"),
+                  onError: () => toast.error("Could not start the job"),
                 })
               }
             >

@@ -2,7 +2,7 @@
   /* Three columns: the label, the chips (which wrap), and the buttons pinned top right. Everything lines up on the first chip's line. */
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: var(--sp-2);
   /* The height a row of chips takes, so the messages below don't shift when the last chip is removed or the page is added back. */
   min-height: 33px;
   padding: 6px 12px;
@@ -48,7 +48,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--sp-2);
   flex: 1;
   min-width: 0;
   min-height: 21px;

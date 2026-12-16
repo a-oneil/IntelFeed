@@ -367,12 +367,6 @@
 }
 
 .empty,
-.loading {
-  padding: var(--sp-6);
-  text-align: center;
-  color: var(--text-muted);
-  font-size: var(--fs-md);
-}
 
 .hint {
   font-size: var(--fs-md);

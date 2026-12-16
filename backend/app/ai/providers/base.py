@@ -23,6 +23,8 @@ class AIProvider(ABC):
     # Whether this provider's runtime can execute tool calls (agent harness).
     # Must agree with app.ai.capabilities.TOOL_CAPABLE_PROVIDER_TYPES.
     supports_tools: ClassVar[bool] = False
+    # Whether calls run an agent CLI on the AI worker (Claude Code, agy), directly or relayed.
+    runs_cli: ClassVar[bool] = False
 
     def render_tools(self, defs: list[dict]) -> list[dict]:
         """Registry tool definitions in this provider's wire shape.

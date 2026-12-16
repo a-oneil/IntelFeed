@@ -129,11 +129,11 @@ export function TagPicker({ value, onChange, placeholder = "Add or create tag…
   const update = (index: number, spec: NewTagSpec) =>
     onChange(value.map((v, i) => (i === index ? normalizeTagSpec(spec) : v)));
 
-  // Only once the tag list has loaded can "doesn't exist yet" be trusted.
   const menuOpen = open && (suggestions.length > 0 || (!!q && !exactExists));
-  // Portaled: the automation rule editor's scrolling panel clipped the list.
+  // Portaled so the automation rule editor's scrolling panel doesn't clip the list.
   const menuStyle = useAnchoredPosition(menuOpen, controlRef, menuRef, { matchWidth: true });
 
+  // Only once the tag list has loaded can "doesn't exist yet" be trusted.
   const pending = presentation && isSuccess ? value.filter((v) => !existing(tagSpecName(v))) : [];
 
   return (

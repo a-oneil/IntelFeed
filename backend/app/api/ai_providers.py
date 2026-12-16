@@ -47,7 +47,7 @@ router = APIRouter()
 
 
 def _get_provider_instance(provider: AIProvider) -> AIProviderInterface:
-    # Shared engine factory — routes claude / claude_code / agy / ollama / openai_compatible by provider_type.
+    # The engine's provider factory (app.ai.engine.build_provider_instance).
     return build_provider_instance(provider)
 
 

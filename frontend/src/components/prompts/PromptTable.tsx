@@ -17,7 +17,7 @@ import { formatUsd } from "@/utils/format";
 import { formatRelative } from "@/utils/formatDate";
 
 import AssignmentSelect from "../AssignmentSelect";
-import { Hint } from "../primitives";
+import { Chip, Hint } from "../primitives";
 import { DataTable, type DataTableColumn } from "../table/DataTable";
 import { NumCell } from "../table/cells";
 import { JOB_OF, RUN_GROUPS, groupTarget, runGroup, targetKey, whenItRuns, type RunGroup } from "./promptGroups";
@@ -49,7 +49,6 @@ interface Row {
 const OUTPUT_LABEL = { text: "Text", json: "JSON", json_changed: "JSON (changed)" };
 const GROUP_RANK: Record<string, number> = Object.fromEntries(RUN_GROUPS.map((g, i) => [g.key, i]));
 
-/** Every prompt in one table: what makes it run, where it runs, how it has been doing. The switch turns a prompt (and its job) on or off; clicking a row opens the prompt. */
 /** Sizes the table to the space left below it in the settings page, so its last rows are never below the fold (the table scrolls inside; the page does not). Recomputed when the window resizes or anything above it changes height, such as Quick setup opening. */
 function useFillHeight(minHeight = 360) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -86,6 +85,7 @@ function useFillHeight(minHeight = 360) {
   return { ref, height, bleed };
 }
 
+/** Every prompt in one table: what makes it run, where it runs, how it has been doing. The switch turns a prompt (and its job) on or off; clicking a row opens the prompt. */
 export default function PromptTable({
   tasks,
   providers,
@@ -182,20 +182,18 @@ export default function PromptTable({
         ],
         choiceMatch: (r, v) => (v === "on" ? !!r.assignment?.is_enabled : !r.assignment?.is_enabled),
         render: (r) => (
-          <label
-            className={styles.switch}
-            title={r.assignment ? undefined : "Choose a model first"}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <input
-              type="checkbox"
-              checked={!!r.assignment?.is_enabled}
-              disabled={!r.assignment}
-              aria-label={`Run ${r.task.display_name}`}
-              onChange={(e) => void setOn(r.task, e.target.checked)?.catch(() => toast.error("Could not change it"))}
-            />
-            <span className={styles.slider} />
-          </label>
+          <Hint title={r.assignment ? `Run ${r.task.display_name}` : "Choose a model first"}>
+            <label className={styles.switch} onClick={(e) => e.stopPropagation()}>
+              <input
+                type="checkbox"
+                checked={!!r.assignment?.is_enabled}
+                disabled={!r.assignment}
+                aria-label={`Run ${r.task.display_name}`}
+                onChange={(e) => void setOn(r.task, e.target.checked)?.catch(() => toast.error("Could not turn the prompt on or off"))}
+              />
+              <span className={styles.slider} />
+            </label>
+          </Hint>
         ),
       },
       {
@@ -212,7 +210,11 @@ export default function PromptTable({
             title={r.task.description ?? r.task.display_name}
           >
             {r.task.display_name}
-            {!r.task.is_system && <span className={styles.customTag}>Custom</span>}
+            {!r.task.is_system && (
+              <Chip size="sm" className={styles.customTag}>
+                Custom
+              </Chip>
+            )}
           </span>
         ),
       },
@@ -281,11 +283,11 @@ export default function PromptTable({
         choiceMatch: (r, v) => (v === "failed" ? r.lastFailed : !r.lastRun),
         render: (r) =>
           !r.lastRun ? (
-            <span className={styles.muted}>·</span>
+            <span className={styles.muted}>—</span>
           ) : r.lastFailed ? (
             <Hint title="Last run failed" body={r.lastError ?? "No detail was recorded."}>
               <span className={styles.warn}>
-                <IconAlertTriangle size={13} stroke={1.75} aria-hidden /> {formatRelative(r.lastRun)}
+                <IconAlertTriangle size={12} stroke={2} aria-hidden /> {formatRelative(r.lastRun)}
               </span>
             </Hint>
           ) : (
@@ -322,7 +324,7 @@ export default function PromptTable({
           body: "What the last 30 days of runs cost at the provider's prices. A flat-rate sign-in shows what the tokens would cost at API prices.",
         },
         render: (r) =>
-          r.usage?.cost_30d ? <span className={styles.mono}>{formatUsd(r.usage.cost_30d)}</span> : <span className={styles.muted}>·</span>,
+          r.usage?.cost_30d ? <span className={styles.mono}>{formatUsd(r.usage.cost_30d)}</span> : <span className={styles.muted}>—</span>,
       },
       {
         key: "output",
@@ -348,12 +350,12 @@ export default function PromptTable({
         width: 150,
         textValue: (r) => r.shownIn,
         sortValue: (r) => r.shownIn,
-        render: (r) => <span className={styles.muted}>{r.shownIn || "·"}</span>,
+        render: (r) => <span className={styles.muted}>{r.shownIn || "—"}</span>,
       },
       {
         key: "version",
         hideable: true,
-        label: "Prompt",
+        label: "Version",
         defaultHidden: true,
         width: 110,
         sortValue: (r) => r.version,
@@ -374,7 +376,7 @@ export default function PromptTable({
         width: 140,
         textValue: (r) => r.tools,
         sortValue: (r) => r.tools,
-        render: (r) => <span className={styles.muted}>{r.tools || "·"}</span>,
+        render: (r) => <span className={styles.muted}>{r.tools || "—"}</span>,
       },
       {
         key: "usedBy",

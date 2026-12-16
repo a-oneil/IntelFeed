@@ -202,8 +202,8 @@ async def onboarding_status(
             .order_by(AIProvider.created_at)
         )
     ).all()
-    # The newest provider that is on: the one the admin added last. A CLI
-    # provider that AI_CLI_PROVIDERS turns off refuses every call, so it doesn't count.
+    # The most recently added active provider. A CLI provider turned off by
+    # AI_CLI_PROVIDERS refuses every call, so it is skipped.
     off = [t for t in CLI_PROVIDER_TYPES if is_disabled(t)]
     active = next((p_type for p_type, is_active in reversed(provider_rows) if is_active and p_type not in off), None)
     assigned = (

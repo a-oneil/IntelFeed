@@ -2390,7 +2390,6 @@ export interface SharedReportSection {
   items: Record<string, unknown>[];
 }
 
-/** What the public shared-report page gets — no author, no source ids. */
 /** A note as the public share page shows it (GET /shared/note/{token}): no author, no ids. */
 export interface SharedNote {
   title: string;
@@ -2408,6 +2407,7 @@ export interface SharedNote {
   shared_at: string;
 }
 
+/** What the public shared-report page gets: no author, no source ids. */
 export interface SharedReport {
   id: string;
   title: string;

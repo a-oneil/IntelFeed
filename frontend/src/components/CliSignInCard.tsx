@@ -132,7 +132,7 @@ export default function CliSignInCard({ embedded = false, cli }: { embedded?: bo
 
       {active && (
         <div className={styles.flow}>
-          {(flowState === "starting" || flowState === undefined) && (
+          {flowState === "starting" && (
             <p className={styles.flowNote}>{text.starting}</p>
           )}
 

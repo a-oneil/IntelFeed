@@ -597,7 +597,7 @@ function AIStep() {
           <code>{result.model}</code>
           {result.models.length > 1 && ` (${result.models.length} models available)`}. Change any of
           them under <b>Settings → AI Configuration</b>.
-          {!!result.providers_turned_off?.length && <> Turned off {result.providers_turned_off.join(" and ")}.</>}
+          {!!result.providers_turned_off?.length && <> IntelFeed turned off {result.providers_turned_off.join(" and ")}.</>}
           {result.tasks_skipped_agentic.length > 0 && (
             <>
               {" "}
@@ -851,9 +851,9 @@ function Intel() {
       <Chips items={["Sigma", "Splunk SPL", "Elastic QL", "KQL", "YARA", "Snort/Suricata"]} lit />
       <Lead>
         The rule library stores more than that. CrowdStrike QL, Nuclei and Panther rules are syntax-checked
-        when you add them, and YARA-L, AQL, Sumo Logic and SQL are saved as written, without a check. None
-        of those four are found in articles; you write them, or convert a rule into your{" "}
-        <b>query language</b> from the rule editor.
+        when you add them, and YARA-L, AQL, Sumo Logic and SQL are saved as written, without a check. IntelFeed
+        doesn't extract any of these from articles: you write them, or convert a rule into your{" "}
+        <b>query language</b> in the rule editor.
       </Lead>
       <Facts
         rows={[
@@ -880,14 +880,14 @@ function ReadingStep() {
   const toggles: { key: "mark_read_on_scroll" | "open_links_new_tab" | "show_entry_preview" | "compact_view"; label: string; hint: string }[] = [
     { key: "mark_read_on_scroll", label: "Mark read on scroll", hint: "Entries you scroll past are marked read." },
     { key: "open_links_new_tab", label: "Open links in a new tab", hint: "Article links leave the app in a new browser tab." },
-    { key: "show_entry_preview", label: "Show entry previews", hint: "A snippet under each title in the list." },
-    { key: "compact_view", label: "Compact list", hint: "Denser rows in the entry list." },
+    { key: "show_entry_preview", label: "Show entry previews", hint: "Shows a snippet under each title in the list." },
+    { key: "compact_view", label: "Compact list", hint: "Shows denser rows in the entry list." },
   ];
   return (
     <>
       <Title>Reading and queries</Title>
       <Lead>
-        Saved on your account, so they follow you between devices. Change any of them later under{" "}
+        These settings are saved on your account, so they follow you between devices. Change any of them later under{" "}
         <b>Settings → Reading</b>.
       </Lead>
 
@@ -900,7 +900,7 @@ function ReadingStep() {
               formats, the copilot and detection summaries.
             </span>
           </div>
-          <Select value={prefs.query_language} onChange={(v) => save({ query_language: v as ReadingPrefs["query_language"] })}>
+          <Select aria-label="Query language" value={prefs.query_language} onChange={(v) => save({ query_language: v as ReadingPrefs["query_language"] })}>
             {QUERY_LANGUAGES.map((d) => (
               <option key={d.value} value={d.value}>
                 {d.label}
@@ -912,9 +912,9 @@ function ReadingStep() {
         <div className={styles.prefRow}>
           <div className={styles.prefInfo}>
             <span className={styles.prefLabel}>Default view</span>
-            <span className={styles.prefHint}>What a feed opens on.</span>
+            <span className={styles.prefHint}>The view a feed opens on.</span>
           </div>
-          <Select value={prefs.default_view} onChange={(v) => save({ default_view: v as ReadingPrefs["default_view"] })}>
+          <Select aria-label="Default view" value={prefs.default_view} onChange={(v) => save({ default_view: v as ReadingPrefs["default_view"] })}>
             <option value="all">All entries</option>
             <option value="unread">Unread only</option>
           </Select>
@@ -923,9 +923,9 @@ function ReadingStep() {
         <div className={styles.prefRow}>
           <div className={styles.prefInfo}>
             <span className={styles.prefLabel}>Sort order</span>
-            <span className={styles.prefHint}>Order of the list on load.</span>
+            <span className={styles.prefHint}>The order the list loads in.</span>
           </div>
-          <Select value={prefs.default_sort} onChange={(v) => save({ default_sort: v as ReadingPrefs["default_sort"] })}>
+          <Select aria-label="Sort order" value={prefs.default_sort} onChange={(v) => save({ default_sort: v as ReadingPrefs["default_sort"] })}>
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
           </Select>
@@ -951,9 +951,9 @@ function ReadingStep() {
         <div className={styles.prefRow}>
           <div className={styles.prefInfo}>
             <span className={styles.prefLabel}>Dates</span>
-            <span className={styles.prefHint}>How timestamps are shown.</span>
+            <span className={styles.prefHint}>How dates and times are shown.</span>
           </div>
-          <Select value={prefs.date_format} onChange={(v) => save({ date_format: v as ReadingPrefs["date_format"] })}>
+          <Select aria-label="Date format" value={prefs.date_format} onChange={(v) => save({ date_format: v as ReadingPrefs["date_format"] })}>
             <option value="relative">Relative (2 hours ago)</option>
             <option value="absolute">Absolute (Mar 11, 2026)</option>
             <option value="both">Both</option>

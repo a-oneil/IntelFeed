@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconArrowDown, IconArrowRight, IconPlayerStopFilled, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowDown, IconArrowRight, IconPlayerStopFilled, IconPlus, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { openLinkedEntryAt } from "@/utils/openEntry";
@@ -46,9 +46,7 @@ import type { AIConversation, AIConversationSummary } from "@/api/types";
 import { fallbackFixLabel, fallbackMessage } from "@/utils/aiProvenance";
 import { formatUsd } from "@/utils/format";
 import styles from "./CopilotDockPanel.module.css";
-import { Chip, RailToggle } from "@/components/primitives";
-
-import { Hint } from "@/components/primitives";
+import { Chip, Hint, RailToggle } from "@/components/primitives";
 /** An assistant turn: its streamed text, the tool calls it made, and how it ended. */
 interface CopilotMessage extends AskAgentMessage {
   traces?: ToolTrace[];
@@ -225,7 +223,7 @@ export function CopilotDockPanel() {
     cli: copilotCli ?? "",
   });
   const needsReauth = isAdmin && usesCli && authStatus?.state === "known" && authStatus.valid === false;
-  const [reauthOpen, setReauthOpen] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
 
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
 
@@ -890,7 +888,6 @@ export function CopilotDockPanel() {
               <Hint title="Close"><button
                 className={styles.iconBtn}
                 onClick={closeCopilot}
-
                 aria-label="Close copilot"
               >
                 <IconX size={14} stroke={1.75} aria-hidden />
@@ -899,9 +896,9 @@ export function CopilotDockPanel() {
           </div>
 
           {copilotConfig?.refused && (
-            <div className={styles.reauthBanner}>
-              <span className={styles.reauthText}>{copilotConfig.refused.message}</span>
-              <Link className={styles.reauthBtn} to="/settings?section=myai">
+            <div className={styles.banner}>
+              <span className={styles.bannerText}>{copilotConfig.refused.message}</span>
+              <Link className={styles.bannerBtn} to="/settings?section=myai">
                 {fallbackFixLabel(copilotConfig.refused.reason)}
               </Link>
             </div>
@@ -911,21 +908,21 @@ export function CopilotDockPanel() {
           )}
 
           {needsReauth && (
-            <div className={styles.reauthBanner}>
-              <span className={styles.reauthText}>
+            <div className={styles.banner}>
+              <span className={styles.bannerText}>
                 <IconAlertTriangle size={14} stroke={1.75} aria-hidden /> The copilot's provider,{" "}
                 {copilotConfig?.provider_name}, isn't signed in. Replies will fail until you sign in.
               </span>
-              <button className={styles.reauthBtn} onClick={() => setReauthOpen(true)}>
+              <button className={styles.bannerBtn} onClick={() => setSignInOpen(true)}>
                 Sign in
               </button>
             </div>
           )}
 
-          {copilotCli && reauthOpen && (
+          {copilotCli && signInOpen && (
             <CliSignInModal
-              open={reauthOpen}
-              onClose={() => setReauthOpen(false)}
+              open={signInOpen}
+              onClose={() => setSignInOpen(false)}
               onSuccess={() => refetchAuthStatus()}
               cli={copilotCli}
             />
@@ -953,7 +950,7 @@ export function CopilotDockPanel() {
                       onClick={(e) => handleDelete(c.id, e)}
                       aria-label="Delete conversation"
                     >
-                      <IconX size={14} stroke={1.75} aria-hidden />
+                      <IconTrash size={14} stroke={1.75} aria-hidden />
                     </button></Hint>
                   </div>
                 ))
@@ -1035,7 +1032,7 @@ export function CopilotDockPanel() {
                     <CopilotReplyError
                       message={msg.error}
                       onRetry={canRetry ? () => submitQuestion(question.content, undefined, question.mentions ?? []) : undefined}
-                      onSignIn={isAdmin && usesCli && isSignInError(msg.error) ? () => setReauthOpen(true) : undefined}
+                      onSignIn={isAdmin && usesCli && isSignInError(msg.error) ? () => setSignInOpen(true) : undefined}
                     />
                   )}
                   {msg.role === "assistant" && isLast && !streaming && !msg.error && !msg.stopped && !hasUnresolvedConfirm && (

@@ -23,7 +23,7 @@ function ReachCell({ feed }: { feed: FeedHealthFeed }) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
-  // Portaled: the feed table's scrolling rows cut the subscribers panel off.
+  // Portaled so the feed table's scrolling rows don't clip the subscribers panel.
   const popStyle = useAnchoredPosition(open && !!feed.reach, anchorRef, popRef);
   useDismiss(open, [anchorRef, popRef], () => setOpen(false));
   if (!feed.reach) return <span className={styles.reachCol} />;

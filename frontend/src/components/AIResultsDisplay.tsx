@@ -285,7 +285,7 @@ export function ResultContent({
   taskName: string;
   result: Record<string, unknown>;
 }) {
-  // Any result that carries an error shows it as a sentence, whatever its status: some paths store just {"_error": …}, which otherwise fell through to the raw JSON view.
+  // Any result that carries an error shows it as a sentence, whatever its status. Some paths store only {"_error": …}.
   if (result._extraction_status === "provider_error" || (typeof result._error === "string" && result._error)) {
     return <div className={styles.resultError}>{plainError(String(result._error || "Provider error"))}</div>;
   }

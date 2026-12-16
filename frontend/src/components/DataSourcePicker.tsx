@@ -20,7 +20,7 @@ export default function DataSourcePicker({
   const [search, setSearch] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  // Portaled: the rule bench's scrolling side rail clipped the list.
+  // Portaled so the rule bench's scrolling side rail doesn't clip the list.
   const dropdownStyle = useAnchoredPosition(open, ref, dropdownRef, { matchWidth: true });
 
   useEffect(() => {

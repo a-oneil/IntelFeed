@@ -162,7 +162,7 @@ export function EntryPipelineStatus({
   const wrapRef = useRef<HTMLSpanElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const { data } = useEntryRuns(entryId, open);
-  // Portaled: the reader's scroller hides horizontal overflow and clipped the popover.
+  // Portaled so the reader's scroller (overflow-x hidden) doesn't clip the popover.
   const popStyle = useAnchoredPosition(open, wrapRef, popRef, { gap: 6 });
 
   useEffect(() => {

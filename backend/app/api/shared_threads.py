@@ -105,8 +105,7 @@ async def list_shared_thread_ids(
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """IDs of the stories that have an active, unexpired public link, whoever made it: what the
-    article table's State column marks as shared on a story row."""
+    """IDs of stories with an active, unexpired public link, from any user."""
     rows = (
         await db.execute(
             select(SharedThread.thread_id)

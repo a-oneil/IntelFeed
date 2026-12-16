@@ -20,7 +20,7 @@ export default function WidgetSettingsPopover({ fields, config, onSave, onClose,
     return initial;
   });
   const ref = useRef<HTMLDivElement>(null);
-  // Portaled: the widget card (overflow hidden, inside a transformed grid item) cut it off on short widgets.
+  // Portaled so the widget card (overflow hidden, inside a transformed grid item) doesn't clip it.
   const floatStyle = useAnchoredPosition(true, anchorRef, ref, { align: "end", gap: 0, inset: 4 });
 
   useEffect(() => {

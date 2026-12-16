@@ -62,11 +62,9 @@ celery_app.conf.update(
     worker_hijack_root_logger=False,
     task_default_queue="celery",
     task_routes={
-        # The "ai" queue (formerly "claude_code") is served by the dedicated
-        # celery-worker-ai service with --concurrency=1: AI calls run one at a
-        # time regardless of provider (paces a single Ollama GPU; for the
-        # claude_code CLI provider it also avoids OAuth-session corruption —
-        # that worker is the only one mounting the CLI credentials volume).
+        # The "ai" queue is served only by celery-worker-ai at --concurrency=1:
+        # AI calls run one at a time whatever the provider. That paces a single
+        # Ollama GPU, and it is the only worker that holds the CLI sign-ins.
         # One-pass entry analysis is the heaviest generative task in the app
         # (150-300s per entry on Ollama). Left on the default queue it fills
         # both of that worker's slots and starves poll_due_feeds, which stops

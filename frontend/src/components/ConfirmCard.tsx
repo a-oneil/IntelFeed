@@ -60,7 +60,7 @@ export function ConfirmCard({
       <div className={styles.head}>
         <span className={styles.badge}><IconBolt size={12} stroke={2} aria-hidden /> Proposed change</span>
       </div>
-      {/* The sentence names records from their ids on the server, so a swapped id reads as the wrong name. The exact call stays one click away. */}
+      {/* The server writes this sentence from the ids, so a wrong id shows as a wrong name. The raw tool call is under Exact call. */}
       <p className={styles.description}>{request.description || actionLabel(request.tool_name)}</p>
 
       <details className={styles.exact}>

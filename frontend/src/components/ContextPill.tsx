@@ -120,9 +120,9 @@ export function ContextPill({ context, labels, onRemove, onDismiss, onAddPage }:
             </button>
           </Hint>
         )}
-        {/* A text button, not another ✕: under the panel's close button a third ✕ read as "close". */}
+        {/* A text button, not a ✕: the panel's ✕ already means close. */}
         {items.length > 0 && (
-          <Hint title="Ignore context" body="The copilot stops using the page you're on for the rest of this conversation.">
+          <Hint title="Ignore context" body="The copilot stops using these items for the rest of this conversation.">
             <button type="button" className={styles.action} onClick={onDismiss}>
               Ignore
             </button>

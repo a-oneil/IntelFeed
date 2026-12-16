@@ -9,7 +9,7 @@ export interface AnchoredOptions {
   matchWidth?: boolean;
   /** Prefer opening above the anchor (inputs at the bottom of a panel, the copilot composer). Still flips when there is more room the other way. */
   preferUp?: boolean;
-  /** Pull the aligned edges in by this many px on each side, for overlays that sat inset from their anchor (the slash menu was 12px inside the composer). Applies to `matchWidth` too. */
+  /** Pull the aligned edges in by this many px on each side, for an overlay that sits inset from its anchor. Applies to `matchWidth` too. */
   inset?: number;
 }
 
@@ -24,7 +24,7 @@ const HIDDEN: CSSProperties = { position: "fixed", top: 0, left: 0, visibility: 
  *
  * Placement: measures the overlay itself (not the anchor), opens below unless there is more room above (or above when `preferUp`, unless there is more room below), aligns to the anchor's start or end edge and flips that when it would cross the window edge, clamps 8px inside the window, and caps the height to the space it has so a long list scrolls. It follows the anchor on scroll (any scroller) and resize, and re-measures when the overlay's own content changes size.
  *
- * The returned style sets every side and resets `transform`/`margin`, so the overlay's CSS module can keep its old absolute-position rules without them fighting the fixed placement. Outside-click handlers must treat clicks inside `floatRef` as inside: the overlay is no longer a DOM child of the component.
+ * The returned style sets every side and resets `transform`/`margin`, so absolute-position rules in the CSS module don't fight it. Outside-click handlers must treat clicks inside `floatRef` as inside, because the overlay is portaled (see `useDismiss`).
  */
 export function useAnchoredPosition(
   open: boolean,

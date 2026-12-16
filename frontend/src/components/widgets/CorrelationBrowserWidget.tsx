@@ -46,7 +46,7 @@ export default function CorrelationBrowserWidget({ config }: Props) {
   const [showEventTypePicker, setShowEventTypePicker] = useState(false);
   const eventTypePickerRef = useRef<HTMLDivElement>(null);
   const eventTypeMenuRef = useRef<HTMLDivElement>(null);
-  // Portaled: the dashboard widget card (overflow hidden) cut the menu off.
+  // Portaled so the dashboard widget card (overflow hidden) doesn't clip the menu.
   const eventTypeMenuStyle = useAnchoredPosition(
     showAdvancedFilters && showEventTypePicker,
     eventTypePickerRef,

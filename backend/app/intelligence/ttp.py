@@ -20,8 +20,8 @@ TTP_PATTERN = re.compile(r"\bT\d{4}(?:\.(?!000\b)\d{3})?\b")
 
 
 def _telemetry_value(raw: object) -> str | None:
-    """The stored telemetry for one extracted TTP: None when the model said "none" (the schema's
-    "unclear" value) or left it empty, as older replies and schema overrides still do."""
+    """The telemetry to store for one extracted TTP: None when the model left it empty or
+    answered "none" (the schema's "unclear" value)."""
     value = str(raw or "").strip()
     return None if value.lower() in ("", "none") else value
 

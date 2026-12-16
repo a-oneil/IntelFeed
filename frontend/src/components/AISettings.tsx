@@ -329,7 +329,7 @@ function OllamaConfigEditor({ provider, onClose }: { provider: AIProvider; onClo
       </details>
       <div className={styles.formActions}>
         <button className={styles.saveBtn} onClick={handleSave} disabled={updateProvider.isPending}>
-          {updateProvider.isPending ? "Saving..." : "Save"}
+          {updateProvider.isPending ? "Saving…" : "Save"}
         </button>
         <button className={styles.cancelBtn} onClick={onClose}>
           Cancel
@@ -557,7 +557,7 @@ function OpenAICompatConfigEditor({ provider, onClose }: { provider: AIProvider;
       </p>
       <div className={styles.formActions}>
         <button className={styles.saveBtn} onClick={handleSave} disabled={updateProvider.isPending}>
-          {updateProvider.isPending ? "Saving..." : "Save"}
+          {updateProvider.isPending ? "Saving…" : "Save"}
         </button>
         <button className={styles.cancelBtn} onClick={onClose}>
           Cancel
@@ -662,7 +662,7 @@ function ProvidersSection() {
           </Select>
           {newCli && (
             <p className={styles.hint}>
-              {newCli.description} No key needed. After saving, sign in from the panel that opens.
+              {newCli.description} It needs no API key. After you save, sign in from the panel that opens.
             </p>
           )}
           {!isCli && (
@@ -735,7 +735,7 @@ function ProvidersSection() {
               <Chip className={styles.providerType}>{p.provider_type}</Chip>
               {p.cli_disabled && (
                 <Chip pill tone="toned" tint="var(--warning)">
-                  Off: not in AI_CLI_PROVIDERS
+                  Turned off by AI_CLI_PROVIDERS
                 </Chip>
               )}
               {p.base_url && (

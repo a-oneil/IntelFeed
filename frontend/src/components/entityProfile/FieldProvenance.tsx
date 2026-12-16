@@ -91,7 +91,7 @@ export function FieldProvenance({
   const wrapRef = useRef<HTMLSpanElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const claimCount = bucket?.claims?.length ?? 0;
-  // Portaled: profile cards clip overflow and cut the popover off. The hook flips it to right-aligned when it would leave the window (markers often sit near the right edge).
+  // Portaled so profile cards (overflow hidden) don't clip the popover. The hook flips it to right-aligned when it would leave the window (markers often sit near the right edge).
   const anchored = useAnchoredPosition(open && (claimCount > 0 || !!unsourced), wrapRef, popRef, { gap: 6 });
   const popStyle = { ...anchored, maxHeight: Math.min(420, (anchored.maxHeight as number | undefined) ?? 420) };
 

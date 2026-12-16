@@ -128,8 +128,7 @@ async def list_shared_entry_ids(
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """IDs of the articles that have an active, unexpired public link, whoever made it: what the
-    article table's State column marks as shared."""
+    """IDs of articles with an active, unexpired public link, from any user."""
     rows = (
         await db.execute(
             select(SharedEntry.entry_id)

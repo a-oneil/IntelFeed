@@ -21,7 +21,7 @@ export function VendorPicker({
   const [search, setSearch] = useState("");
   const containerRef = useRef<HTMLSpanElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  // Portaled: the entity edit modal body and profile cards clip overflow and cut the dropdown off.
+  // Portaled so the entity edit modal body and profile cards don't clip the dropdown.
   const dropdownStyle = useAnchoredPosition(open, containerRef, dropdownRef);
   const { data, isLoading } = useVendors(open ? { search: search || undefined, limit: 20 } : undefined);
 

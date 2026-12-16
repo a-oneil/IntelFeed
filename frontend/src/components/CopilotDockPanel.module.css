@@ -39,7 +39,7 @@
   flex-shrink: 0;
 }
 
-.reauthBanner {
+.banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -50,13 +50,13 @@
   border-bottom: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
 }
 
-.reauthText {
+.bannerText {
   font-size: var(--fs-sm);
   line-height: 1.4;
   color: var(--text-primary);
 }
 
-.reauthBtn {
+.bannerBtn {
   flex-shrink: 0;
   padding: var(--sp-2) 10px;
   font-size: var(--fs-sm);
@@ -69,7 +69,7 @@
   white-space: nowrap;
 }
 
-.reauthBtn:hover {
+.bannerBtn:hover {
   opacity: 0.9;
 }
 

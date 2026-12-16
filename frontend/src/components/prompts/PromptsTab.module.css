@@ -284,7 +284,7 @@
 
 /* ─── Table ───────────────────────────────────────────── */
 
-/* The shared DataTable is virtualised and fills its container, so the container gets a height: the window below the settings header, never under 460px. */
+/* The shared DataTable is virtualised and fills its container, so the container gets a height: the window below the settings header, never under 360px. */
 /* Edge to edge: it bleeds into the settings page's side padding (set inline from the measured padding), so the table's own sides lose their border and rounding. */
 .tableArea {
   display: flex;
@@ -315,12 +315,7 @@
 }
 
 .customTag {
-  margin-left: 0.45rem;
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--accent);
+  margin-left: var(--sp-3);
 }
 
 /* ─── A prompt's page ─────────────────────────────────── */

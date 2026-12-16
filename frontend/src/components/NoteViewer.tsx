@@ -231,7 +231,7 @@ export function NoteViewer({
                   >
                     <DropdownItem
                       icon={menuIcon(IconCopy)}
-                      label="Copy link"
+                      label="Copy share link"
                       onClick={() => void copyLink(shareUrlOf(shareLink))}
                     />
                     <DropdownItem
@@ -260,7 +260,7 @@ export function NoteViewer({
                   <div className={reader.topBarDivider} />
                   <ToolbarDropdown
                     label="More actions"
-                    hint={{ title: "More", body: "Export or delete the note." }}
+                    hint={{ title: "More actions", body: "Export or delete the note." }}
                     triggerClassName={reader.iconBtn}
                     hideChevron
                     trigger={<IconDots size={17} stroke={1.75} aria-hidden />}

@@ -111,7 +111,7 @@ function ProfileForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
   const pickerOpen = countrySearch.length >= 2 && (countryOptions?.length ?? 0) > 0;
   const pickerInputRef = useRef<HTMLInputElement>(null);
   const pickerMenuRef = useRef<HTMLSpanElement>(null);
-  // Portaled: the report builder form's container cut the country list off.
+  // Portaled so the report builder form's container doesn't clip the country list.
   const pickerStyle = useAnchoredPosition(pickerOpen, pickerInputRef, pickerMenuRef, { matchWidth: true });
 
   const submit = async () => {

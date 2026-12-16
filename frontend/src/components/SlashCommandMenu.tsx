@@ -27,7 +27,7 @@ export function SlashCommandMenu({
 }: SlashCommandMenuProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  // Portaled: the copilot dock panel clipped the menu above the composer.
+  // Portaled so the copilot dock doesn't clip the menu above the composer.
   const menuStyle = useAnchoredPosition(commands.length > 0, anchorRef, menuRef, {
     preferUp: true,
     matchWidth: true,

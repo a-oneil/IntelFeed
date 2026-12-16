@@ -2969,7 +2969,7 @@ function ReportsSection() {
   const total = infiniteData?.pages[0]?.total ?? 0;
   const [tableControlsSlot, setTableControlsSlot] = useState<HTMLSpanElement | null>(null);
 
-  // Shared: the report has a public link that opens. Filtered on the loaded rows; the server sorts the rest.
+  // Shared: the report has a public link that opens. The Shared filter checks only the rows loaded so far.
   const { data: sharedReportIds } = useSharedReportIds();
   const reportColumns = useMemo<ColumnDef<IntelReport>[]>(() => {
     const shared = new Set(sharedReportIds ?? []);

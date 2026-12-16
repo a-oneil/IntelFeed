@@ -11,6 +11,7 @@ import {
   workSummary,
   type ToolTrace,
   type WorkItem,
+  isUpkeep,
 } from "@/utils/copilotWork";
 import styles from "./CopilotReply.module.css";
 
@@ -31,7 +32,7 @@ interface CopilotReplyProps {
 }
 
 /**
- * One copilot reply, drawn the way ai-room draws one: while it runs, a single
+ * One copilot reply. While it runs, a single
  * line says what it is doing now ("Searching entries · APT29", with a clock),
  * and its steps stay out of the way unless asked for. When it ends, the steps
  * and the text written between them fold under one line ("Worked 14s ·
@@ -40,7 +41,7 @@ interface CopilotReplyProps {
 export function CopilotReply({ content, traces, live, startedAt, ms, stopped, proposed = 0, renderMarkdown, onStop }: CopilotReplyProps) {
   const [showSteps, setShowSteps] = useState(false);
   const { items, answer } = splitReply(content, traces, live);
-  const steps = traces.filter((t) => t.name !== "find_tools").length;
+  const steps = traces.filter((t) => !isUpkeep(t)).length;
 
   if (live) {
     // Text written so far stays readable; the steps appear only on request.

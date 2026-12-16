@@ -5,7 +5,7 @@ import type { TTP, CVE, ThreatActor, MalwareFamily, EntryCountry, Mitigation, Of
 /** Unauthenticated client for the public share pages: no token, no refresh, no global error toasts. */
 export const publicApi = axios.create({ baseURL: "/api", timeout: 15000 });
 
-export interface SharedNote {
+export interface SharedEntryNote {
   id: string;
   title: string;
   content_markdown: string;
@@ -65,7 +65,7 @@ export interface SharedEntryData {
     category: string | null; variables: string[]; is_system: boolean;
     created_at: string | null;
   }>;
-  notes: SharedNote[];
+  notes: SharedEntryNote[];
   shared_at: string;
 }
 

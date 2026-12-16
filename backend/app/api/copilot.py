@@ -452,10 +452,7 @@ async def copilot_config(
 ):
     """Report which provider the copilot task is assigned to.
 
-    The dock uses this to decide whether the Claude-Code sign-in health check /
-    re-auth banner is relevant: the OAuth banner only applies when copilot runs
-    on the ``claude_code`` CLI. On Ollama (or any other provider) there is no
-    OAuth session, so the banner must not show.
+    The dock uses ``runs_cli`` to decide whether to show a CLI provider's sign-in banner.
     """
     from app.ai.caller import Caller
     from app.ai.engine import UserKeyRequired, provider_runs_tools, resolve_assignment
@@ -780,7 +777,7 @@ async def copilot_stream(
             # (and so never sees "done") still continues the same thread.
             yield {"data": json.dumps({"type": "conversation", "conversation_id": str(conversation_id)})}
             try:
-                if getattr(provider, "runs_cli", False):
+                if provider.runs_cli:
                     # A CLI runs its own tool loop and reaches IntelFeed's tools
                     # through the MCP server, acting as this user: writes are
                     # staged on this conversation for the user's click, and a
@@ -798,7 +795,7 @@ async def copilot_stream(
                     )
                 elif getattr(provider, "supports_tools", False) and hasattr(provider, "stream_agent"):
                     # An API provider (Anthropic API, OpenAI-compatible, Ollama):
-                    # IntelFeed runs the tool loop itself. The executor is the tool gate, bound to
+                    # IntelFeed runs the tool loop, and the executor is the tool gate, bound to
                     # this user, this conversation and exactly the tools
                     # offered: reads run, writes are staged for the user's
                     # click, and a tool the model names without being offered
@@ -903,9 +900,9 @@ async def copilot_stream(
                 await _ledger(errored)
             ledgered = True
 
-            # Writes the model asked for through tools, staged by the gate (in
-            # this process, or by /api/tools/execute for the CLI's propose
-            # token), that no tool result has carried out yet.
+            # Writes the gate staged since the last tool result (in this process,
+            # or through /api/tools/execute for a CLI run). _staged_cards drains
+            # them, so a card is sent once.
             async for card in _staged_cards():
                 yield card
 

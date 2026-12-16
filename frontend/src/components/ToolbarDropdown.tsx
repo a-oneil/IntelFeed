@@ -38,7 +38,7 @@ export function ToolbarDropdown({ label, icon, children, triggerClassName, title
       const rect = triggerRef.current.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      // Right-aligned below the trigger by default. Measure the panel so it never leaves the window: a wide one near the left edge left-aligns instead, a tall one near the bottom opens upward when there is more room there, and whichever way it opens it scrolls inside the space it has. The CSS sets top/right for the in-flow fallback, so the sides not used here are reset to auto, or the panel would be pinned on both sides and stretch.
+      // Measure the panel: right-align below the trigger, left-align if that leaves the window, open upward when there's more room above. Reset unused sides to auto so the CSS fallback doesn't stretch it.
       const width = panelRef.current?.offsetWidth ?? 0;
       const height = panelRef.current?.scrollHeight ?? 0;
       const alignLeft = rect.right - width < 8;

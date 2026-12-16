@@ -318,7 +318,7 @@
 
 /* --------------------------------------------------------------- input --- */
 .orRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
-.orRowSpaced { margin-top: 16px; }
+.orRowSpaced { margin-top: var(--sp-5); }
 .fileInput { display: none; }
 .urlInput {
   flex: 1 1 200px;
@@ -351,8 +351,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 10px 0;
+  gap: var(--sp-5);
+  padding: var(--sp-3) 0;
   border-bottom: 1px solid var(--border);
 }
 .prefRow:last-child { border-bottom: 0; }
@@ -362,7 +362,7 @@
 .prefToggle { cursor: pointer; }
 .prefToggle input { width: 16px; height: 16px; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; }
 @media (max-width: 767px) {
-  .prefRow:not(.prefToggle) { flex-direction: column; align-items: stretch; gap: 8px; }
+  .prefRow:not(.prefToggle) { flex-direction: column; align-items: stretch; gap: var(--sp-3); }
 }
 
 .themeGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }

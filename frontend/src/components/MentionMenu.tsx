@@ -31,7 +31,7 @@ export function MentionMenu({ options, activeIndex, onSelect, onHover, status, a
   const listRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const open = options.length > 0 || !!status;
-  // Portaled: the copilot dock would clip a menu drawn inside it.
+  // Portaled so the copilot dock doesn't clip the menu.
   const menuStyle = useAnchoredPosition(open, anchorRef, menuRef, { preferUp: true, matchWidth: true, gap: 6, inset: 12 });
 
   useEffect(() => {

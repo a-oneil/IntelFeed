@@ -439,7 +439,7 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
   const words = useMemo(() => wordCount(summaryText), [summaryText]);
   const [countriesOpen, setCountriesOpen] = useState(false);
 
-  // Hover popover state — driven by the entity anchors the remark plugin emits. Opening on a 300ms hover-in delay (matching the reader) and closing on outside-click / Escape, or for a hover-opened card when the pointer moves away (all handled inside EntityPopover), means we never touch react-markdown's DOM, so React reconciliation stays intact.
+  // Hover popover state, driven by the entity anchors the remark plugin emits. EntityPopover handles the 300ms hover delay and closing, so react-markdown's DOM is never touched.
   const [popover, setPopover] = useState<{
     entity: HighlightEntity;
     x: number;

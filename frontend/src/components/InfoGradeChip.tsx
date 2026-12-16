@@ -56,7 +56,7 @@ export function InfoGradeChip({ entryId, reliability, rating, ratingBy, aiRating
   const wrapRef = useRef<HTMLSpanElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const setRating = useSetInfoRating();
-  // Portaled: the reader's scroller hides horizontal overflow and clipped the popover.
+  // Portaled so the reader's scroller (overflow-x hidden) doesn't clip the popover.
   const popStyle = useAnchoredPosition(open && !!reliability, wrapRef, popRef, { gap: 6 });
 
   useEffect(() => {
