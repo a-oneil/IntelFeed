@@ -14,7 +14,7 @@ is deleted with it.
 
 import html
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import HTMLResponse
@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.share_links import link_for, link_is_live
+from app.api.share_links import link_for, link_is_live, resolve_token
 from app.api.shared import (
     _OG_DESCRIPTION_LIMIT,
     SharedEntryResponse,
@@ -189,13 +189,7 @@ async def get_thread_share_link(
 
 
 async def _resolve_share(token: str, db: AsyncSession) -> SharedThread:
-    share = (
-        await db.execute(select(SharedThread).where(SharedThread.token == token, SharedThread.is_active.is_(True)))
-    ).scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedThread, token)
     return share
 
 

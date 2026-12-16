@@ -11,7 +11,7 @@ telemetry source).
 import html
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Request
@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import entity_types
 from app.api.entity_notes import _ENTITY_NAME_MAP
 from app.api.intelligence import scan_text_matches
-from app.api.share_links import link_for, link_is_live
+from app.api.share_links import link_for, link_is_live, resolve_token
 from app.api.shared import _OG_DESCRIPTION_LIMIT, ShareLinkResponse, _truncate
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
@@ -227,13 +227,7 @@ async def revoke_note_share_link(
 
 
 async def _resolve_share(token: str, db: AsyncSession) -> SharedNote:
-    share = (
-        await db.execute(select(SharedNote).where(SharedNote.token == token, SharedNote.is_active.is_(True)))
-    ).scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedNote, token)
     return share
 
 

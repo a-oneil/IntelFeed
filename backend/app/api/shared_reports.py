@@ -7,7 +7,7 @@ for a report, and anyone holding the token reads the rendered report at
 
 import html
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import HTMLResponse, Response
@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.intelligence import scan_text_matches
-from app.api.share_links import link_for, link_is_live
+from app.api.share_links import link_for, link_is_live, resolve_token
 from app.api.shared import _OG_DESCRIPTION_LIMIT, ShareLinkResponse, _truncate
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
@@ -187,13 +187,7 @@ async def get_report_share_link(
 
 
 async def _resolve_share(token: str, db: AsyncSession) -> tuple[SharedReport, IntelReport]:
-    share = (
-        await db.execute(select(SharedReport).where(SharedReport.token == token, SharedReport.is_active.is_(True)))
-    ).scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedReport, token)
     report = await db.get(IntelReport, share.report_id)
     if not report:
         raise AppError(code="not_found", message="Report not found", status_code=404)

@@ -2,7 +2,10 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement
+from sqlalchemy import ColumnElement, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import AppError
 
 
 def link_is_live(model) -> ColumnElement[bool]:
@@ -20,3 +23,15 @@ def link_for(model, user) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
     if user.role != "admin":
         where = where & (model.created_by == user.id)
     return where, (model.created_by == user.id).desc()
+
+
+async def resolve_token(db: AsyncSession, model, token: str):
+    """The active link for a public token: 404 when there is none, 410 when it has expired."""
+    share = (
+        await db.execute(select(model).where(model.token == token, model.is_active.is_(True)))
+    ).scalar_one_or_none()
+    if not share:
+        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
+    if share.expires_at and share.expires_at < datetime.now(UTC):
+        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    return share

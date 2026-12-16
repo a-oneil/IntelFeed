@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import false, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.share_links import link_for, link_is_live
+from app.api.share_links import link_for, link_is_live, resolve_token
 from app.core.exceptions import AppError
 from app.core.security import get_current_user
 from app.database import get_db
@@ -254,15 +254,7 @@ async def get_shared_entry(
     """Public, unauthenticated view of a shared entry: the article plus its linked
     intelligence (TTPs, CVEs, actors, malware, notes, media, etc.).
     Returns 410 if the share link has expired."""
-    # Look up share link
-    result = await db.execute(select(SharedEntry).where(SharedEntry.token == token, SharedEntry.is_active.is_(True)))
-    share = result.scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-
-    # Check expiry
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedEntry, token)
 
     # Fetch entry
     entry_result = await db.execute(select(Entry).where(Entry.id == share.entry_id))
@@ -739,12 +731,7 @@ async def build_shared_entry_response(
 
 async def _resolve_active_share_entry(token: str, db: AsyncSession) -> Entry:
     """Validate a public share token and return its entry (same checks as the reader)."""
-    result = await db.execute(select(SharedEntry).where(SharedEntry.token == token, SharedEntry.is_active.is_(True)))
-    share = result.scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedEntry, token)
     entry = (await db.execute(select(Entry).where(Entry.id == share.entry_id))).scalar_one_or_none()
     if not entry:
         raise AppError(code="not_found", message="Entry not found", status_code=404)
@@ -871,14 +858,7 @@ async def run_shared_ai_task(
     from app.ai.caller import Caller
     from app.ai.engine import run_task
 
-    # Validate share token
-    result = await db.execute(select(SharedEntry).where(SharedEntry.token == token, SharedEntry.is_active.is_(True)))
-    share = result.scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedEntry, token)
 
     entry_id = share.entry_id
 
@@ -1034,13 +1014,7 @@ async def shared_ask_agent(
         resolve_assignment,
     )
 
-    # Validate share token
-    result = await db.execute(select(SharedEntry).where(SharedEntry.token == token, SharedEntry.is_active.is_(True)))
-    share = result.scalar_one_or_none()
-    if not share:
-        raise AppError(code="not_found", message="Share link not found or expired", status_code=404)
-    if share.expires_at and share.expires_at < datetime.now(UTC):
-        raise AppError(code="expired", message="Share link has expired", status_code=410)
+    share = await resolve_token(db, SharedEntry, token)
 
     entry = await db.get(Entry, share.entry_id)
     if not entry:
