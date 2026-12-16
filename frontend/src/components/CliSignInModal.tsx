@@ -1,17 +1,10 @@
 import { createPortal } from "react-dom";
-import { IconExternalLink } from "@tabler/icons-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
 import { useFocusTrap } from "@/hooks/useFocusTrap";
-import {
-  useCancelCliSignIn,
-  useCliSignInSession,
-  useCliSignInText,
-  useStartCliSignIn,
-  useSubmitCliSignInCode,
-  type CliType,
-} from "@/hooks/useCliSignIn";
+import { useCliSignInText, type CliType } from "@/hooks/useCliSignIn";
+import { CliSignInSteps, FAILED_STATES, useCliSignInFlow } from "./CliSignInSteps";
 
 import styles from "./CliSignInModal.module.css";
 
@@ -27,35 +20,20 @@ interface Props {
 export default function CliSignInModal({ open, onClose, onSuccess, cli }: Props) {
   const text = useCliSignInText(cli);
   const trapRef = useFocusTrap<HTMLDivElement>();
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [code, setCode] = useState("");
+  const flow = useCliSignInFlow(cli);
   const startedRef = useRef(false);
 
-  const start = useStartCliSignIn(cli);
-  const submitCode = useSubmitCliSignInCode();
-  const cancel = useCancelCliSignIn();
-  const { data: session } = useCliSignInSession(sessionId);
-
   const begin = () => {
-    setCode("");
-    start
-      .mutateAsync()
-      .then(({ session_id }) => setSessionId(session_id))
-      .catch((err) => {
-        const msg =
-          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-          "Could not start the sign-in";
-        toast.error(msg);
-        onClose();
-      });
+    void flow.begin().then((ok) => {
+      if (!ok) onClose();
+    });
   };
 
-  // Auto-start once per open; reset when closed.
+  // Start once per open; clear when closed.
   useEffect(() => {
     if (!open) {
       startedRef.current = false;
-      setSessionId(null);
-      setCode("");
+      flow.reset();
       return;
     }
     if (startedRef.current) return;
@@ -64,50 +42,27 @@ export default function CliSignInModal({ open, onClose, onSuccess, cli }: Props)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // React to terminal states.
+  // Close on success or cancel; a failure stays visible with Try again.
   useEffect(() => {
-    if (!session) return;
-    if (session.state === "success") {
+    if (flow.session?.state === "success") {
       toast.success(text.signedIn);
       onSuccess?.();
       onClose();
-    } else if (session.state === "cancelled") {
+    } else if (flow.session?.state === "cancelled") {
       onClose();
     }
-    // error / timeout / expired stay visible with a retry button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.state]);
-
-  const handleSubmit = async () => {
-    if (!sessionId || !code.trim()) return;
-    try {
-      await submitCode.mutateAsync({ sessionId, code: code.trim() });
-    } catch {
-      toast.error("Could not submit the code");
-    }
-  };
+  }, [flow.session?.state]);
 
   const handleClose = async () => {
-    if (sessionId) {
-      try {
-        await cancel.mutateAsync(sessionId);
-      } catch {
-        /* best effort */
-      }
-    }
+    await flow.cancel();
     onClose();
-  };
-
-  const retry = () => {
-    setSessionId(null);
-    startedRef.current = true;
-    begin();
   };
 
   if (!open) return null;
 
-  const flowState = session?.state ?? "starting";
-  const failed = ["error", "timeout", "expired"].includes(flowState);
+  const state = flow.session?.state ?? "starting";
+  const failed = FAILED_STATES.includes(state);
 
   return createPortal(
     <div className={styles.overlay} onClick={handleClose}>
@@ -126,52 +81,32 @@ export default function CliSignInModal({ open, onClose, onSuccess, cli }: Props)
       >
         <h3 className={styles.title}>{text.title}</h3>
 
-        {flowState === "starting" && (
-          <p className={styles.note}>{text.starting}</p>
-        )}
+        <CliSignInSteps
+          cli={cli}
+          state={state}
+          session={flow.session}
+          code={flow.code}
+          onCode={flow.setCode}
+          onSubmit={flow.submit}
+          submitting={flow.submitting}
+          classes={{
+            note: styles.note,
+            steps: styles.steps,
+            link: styles.link,
+            codeRow: styles.codeRow,
+            codeInput: styles.codeInput,
+            primaryBtn: styles.primaryBtn,
+          }}
+        />
 
-        {flowState === "awaiting_code" && session?.url && (
-          <>
-            <ol className={styles.steps}>
-              <li>
-                <a className={styles.link} href={session.url} target="_blank" rel="noreferrer">
-                  {text.link} <IconExternalLink size={12} stroke={2} aria-hidden />
-                </a>{" "}
-                {text.account}
-              </li>
-              <li>Copy the code it gives you and paste it below.</li>
-            </ol>
-            <div className={styles.codeRow}>
-              <input
-                className={styles.codeInput}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-                placeholder="Paste authorization code"
-                autoFocus
-                spellCheck={false}
-              />
-              <button
-                className={styles.primaryBtn}
-                onClick={handleSubmit}
-                disabled={!code.trim() || submitCode.isPending}
-              >
-                {submitCode.isPending ? "Submitting…" : "Submit"}
-              </button>
-            </div>
-          </>
-        )}
-
-        {flowState === "exchanging" && <p className={styles.note}>Completing sign-in…</p>}
-
-        {failed && <p className={styles.error}>{session?.message || "Sign-in failed."}</p>}
+        {failed && <p className={styles.error}>{flow.session?.message || "Sign-in failed."}</p>}
 
         <div className={styles.actions}>
           <button className={styles.cancelBtn} onClick={handleClose}>
             Cancel
           </button>
           {failed && (
-            <button className={styles.primaryBtn} onClick={retry}>
+            <button className={styles.primaryBtn} onClick={begin}>
               Try again
             </button>
           )}

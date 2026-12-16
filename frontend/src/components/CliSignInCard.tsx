@@ -1,18 +1,9 @@
-import { IconExternalLink } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 
-import {
-  useCancelCliSignIn,
-  useCliSignInSession,
-  useCliSignInStatus,
-  useCliSignInText,
-  useStartCliSignIn,
-  useSubmitCliSignInCode,
-  type CliType,
-  type CliSignInStatus,
-} from "@/hooks/useCliSignIn";
+import { useCliSignInStatus, useCliSignInText, type CliType, type CliSignInStatus } from "@/hooks/useCliSignIn";
+import { CliSignInSteps, FAILED_STATES, useCliSignInFlow } from "./CliSignInSteps";
 
 import { Chip } from "./primitives";
 import styles from "./CliSignInCard.module.css";
@@ -42,14 +33,8 @@ export default function CliSignInCard({ embedded = false, cli }: { embedded?: bo
   const text = useCliSignInText(cli);
   const { data: status, isLoading } = useCliSignInStatus({ cli });
 
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [code, setCode] = useState("");
-
-  const start = useStartCliSignIn(cli);
-  const submitCode = useSubmitCliSignInCode();
-  const cancel = useCancelCliSignIn();
-  const { data: session } = useCliSignInSession(sessionId);
-
+  const flow = useCliSignInFlow(cli);
+  const { sessionId, session } = flow;
   const flowState = session?.state ?? (sessionId ? "starting" : null);
 
   // React to terminal states.
@@ -58,51 +43,16 @@ export default function CliSignInCard({ embedded = false, cli }: { embedded?: bo
     if (session.state === "success") {
       toast.success(text.signedIn);
       qc.invalidateQueries({ queryKey: ["cli-sign-in-status", cli] });
-      setSessionId(null);
-      setCode("");
-    } else if (["error", "timeout", "expired"].includes(session.state)) {
+      flow.reset();
+    } else if (FAILED_STATES.includes(session.state)) {
       toast.error(session.message || "Sign-in failed");
     } else if (session.state === "cancelled") {
-      setSessionId(null);
-      setCode("");
+      flow.reset();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, qc, cli, text.signedIn]);
 
   const { health, label } = classifyHealth(status);
-
-  const beginReauth = async () => {
-    setCode("");
-    try {
-      const { session_id } = await start.mutateAsync();
-      setSessionId(session_id);
-    } catch (err) {
-      const msg =
-        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
-        "Could not start the sign-in";
-      toast.error(msg);
-    }
-  };
-
-  const handleSubmitCode = async () => {
-    if (!sessionId || !code.trim()) return;
-    try {
-      await submitCode.mutateAsync({ sessionId, code: code.trim() });
-    } catch {
-      toast.error("Could not submit the code");
-    }
-  };
-
-  const handleCancel = async () => {
-    if (sessionId) {
-      try {
-        await cancel.mutateAsync(sessionId);
-      } catch {
-        /* best effort */
-      }
-    }
-    setSessionId(null);
-    setCode("");
-  };
 
   const active = sessionId !== null && !["success", "cancelled"].includes(session?.state ?? "");
 
@@ -114,8 +64,8 @@ export default function CliSignInCard({ embedded = false, cli }: { embedded?: bo
           <p className={styles.subtitle}>{text.subtitle}</p>
         </div>
         {!active && status?.state !== "disabled" && (
-          <button className={styles.primaryBtn} onClick={beginReauth} disabled={start.isPending || isLoading}>
-            {start.isPending ? "Starting…" : health === "authenticated" ? "Sign in again" : "Sign in"}
+          <button className={styles.primaryBtn} onClick={() => void flow.begin()} disabled={flow.starting || isLoading}>
+            {flow.starting ? "Starting…" : health === "authenticated" ? "Sign in again" : "Sign in"}
           </button>
         )}
       </div>
@@ -132,49 +82,29 @@ export default function CliSignInCard({ embedded = false, cli }: { embedded?: bo
 
       {active && (
         <div className={styles.flow}>
-          {flowState === "starting" && (
-            <p className={styles.flowNote}>{text.starting}</p>
-          )}
+          <CliSignInSteps
+            cli={cli}
+            state={flowState ?? ""}
+            session={session}
+            code={flow.code}
+            onCode={flow.setCode}
+            onSubmit={flow.submit}
+            submitting={flow.submitting}
+            classes={{
+              note: styles.flowNote,
+              steps: styles.steps,
+              link: styles.authLink,
+              codeRow: styles.codeRow,
+              codeInput: styles.codeInput,
+              primaryBtn: styles.primaryBtn,
+            }}
+          />
 
-          {flowState === "awaiting_code" && session?.url && (
-            <>
-              <ol className={styles.steps}>
-                <li>
-                  <a className={styles.authLink} href={session.url} target="_blank" rel="noreferrer">
-                    {text.link} <IconExternalLink size={12} stroke={2} aria-hidden />
-                  </a>{" "}
-                  {text.account}
-                </li>
-                <li>Copy the code it gives you and paste it below.</li>
-              </ol>
-              <div className={styles.codeRow}>
-                <input
-                  className={styles.codeInput}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSubmitCode()}
-                  placeholder="Paste authorization code"
-                  autoFocus
-                  spellCheck={false}
-                />
-                <button
-                  className={styles.primaryBtn}
-                  onClick={handleSubmitCode}
-                  disabled={!code.trim() || submitCode.isPending}
-                >
-                  {submitCode.isPending ? "Submitting…" : "Submit"}
-                </button>
-              </div>
-            </>
-          )}
-
-          {flowState === "exchanging" && <p className={styles.flowNote}>Completing sign-in…</p>}
-
-          {["error", "timeout", "expired"].includes(flowState ?? "") && (
+          {FAILED_STATES.includes(flowState ?? "") && (
             <p className={styles.flowError}>{session?.message || "Sign-in failed."}</p>
           )}
 
-          <button className={styles.cancelBtn} onClick={handleCancel}>
+          <button className={styles.cancelBtn} onClick={() => void flow.cancel()}>
             Cancel
           </button>
         </div>
