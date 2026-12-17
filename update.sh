@@ -15,6 +15,9 @@ LOG_DIR="$REPO_DIR/logs"
 mkdir -p "$LOG_DIR"
 [ -w "$LOG_DIR" ] || sudo chown "$(id -u):$(id -g)" "$LOG_DIR"
 LOG_FILE="$LOG_DIR/update.log"
+if [ -e "$LOG_FILE" ] && [ ! -w "$LOG_FILE" ]; then
+    sudo chown "$(id -u):$(id -g)" "$LOG_FILE"
+fi
 
 log() {
     local level="${2:-info}"
@@ -49,6 +52,13 @@ PENDING_MARKER="$REPO_DIR/.update-pending"
 # but then fails has already moved HEAD, and a tick that correctly skipped the
 # build must not let the next tick forget those files ever landed.
 DEPLOYED_MARKER="$REPO_DIR/.update-deployed"
+
+[ -w "$REPO_DIR" ] || sudo chown "$(id -u):$(id -g)" "$REPO_DIR"
+for marker in "$PENDING_MARKER" "$DEPLOYED_MARKER"; do
+    if [ -e "$marker" ] && [ ! -w "$marker" ]; then
+        sudo chown "$(id -u):$(id -g)" "$marker"
+    fi
+done
 
 was_pending=false
 [ -f "$PENDING_MARKER" ] && was_pending=true
@@ -140,8 +150,8 @@ if [ "$needs_build" = true ]; then
     # root-owned, so make sure uid 1000 owns each one (idempotent).
     for dir in tts_media ingest_files telegram_data telegram_media; do
         mkdir -p "$REPO_DIR/$dir"
-        if [ "$(stat -c %u "$REPO_DIR/$dir" 2>/dev/null)" != "1000" ]; then
-            sudo chown -R 1000:1000 "$REPO_DIR/$dir" || log "WARN: could not chown $dir" "warning"
+        if [ -n "$(find -H "$REPO_DIR/$dir" ! -user 1000 -print -quit 2>/dev/null)" ]; then
+            sudo chown -RH 1000:1000 "$REPO_DIR/$dir" || log "WARN: could not chown $dir" "warning"
         fi
     done
 
