@@ -27,15 +27,17 @@ A story is **endpoint** if it primarily concerns: workstation/laptop OS internal
 
 ## CLI
 
+Use the CLI of the preloaded `intelfeed` skill: `scripts/intelfeed_cli.py` in that skill's base directory (written `<skill>` below).
+
 ```bash
-python3 ~/.claude/skills/intelfeed/scripts/intelfeed_cli.py <tool> '<json>' [<tool> '<json>' ...]
+python3 <skill>/scripts/intelfeed_cli.py <tool> '<json>' [<tool> '<json>' ...]
 ```
 
 Required env vars (set in the shell that runs the CLI): `INTELFEED_API_URL`, `INTELFEED_USERNAME`, `INTELFEED_PASSWORD`. Deep-link format: `{INTELFEED_API_URL}/?entry={entry_id}`. Batch independent calls in one CLI invocation.
 
-## CRITICAL: pull ALL entries in the window — paginate exhaustively
+## Pull every entry in the window
 
-`search_entries` caps each response at 1000 rows and reports the true match count in `total`. It takes an `offset`, so paging is a plain loop: **keep pulling until you hold `total` unique ids.** Do not stop at the first page when `total` is higher.
+`search_entries` caps each response at 1000 rows and reports the true match count in `total`. It takes an `offset`, so paging is a plain loop: keep pulling until you hold `total` unique ids. Do not stop at the first page when `total` is higher.
 
 ### Algorithm
 
@@ -84,9 +86,9 @@ Batch into one CLI call when possible:
 
 Then for the top ~10–20 priority-scored or thematically critical entries, batch `get_entry` calls to pull full content + extracted CVEs / TTPs / actors / malware. Cite extracted entities, but flag actor attributions that come from text-extraction rather than the article body's explicit attribution.
 
-## CRITICAL: enumerate every news/research feed exhaustively
+## Read every news and research feed in full
 
-Before drafting, dump **all titles** from every news and research feed in the window. Do **not** sample. The user's most common correction is "you missed stories", which comes from sampling. Iterate every story title and incorporate every substantive item.
+Before drafting, dump all titles from every news and research feed in the window rather than sampling. The user's most common correction is "you missed stories", which comes from sampling. Iterate every story title and incorporate every substantive item.
 
 Never work from a remembered list of feed names. Every instance carries different feeds, so build the roster from the data you already pulled:
 
@@ -110,7 +112,7 @@ The report is ONE GIANT document. The non-endpoint focus comes first; endpoint a
 4. **Web-application / application-server / hosting vulnerabilities** — Apache, nginx, vm2, cPanel, MOVEit, Weaver E-cology, MetInfo, CMS family, Node.js sandbox class, etc.
 5. **Email infrastructure / phishing / BEC** — mail-server vulns, M365 phishing campaigns, AiTM, RMM-driven phishing, MFA-bypass primitives like Phone Link → SMS OTP theft.
 6. **Identity / SSO / OAuth / cloud** — Cognito, ISE, Entra, AD/dMSA, OAuth in AI clients, password-manager bypasses, certificate-authority issues, webhook signature gaps, cloud-asset-bankruptcy exposures.
-7. **AI / LLM infrastructure (vulnerabilities + AI-driven attacks)** — Ollama, Spring AI, FastGPT, Postiz, vector-DB CVEs, MCP hijacking, broken OAuth in AI dev tools, AI-assisted attack campaigns (Dragos OT case), AI policy moves (NCSC, AI Act, OpenAI gov programs).
+7. **AI / LLM infrastructure (vulnerabilities + AI-driven attacks)** — Ollama, Spring AI, FastGPT, Postiz, vector-DB CVEs, MCP hijacking, broken OAuth in AI dev tools, AI-assisted attack campaigns, AI policy moves (NCSC, AI Act, OpenAI gov programs).
 8. **OT / ICS / kinetic-cyber** — water utilities, TETRA / radio / rail, ICS advisory bundles, CISA isolation initiatives.
 9. **Active breaches & incidents (week)** — per-incident write-ups grouped by sector. Cross-reference leak-site new-victim posts grouped under each ransomware family with full victim names.
 10. **Malware & adversary campaigns (non-endpoint angle)** — banking trojans propagating via mail/IM, Linux RATs targeting dev/cloud creds, RMM-driven intrusions, supply-chain compromises (PyPI, npm, vendor-installer), APT activity.
@@ -119,9 +121,9 @@ The report is ONE GIANT document. The non-endpoint focus comes first; endpoint a
 13. **Off-host detection / telemetry content shipped this week** — Elastic cloud/network rules, Splunk M365/Entra rules, KQL BEC, ATT&CK IaaS Matrix posts, honeypot diaries, C2IntelFeeds dumps, ACSC/CISA alerts, eBPF-integrity research.
 
 ### Part III — Everything else (still fully covered)
-14. **Endpoint vulnerabilities & exploits (full table)** — kernel LPE chains (Dirty Frag / Copy Fail), browser CVEs, mobile-app vulns (WhatsApp, Samsung, Android rollups, Qualcomm rollups), AV/EDR product issues, USB/peripheral, BIOS/firmware. Detection-content for these belongs in §13, not here.
+14. **Endpoint vulnerabilities & exploits (full table)** — kernel LPE chains, browser CVEs, mobile-app vulns (WhatsApp, Samsung, Android rollups, Qualcomm rollups), AV/EDR product issues, USB/peripheral, BIOS/firmware. Detection-content for these belongs in §13, not here.
 15. **Endpoint-targeted malware & adversary campaigns** — Android spyware, Windows commodity stealers, mobile-game-trojans, browser-extension malware, fake-installer brand-impersonation lures.
-16. **Browser / mobile / OS-vendor patch waves** — Chrome 14x rollouts, iOS / iPadOS RC drops, Android May rollup, Samsung mobile, Qualcomm rollup, Microsoft Defender behaviors.
+16. **Browser / mobile / OS-vendor patch waves** — Chrome stable rollouts, iOS / iPadOS releases, Android monthly rollups, Samsung mobile, Qualcomm rollup, Microsoft Defender behaviors.
 17. **Geopolitical / crime / policy** — sentencings, prosecutions, government action, kinetic-cyber events, surveillance legislation, FTC/data-broker rulings, sector-review boards.
 18. **Government / CISA / regulatory** — CISA KEV adds, isolation initiatives, agency leadership transitions, AI policy, EU AI Act, gov-procurement deals.
 19. **Industry / M&A / economics** — vendor M&A, funding rounds, insider-risk macro signals (layoff data), workforce signals (insider-credential-sale studies).
@@ -142,17 +144,9 @@ The report is ONE GIANT document. The non-endpoint focus comes first; endpoint a
 - Match volume to substance: a single critical zero-day gets a full section; 100 SUSE Live-Patch ESBs collapse into one paragraph.
 - For the AI-cyber-convergence theme (§7), call out the difference between (a) AI-platform vulnerabilities, (b) AI-driven attacks observed in the wild, (c) AI-enabled adversary tooling, (d) AI policy / industry / funding. These four sub-buckets usually all have items and work as the section's structure.
 
-## What NOT to do
+## Before you send it
 
-- Do NOT stop at the first 1000 results when `total` is higher. Keep paging with `offset` until every entry is pulled.
-- Do NOT sample news feeds. Dump every title from every feed in the mandatory list and incorporate every substantive item. Sampling is the leading cause of user corrections.
-- Do NOT split the output into a "main brief" + "supplement". The user wants ONE GIANT report.
-- Do NOT silently drop endpoint stories under the non-endpoint scope rule. They go in Part III, not the trash.
-- Do NOT produce a per-article digest. Synthesize.
-- Do NOT include emoji decoration unless from source.
-- Do NOT use round numbers ("about 200") when the exact count is available.
-- Do NOT fabricate CVSS, CVE IDs, or attribution. If a field is missing, say so.
-- Do NOT drop Telegram or other geopolitical noise silently. Exclude it with an explicit count.
+Check that the report covers `total` unique entries, includes every title from every feed on the roster, is one synthesized document (not a per-article digest or a brief plus supplement) with endpoint stories in Part III, uses no emoji beyond what the source data has, gives exact counts rather than round numbers, and states how many Telegram or other geopolitical-noise entries were excluded. Every CVSS score, CVE ID and attribution has a source, and a missing field is labeled as missing.
 
 ## Weekly mode specifics
 

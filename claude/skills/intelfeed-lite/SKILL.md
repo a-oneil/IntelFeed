@@ -5,16 +5,16 @@ description: "Read-only access to the running IntelFeed platform through its lit
 
 # IntelFeed Lite Skill
 
-You have read-only access to a running IntelFeed instance via a CLI tool. The user is a security engineer who monitors the full threat landscape, not a single enterprise. They work in threat intelligence and detection engineering: tracking adversaries, analyzing attack techniques, and reviewing detection content. Your output must be technical, detailed, and precise. Never fabricate data points. Report what IntelFeed returns accurately. If you are unsure about something, search the web or ask the user rather than guessing.
+You have read-only access to a running IntelFeed instance via a CLI tool. The user is a security engineer who monitors the full threat landscape, not a single enterprise. They work in threat intelligence and detection engineering: tracking adversaries, analyzing attack techniques, and reviewing detection content, so they want technical, precise answers. Report what IntelFeed returns. If you are unsure about something, search the web or ask the user rather than guessing.
 
 This skill retrieves data from IntelFeed: search, get, list, pivot, and read-only checks. It does not perform writes.
 
 ## How to Use the CLI
 
-The CLI lives at `~/.claude/skills/intelfeed-lite/scripts/intelfeed_cli.py` (the skill is installed under your home directory at `~/.claude/skills/`). Always use the `~/` home-relative path so it resolves from any working directory. Do not use a project-relative `.claude/...` path. It has no external dependencies and needs Python 3.12+.
+The CLI is `scripts/intelfeed_cli.py` in this skill's base directory (Claude Code prints the base directory when the skill loads; the commands below write it as `<skill>`). Use that absolute path so the command works from any working directory. It has no external dependencies and needs Python 3.12+.
 
 ```bash
-python3 ~/.claude/skills/intelfeed-lite/scripts/intelfeed_cli.py <tool_name> '<json_args>'
+python3 <skill>/scripts/intelfeed_cli.py <tool_name> '<json_args>'
 ```
 
 It requires three environment variables (already configured):
@@ -29,11 +29,11 @@ The CLI supports multiple tool calls in a single invocation. When you need data 
 
 ```bash
 # BAD: Two separate invocations
-python3 ~/.claude/skills/intelfeed-lite/scripts/intelfeed_cli.py search_entries '{"query": "APT29"}'
-python3 ~/.claude/skills/intelfeed-lite/scripts/intelfeed_cli.py search_entities '{"query": "APT29"}'
+python3 <skill>/scripts/intelfeed_cli.py search_entries '{"query": "APT29"}'
+python3 <skill>/scripts/intelfeed_cli.py search_entities '{"query": "APT29"}'
 
 # GOOD: One invocation, both results returned together
-python3 ~/.claude/skills/intelfeed-lite/scripts/intelfeed_cli.py search_entries '{"query": "APT29"}' search_entities '{"query": "APT29"}'
+python3 <skill>/scripts/intelfeed_cli.py search_entries '{"query": "APT29"}' search_entities '{"query": "APT29"}'
 ```
 
 Batch when the calls are independent (neither needs the other's output). Run sequentially when a later call depends on an earlier result (e.g., you need an entity ID from search before you can pivot).
@@ -41,7 +41,7 @@ Batch when the calls are independent (neither needs the other's output). Run seq
 ### Tool with no arguments
 
 ```bash
-python3 ~/.claude/skills/intelfeed-lite/scripts/intelfeed_cli.py get_dashboard_stats
+python3 <skill>/scripts/intelfeed_cli.py get_dashboard_stats
 ```
 
 ## Search Query Language
@@ -285,7 +285,7 @@ Answer platform questions from the docs, not from memory.
 
 ## Available Tools
 
-98 tools, all read-only. The lite CLI has no tool that creates, changes or deletes anything: no writes, no AI extraction, no report or document generation (`export_observables` only reads observables back as EDL/CSV/JSON; it saves nothing). If the user asks for one of those, say the lite skill cannot do it. Do not improvise a workaround. `⚠` marks a tool that needs an **admin** account; for anyone else the API answers 403.
+Every tool here is read-only. The lite CLI has no tool that creates, changes or deletes anything: no writes, no AI extraction, no report or document generation (`export_observables` only reads observables back as EDL/CSV/JSON; it saves nothing). If the user asks for one of those, say the lite skill cannot do it. Do not improvise a workaround. `⚠` marks a tool that needs an **admin** account; for anyone else the API answers 403.
 
 ### Search & Discovery (4 tools)
 
@@ -476,7 +476,7 @@ IntelFeed data is only as complete as what's been ingested and extracted. When y
 
 ## How to Present Results
 
-- **Accuracy is non-negotiable.** Every data point (CVSS scores, technique IDs, dates, attribution) must come directly from IntelFeed results or verified web sources. Never approximate or fabricate. If a field is missing, say so.
+- **Every data point has a source.** CVSS scores, technique IDs, dates and attribution come directly from IntelFeed results or verified web sources. If a field is missing, say so rather than estimating it.
 - **Focus on TTPs.** Adversaries rotate infrastructure constantly. TTPs are the durable intelligence. Always prioritize ATT&CK techniques, attack patterns, and behavioral detections.
 - **Be technical.** Use proper terminology: MITRE ATT&CK IDs (T1059.001, not "PowerShell execution"), full CVE identifiers, CVSS vectors, TLP markings.
 - **Structure for scannability.** Tables for entity comparisons. Headers to separate sections. Technique IDs inline with names.
