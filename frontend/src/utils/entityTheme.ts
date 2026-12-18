@@ -17,7 +17,9 @@ export type EntityType =
   | "ransomware_victim"
   | "observable"
   // Not an intelligence entity but the analyst's own writing about one. It is listed here so search rows and facet dots color it like everything else they list.
-  | "note";
+  | "note"
+  // A story thread, also not an entity. Listed for the same reason: search returns stories beside entities.
+  | "story";
 
 interface EntityTheme {
   color: string;
@@ -143,6 +145,14 @@ const ENTITY_THEMES: Record<EntityType, EntityTheme> = {
     label: "Mitigation",
     pluralLabel: "Mitigations",
     icon: "shield-check",
+  },
+  // The intelligence accent, the color stories already have on the entity profile's story card and in the graph. `color` is the variable's default value, for the callers that need a hex.
+  story: {
+    color: "#58a6ff",
+    cssVar: "var(--accent-intel)",
+    label: "Story",
+    pluralLabel: "Stories",
+    icon: "newspaper",
   },
 };
 

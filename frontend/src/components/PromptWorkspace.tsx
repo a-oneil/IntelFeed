@@ -39,6 +39,7 @@ import { useCopilotConfig } from "@/hooks/useCopilotConfig";
 import { useSystemSettings, useUpdateSystemSettings } from "@/hooks/useSystemSettings";
 import { useAutomationRules } from "@/hooks/useAutomation";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { sortedModels } from "@/utils/aiModels";
 import { AI_VARIABLE_GROUPS } from "@/utils/aiVariables";
 import { formatDate } from "@/utils/formatDate";
 import { NON_ENTRY_CATEGORIES } from "./AIAnalysisSection";
@@ -590,14 +591,14 @@ function CreateTaskPane({
           </div>
           <div>
             <label className={styles.fieldLabel} htmlFor="new-prompt-model">Runs on</label>
-            <Select id="new-prompt-model" fullWidth value={runsOn} onChange={setRunsOn}>
+            <Select id="new-prompt-model" fullWidth searchable searchPlaceholder="Filter models…" value={runsOn} onChange={setRunsOn}>
               {groupDefault ? (
                 <option value="group">Same as Your prompts ({targetLabel(groupDefault, providers)})</option>
               ) : (
                 <option value="group">Not yet: choose a model later</option>
               )}
               {providers?.map((p) =>
-                p.models.map((m) => (
+                sortedModels(p.models).map((m) => (
                   <option key={`${p.id}|${m}`} value={`${p.id}|${m}`}>
                     {p.name} / {m}
                   </option>
@@ -1792,6 +1793,8 @@ function RoutingPanel({
         <div className={styles.settingCtl}>
           <Select
             className={styles.benchSelect}
+            searchable
+            searchPlaceholder="Filter models…"
             aria-label="Runs on"
             value={groupValue && runsOnValue === groupValue ? "group" : runsOnValue}
             onChange={setRunsOn}
@@ -1800,7 +1803,7 @@ function RoutingPanel({
             {groupTarget && <option value="group">Same as its group ({targetLabel(groupTarget, providers)})</option>}
             {providers?.map((p) => {
               const incompatible = task.requires_tools && !p.supports_tools;
-              return p.models.map((m) => (
+              return sortedModels(p.models).map((m) => (
                 <option key={`${p.id}|${m}`} value={`${p.id}|${m}`} disabled={incompatible}>
                   {p.name} / {m}
                   {incompatible ? " (no tool support)" : ""}

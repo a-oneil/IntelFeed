@@ -18,6 +18,11 @@
   --sidebar-hover: #161b22;
   --sidebar-active: #21262d;
   --card-bg: #161b22;
+  /* Background of the nav panels: the app sidebar, the settings, docs and search rails, the rule library and ransomware rails, the mobile nav sheet. By default a mix of the card surface and the page, so it follows any theme (the same mix as navBgMix() in useThemes.ts). A theme may set nav-bg to its own color (the IntelFeed variants put the sidebar a step below the page); applyTheme() writes the default back for themes that don't. */
+  --nav-bg: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
+  /* The entry list pane beside the reader, and the day dividers in it. No built-in theme sets these; a custom theme may (Theme editor → Entry list). applyTheme() writes these defaults back for themes that don't. */
+  --list-bg: var(--bg-primary);
+  --day-divider-bg: var(--bg-secondary);
   --card-border: #30363d;
   --sidebar-width: calc(280px * var(--ui-scale));
   --reader-min-width: calc(400px * var(--ui-scale));

@@ -1831,13 +1831,14 @@ TOOLS: dict[str, dict] = {
     },
     "search_entities": {
         "description": (
-            "Search all 13 intelligence entity types and the analyst notes stored on the instance. "
-            "The types are TTPs, CVEs, CWEs (weaknesses), threat actors, malware, detection rules, "
-            "tools, vendors, products, countries, mitigations, campaigns and intel reports. Returns "
-            "matching entities with type and key details. Note results use type 'note' and carry "
-            "note_source: 'note' for a note on an article or a standalone note, 'entity_note' for a "
-            "note attached to an entity. Their description snippet is centered on the match, not the "
-            "note's opening line."
+            "Search all 13 intelligence entity types, story threads and the analyst notes stored on "
+            "the instance. The types are TTPs, CVEs, CWEs (weaknesses), threat actors, malware, "
+            "detection rules, tools, vendors, products, countries, mitigations, campaigns and intel "
+            "reports. Returns matching entities with type and key details. Note results use type "
+            "'note' and carry note_source: 'note' for a note on an article or a standalone note, "
+            "'entity_note' for a note attached to an entity. Their description snippet is centered on "
+            "the match, not the note's opening line. Story threads use type 'story' and match on "
+            "title, summary or key entity names; pass a story's slug to get_story_thread to read it."
         ),
         "params": {
             "query": {

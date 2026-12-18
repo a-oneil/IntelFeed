@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { SignalStats } from "@/hooks/useEngine";
 import type { EntityWatch } from "@/hooks/useWatchlist";
@@ -56,14 +57,14 @@ describe("ScoreStageConfig", () => {
   });
 
   it("renders the self-tuning readout with firing rates and weights", () => {
-    render(<ScoreStageConfig />);
+    render(<ScoreStageConfig />, { wrapper: MemoryRouter });
     expect(screen.getByText("novel entity")).toBeInTheDocument();
     expect(screen.getByText("1.60%")).toBeInTheDocument();
     expect(screen.getByText("1.38")).toBeInTheDocument();
   });
 
   it("saves mutated family multipliers", () => {
-    render(<ScoreStageConfig />);
+    render(<ScoreStageConfig />, { wrapper: MemoryRouter });
     const sliders = screen.getAllByRole("slider");
     fireEvent.change(sliders[0], { target: { value: "1.5" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -73,7 +74,7 @@ describe("ScoreStageConfig", () => {
   });
 
   it("sends a threshold override when a value is entered", () => {
-    render(<ScoreStageConfig />);
+    render(<ScoreStageConfig />, { wrapper: MemoryRouter });
     fireEvent.change(screen.getByPlaceholderText("8.4"), { target: { value: "9.25" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(updateMutate.mock.calls[0][0].threshold_override).toBeCloseTo(9.25);
@@ -84,7 +85,7 @@ describe("ScoreStageConfig", () => {
       { id: "w1", entity_type: "threat_actor", entity_id: "a1", mode: "watch", boost: 1.0, entity_name: "APT29" },
       { id: "w2", entity_type: "malware", entity_id: "m1", mode: "mute", boost: 1.0, entity_name: "LockBit" },
     ];
-    render(<ScoreStageConfig />);
+    render(<ScoreStageConfig />, { wrapper: MemoryRouter });
     expect(screen.getByText("APT29")).toBeInTheDocument();
     expect(screen.getByText("LockBit")).toBeInTheDocument();
     expect(screen.getByText("mute")).toBeInTheDocument();
@@ -93,7 +94,7 @@ describe("ScoreStageConfig", () => {
   });
 
   it("shows an empty state when nothing is watched", () => {
-    render(<ScoreStageConfig />);
+    render(<ScoreStageConfig />, { wrapper: MemoryRouter });
     expect(screen.getByText("No watched or muted entities yet.")).toBeInTheDocument();
   });
 });

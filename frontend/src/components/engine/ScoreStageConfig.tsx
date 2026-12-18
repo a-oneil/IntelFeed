@@ -1,5 +1,6 @@
 import { IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
 import SystemSettings from "@/components/SystemSettings";
@@ -76,6 +77,11 @@ export function ScoreStageConfig() {
 
       {/* Threads live under Score because they are read in the queue this stage ranks: a thread takes the score of its highest-scoring article, read or not. They get their own block so the clustering settings don't crowd out the scoring ones. */}
       <h4 className={styles.heading}>Story threads</h4>
+      {/* The embedding settings threads are built from live on AI Configuration, beside the providers they call. */}
+      <p className={styles.hint}>
+        Threads are built from article embeddings. The embedding provider, model and backfill rate are set on{" "}
+        <Link to="/settings?section=ai&tab=embeddings">AI Configuration → Embeddings</Link>.
+      </p>
       <SystemSettings filterGroups={["threads"]} flat hideGroupTitle />
 
       {health && (

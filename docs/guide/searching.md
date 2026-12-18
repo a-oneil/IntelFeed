@@ -28,9 +28,9 @@ press **Tab** in the box, to cycle through the three scopes:
 
 | Scope | Results |
 |---|---|
-| Everything | Entities and articles |
+| Everything | Entities, stories and articles |
 | Workbench | Entities only |
-| Feeds | Articles only |
+| Feeds | Stories and articles |
 
 The scope only changes what the results page shows. It starts on
 **everything**, then stays where you put it, whichever page you search from.
@@ -120,6 +120,30 @@ note.type:analysis       # entity notes of one type
 **Notes are shared.** Search shows notes written by anyone on the instance.
 Only the author or an admin can edit or delete a note, but everyone can read
 it.
+
+## Stories are searchable
+
+[Story threads](../story-threads.md) show up in their own section,
+**Stories**, just above the articles. Like articles, they appear in the
+**everything** and **feeds** scopes and not in **workbench**, and the entity
+filters in the rail (entity type, **Matched on**) don't hide them. A story
+matches on:
+
+- its title
+- its summary
+- the name of one of its key entities: the actors, malware, tools, CVEs,
+  products and technique IDs its articles mention most
+
+So `lockbit` finds a story titled "Retailer confirms ransomware attack" when
+LockBit is one of its key entities. Unless its title starts with what you
+typed, a story is tagged with where it matched: "in title", "in summary" or
+"in key entities". Stories that have gone quiet or closed are included.
+
+Each story shows its status, how many feeds and articles cover it, when it was
+last updated, and its summary. Click a story to open it in the reader beside
+the results, the same way an article opens. An article you open from the
+story takes its place in the reader, and closing the article goes back to the
+story.
 
 ## Commands
 

@@ -1,0 +1,336 @@
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+/**
+ * Animated resizing for a collapsible pane (sidebar, entry list, reader side panel, entity panel, docked article), driven by its RailToggle.
+ *
+ * The pane's real width eases to its new value, so its edge moves and the panes beside it give way. While it moves, the reading text on the page keeps the width it had (see `data-text-pane`) and re-wraps once when the motion ends, instead of on every frame. Dragging a resize handle is untouched: these run only on rail hovers and clicks.
+ *
+ * - `change(apply)`: make a state change, then ease the pane from its old width to its new one. For a pane that opens, grows or shrinks but stays on screen.
+ * - `changeAfter(toWidth, apply)`: ease the pane to `toWidth` first, then make the change. For a pane that disappears (collapses to nothing, unmounts) or grows over something the change hides.
+ * - `hover(on, apply)`: the rail is hovered or left, and `apply` sets or clears the nudge. Hovered, the text stays held until the pointer leaves, so the nudge and a click on the rail re-wrap it only once. `useRailNudge` wires this to a RailToggle.
+ * - `enter(apply)` / `exit(apply)`: a pane opening from nothing or closing to nothing (a reader side panel, the profile panel). Like `change` / `changeAfter`, but the pane's own content is also held at its full width and clipped, so it slides in and out instead of re-wrapping on every frame. `usePanePresence` drives these from a pane's open state.
+ * - `stop()`: cut a running open or close short where it is (the pane was reopened while closing) and let everything go.
+ */
+
+/** How far a pane's edge moves while its collapse rail is hovered, previewing what a click does. The collapsed slivers in MainLayout.module.css and SidebarLayout.module.css (`.sidebarHintOpen`, `.listSliverShown`) are this width too. */
+export const RAIL_NUDGE_PX = 6;
+/** A RailToggle's width (RailToggle.module.css). */
+export const RAIL_PX = 16;
+/** A ResizeHandle's width (ResizeHandle.module.css). */
+export const RESIZE_HANDLE_PX = 5;
+
+const CLICK_MS = 200;
+const NUDGE_MS = 150;
+
+/** A layout's reading panes mark themselves with this attribute; their direct children are held at a fixed width while a pane moves. */
+const TEXT_PANE_SELECTOR = "[data-text-pane] > *";
+
+/**
+ * Every pinned element on the page, shared by all the panes' motions: opening a reader panel moves three panes at once (the panel, the entry list, the menu), and each holds the same text. An element is pinned by its first holder and let go by its last, so one motion ending early can't release text another is still moving past, and none of them mistakes another's pin for the element's own width.
+ */
+const pins = new Map<HTMLElement, { count: number; width: string; minWidth: string; maxWidth: string; flex: string }>();
+
+/** Pin each reading pane's content to its current width. Only the innermost panes: a pane that holds another (the reader around the article) is left to flex, so a panel inside it can still slide in at its edge. Hidden ones (width 0) are skipped. Returns the elements newly held. */
+function holdText(already: HTMLElement[]): HTMLElement[] {
+  const els = Array.from(document.querySelectorAll<HTMLElement>(TEXT_PANE_SELECTOR)).filter(
+    (el) => !el.parentElement?.querySelector("[data-text-pane]"),
+  );
+  return holdEls(els, already);
+}
+
+/** Pin these elements to their current widths, skipping hidden ones and those this caller already holds. */
+function holdEls(els: Iterable<HTMLElement>, already: HTMLElement[]): HTMLElement[] {
+  const added: HTMLElement[] = [];
+  Array.from(els).forEach((el) => {
+    if (already.includes(el)) return;
+    const pin = pins.get(el);
+    if (pin) {
+      pin.count += 1;
+      added.push(el);
+      return;
+    }
+    const w = el.getBoundingClientRect().width;
+    if (w < 1) return;
+    pins.set(el, { count: 1, width: el.style.width, minWidth: el.style.minWidth, maxWidth: el.style.maxWidth, flex: el.style.flex });
+    el.style.width = `${w}px`;
+    el.style.minWidth = `${w}px`;
+    el.style.maxWidth = `${w}px`;
+    el.style.flex = "none";
+    added.push(el);
+  });
+  return added;
+}
+
+function releaseText(held: HTMLElement[]) {
+  for (const el of held) {
+    const pin = pins.get(el);
+    if (!pin) continue;
+    pin.count -= 1;
+    if (pin.count > 0) continue;
+    pins.delete(el);
+    el.style.width = pin.width;
+    el.style.minWidth = pin.minWidth;
+    el.style.maxWidth = pin.maxWidth;
+    el.style.flex = pin.flex;
+  }
+}
+
+function reducedMotion(): boolean {
+  return !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+function canAnimate(el: HTMLElement | null): el is HTMLElement {
+  return !!el && typeof el.animate === "function" && !reducedMotion();
+}
+
+const widthFrame = (px: number): Keyframe => ({ width: `${px}px`, minWidth: `${px}px`, maxWidth: `${px}px`, flex: "none" });
+
+export function usePaneMotion(ref: RefObject<HTMLElement | null>) {
+  const held = useRef<HTMLElement[]>([]);
+  const hovered = useRef(false);
+  // The ease after a change (`change`, hover nudges) and the ease before one (`changeAfter`) are tracked apart: a hover's nudge settling must not cancel a click's collapse that started meanwhile.
+  const easing = useRef<Animation | null>(null);
+  const leading = useRef<Animation | null>(null);
+  const pending = useRef<{ from: number; ms: number; inner?: boolean } | null>(null);
+  // A pane whose own content is held while it opens or closes clips it meanwhile; the overflow it had comes back on release.
+  const clipped = useRef<{ el: HTMLElement; overflow: string } | null>(null);
+  const [tick, setTick] = useState(0);
+  const landed = useRef<Animation | null>(null);
+
+  const release = useCallback(() => {
+    if (hovered.current || easing.current || leading.current) return;
+    releaseText(held.current);
+    held.current = [];
+    unclip(clipped);
+  }, []);
+
+  // An opening or closing pane: its content keeps its full width and the pane clips it, so it slides rather than re-wraps.
+  const holdInner = useCallback((el: HTMLElement) => {
+    held.current.push(...holdEls(el.children as HTMLCollectionOf<HTMLElement>, held.current));
+    if (!clipped.current) {
+      clipped.current = { el, overflow: el.style.overflow };
+      el.style.overflow = "hidden";
+    }
+  }, []);
+
+  const finish = useCallback(
+    (animation: Animation) => {
+      if (easing.current === animation) easing.current = null;
+      release();
+    },
+    [release],
+  );
+
+  useEffect(
+    () => () => {
+      easing.current?.cancel();
+      leading.current?.cancel();
+      releaseText(held.current);
+      held.current = [];
+      unclip(clipped);
+    },
+    [],
+  );
+
+  // The commit that applies a changeAfter() change: drop its held end width and let the text go, before paint.
+  useLayoutEffect(() => {
+    const animation = landed.current;
+    if (!animation) return;
+    landed.current = null;
+    if (leading.current === animation) leading.current = null;
+    animation.cancel();
+    release();
+  });
+
+  // After a change: hold any reading pane the change just revealed at its new width, then ease the pane from its old width.
+  useLayoutEffect(() => {
+    if (!tick) return;
+    const job = pending.current;
+    pending.current = null;
+    const el = ref.current;
+    if (!job || !canAnimate(el)) {
+      release();
+      return;
+    }
+    held.current.push(...holdText(held.current));
+    if (job.inner) holdInner(el);
+    const to = el.getBoundingClientRect().width;
+    if (Math.abs(to - job.from) < 1) {
+      // Nothing this hook can animate, but a CSS transition may be moving something (the collapsed sidebar's sliver): let the text go once it has had time to finish.
+      const t = window.setTimeout(release, job.ms);
+      return () => window.clearTimeout(t);
+    }
+    easing.current?.cancel();
+    const animation = el.animate([widthFrame(job.from), widthFrame(to)], { duration: job.ms, easing: "ease-out" });
+    easing.current = animation;
+    animation.onfinish = () => finish(animation);
+    animation.oncancel = () => finish(animation);
+  }, [tick, ref, release, finish, holdInner]);
+
+  const change = useCallback(
+    (apply: () => void, ms = CLICK_MS) => {
+      const el = ref.current;
+      // A pane that isn't mounted yet (the collapsed entry list) opens from zero.
+      if (el ? !canAnimate(el) : reducedMotion()) {
+        apply();
+        return;
+      }
+      held.current.push(...holdText(held.current));
+      pending.current = { from: el ? el.getBoundingClientRect().width : 0, ms };
+      apply();
+      setTick((t) => t + 1);
+    },
+    [ref],
+  );
+
+  const changeAfter = useCallback(
+    (toWidth: number, apply: () => void, inner = false) => {
+      const el = ref.current;
+      if (leading.current) return;
+      if (!canAnimate(el)) {
+        apply();
+        return;
+      }
+      held.current.push(...holdText(held.current));
+      if (inner) holdInner(el);
+      const from = el.getBoundingClientRect().width;
+      easing.current?.cancel();
+      easing.current = null;
+      const animation = el.animate([widthFrame(from), widthFrame(Math.max(0, toWidth))], {
+        duration: CLICK_MS,
+        easing: "ease-in",
+        fill: "forwards",
+      });
+      leading.current = animation;
+      animation.onfinish = () => {
+        // The pane keeps its end width (fill) until the change is in; the commit effect below lets it go and releases the text.
+        landed.current = animation;
+        apply();
+      };
+    },
+    [ref, holdInner],
+  );
+
+  const hover = useCallback(
+    (on: boolean, apply: () => void) => {
+      hovered.current = on;
+      // Leaving: the nudge eases back, and its end (or the layout effect, when nothing moves) lets the text go.
+      change(apply, NUDGE_MS);
+    },
+    [change],
+  );
+
+  const enter = useCallback(
+    (apply: () => void) => {
+      const el = ref.current;
+      if (!canAnimate(el)) {
+        apply();
+        return;
+      }
+      held.current.push(...holdText(held.current));
+      pending.current = { from: el.getBoundingClientRect().width, ms: CLICK_MS, inner: true };
+      apply();
+      setTick((t) => t + 1);
+    },
+    [ref],
+  );
+
+  /** Stop a running open / close where it is (the pane was reopened while closing) and let everything go. */
+  const stop = useCallback(() => {
+    const animations = [easing.current, leading.current];
+    easing.current = null;
+    leading.current = null;
+    for (const a of animations) {
+      if (!a) continue;
+      a.onfinish = null;
+      a.cancel();
+    }
+    release();
+  }, [release]);
+
+  // A close cuts short whatever the pane was doing (an Expand still easing), so the pane always reaches zero and goes.
+  const exit = useCallback(
+    (apply: () => void) => {
+      stop();
+      changeAfter(0, apply, true);
+    },
+    [stop, changeAfter],
+  );
+
+  // Stable, so effects that depend on it (usePanePresence) run only when their own state changes.
+  return useMemo(() => ({ change, changeAfter, hover, enter, exit, stop }), [change, changeAfter, hover, enter, exit, stop]);
+}
+
+export type PaneMotion = ReturnType<typeof usePaneMotion>;
+
+/**
+ * The hover nudge for a pane's collapse rail: `nudged` is true while the rail is hovered, and `railHover` holds the handlers to spread onto the RailToggle. The layout widens or narrows the pane by RAIL_NUDGE_PX while `nudged`.
+ */
+export function useRailNudge(motion: PaneMotion) {
+  const [nudged, setNudged] = useState(false);
+  const railHover = useMemo(
+    () => ({
+      onMouseEnter: () => motion.hover(true, () => setNudged(true)),
+      onMouseLeave: () => motion.hover(false, () => setNudged(false)),
+    }),
+    [motion],
+  );
+  return { nudged, railHover };
+}
+
+function unclip(clipped: { current: { el: HTMLElement; overflow: string } | null }) {
+  if (!clipped.current) return;
+  clipped.current.el.style.overflow = clipped.current.overflow;
+  clipped.current = null;
+}
+
+/**
+ * Open and close a pane with motion. `value` is what the pane shows, null when it is closed. Returns `shown`, what to render: `value`, or while the pane eases shut the last thing it showed. `opening` is true for the one commit before the pane eases open: render it at width 0 then. With `animate` false (phones, reduced motion is handled inside), it opens and closes at once.
+ */
+export function usePanePresence<T>(value: T | null | undefined, motion: PaneMotion, animate: boolean): { shown: T | null; opening: boolean } {
+  const current = value ?? null;
+  const [last, setLast] = useState<T | null>(current);
+  const [opening, setOpening] = useState(false);
+  const [closing, setClosing] = useState(false);
+
+  // Adjust during render (React's "storing information from previous renders"): remember what is open; on a fresh open, start at width 0.
+  if (current !== null && current !== last) {
+    setLast(current);
+    if (last === null && animate) setOpening(true);
+  }
+  if (current === null && last !== null && !closing) {
+    if (animate) setClosing(true);
+    else setLast(null);
+  }
+  if (current !== null && closing) setClosing(false);
+
+  useLayoutEffect(() => {
+    if (opening) motion.enter(() => setOpening(false));
+  }, [opening, motion]);
+
+  useLayoutEffect(() => {
+    if (!closing) return;
+    motion.exit(() => {
+      setClosing(false);
+      setLast(null);
+    });
+    // Reopened before it finished closing: stop the close where it is.
+    return () => motion.stop();
+  }, [closing, motion]);
+
+  return { shown: current ?? last, opening };
+}
+
+/**
+ * A pane that collapses to nothing (the menu, the entry list), eased whoever collapses it: its rail, a shortcut, or the store collapsing it to make room for a reader panel. Returns the collapsed state to render, which trails `collapsed` while the pane eases: it stays open until it has eased shut, and opens before it eases out.
+ */
+export function useEasedCollapse(collapsed: boolean, motion: PaneMotion, animate: boolean): boolean {
+  const [shown, setShown] = useState(collapsed);
+  if (!animate && shown !== collapsed) setShown(collapsed);
+  useLayoutEffect(() => {
+    if (!animate || shown === collapsed) return;
+    if (collapsed) motion.changeAfter(0, () => setShown(true));
+    else motion.change(() => setShown(false));
+  }, [collapsed, shown, animate, motion]);
+  return animate ? shown : collapsed;
+}

@@ -19,13 +19,14 @@ export interface SettingHit {
   score: number;
 }
 
-/** Setting group → the console surface that renders it. Mirrors every `<SystemSettings filterGroups={…}>` call under components/engine/ plus the two groups that only exist on the Settings page. */
+/** Setting group → the console surface that renders it. Mirrors every `<SystemSettings filterGroups={…}>` call under components/engine/ plus the groups that only exist on the Settings page (AI Configuration's Embeddings tab, Users, System, Feeds & Export). */
 const GROUP_DEST: Record<string, EngineDest> = {
   autolink: { kind: "stage", stage: "autolink" },
   ai: { kind: "settings", section: "ai", tab: "prompts" },
   extraction: { kind: "settings", section: "ai", tab: "prompts" },
   scoring: { kind: "stage", stage: "score" },
   threads: { kind: "stage", stage: "score" },
+  embeddings: { kind: "settings", section: "ai", tab: "embeddings" },
   intelligence: { kind: "stage", stage: "correlation" },
   observables: { kind: "stage", stage: "observables" },
   adjudication: { kind: "stage", stage: "adjudicate" },

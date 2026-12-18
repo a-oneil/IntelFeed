@@ -25,9 +25,9 @@ interface EntryFacetGroup {
 }
 
 const SCOPES: Array<{ value: SearchScope; label: string; hint: string }> = [
-  { value: "everything", label: "Everything", hint: "Entities and articles" },
+  { value: "everything", label: "Everything", hint: "All results" },
   { value: "workbench", label: "Workbench", hint: "Entities only" },
-  { value: "feeds", label: "Feeds", hint: "Articles only" },
+  { value: "feeds", label: "Feeds", hint: "Articles and stories" },
 ];
 
 // Date facets are relative, so their query value is computed at click time.

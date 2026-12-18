@@ -282,7 +282,12 @@ Respond with JSON:
 {"summary": "Your summary here."}""",
         "output_schema": {
             "type": "object",
-            "properties": {"summary": {"type": "string"}},
+            "properties": {
+                "summary": {
+                    "type": "string",
+                    "description": "The summary of the article itself, not a note saying it was written.",
+                }
+            },
         },
     },
     {
@@ -332,7 +337,10 @@ Write the briefing now per the rules above.""",
         "output_schema": {
             "type": "object",
             "properties": {
-                "summary": {"type": "string"},
+                "summary": {
+                    "type": "string",
+                    "description": "The full markdown briefing itself, not a note saying it was written.",
+                },
             },
         },
     },
@@ -393,7 +401,10 @@ Write the briefing now per the structure and rules in your instructions. Remembe
         "output_schema": {
             "type": "object",
             "properties": {
-                "summary": {"type": "string"},
+                "summary": {
+                    "type": "string",
+                    "description": "The full markdown briefing itself, not a note saying it was written.",
+                },
             },
         },
     },
@@ -435,7 +446,10 @@ Write the story line now, under the contract in your instructions.""",
         "output_schema": {
             "type": "object",
             "properties": {
-                "brief": {"type": "string"},
+                "brief": {
+                    "type": "string",
+                    "description": "The story line itself, not a note saying it was written.",
+                },
             },
         },
     },
@@ -487,7 +501,10 @@ Write the story line now, under the contract in your instructions.""",
         "output_schema": {
             "type": "object",
             "properties": {
-                "brief": {"type": "string"},
+                "brief": {
+                    "type": "string",
+                    "description": "The story line itself, not a note saying it was written.",
+                },
             },
         },
     },
@@ -1633,7 +1650,10 @@ Write the section now per the guidance above and the style rules in your instruc
         "output_schema": {
             "type": "object",
             "properties": {
-                "content": {"type": "string"},
+                "content": {
+                    "type": "string",
+                    "description": "The section's markdown text itself, not a note saying it was written.",
+                },
             },
         },
     },

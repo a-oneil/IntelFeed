@@ -29,6 +29,14 @@ const SETTINGS = {
     description: "Error-reporting address; threads of errors go here",
     group: "monitoring",
   },
+  embedding_model: {
+    value: "nomic-embed-text",
+    is_secret: false,
+    source: "default" as const,
+    label: "Embedding Model",
+    description: "Embedding model on the provider, as the provider names it",
+    group: "embeddings",
+  },
   content_tone: {
     value: "neutral",
     is_secret: false,
@@ -38,7 +46,13 @@ const SETTINGS = {
     group: "content",
   },
 };
-const GROUPS = { threads: "Story Threads", autolink: "Autolinking", monitoring: "Monitoring", content: "Content Generation" };
+const GROUPS = {
+  threads: "Story Threads",
+  embeddings: "Embeddings",
+  autolink: "Autolinking",
+  monitoring: "Monitoring",
+  content: "Content Generation",
+};
 
 vi.mock("@/hooks/useSystemSettings", () => ({
   useSystemSettings: () => ({ data: { settings: SETTINGS, groups: GROUPS } }),
@@ -49,6 +63,12 @@ describe("searchEngineSettings", () => {
     const [hit] = searchEngineSettings("thread join", SETTINGS, GROUPS);
     expect(hit.key).toBe("thread_join_similarity");
     expect(hit.dest).toEqual({ kind: "stage", stage: "score" });
+  });
+
+  it("sends embedding settings to AI Configuration's Embeddings tab", () => {
+    const [hit] = searchEngineSettings("embedding model", SETTINGS, GROUPS);
+    expect(hit.key).toBe("embedding_model");
+    expect(hit.dest).toEqual({ kind: "settings", section: "ai", tab: "embeddings" });
   });
 
   it("matches on key, description and the hand-written panels", () => {

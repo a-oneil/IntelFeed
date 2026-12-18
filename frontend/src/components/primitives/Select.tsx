@@ -48,6 +48,10 @@ export interface SelectProps {
   "aria-invalid"?: boolean;
   /** Stretch the trigger to its container's width. */
   fullWidth?: boolean;
+  /** Put a filter box at the top of the menu, for long lists such as a hosted API's hundreds of models. Typing narrows the options by substring; ↑ ↓ Enter still work from the box. */
+  searchable?: boolean;
+  /** Placeholder for the filter box. */
+  searchPlaceholder?: string;
 }
 
 interface Opt {
@@ -89,6 +93,12 @@ function collect(children: ReactNode, out: Opt[], group?: string) {
   });
 }
 
+/** Which options a filter lets through, by substring of the label or value, ignoring case. An empty filter lets every option through. */
+function filterOptions(options: Opt[], query: string): boolean[] {
+  const q = query.trim().toLowerCase();
+  return options.map((o) => !q || o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q));
+}
+
 const MENU_GAP = 4;
 const MENU_MAX_HEIGHT = 320;
 
@@ -104,6 +114,8 @@ export function Select({
   disabled,
   title,
   fullWidth,
+  searchable = false,
+  searchPlaceholder = "Filter…",
   ...aria
 }: SelectProps) {
   const options = useMemo(() => {
@@ -122,6 +134,9 @@ export function Select({
 
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const shown = useMemo(() => filterOptions(options, searchable ? query : ""), [options, query, searchable]);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -132,14 +147,15 @@ export function Select({
 
   const firstEnabled = useCallback(
     (from: number, step: 1 | -1) => {
-      for (let i = from; i >= 0 && i < options.length; i += step) if (!options[i].disabled) return i;
+      for (let i = from; i >= 0 && i < options.length; i += step) if (!options[i].disabled && shown[i]) return i;
       return -1;
     },
-    [options],
+    [options, shown],
   );
 
   const openMenu = useCallback(() => {
     if (disabled || !options.length) return;
+    setQuery("");
     setActive(selectedIndex >= 0 && !options[selectedIndex]?.disabled ? selectedIndex : firstEnabled(0, 1));
     setOpen(true);
   }, [disabled, options, selectedIndex, firstEnabled]);
@@ -191,9 +207,9 @@ export function Select({
     };
   }, [open]);
 
-  // Focus the list on open so keys land there.
+  // Focus the list (or its filter box) on open so keys land there.
   useEffect(() => {
-    if (open) listRef.current?.focus({ preventScroll: true });
+    if (open) (searchRef.current ?? listRef.current)?.focus({ preventScroll: true });
   }, [open]);
 
   // Keep the active option in view.
@@ -241,15 +257,21 @@ export function Select({
         break;
       }
       case "Home":
+        if (searchable) break; // moves the caret in the filter box
         e.preventDefault();
         setActive(firstEnabled(0, 1));
         break;
       case "End":
+        if (searchable) break;
         e.preventDefault();
         setActive(firstEnabled(options.length - 1, -1));
         break;
-      case "Enter":
       case " ":
+        if (searchable) break; // a space typed into the filter box
+        e.preventDefault();
+        pick(active);
+        break;
+      case "Enter":
         e.preventDefault();
         pick(active);
         break;
@@ -261,7 +283,7 @@ export function Select({
         close();
         break;
       default:
-        if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (!searchable && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
           const now = Date.now();
           const ta = typeahead.current;
           ta.text = now - ta.at > 700 ? e.key.toLowerCase() : ta.text + e.key.toLowerCase();
@@ -289,7 +311,47 @@ export function Select({
     .filter(Boolean)
     .join(" ");
 
-  let lastGroup: string | undefined;
+  // The options the filter lets through, each under its group's header.
+  const optionNodes = () => {
+    let lastGroup: string | undefined;
+    return options.map((o, i) => {
+      if (!shown[i]) return null;
+      const header =
+        o.group !== undefined && o.group !== lastGroup ? (
+          <div key={`g-${i}`} className={styles.groupLabel} role="presentation">
+            {o.group}
+          </div>
+        ) : null;
+      lastGroup = o.group;
+      return (
+        <Fragment key={`${o.value}-${i}`}>
+          {header}
+          <div
+            id={optId(i)}
+            role="option"
+            aria-selected={i === selectedIndex}
+            aria-disabled={o.disabled || undefined}
+            data-value={o.value}
+            className={[
+              styles.option,
+              o.group !== undefined ? styles.inGroup : "",
+              i === active ? styles.active : "",
+              i === selectedIndex ? styles.selected : "",
+              o.disabled ? styles.disabled : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            onMouseEnter={() => !o.disabled && setActive(i)}
+            onClick={() => pick(i)}
+          >
+            <span className={styles.optionLabel}>{o.label}</span>
+            {o.count !== undefined && <span className={styles.optionCount}>{o.count}</span>}
+            {i === selectedIndex && <IconCheck size={14} stroke={1.75} className={styles.check} aria-hidden />}
+          </div>
+        </Fragment>
+      );
+    });
+  };
 
   return (
     <>
@@ -316,14 +378,15 @@ export function Select({
       </button>
       {open &&
         createPortal(
+          // A plain menu is itself the listbox. A searchable one is a container: the filter box sits above an inner listbox, because a text box can't be inside a listbox.
           <div
             ref={listRef}
-            id={listId}
-            role="listbox"
+            id={searchable ? undefined : listId}
+            role={searchable ? undefined : "listbox"}
             tabIndex={-1}
-            aria-label={aria["aria-label"]}
-            aria-labelledby={aria["aria-label"] ? undefined : id}
-            aria-activedescendant={active >= 0 ? optId(active) : undefined}
+            aria-label={searchable ? undefined : aria["aria-label"]}
+            aria-labelledby={searchable || aria["aria-label"] ? undefined : id}
+            aria-activedescendant={!searchable && active >= 0 ? optId(active) : undefined}
             className={`${styles.menu} ${menuClassName ?? ""}`}
             style={menuStyle}
             onKeyDown={onListKey}
@@ -331,44 +394,41 @@ export function Select({
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
-            {options.map((o, i) => {
-              const header =
-                o.group !== undefined && o.group !== lastGroup ? (
-                  <div key={`g-${i}`} className={styles.groupLabel} role="presentation">
-                    {o.group}
-                  </div>
-                ) : null;
-              lastGroup = o.group;
-              return (
-                <Fragment key={`${o.value}-${i}`}>
-                  {header}
-                  <div
-                    id={optId(i)}
-                    role="option"
-                    aria-selected={i === selectedIndex}
-                    aria-disabled={o.disabled || undefined}
-                    data-value={o.value}
-                    className={[
-                      styles.option,
-                      o.group !== undefined ? styles.inGroup : "",
-                      i === active ? styles.active : "",
-                      i === selectedIndex ? styles.selected : "",
-                      o.disabled ? styles.disabled : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    onMouseEnter={() => !o.disabled && setActive(i)}
-                    onClick={() => pick(i)}
-                  >
-                    <span className={styles.optionLabel}>{o.label}</span>
-                    {o.count !== undefined && <span className={styles.optionCount}>{o.count}</span>}
-                    {i === selectedIndex && (
-                      <IconCheck stroke={1.75} className={styles.check} aria-hidden />
-                    )}
-                  </div>
-                </Fragment>
-              );
-            })}
+            {searchable ? (
+              <>
+                <input
+                  ref={searchRef}
+                  type="text"
+                  role="searchbox"
+                  className={styles.search}
+                  placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
+                  aria-controls={listId}
+                  aria-activedescendant={active >= 0 ? optId(active) : undefined}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    // A new filter moves the active option to the first enabled match.
+                    const next = filterOptions(options, e.target.value);
+                    setActive(options.findIndex((o, i) => next[i] && !o.disabled));
+                  }}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <div
+                  id={listId}
+                  role="listbox"
+                  aria-label={aria["aria-label"]}
+                  aria-labelledby={aria["aria-label"] ? undefined : id}
+                  className={styles.searchList}
+                >
+                  {optionNodes()}
+                  {!shown.some(Boolean) && <div className={styles.noMatch}>No matches</div>}
+                </div>
+              </>
+            ) : (
+              optionNodes()
+            )}
           </div>,
           document.body,
         )}

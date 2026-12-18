@@ -6,6 +6,8 @@ import { useUIStore } from "@/stores/uiStore";
 import { NO_SUGGESTIONS, type SuggestionSource } from "./types";
 import { ALL_FIELDS, FIELD_HINTS, FIELD_VALUES } from "./queryFields";
 import { openEntityInPanel } from "@/components/sidePanel/entityOpen";
+import { useOpenThread } from "@/utils/openEntry";
+import { formatDate } from "@/utils/formatDate";
 
 /**
  * Helpers for entity search results.
@@ -29,9 +31,13 @@ export const ENTITY_TYPE_LABELS: Record<string, string> = {
   detection_rule: "Detection Rules",
   campaign: "Campaigns",
   intel_report: "Intel Reports",
+  story: "Stories",
   note: "Notes",
   entry: "Entries",
 };
+
+/** A story's status in the words the story reader uses. */
+const STORY_STATUS_LABEL: Record<string, string> = { open: "Active", dormant: "Quiet", closed: "Closed" };
 
 export function getSearchResultName(r: EntitySearchResult): string {
   // Catalog-keyed types lead with the id, the way the profile header does: "Use After Free" alone is ambiguous, "CWE-416 Use After Free" is not.
@@ -67,6 +73,14 @@ export function getSearchResultSubtext(r: EntitySearchResult): string | null {
   if (r.type === "detection_rule") return r.rule_type || null;
   if (r.type === "campaign") return [r.status, r.tlp_marking].filter(Boolean).join(" / ") || null;
   if (r.type === "intel_report") return [r.template_type?.replace(/_/g, " "), r.status].filter(Boolean).join(" / ") || null;
+  // A story's status line: "Active · 4 feeds · updated Dec 11 · 9 articles".
+  if (r.type === "story") {
+    const status = r.status ? STORY_STATUS_LABEL[r.status] ?? r.status : null;
+    const feeds = r.source_count != null ? `${r.source_count} feed${r.source_count === 1 ? "" : "s"}` : null;
+    const updated = r.last_seen ? `updated ${formatDate(r.last_seen)}` : null;
+    const articles = r.article_count ? `${r.article_count.toLocaleString()} article${r.article_count === 1 ? "" : "s"}` : null;
+    return [status, feeds, updated, articles].filter(Boolean).join(" · ") || null;
+  }
   // A note is only meaningful next to what it is about, so the subtext shows its subject rather than a type name the badge already shows.
   if (r.type === "note") {
     if (r.note_source === "entity_note") {
@@ -148,13 +162,19 @@ export const useIntelSuggestions: SuggestionSource<IntelSuggestion> = (token, en
     return NO_SUGGESTIONS;
   }, [token, enabled]);
 
-/** The workbench's entity routing table: entity profiles by route, the special cases (rule / campaign / report / note), and entries handed to the feed reader. `pir` and any other unlisted type fall through and do nothing, which the characterization tests check. */
+/** The workbench's entity routing table: entity profiles by route, the special cases (rule / campaign / report / note / story), and entries handed to the feed reader. `pir` and any other unlisted type fall through and do nothing, which the characterization tests check. */
 export function useEntityResultNavigate() {
   const navigate = useNavigate();
+  const openThread = useOpenThread();
 
   return (r: EntitySearchResult) => {
     const { type, id } = r;
 
+    // A story opens in the reader of the page it was found on, as an article does.
+    if (type === "story") {
+      if (r.slug) openThread(r.slug);
+      return;
+    }
     if (type === "entry") {
       useUIStore.getState().setSelectedEntry(id);
       navigate("/");

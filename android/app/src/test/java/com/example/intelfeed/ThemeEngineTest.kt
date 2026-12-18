@@ -187,17 +187,27 @@ class ThemeEngineTest {
     }
 
     @Test
+    fun `built-in default is found under its new or pre-rename name`() {
+        val nord = ThemeDto(id = "t-nord", name = "Nord", isDefault = false)
+        val renamed = ThemeDto(id = "t-if", name = "IntelFeed", isDefault = false)
+        val legacy = ThemeDto(id = "t-gh", name = "GitHub Dark", isDefault = false)
+        assertEquals("t-if", ThemeEngine.findBuiltInDefault(listOf(nord, legacy, renamed))!!.id)
+        assertEquals("t-gh", ThemeEngine.findBuiltInDefault(listOf(nord, legacy))!!.id)
+        assertEquals(null, ThemeEngine.findBuiltInDefault(listOf(nord)))
+    }
+
+    @Test
     fun `auto-theme precedence matches web useAutoTheme rules`() {
-        val githubDark = ThemeDto(id = "t-gh", name = "GitHub Dark", isDefault = false)
+        val intelFeed = ThemeDto(id = "t-if", name = "IntelFeed", isDefault = false)
         val blacklight = ThemeDto(id = "t-black", name = "Blacklight (Orange)", isDefault = true, cssVariables = mapOf("bg-primary" to "#000000"))
         val nord = ThemeDto(id = "t-nord", name = "Nord", isDefault = false, cssVariables = mapOf("bg-primary" to "#2e3440"))
-        val themes = listOf(githubDark, blacklight, nord)
+        val themes = listOf(intelFeed, blacklight, nord)
 
         // 1. User has explicit theme_id -> wins with source "user"
         val resolvedUser = ThemeEngine.resolveSignedInTheme(
             themes = themes,
             user = UserProfile(id = "u1", username = "kurt", themeId = "t-nord"),
-            cached = CachedThemeState(themeId = "t-gh", themeName = "GitHub Dark", variables = emptyMap(), source = "user")
+            cached = CachedThemeState(themeId = "t-if", themeName = "IntelFeed", variables = emptyMap(), source = "user")
         )
         assertNotNull(resolvedUser)
         assertEquals("t-nord", resolvedUser!!.theme.id)
@@ -207,7 +217,7 @@ class ThemeEngineTest {
         val resolvedDefault = ThemeEngine.resolveSignedInTheme(
             themes = themes,
             user = UserProfile(id = "u1", username = "kurt", themeId = null),
-            cached = CachedThemeState(themeId = "t-gh", themeName = "GitHub Dark", variables = emptyMap(), source = "default")
+            cached = CachedThemeState(themeId = "t-if", themeName = "IntelFeed", variables = emptyMap(), source = "default")
         )
         assertNotNull(resolvedDefault)
         assertEquals("t-black", resolvedDefault!!.theme.id)

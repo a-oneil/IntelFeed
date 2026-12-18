@@ -40,6 +40,8 @@ const MATCH_FIELD_LABELS: Record<string, string> = {
   tags: "in tags",
   notes: "in notes",
   content: "in body",
+  summary: "in summary",
+  key_entities: "in key entities",
   rule_content: "in rule body",
   mitre_tactics: "ATT&CK tactic",
   malware_type: "type",
@@ -78,6 +80,11 @@ function searchHitToEntry(hit: SearchHit): Entry {
 /** Stable identity for a result across the two entity halves. */
 function entityKey(e: EntitySearchResult): string {
   return `${e.type}-${e.id}`;
+}
+
+/** A story thread: returned with the entities, shown with the articles. */
+function isStory(e: EntitySearchResult): boolean {
+  return e.type === "story";
 }
 
 /** Wrap a multi-word term so it re-searches as a phrase, not as loose words. */
@@ -148,6 +155,7 @@ export function SearchResults({
   const [previewKey, setPreviewKey] = useState<string | null>(null);
 
   const selectedEntryId = useUIStore((s) => s.selectedEntryId);
+  const selectedThreadSlug = useUIStore((s) => s.selectedThreadSlug);
   // Search keeps its own Hide Read rather than sharing the feed reader's, because turning a shared preference off on entering a search would silently change the feed list too. Off by default: a search shows what matched, read or not. The page owns the state because the server applies the filter across every match, not only the fetched page.
   const markReadOnScroll = useUIStore((s) => s.markReadOnScroll);
   const toggleMarkReadOnScroll = useUIStore((s) => s.toggleMarkReadOnScroll);
@@ -208,10 +216,17 @@ export function SearchResults({
     const items = results?.entities.items ?? [];
     return items.filter(
       (e) =>
+        !isStory(e) &&
         (entityTypeFilter === null || e.type === entityTypeFilter) &&
         matchKinds.has(e.match_kind === "direct" ? "direct" : "mention"),
     );
   }, [results, showIntel, entityTypeFilter, matchKinds]);
+
+  // Story threads come back with the entities but are listed with the articles, so `feeds` shows them and `workbench` does not. The entity facets (type, matched on) don't apply to them, as they don't to articles.
+  const stories = useMemo(
+    () => (showEntries ? (results?.entities.items ?? []).filter(isStory) : []),
+    [results, showEntries],
+  );
 
   const direct = useMemo(() => entities.filter((e) => e.match_kind === "direct"), [entities]);
   const mentions = useMemo(() => entities.filter((e) => e.match_kind !== "direct"), [entities]);
@@ -227,10 +242,10 @@ export function SearchResults({
     return map;
   }, [mentions]);
 
-  // The preview defaults to the first direct match, or the first result when nothing matched directly. Deriving it (rather than storing a fallback) means that when the facet rail filters away the previewed row, the preview moves to the new first result instead of going blank.
+  // The preview defaults to the first direct match, or the first entity when nothing matched directly. Deriving it (rather than storing a fallback) means that when the facet rail filters away the previewed row, the preview moves to the new first result instead of going blank.
   const previewEntity = useMemo(() => {
-    if (entities.length === 0) return null;
-    return entities.find((e) => entityKey(e) === previewKey) ?? direct[0] ?? entities[0];
+    const picked = previewKey ? entities.find((e) => entityKey(e) === previewKey) : undefined;
+    return picked ?? direct[0] ?? entities[0] ?? null;
   }, [entities, direct, previewKey]);
 
   const entries: Entry[] = useMemo(() => {
@@ -339,7 +354,7 @@ export function SearchResults({
     );
   };
 
-  const hasAnything = direct.length > 0 || mentions.length > 0 || entries.length > 0;
+  const hasAnything = direct.length > 0 || mentions.length > 0 || stories.length > 0 || entries.length > 0;
 
   if (!debouncedQuery.trim()) {
     const hasHistory = recentSearches.length > 0 || (savedSearches?.length ?? 0) > 0;
@@ -458,6 +473,14 @@ export function SearchResults({
                   </b>
                 )}
                 {showIntel && showEntries && <span className={styles.dot}>·</span>}
+                {stories.length > 0 && (
+                  <>
+                    <b>
+                      {stories.length.toLocaleString()} {stories.length === 1 ? "story" : "stories"}
+                    </b>
+                    <span className={styles.dot}>·</span>
+                  </>
+                )}
                 {showEntries && <b>{totalEntries.toLocaleString()} articles</b>}
               </>
             )}
@@ -584,6 +607,25 @@ export function SearchResults({
             );
           })}
 
+        {stories.length > 0 && (
+          <section className={styles.section}>
+            <SectionHeader title={ENTITY_TYPE_LABELS.story} count={stories.length} color={getEntityColor("story")} />
+            {(expandedGroups.has("story") ? stories : stories.slice(0, GROUP_CAP)).map((e) => (
+              <StoryRow
+                key={entityKey(e)}
+                story={e}
+                selected={!!e.slug && e.slug === selectedThreadSlug}
+                onClick={() => navigateToEntity(e)}
+              />
+            ))}
+            {stories.length > GROUP_CAP && (
+              <button className={styles.showAll} onClick={() => toggleGroup("story")}>
+                {expandedGroups.has("story") ? "Show fewer" : `Show all ${stories.length}`}
+              </button>
+            )}
+          </section>
+        )}
+
         {showEntries && entries.length > 0 && (
           <section className={styles.section}>
             <SectionHeader title="Articles" count={totalEntries} color="var(--accent)" />
@@ -684,6 +726,34 @@ function FeaturedEntity({
         )}
       </div>
     </div>
+  );
+}
+
+/** A story result, laid out like an article row: status line, title, then the summary. Clicking it opens the story in the reader, as an article opens, with no preview card first. */
+function StoryRow({
+  story,
+  selected,
+  onClick,
+}: {
+  story: EntitySearchResult;
+  /** The story is the one open in the reader. */
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      className={`${styles.storyRow} ${selected ? styles.storyRowSelected : ""}`}
+      onClick={onClick}
+      aria-current={selected || undefined}
+    >
+      <span className={styles.storyMeta}>
+        <TypeBadge type="story" />
+        <span className={styles.storyMetaText}>{getSearchResultSubtext(story)}</span>
+        <MatchTag field={story.match_field} kind={story.match_kind} />
+      </span>
+      <span className={styles.storyTitle}>{getSearchResultName(story)}</span>
+      {story.summary && <span className={styles.storySummary}>{story.summary}</span>}
+    </button>
   );
 }
 

@@ -1,5 +1,5 @@
 import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { AIProvider } from "@/api/types";
 import {
@@ -20,17 +20,19 @@ import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import CliProviderConfig from "./CliProviderConfig";
 import { useClis } from "@/hooks/useCliSignIn";
 import PromptWorkspace from "./PromptWorkspace";
-import { Chip, Segmented, Select } from "./primitives";
+import SystemSettings from "./SystemSettings";
+import { Chip, Hint, Segmented, Select } from "./primitives";
+import { sortedModels } from "@/utils/aiModels";
 import { UserKeysSection } from "./UserKeysSection";
 import { compactCount, formatUsd } from "@/utils/format";
 import styles from "./AISettings.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 
-type AISection = "providers" | "prompts" | "keys" | "cost";
-const SECTIONS: readonly AISection[] = ["providers", "prompts", "keys", "cost"];
+type AISection = "providers" | "prompts" | "embeddings" | "keys" | "cost";
+const SECTIONS: readonly AISection[] = ["providers", "prompts", "embeddings", "keys", "cost"];
 
 export default function AISettings() {
-  // `?tab=` is how the Engine's settings search deep-links a key that lives here (the personal-key policy on User keys).
+  // `?tab=` is how the Engine's settings search deep-links a key that lives here (the personal-key policy on User keys, the embedding settings on Embeddings).
   const [searchParams] = useSearchParams();
   const requested = searchParams.get("tab");
   const [activeSection, setActiveSection] = useState<AISection>(
@@ -64,6 +66,12 @@ export default function AISettings() {
           Prompts
         </button>
         <button
+          className={activeSection === "embeddings" ? styles.tabActive : styles.tab}
+          onClick={() => setActiveSection("embeddings")}
+        >
+          Embeddings
+        </button>
+        <button
           className={activeSection === "keys" ? styles.tabActive : styles.tab}
           onClick={() => setActiveSection("keys")}
         >
@@ -83,6 +91,11 @@ export default function AISettings() {
         </div>
       )}
       {activeSection === "prompts" && <PromptWorkspace />}
+      {activeSection === "embeddings" && (
+        <div className={styles.panelCard}>
+          <EmbeddingsSection />
+        </div>
+      )}
       {activeSection === "keys" && (
         <div className={styles.panelCard}>
           <UserKeysSection />
@@ -94,6 +107,55 @@ export default function AISettings() {
         </div>
       )}
     </div>
+  );
+}
+
+/** The `embeddings` settings group. Embeddings are not an AI task assignment (the sweeper must keep running when every chat provider is paused), so they are plain system settings, shown here beside the providers they call. Story threads, evidence stories and similar-article lookups read the vectors; their tuning stays on the Engine's Score stage. */
+function EmbeddingsSection() {
+  return (
+    <div className={styles.section}>
+      <div className={styles.sectionHeader}>
+        <h3>Embeddings</h3>
+      </div>
+      <p className={styles.hint}>
+        Every article is turned into a vector so that articles about the same story can be found. Story threads,
+        relationship evidence stories, thread-based signals and similar-article lookups use these vectors. Embedding
+        runs on the provider chosen here, separately from the prompt assignments: an Ollama provider, or an
+        OpenAI-compatible one such as OpenAI, OpenRouter, LM Studio or vLLM. Changing the model embeds every article
+        again, and the story-thread thresholds on the Engine's Score stage are tuned for nomic-embed-text.
+      </p>
+      <SystemSettings
+        filterGroups={["embeddings"]}
+        flat
+        hideGroupTitle
+        customControls={{ embedding_provider_id: EmbeddingProviderPicker }}
+      />
+    </div>
+  );
+}
+
+/** Provider types with an embeddings endpoint (backend: `EMBEDDING_PROVIDER_TYPES` in app/services/embeddings.py). */
+const EMBEDDING_PROVIDER_TYPES: Record<string, string> = {
+  ollama: "Ollama",
+  openai_compatible: "OpenAI-compatible",
+};
+
+/** `embedding_provider_id` holds a provider row id; this shows it as the provider's name. Only instance-wide providers that can embed are offered. */
+function EmbeddingProviderPicker({ value, onChange }: { value: unknown; onChange: (value: unknown) => void }) {
+  const { data: allProviders } = useAIProviders();
+  const providers = (allProviders ?? []).filter((p) => !p.user_id && p.provider_type in EMBEDDING_PROVIDER_TYPES);
+  const current = typeof value === "string" ? value : "";
+  const missing = current !== "" && allProviders !== undefined && !providers.some((p) => p.id === current);
+  return (
+    <Select value={current} onChange={(v) => onChange(v)} aria-label="Embedding provider">
+      <option value="">Automatic (first Ollama provider)</option>
+      {missing && <option value={current}>Missing provider, choose another</option>}
+      {providers.map((p) => (
+        <option key={p.id} value={p.id}>
+          {`${p.name} (${EMBEDDING_PROVIDER_TYPES[p.provider_type]})`}
+        </option>
+      ))}
+    </Select>
   );
 }
 
@@ -404,6 +466,32 @@ function parseExtraBody(text: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
+/** One labelled control in a provider's settings grid. The label names the setting; hovering it explains it. */
+function ConfigField({
+  label,
+  hint,
+  wide,
+  full,
+  children,
+}: {
+  label: string;
+  hint: string;
+  /** Two columns, for a long value such as a model id. */
+  wide?: boolean;
+  /** The whole row. */
+  full?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <label className={`${styles.configField} ${wide ? styles.configFieldWide : ""} ${full ? styles.configFieldFull : ""}`}>
+      <Hint title={label} body={hint} width={300}>
+        <span className={styles.configLabel}>{label}</span>
+      </Hint>
+      {children}
+    </label>
+  );
+}
+
 function OpenAICompatConfigEditor({ provider, onClose }: { provider: AIProvider; onClose: () => void }) {
   const updateProvider = useUpdateAIProvider();
   const cfg = (provider.config || {}) as Record<string, unknown>;
@@ -439,117 +527,164 @@ function OpenAICompatConfigEditor({ provider, onClose }: { provider: AIProvider;
     updateProvider.mutate({ id: provider.id, config: next }, { onSuccess: onClose });
   };
 
+  const models = sortedModels(provider.models);
+  const currentModel = knobs.default_model.trim();
+
   return (
     <div className={styles.configPanel}>
-      <div className={styles.formActions} style={{ flexWrap: "wrap", gap: "0.75rem" }}>
-        <label title="The model used when a task assignment does not name one, and the one onboarding routes every task at. Must be an id the server lists.">
-          Default model
-          <input
-            type="text"
-            placeholder="gpt-4o-mini"
-            value={knobs.default_model}
-            onChange={(e) => set("default_model", e.target.value)}
-          />
-        </label>
-        <label title="How the structured-output schema is sent. json_schema works on nearly every server; json_schema_strict (OpenAI only) guarantees every field is present but turns optional fields into null; json_object and prompt are fallbacks for servers with weaker support.">
-          Structured output
-          <Select value={knobs.structured_output} onChange={(v) => set("structured_output", v)}>
+      <div className={styles.configGrid}>
+        <ConfigField
+          label="Default model"
+          hint="Used when a task assignment does not name a model, and the one onboarding assigns every task to."
+          wide
+        >
+          {models.length > 0 ? (
+            <Select
+              fullWidth
+              searchable
+              searchPlaceholder={`Filter ${models.length} models…`}
+              className={styles.mono}
+              value={knobs.default_model}
+              onChange={(v) => set("default_model", v)}
+            >
+              <option value="">Not set</option>
+              {currentModel && !models.includes(currentModel) && (
+                <option value={currentModel}>{currentModel} (not listed by the server)</option>
+              )}
+              {models.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <input
+              type="text"
+              className={styles.mono}
+              placeholder="Run Test to load the model list"
+              value={knobs.default_model}
+              onChange={(e) => set("default_model", e.target.value)}
+            />
+          )}
+        </ConfigField>
+        <ConfigField
+          label="Structured output"
+          hint="How the output schema is sent. json_schema works on nearly every server. json_schema_strict (OpenAI only) guarantees every field but turns optional fields into null. json_object and prompt are for servers with weaker support."
+        >
+          <Select fullWidth value={knobs.structured_output} onChange={(v) => set("structured_output", v)}>
             <option value="">json_schema (default)</option>
             <option value="json_schema_strict">json_schema_strict (OpenAI only)</option>
             <option value="json_object">json_object</option>
             <option value="prompt">prompt only</option>
           </Select>
-        </label>
-        <label title="OpenAI's reasoning models (o1, o3, gpt-5) use 'developer' instead of 'system' for the system prompt role.">
-          System role
-          <Select value={knobs.system_role} onChange={(v) => set("system_role", v)}>
+        </ConfigField>
+        <ConfigField
+          label="System role"
+          hint="OpenAI's reasoning models (o1, o3, gpt-5) take the system prompt in the developer role."
+        >
+          <Select fullWidth value={knobs.system_role} onChange={(v) => set("system_role", v)}>
             <option value="">system (default)</option>
             <option value="developer">developer</option>
           </Select>
-        </label>
-        <label title="OpenAI's reasoning models reject max_tokens and require max_completion_tokens instead.">
-          Max tokens param
-          <Select value={knobs.max_tokens_param} onChange={(v) => set("max_tokens_param", v)}>
+        </ConfigField>
+        <ConfigField
+          label="Max tokens param"
+          hint="OpenAI's reasoning models reject max_tokens and require max_completion_tokens."
+        >
+          <Select fullWidth value={knobs.max_tokens_param} onChange={(v) => set("max_tokens_param", v)}>
             <option value="">max_tokens (default)</option>
             <option value="max_completion_tokens">max_completion_tokens</option>
           </Select>
-        </label>
-        <label title="Reasoning models reject a non-default temperature. Turn this off for them.">
-          Send temperature
-          <Select value={knobs.send_temperature} onChange={(v) => set("send_temperature", v)}>
-            <option value="">yes (default)</option>
-            <option value="false">no</option>
+        </ConfigField>
+        <ConfigField label="Send temperature" hint="Reasoning models reject a non-default temperature. Turn this off for them.">
+          <Select fullWidth value={knobs.send_temperature} onChange={(v) => set("send_temperature", v)}>
+            <option value="">Yes (default)</option>
+            <option value="false">No</option>
           </Select>
-        </label>
-        <label title="Lets the copilot and agentic tasks call IntelFeed tools on this server. Hosted APIs (OpenAI, OpenRouter, Groq) handle this well. Turn it off for a local server that does not; a server that refuses tools also gets a text-only answer on its own.">
-          Tool calling
-          <Select value={toolsEnabled ? "" : "false"} onChange={(v) => setToolsEnabled(v !== "false")}>
-            <option value="">on (default)</option>
-            <option value="false">off</option>
+        </ConfigField>
+        <ConfigField
+          label="Tool calling"
+          hint="Lets the copilot and agentic tasks call IntelFeed tools on this server. Turn it off for a local server that does not support tools."
+        >
+          <Select fullWidth value={toolsEnabled ? "" : "false"} onChange={(v) => setToolsEnabled(v !== "false")}>
+            <option value="">On (default)</option>
+            <option value="false">Off</option>
           </Select>
-        </label>
-        <label title="Per-request timeout in seconds.">
-          Timeout (s)
+        </ConfigField>
+        <ConfigField label="Timeout (s)" hint="Per-request timeout in seconds.">
           <input
             type="number"
+            min={1}
             placeholder="300"
             value={knobs.timeout_seconds}
             onChange={(e) => set("timeout_seconds", e.target.value)}
           />
-        </label>
-        <label title="Floor applied to the engine's temperature. Local grammar-constrained decoding at 0.0 can loop on long extraction prompts. Try 0.2 if a task hangs or returns truncated JSON. Hosted APIs do not usually need this.">
-          Min temperature
+        </ConfigField>
+        <ConfigField
+          label="Min temperature"
+          hint="Floor applied to the engine's temperature. Local grammar-constrained decoding at 0.0 can loop on long extraction prompts; try 0.2 if a task hangs or returns truncated JSON."
+        >
           <input
             type="number"
             step="0.1"
+            min={0}
             placeholder="0.0"
             value={knobs.min_temperature}
             onChange={(e) => set("min_temperature", e.target.value)}
           />
-        </label>
-      </div>
-      <div className={styles.formActions} style={{ flexWrap: "wrap", gap: "0.75rem" }}>
-        <label title="Dollar rate per 1M input tokens, used to compute cost on the Cost Dashboard. Leave both blank for a free or local endpoint.">
-          Input $/1M tok
+        </ConfigField>
+        <ConfigField
+          label="Input $/1M tokens"
+          hint="Dollar rate per million input tokens, for the Cost tab. Leave both rates blank for a free or local endpoint."
+        >
           <input
             type="number"
             step="0.01"
+            min={0}
             placeholder="0.00"
             value={knobs.input_per_mtok}
             onChange={(e) => set("input_per_mtok", e.target.value)}
           />
-        </label>
-        <label title="Dollar rate per 1M output tokens.">
-          Output $/1M tok
+        </ConfigField>
+        <ConfigField label="Output $/1M tokens" hint="Dollar rate per million output tokens.">
           <input
             type="number"
             step="0.01"
+            min={0}
             placeholder="0.00"
             value={knobs.output_per_mtok}
             onChange={(e) => set("output_per_mtok", e.target.value)}
           />
-        </label>
-        <label title="Prefer a cost figure the provider itself reports (OpenRouter's usage.cost, or a LiteLLM proxy's response header) over the rates above, when available.">
-          Use provider-reported cost
-          <Select value={knobs.report_cost} onChange={(v) => set("report_cost", v)}>
-            <option value="">no (use rates above)</option>
-            <option value="true">yes, when available</option>
+        </ConfigField>
+        <ConfigField
+          label="Provider-reported cost"
+          hint="Prefer the cost the provider reports (OpenRouter's usage.cost, or a LiteLLM proxy's response header) over the rates, when it reports one."
+          wide
+        >
+          <Select fullWidth value={knobs.report_cost} onChange={(v) => set("report_cost", v)}>
+            <option value="">No, use the rates</option>
+            <option value="true">Yes, when available</option>
           </Select>
-        </label>
+        </ConfigField>
+        <ConfigField
+          label="Extra body (JSON)"
+          hint="Merged into every request payload last, for vendor options such as chat_template_kwargs or OpenRouter's provider routing block. Must be a JSON object."
+          full
+        >
+          <textarea
+            rows={6}
+            className={styles.mono}
+            placeholder={'{\n  "chat_template_kwargs": { "enable_thinking": false }\n}'}
+            value={knobs.extra_body}
+            aria-invalid={!!extraBodyError}
+            onChange={(e) => {
+              setExtraBodyError(null);
+              set("extra_body", e.target.value);
+            }}
+          />
+        </ConfigField>
       </div>
-      <label title="Merged into the request payload last. Use it for vendor options such as chat_template_kwargs (Qwen3 thinking toggle on vLLM/llama.cpp) or OpenRouter's provider routing block. Must be a JSON object.">
-        Extra body (JSON)
-        <textarea
-          rows={4}
-          placeholder={'{\n  "chat_template_kwargs": { "enable_thinking": false }\n}'}
-          value={knobs.extra_body}
-          onChange={(e) => {
-            setExtraBodyError(null);
-            set("extra_body", e.target.value);
-          }}
-        />
-      </label>
-      {extraBodyError && <p className={styles.hint}>{extraBodyError}</p>}
+      {extraBodyError && <p className={styles.fieldError}>{extraBodyError}</p>}
       <p className={styles.hint}>
         Per-model overrides, extra headers, and a model-id filter can be set via the API's{" "}
         <code>config.model_overrides</code> / <code>config.extra_headers</code> /{" "}

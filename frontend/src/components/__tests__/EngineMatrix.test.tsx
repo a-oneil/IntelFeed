@@ -5,9 +5,23 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EngineMatrix } from "../engine/EngineMatrix";
 
 // Tests the console's own state: which tab is open, which panels, which time window. Data hooks and the tabs' bodies are stubbed; each stub shows the props the console passes it.
+// Window stats for the entries table (undefined: no page loaded), and the filters the console last asked it for.
+let processingStats: Record<string, unknown> | undefined;
+let lastProcessingFilters: { status?: string; stage?: string; window?: string } = {};
 vi.mock("@/hooks/useEngine", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/useEngine")>()),
-  useEngineProcessing: () => ({ data: { pages: [] }, isLoading: false, hasNextPage: false }),
+  useEngineProcessing: (filters: typeof lastProcessingFilters) => {
+    lastProcessingFilters = filters;
+    return {
+      data: {
+        pages: processingStats
+          ? [{ window: "24h", stages: [], stats: processingStats, entries: [], next_cursor: null }]
+          : [],
+      },
+      isLoading: false,
+      hasNextPage: false,
+    };
+  },
   usePipelineOverview: () => ({ data: undefined }),
   usePipelinePlans: () => ({ data: [] }),
   useUpsertPlan: () => ({ mutateAsync: vi.fn() }),
@@ -85,7 +99,45 @@ function renderMatrix(initialView?: "review" | "entries") {
 const tab = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
 
 describe("EngineMatrix", () => {
-  beforeEach(() => window.history.replaceState(null, "", "/settings?section=engine"));
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/settings?section=engine");
+    processingStats = undefined;
+    lastProcessingFilters = {};
+  });
+
+  it("lists the entries waiting on a retry from the Needs you chip, and clears it on a second click", () => {
+    processingStats = {
+      ingested: 40,
+      complete: 30,
+      errored: 0,
+      processing: 10,
+      retrying: 3,
+      by_stage_errors: {},
+      by_stage_retrying: { translate: 3 },
+      median_latency_ms: null,
+      p95_latency_ms: null,
+      ingest_series: [],
+    };
+    renderMatrix();
+    const chip = screen.getByRole("button", { name: /3 entries retrying/ });
+    fireEvent.click(chip);
+    expect(lastProcessingFilters.status).toBe("retrying");
+    expect(screen.getByText(/waiting on a retry/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /3 entries retrying/ }));
+    expect(lastProcessingFilters.status).toBeUndefined();
+  });
+
+  it("opens filtered to the retrying entries from the sidebar light's deep link", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <EngineMatrix initialView="entries" initialStatus="retrying" onBrowse={vi.fn()} onHighlightSetting={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(lastProcessingFilters.status).toBe("retrying");
+  });
 
   it("closes the adjudicator's settings when you leave Review", () => {
     renderMatrix("review");

@@ -31,12 +31,10 @@
 }
 
 .sidebar {
-  /* Nav panels sit slightly darker than the card surface but stay lighter than the page background, so the sidebar still reads as a distinct panel. The color is mixed from two theme-managed tokens so it follows the theme; a fixed --sidebar-bg clashed with some themes. */
-  background: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
+  /* The shared nav panel background (--nav-bg, index.css). */
+  background: var(--nav-bg);
   overflow-y: auto;
   overflow-x: hidden;
-  /* visibility flips at the end of the collapse / start of the expand */
-  transition: width 0.2s, min-width 0.2s, visibility 0.2s;
 }
 
 .sidebar.collapsed {
@@ -46,6 +44,15 @@
   /* Zero-width nav buttons must not remain click/hit-test targets — clicks aimed at them land on overlaying content (toggle rail, page content). */
   visibility: hidden;
   pointer-events: none;
+  /* Eases the hover sliver below in and out. Opening and closing are animated by usePaneMotion. */
+  transition: width 0.15s ease, min-width 0.15s ease;
+}
+
+/* Collapsed, with its rail hovered: a sliver of the sidebar shows, a hint that a click opens it. 6px is RAIL_NUDGE_PX (usePaneMotion.ts). The extra class outranks .sidebar.collapsed's !important width. */
+.sidebar.collapsed.sidebarHintOpen {
+  width: 6px !important;
+  min-width: 6px !important;
+  visibility: visible;
 }
 
 .main {
@@ -55,21 +62,44 @@
   min-width: 0;
 }
 
+/* The list pane's background (--list-bg, index.css): the page color unless a theme sets its own. */
 .entryList {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  background: var(--list-bg);
 }
 
 .entryList.withReader {
   flex: none;
 }
 
+/* The collapsed list's hover hint: a sliver of the list pane beside its rail. */
+.listSliver {
+  flex: none;
+  width: 0;
+  background: var(--list-bg);
+  transition: width 0.15s ease;
+}
+
+/* RAIL_NUDGE_PX (usePaneMotion.ts). */
+.listSliverShown {
+  width: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .listSliver,
+  .sidebar.collapsed {
+    transition: none;
+  }
+}
+
 .reader {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  background: var(--bg-primary);
 }
 
 /* The article docked beside a story. Width comes from the persisted rail (useRailWidth "story-article"). Hidden, not auto: the reader scrolls its own pane and keeps its bar pinned. */

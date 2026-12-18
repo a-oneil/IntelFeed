@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -76,7 +76,11 @@ describe("EngineSwitch", () => {
 });
 
 describe("CheckEngineBanner", () => {
-  const stage = (name: string, error = 0, retry = 0) => ({ name, runs_24h: { success: 5, error, retry } });
+  // `retrying` entries are still waiting on a retry; `retry` is the run tally, which includes retries that went on to succeed. It defaults to `retrying`.
+  const stage = (name: string, error = 0, retrying = 0, { retry = retrying }: { retry?: number } = {}) => ({
+    name,
+    runs_24h: { success: 5, error, retry, retrying },
+  });
   function mockApi(stopped: boolean, stages: ReturnType<typeof stage>[]) {
     get.mockImplementation((url: string) =>
       Promise.resolve({
@@ -87,11 +91,11 @@ describe("CheckEngineBanner", () => {
       }),
     );
   }
-  function renderBanner() {
+  function renderBanner(onShow?: (status: "error" | "retrying") => void) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>
-        <CheckEngineBanner />
+        <CheckEngineBanner onShow={onShow} />
       </QueryClientProvider>,
     );
   }
@@ -104,28 +108,47 @@ describe("CheckEngineBanner", () => {
     mockApi(false, [stage("extract", 7), stage("enrich", 5)]);
     post.mockResolvedValue({ data: { dispatched: 12, skipped: 0, by_stage: {}, remaining: 0 } });
     renderBanner();
-    expect(await screen.findByRole("status")).toHaveTextContent("Check engine: 12 entries are failing. Retry");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Check engine: 12 entries are failing at extract (7), enrich (5). Retry",
+    );
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(post).toHaveBeenCalledWith("/engine/pipeline/retry-errors", {});
   });
 
-  it("says runs are retrying when the light is amber", async () => {
-    mockApi(false, [stage("extract", 2, 3)]);
+  it("names the stages that are retrying when the light is amber", async () => {
+    mockApi(false, [stage("extract", 2, 1), stage("telegram_links", 0, 3)]);
     renderBanner();
-    expect(await screen.findByRole("status")).toHaveTextContent("Check engine: 3 runs are retrying");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Check engine: 4 entries are waiting on a retry at telegram links (3), extract (1).",
+    );
+  });
+
+  it("stays out of the way when every retry already succeeded", async () => {
+    mockApi(false, [stage("extract", 0, 0, { retry: 6 })]);
+    renderBanner();
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("filters the console to the retrying entries on Show them", async () => {
+    mockApi(false, [stage("extract", 0, 2)]);
+    const onShow = vi.fn();
+    renderBanner(onShow);
+    await userEvent.click(await screen.findByRole("button", { name: "Show them" }));
+    expect(onShow).toHaveBeenCalledWith("retrying");
   });
 
   it("is hidden while the light is green", async () => {
     mockApi(false, [stage("extract", 4)]);
     renderBanner();
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("is hidden while the engine is stopped", async () => {
     mockApi(true, [stage("extract", 20)]);
     renderBanner();
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });

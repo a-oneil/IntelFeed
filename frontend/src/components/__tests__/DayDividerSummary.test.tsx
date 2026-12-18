@@ -167,6 +167,34 @@ describe("DayDividerSummary — Listen button", () => {
   });
 });
 
+// --- a summary that failed --------------------------------------------------------
+
+describe("DayDividerSummary — a failed summary", () => {
+  afterEach(() => {
+    (generateMock as { error: unknown }).error = null;
+    vi.clearAllMocks();
+  });
+
+  it("shows the API's reason, not axios's status line", () => {
+    useDailySummaryMock.mockReturnValue({
+      data: { summary: null, cached: false, generated_at: null },
+      isLoading: false,
+    });
+    const reason =
+      "claude CLI answered with a note about the task instead of the task's output. The note was not kept as the result; run the task again.";
+    (generateMock as { error: unknown }).error = Object.assign(new Error("Request failed with status code 502"), {
+      response: { status: 502, data: { error: { code: "ai_error", message: reason, details: [] } } },
+    });
+    render(
+      <MemoryRouter>
+        <DayDividerSummary dayKey="2026-12-16" dayCount={19} filters={{ dedup: true }} label="Yesterday" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText(/status code 502/)).toBeNull();
+  });
+});
+
 // --- panel layout: entity column, first-mention highlighting, sections ---------
 
 const named = (id: string, name: string) => ({

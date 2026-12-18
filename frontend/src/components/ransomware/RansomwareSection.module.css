@@ -10,7 +10,7 @@
   width: 248px;
   min-width: 248px;
   /* No right border: the drag handle beside the rail draws that line, and both together read as a double line. Rail and handle hide together below 860px. */
-  background: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
+  background: var(--nav-bg);
   overflow-y: auto;
   transition: width 0.2s, min-width 0.2s, visibility 0.2s;
 }

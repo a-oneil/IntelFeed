@@ -629,10 +629,13 @@ async def unified_search(
     if plan.db_excluded_ids and linked_entry_ids is not None:
         linked_entry_ids = linked_entry_ids - plan.db_excluded_ids
     elif plan.meili_query.strip() and not plan.has_entity_queries:
-        # Plain text search with no explicit entity filters — also search entities
+        # Plain text search with no explicit entity filters — also search entities,
+        # and story threads, which the search page lists with the articles.
         from app.intelligence.correlation import search_all_entities
 
-        entity_results = await search_all_entities(db, plan.meili_query.strip(), limit=body.entity_limit)
+        entity_results = await search_all_entities(
+            db, plan.meili_query.strip(), limit=body.entity_limit, include_stories=True
+        )
 
     # Execute entry search
     entry_result: dict = {"hits": [], "estimatedTotalHits": 0, "processingTimeMs": 0}

@@ -432,9 +432,18 @@ class Settings(BaseSettings):
     # assignment: the sweeper is a bulk, non-generative job that must keep
     # running when every generative provider is paused or inactive.
     embeddings_enabled: bool = True
+    # The AI provider row (Ollama or OpenAI-compatible) to embed with. Blank is
+    # automatic: the first Ollama provider, else an Ollama server at
+    # embedding_base_url.
+    embedding_provider_id: str = ""
     embedding_model: str = "nomic-embed-text"
-    # Blank falls back to the Ollama provider row's base_url, then OLLAMA_BASE_URL.
+    # Replaces the provider's URL when set. Blank uses the provider's URL; an
+    # Ollama provider with no URL gets http://localhost:11434.
     embedding_base_url: str = ""
+    # Send dimensions=768 to an OpenAI-compatible server, for models that can
+    # shorten their vectors (text-embedding-3). Off by default because some
+    # servers reject the parameter.
+    embedding_request_dimensions: bool = False
     embedding_batch_size: int = 32
     embedding_backfill_limit: int = 2000  # entries embedded per sweeper run
     # Story Threads — the clustering thresholds. Every one of these is a tuning

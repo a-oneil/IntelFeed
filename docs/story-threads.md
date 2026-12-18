@@ -4,7 +4,7 @@ For operators and contributors. It explains how story threads are built, how eac
 
 One news story often arrives twenty times from different outlets. A **story thread** groups those articles into one object: a timeline of what changed in each wave of coverage, the outlet that reported it first, and the re-reports grouped under the article they repeat. The same vectors that build threads also answer "find articles like this one".
 
-Two other mechanisms handle repeats: the `feed_echo` signal lowers their score (`_feed_echo` in `backend/app/intelligence/signals.py:761`), and `temporal_clusters()` groups them on the fly by shared entities (`backend/app/intelligence/correlation.py:3155`). Neither produces an object that can be named, read or opened later.
+Two other mechanisms handle repeats: the `feed_echo` signal lowers their score (`_feed_echo` in `backend/app/intelligence/signals.py:761`), and `temporal_clusters()` groups them on the fly by shared entities (`backend/app/intelligence/correlation.py:3222`). Neither produces an object that can be named, read or opened later.
 
 - [Vector substrate](#vector-substrate)
 - [How a thread is built](#how-a-thread-is-built)
@@ -21,7 +21,7 @@ An **embedding** is a list of numbers that places a text in "meaning space"; two
 
 - **Storage.** `entry_embeddings` holds one `halfvec(768)` per entry, with an HNSW cosine index (migration `s4t6u8w0x2y4`). `halfvec` uses 2 bytes per number instead of 4, which halves the index's memory at almost no loss of accuracy.
 - **Database image.** pgvector is compiled into the database image from `db/Dockerfile`, on the same `postgres:16-alpine` base. The image must stay on Alpine (musl): moving an existing data directory to a glibc image changes text sorting and breaks every index on a text column until a full `REINDEX`.
-- **The model.** `backend/app/services/embeddings.py` calls Ollama's `/api/embed`. The embedder does not use AI task assignments: it is bulk, non-generative work that must keep running even when every chat provider is paused. It has its own settings and borrows only the Ollama provider row's base URL and token.
+- **The model.** `backend/app/services/embeddings.py` calls the embedding provider: an Ollama provider (`/api/embed`) or an OpenAI-compatible one (`/embeddings`, so OpenAI, OpenRouter, LM Studio, vLLM, llama.cpp or LiteLLM). `embedding_provider_id` names it; blank falls back to the first Ollama provider. The embedder does not use AI task assignments: it is bulk, non-generative work that must keep running even when every chat provider is paused. It has its own settings and borrows only the provider row's URL, key and (for OpenAI-compatible) its config.
 
 **What gets embedded.** The title, a blank line, then the first 1,500 characters of the best body: the summary if it is a real lede (300 characters or more), otherwise the article text. Many feeds ship a summary of a few dozen characters, so preferring the summary every time would embed little more than the headline. No task prefix is added. nomic-embed-text documents `search_document:` and `clustering:` prefixes, but measured on real headline pairs the clustering prefix raised unrelated pairs much more than matched ones, which halves the gap the thresholds rely on.
 
@@ -96,6 +96,8 @@ Leaving members out is safe because a thread always scores at least as high as e
 - **`GET /api/threat-board/precedent?thread=<slug>`** finds earlier threads similar to this one, from thread centroids, above the same 0.7 floor that "more like this" uses. The drawer shows the top match.
 - The nightly `threat_brief` reduces its input to one article per story before prompting (`collect_brief_entries`, `backend/app/services/threat_brief.py:226`).
 
+**Search.** The header search finds stories by title, summary and key entity names, in every status, and lists them in their own **Stories** section next to the articles (`_search_stories` in `backend/app/intelligence/correlation.py`). Stories belong to the `feeds` and `everything` scopes, not `workbench`, and `GET /api/intelligence/search` (the entity pickers, copilot mentions and browser extension) returns them only when asked with `entity_types=story`. The search page opens one in its own reader, beside the results. Threads are not in the Meilisearch index, so this is a PostgreSQL match, and article filters such as `tag:` do not apply to stories. See [query-language.md](query-language.md#stories-as-results).
+
 **"More like this".** `GET /api/entries/{id}/similar` answers from the embedding index, and falls back to Meilisearch term overlap for entries that have no vector yet.
 
 **Briefings.** The daily briefing (read by the Morning Briefing rule and the day-divider summaries) and batch `run_ai_task` actions reduce their input to one article per story (`fold_by_thread()`) and tell the model how many outlets carried each. Eight outlets reporting one zero-day count as one development. See [automation-ai-enrichment.md](automation-ai-enrichment.md#one-article-per-story).
@@ -129,15 +131,22 @@ Visitors in public read-only mode have none of this: the flags read false, tags 
 
 ## Settings
 
-All under **Settings → Engine → Score stage → Story threads**, and inline on the `embed-entries`, `story-threads` and `narrate-story-threads` job rows in Engine → Jobs. They sit under Score because a thread is read in the queue that stage ranks.
+The embedding settings are under **Settings → AI Configuration → Embeddings**, beside the providers they call, and (all but the provider) inline on the `embed-entries` job row in Engine → Jobs. Full descriptions: [engine-settings.md](engine-settings.md#settings--ai-configuration--embeddings).
 
 | Setting | Default | What it does |
 |---|---|---|
 | `embeddings_enabled` | `true` | Master switch for the embedding sweeper |
-| `embedding_model` | `nomic-embed-text` | Must output 768 dimensions |
-| `embedding_base_url` | *(blank)* | Blank uses the Ollama provider row's URL |
-| `embedding_batch_size` | `32` | Texts per `/api/embed` call |
+| `embedding_provider_id` | *(blank)* | The Ollama or OpenAI-compatible provider to embed with; blank uses the first Ollama provider |
+| `embedding_model` | `nomic-embed-text` | As the provider names it; must output 768 dimensions |
+| `embedding_base_url` | *(blank)* | Replaces the provider's URL; blank uses the provider's own |
+| `embedding_request_dimensions` | `false` | Ask an OpenAI-compatible provider to shorten its vectors to 768 |
+| `embedding_batch_size` | `32` | Texts per request |
 | `embedding_backfill_limit` | `2000` | Entries embedded per run |
+
+The thread settings are under **Settings → Engine → Score stage → Story threads**, and inline on the `story-threads` and `narrate-story-threads` job rows in Engine → Jobs. They sit under Score because a thread is read in the queue that stage ranks.
+
+| Setting | Default | What it does |
+|---|---|---|
 | `thread_window_days` | `21` | How far back an article can still be threaded |
 | `thread_dormancy_days` | `14` | Days of silence before a thread stops accepting articles |
 | `thread_gap_days` | `7` | Most quiet days between an article and the thread it joins |
@@ -159,16 +168,18 @@ The constants in capitals above (`SAME_SOURCE_LIMIT`, `CENTROID_MARGIN`, …) ar
 
 ## Operations
 
-**Prerequisite: the embedding model on the Ollama host.**
+**Prerequisite: an embedding model on the embedding provider.** On Ollama, pull it on the host:
 
 ```bash
 # on the Ollama host
 ollama pull nomic-embed-text   # about 274 MB
 ```
 
-Without it every sweep logs a failed batch and embeds nothing.
+On a hosted OpenAI-compatible provider, choose it under Settings → AI Configuration → Embeddings and set `embedding_model` to a model it serves, for example `openai/text-embedding-3-small` on OpenRouter or `text-embedding-3-small` on OpenAI, with **Request 768 Dimensions** on, since those output 1,536 numbers unless asked for fewer. A model that can only output some other size cannot be used: the column holds 768. Without a working model every sweep logs a failed batch and embeds nothing.
 
-**Keep models loaded.** If the Ollama server unloads a model after each request, every AI call pays the full load time before its first token, and each embedding batch can push the chat model out of memory. A per-request `keep_alive` (the `story_thread_spine` assignment sends `30m`) has no effect if the server pins its own default, so set it on the server:
+**The thresholds are tuned for nomic-embed-text.** Another model spreads cosine similarity differently, so after a switch, check a day of threads and adjust the similarity bars below. Changing `embedding_model` re-embeds the whole archive (sweeper queue 2), which a paid provider bills.
+
+**Keep models loaded (Ollama).** If the Ollama server unloads a model after each request, every AI call pays the full load time before its first token, and each embedding batch can push the chat model out of memory. A per-request `keep_alive` (the `story_thread_spine` assignment sends `30m`) has no effect if the server pins its own default, so set it on the server:
 
 ```bash
 # in the Ollama service environment
@@ -188,8 +199,8 @@ nomic-embed-text is small, so it and a 9B chat model fit in memory together on a
    docker compose -f docker-compose.prod.yml up -d db   # about 30 s of downtime; the data volume is untouched
    ```
 2. Migrations run automatically when the API container starts.
-3. Make sure **Entry Embeddings** is on (Settings → Engine → Score stage → Story threads, or the `embed-entries` job row).
-4. Let `embed-entries` work through the archive. At the default limit it embeds about 8,000 entries an hour, newest first, so threads form on recent news within the first hour. Raising `embedding_backfill_limit` finishes sooner but loads the Ollama host more.
+3. Make sure **Entry Embeddings** is on (Settings → AI Configuration → Embeddings, or the `embed-entries` job row).
+4. Let `embed-entries` work through the archive. At the default limit it embeds about 8,000 entries an hour, newest first, so threads form on recent news within the first hour. Raising `embedding_backfill_limit` finishes sooner but loads the embedding provider more (a local GPU, or a hosted API's rate limit).
 5. `story-threads` runs every two hours with no intervention. Keep `thread_sweep_limit` above the number of articles published inside `thread_gap_days`, or re-checks crowd out new arrivals (guard 6).
 
 **Expect one round of tuning.** The right thresholds depend on the feed mix, so they are settings. A bar set too low gives threads whose articles share only a topic. A bar set too high splits one story across several threads; try lowering `thread_merge_similarity` before lowering the join bars.

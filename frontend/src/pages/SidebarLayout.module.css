@@ -15,12 +15,10 @@
 }
 
 .sidebar {
-  /* Nav panels use a mix of the card surface and the page background, so the sidebar reads as a distinct panel. The color is derived from two theme-managed tokens so it follows the theme instead of clashing, as a fixed --sidebar-bg did. */
-  background: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
+  /* The shared nav panel background (--nav-bg, index.css). */
+  background: var(--nav-bg);
   overflow-y: auto;
   overflow-x: hidden;
-  /* visibility switches at the end of the collapse and the start of the expand */
-  transition: width 0.2s, min-width 0.2s, visibility 0.2s;
 }
 
 .sidebar.collapsed {
@@ -30,9 +28,22 @@
   /* Zero-width nav buttons must not stay clickable, so clicks at that spot reach the content on top of them (toggle rail, page content). */
   visibility: hidden;
   pointer-events: none;
+  /* Eases the hover sliver below in and out. Opening and closing are animated by usePaneMotion. */
+  transition: width 0.15s ease, min-width 0.15s ease;
 }
 
+/* Collapsed, with its rail hovered: a sliver of the sidebar shows, a hint that a click opens it. 6px is RAIL_NUDGE_PX (usePaneMotion.ts). The extra class outranks .sidebar.collapsed's !important width. */
+.sidebar.collapsed.sidebarHintOpen {
+  width: 6px !important;
+  min-width: 6px !important;
+  visibility: visible;
+}
 
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.collapsed {
+    transition: none;
+  }
+}
 
 .content {
   flex: 1;

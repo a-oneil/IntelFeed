@@ -35,7 +35,13 @@ from jsonschema.exceptions import ValidationError as JsonSchemaError
 
 from app.ai.providers.base import AIResponse
 from app.ai.providers.cli_base import QUOTA_SENTINELS as _QUOTA_SENTINELS
-from app.ai.providers.cli_base import CliProvider, QuotaExhaustedError, heartbeat
+from app.ai.providers.cli_base import (
+    CliProvider,
+    QuotaExhaustedError,
+    heartbeat,
+    refuse_work_report,
+    with_structured_output_note,
+)
 from app.ai.providers.cli_base import parse_reset_hint as _parse_reset_hint
 
 logger = logging.getLogger(__name__)
@@ -614,6 +620,8 @@ class ClaudeCodeProvider(CliProvider):
         mcp_config = None
         if self._effective_plan(self.allowed_tools, flags).intelfeed:
             mcp_config = self._mcp_config(agent_user_id, effective_timeout * max_attempts + 120)
+        if response_format is not None:
+            system = with_structured_output_note(system)
         argv = self._build_argv(cli, model, system, response_format, flags, mcp_config=mcp_config)
 
         # Only what the CLI needs to run and authenticate (OAuth under
@@ -730,6 +738,7 @@ class ClaudeCodeProvider(CliProvider):
                 Draft202012Validator(response_format).validate(parsed)
             except JsonSchemaError as e:
                 raise ValueError(f"claude JSON failed schema validation: {e.message} (path={list(e.path)})")
+            refuse_work_report(parsed, "claude CLI")
             # Hand the engine a canonical JSON string so its json.loads in
             # engine.py succeeds without re-stripping fences.
             content = json.dumps(parsed, separators=(",", ":"))

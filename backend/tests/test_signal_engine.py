@@ -1068,6 +1068,88 @@ async def test_clear_check_engine_counts_only_newer_errors(
 
 
 @pytest.mark.asyncio
+async def test_check_engine_counts_only_entries_still_retrying(
+    client, auth_headers, admin_headers, db_session, reliable_feed
+):
+    """A retry that went on to succeed no longer lights the check engine; an
+    entry whose latest run at the stage is a retry does, and the Entries
+    table lists it under status=retrying. That holds even for an entry that came
+    in before the window: the window applies to when the retry ran."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.api.engine import HEALTH_CLEARED_KEY
+    from app.models.entry_pipeline_run import EntryPipelineRun
+    from app.services.redis_client import get_redis
+
+    r = await get_redis()
+    await r.delete(HEALTH_CLEARED_KEY)
+    now = datetime.now(UTC)
+    try:
+        recovered = await _make_entry(db_session, reliable_feed, title="Retried then fine")
+        waiting = await _make_entry(db_session, reliable_feed, title="Still retrying")
+        old = await _make_entry(db_session, reliable_feed, title="Old entry, retrying now")
+        old.created_at = now - timedelta(days=3)
+        db_session.add_all(
+            [
+                EntryPipelineRun(
+                    entry_id=recovered.id,
+                    stage="extract",
+                    status="retry",
+                    error="Retry('deadlock')",
+                    created_at=now - timedelta(minutes=10),
+                ),
+                EntryPipelineRun(
+                    entry_id=recovered.id, stage="extract", status="success", created_at=now - timedelta(minutes=9)
+                ),
+                EntryPipelineRun(
+                    entry_id=waiting.id,
+                    stage="extract",
+                    status="retry",
+                    error="Retry('timeout')",
+                    created_at=now - timedelta(minutes=2),
+                ),
+                EntryPipelineRun(
+                    entry_id=old.id,
+                    stage="translate",
+                    status="retry",
+                    error="Retry('libretranslate busy')",
+                    created_at=now - timedelta(minutes=1),
+                ),
+            ]
+        )
+        await db_session.commit()
+
+        stages = {
+            s["name"]: s["runs_24h"]
+            for s in (await client.get("/api/engine/pipeline", headers=auth_headers)).json()["stages"]
+        }
+        # The tally still counts both extract retry runs; the light counts the one still waiting.
+        assert stages["extract"]["retry"] >= 2
+        waiting_extract = stages["extract"]["retrying"]
+        assert waiting_extract >= 1 and stages["extract"]["new_retrying"] == waiting_extract
+        assert stages["translate"]["retrying"] >= 1
+
+        body = (await client.get("/api/engine/processing", headers=admin_headers, params={"status": "retrying"})).json()
+        ids = {e["id"] for e in body["entries"]}
+        assert str(waiting.id) in ids and str(old.id) in ids
+        assert str(recovered.id) not in ids
+        assert body["stats"]["retrying"] >= 2
+        assert body["stats"]["by_stage_retrying"].get("extract", 0) >= 1
+        cell = next(e for e in body["entries"] if e["id"] == str(waiting.id))["stages"]["extract"]
+        assert cell["status"] == "retry" and cell["error"] == "Retry('timeout')"
+
+        at_extract = (
+            await client.get(
+                "/api/engine/processing", headers=admin_headers, params={"status": "retrying", "stage": "extract"}
+            )
+        ).json()
+        ids = {e["id"] for e in at_extract["entries"]}
+        assert str(waiting.id) in ids and str(old.id) not in ids and str(recovered.id) not in ids
+    finally:
+        await r.delete(HEALTH_CLEARED_KEY)
+
+
+@pytest.mark.asyncio
 async def test_entry_runs_endpoint_and_retry(
     client, auth_headers, admin_headers, db_session, reliable_feed, monkeypatch
 ):

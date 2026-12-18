@@ -59,7 +59,10 @@ export function useOpenEntry() {
   return useCallback((entryId: string) => openEntryAt(pathname, entryId, navigate), [pathname, navigate]);
 }
 
-/** Same rule for the story a set of articles belongs to: under `/workbench` the thread opens in the workbench dock rather than sending the analyst to the feed. */
+/** Routes that render `uiStore.selectedThreadSlug` in their own reader pane: the feed root and the search page. */
+const THREAD_READER_PATHS = new Set(["/", "/search"]);
+
+/** Same rule for the story a set of articles belongs to: under `/workbench` the thread opens in the workbench dock, and on the search page in that page's reader, rather than sending the analyst to the feed. */
 export function useOpenThread() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -70,7 +73,7 @@ export function useOpenThread() {
         return;
       }
       useUIStore.getState().setSelectedThread(slug);
-      if (pathname !== "/") navigate("/");
+      if (!THREAD_READER_PATHS.has(pathname)) navigate("/");
     },
     [pathname, navigate],
   );

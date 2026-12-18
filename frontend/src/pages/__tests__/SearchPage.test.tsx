@@ -3,7 +3,7 @@
  *
  * Two behaviors it has to get right (an earlier split between the header dropdown and the in-panel bar got both wrong):
  *
- *  1. The `in:` chip decides which kinds of results render, not where the user lands. `feeds` renders articles and no entities; `workbench` renders entities and no articles; `everything` renders both. Nothing else changes.
+ *  1. The `in:` chip decides which kinds of results render, not where the user lands. `feeds` renders articles and stories and no entities; `workbench` renders entities and no articles or stories; `everything` renders all three. Nothing else changes.
  *  2. Direct matches rank above mentions. Searching "lockbit" finds the LockBit actor *and* every actor whose description cites LockBit; the backend labels which is which via `match_kind`, and the page has to keep them in separate groups rather than interleaving them by relevance score.
  */
 import { render, screen, fireEvent, act } from "@testing-library/react";
@@ -35,6 +35,9 @@ vi.mock("@/hooks/useMediaQuery", () => ({
 // The reader and the entry row pull in many data hooks unrelated to search; stub them at the component boundary.
 vi.mock("@/components/EntryReader", () => ({
   EntryReader: ({ entryId }: { entryId: string }) => <div data-testid="reader">{entryId}</div>,
+}));
+vi.mock("@/components/ThreadReader", () => ({
+  ThreadReader: ({ slug }: { slug: string }) => <div data-testid="thread-reader">{slug}</div>,
 }));
 vi.mock("@/components/EntryList", () => ({
   EntryRow: ({ entry }: { entry: { id: string; title: string } }) => (
@@ -141,6 +144,7 @@ beforeEach(() => {
     searchScope: "everything",
     searchFacetsCollapsed: false,
     selectedEntryId: null,
+    selectedThreadSlug: null,
     selectedEntryIds: new Set(),
     showUnreadOnly: false,
     pendingSavedSearch: null,
@@ -302,6 +306,132 @@ describe("SearchPage reader", () => {
     renderWithQuery();
 
     expect(screen.queryByTestId("reader")).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * Story threads come back from the same search as entities, as `type: "story"`, but they are listed with the articles: their own Stories section next to the articles, shown under `feeds` and `everything` and never under `workbench`. They open in this page's reader rather than sending the analyst to the feed.
+ */
+describe("SearchPage stories", () => {
+  const STORY = entity({
+    id: "t1",
+    type: "story",
+    slug: "lockbit-returns",
+    title: "LockBit returns with a new leak site",
+    summary: "The group relaunched its leak site and listed new victims.",
+    status: "open",
+    source_count: 4,
+    article_count: 9,
+    match_field: "title",
+    match_kind: "direct",
+  });
+
+  /** The search returns the LockBit actor too, so each test sees stories beside a real entity. */
+  function withStories(items: EntitySearchResult[]) {
+    unifiedMock.mockReturnValue({
+      data: response({
+        entities: { items: [LOCKBIT_ACTOR, ...items], counts: { threat_actor: 1, story: items.length } },
+      }),
+      isLoading: false,
+    });
+  }
+
+  const storiesSection = () => screen.getByText("Stories").closest("section")!;
+
+  it("lists stories in their own section, after the entities and before the articles", () => {
+    withStories([STORY]);
+    renderWithQuery();
+
+    const section = storiesSection();
+    expect(section.textContent).toContain("LockBit returns with a new leak site");
+    expect(section.textContent).toContain("Active · 4 feeds");
+    expect(section.textContent).toContain("9 articles");
+    // The summary is shown under the title, as an article's is.
+    expect(section.textContent).toContain("The group relaunched its leak site and listed new victims.");
+    expect(screen.getByText("1 story")).toBeInTheDocument();
+
+    // A story whose title starts with the query is still not an entity match.
+    const direct = screen.getByText("Direct matches").closest("section")!;
+    expect(direct.textContent).not.toContain("LockBit returns");
+    expect(direct.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const articles = screen.getByText("Articles").closest("section")!;
+    expect(section.compareDocumentPosition(articles) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("leaves stories out of the rail's entity facets", () => {
+    withStories([STORY]);
+    renderWithQuery();
+
+    // The section heading is the only "Stories" on the page; the rail has no row for it.
+    expect(screen.getAllByText("Stories")).toHaveLength(1);
+    const allTypes = screen.getByText("All types").closest("button")!;
+    expect(allTypes.textContent).toContain("1");
+    expect(screen.getByText("Name or alias").closest("button")!.textContent).toContain("1");
+  });
+
+  it("shows stories under `feeds`, with the articles", () => {
+    useUIStore.setState({ searchScope: "feeds" });
+    withStories([STORY]);
+    renderWithQuery();
+
+    expect(storiesSection().textContent).toContain("LockBit returns with a new leak site");
+    expect(screen.getAllByTestId("entry-row")).toHaveLength(2);
+    expect(screen.queryByText("Direct matches")).not.toBeInTheDocument();
+  });
+
+  it("leaves stories out of `workbench`, which shows entities only", () => {
+    useUIStore.setState({ searchScope: "workbench" });
+    withStories([STORY]);
+    renderWithQuery();
+
+    expect(screen.getByText("Direct matches")).toBeInTheDocument();
+    expect(screen.queryByText("Stories")).not.toBeInTheDocument();
+    expect(screen.queryByText("LockBit returns with a new leak site")).not.toBeInTheDocument();
+    expect(screen.queryByText("1 story")).not.toBeInTheDocument();
+  });
+
+  it("opens a story in the page's reader on one click, as an article opens", () => {
+    withStories([STORY]);
+    renderWithQuery();
+
+    const row = screen.getByText("LockBit returns with a new leak site").closest("button")!;
+    fireEvent.click(row);
+
+    expect(useUIStore.getState().selectedThreadSlug).toBe("lockbit-returns");
+    expect(screen.getByTestId("thread-reader")).toHaveTextContent("lockbit-returns");
+    expect(row).toHaveAttribute("aria-current", "true");
+    // No preview card in between, and the feed reader isn't involved.
+    expect(screen.queryByText("Open story")).not.toBeInTheDocument();
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the story reader out of `workbench`, like the article reader", () => {
+    useUIStore.setState({ searchScope: "workbench", selectedThreadSlug: "lockbit-returns" });
+    withStories([STORY]);
+    renderWithQuery();
+
+    expect(screen.queryByTestId("thread-reader")).not.toBeInTheDocument();
+  });
+
+  it("tags a story found through its key entities, and keeps it out of the entity mentions", () => {
+    withStories([
+      { ...STORY, title: "Retailer confirms ransomware attack", match_field: "key_entities", match_kind: "mention" },
+    ]);
+    renderWithQuery();
+
+    expect(storiesSection().textContent).toContain("Retailer confirms ransomware attack");
+    expect(screen.getByText("in key entities")).toBeInTheDocument();
+    expect(screen.queryByText("mentions your query")).not.toBeInTheDocument();
+  });
+
+  it("ignores the entity facets, as articles do", () => {
+    withStories([STORY]);
+    renderWithQuery();
+
+    // Unticking "Name or alias" hides the direct entity match, not the story whose title starts with the query.
+    fireEvent.click(screen.getByText("Name or alias"));
+
+    expect(storiesSection().textContent).toContain("LockBit returns with a new leak site");
   });
 });
 

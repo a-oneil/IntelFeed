@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
-import { chooseOption } from "@/test/select";
+import { chooseOption, optionValues, selectValue } from "@/test/select";
 
 const mockUseAIProviders = vi.fn(() => ({ data: [] as Record<string, unknown>[], isLoading: false }));
 const mockUseAITasks = vi.fn(() => ({ data: [] as Record<string, unknown>[] }));
@@ -10,6 +11,24 @@ const mockUpdateProviderMutate = vi.fn();
 
 // The User keys tab has its own test file; here it only needs to be reachable.
 vi.mock("../UserKeysSection", () => ({ UserKeysSection: () => <div>User keys section</div> }));
+// SystemSettings fetches and edits the rows itself; here it only matters which groups the Embeddings tab asks for, and the custom controls it hands over (drawn with an empty value).
+const mockSettingChange = vi.fn();
+vi.mock("../SystemSettings", () => ({
+  default: ({
+    filterGroups,
+    customControls,
+  }: {
+    filterGroups?: string[];
+    customControls?: Record<string, (p: { value: unknown; onChange: (v: unknown) => void }) => ReactNode>;
+  }) => (
+    <div>
+      <div>System settings: {filterGroups?.join(",")}</div>
+      {Object.entries(customControls ?? {}).map(([key, Control]) => (
+        <div key={key}>{Control({ value: "", onChange: (v) => mockSettingChange(key, v) })}</div>
+      ))}
+    </div>
+  ),
+}));
 
 // Mock hooks
 vi.mock("@tanstack/react-virtual", () => ({
@@ -163,6 +182,55 @@ describe("AISettings", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText("User keys section")).toBeInTheDocument();
+  });
+
+  it("shows the embeddings settings group on its own tab", async () => {
+    const user = userEvent.setup();
+    render(<AISettings />, { wrapper: MemoryRouter });
+    expect(screen.queryByText(/System settings:/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Embeddings" }));
+    expect(screen.getByText("System settings: embeddings")).toBeInTheDocument();
+  });
+
+  it("opens the Embeddings tab from the Score stage's deep link", () => {
+    render(
+      <MemoryRouter initialEntries={["/settings?section=ai&tab=embeddings"]}>
+        <AISettings />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("System settings: embeddings")).toBeInTheDocument();
+  });
+
+  it("offers every instance provider that can embed, not only Ollama", () => {
+    const row = (id: string, provider_type: string, user_id: string | null = null) => ({
+      id,
+      name: id,
+      provider_type,
+      models: [],
+      is_active: true,
+      config: {},
+      user_id,
+      created_at: "2026-01-01",
+      updated_at: "2026-01-01",
+    });
+    mockUseAIProviders.mockReturnValue({
+      data: [
+        row("Lab Ollama", "ollama"),
+        row("OpenRouter", "openai_compatible"),
+        row("Claude", "claude"),
+        row("My OpenRouter", "openai_compatible", "me"),
+      ],
+      isLoading: false,
+    });
+    render(
+      <MemoryRouter initialEntries={["/settings?section=ai&tab=embeddings"]}>
+        <AISettings />
+      </MemoryRouter>,
+    );
+    const picker = screen.getByRole("combobox", { name: "Embedding provider" });
+    expect(optionValues(picker)).toEqual(["", "Lab Ollama", "OpenRouter"]);
+    chooseOption(picker, "OpenRouter");
+    expect(mockSettingChange).toHaveBeenCalledWith("embedding_provider_id", "OpenRouter");
   });
 
   it("cost dashboard splits instance from user-key spend and lists who asked", async () => {
@@ -342,7 +410,7 @@ describe("AISettings", () => {
     const user = userEvent.setup();
     render(<AISettings />, { wrapper: MemoryRouter });
     await user.click(screen.getByText("Configure"));
-    expect(screen.getByDisplayValue("qwen3-8b")).toBeDefined();
+    expect(selectValue(screen.getByRole("combobox", { name: /Default model/ }))).toBe("qwen3-8b");
 
     // Valid JSON, but the value is merged into every request with dict.update(), so an array would break every call on this provider.
     const extraBody = screen.getByRole("textbox", { name: /Extra body/ });
@@ -364,6 +432,51 @@ describe("AISettings", () => {
           extra_body: { chat_template_kwargs: { enable_thinking: false } },
         },
       },
+      expect.anything()
+    );
+  });
+
+  it("openai_compatible Configure panel picks the default model from the provider's list, sorted and filterable", async () => {
+    mockUpdateProviderMutate.mockReset();
+    mockUseAIProviders.mockReturnValue({
+      data: [
+        {
+          id: "or1",
+          name: "OpenRouter",
+          provider_type: "openai_compatible",
+          base_url: "https://openrouter.ai/api/v1",
+          models: ["openai/gpt-4o-mini", "anthropic/claude-sonnet-5.5", "Qwen/qwen3-8b", "google/gemini-2.5-flash"],
+          is_active: true,
+          config: {},
+          created_at: "2026-01-01",
+          updated_at: "2026-01-01",
+        },
+      ],
+      isLoading: false,
+    });
+
+    const user = userEvent.setup();
+    render(<AISettings />, { wrapper: MemoryRouter });
+    await user.click(screen.getByText("Configure"));
+    const picker = screen.getByRole("combobox", { name: /Default model/ });
+    expect(optionValues(picker)).toEqual([
+      "",
+      "anthropic/claude-sonnet-5.5",
+      "google/gemini-2.5-flash",
+      "openai/gpt-4o-mini",
+      "Qwen/qwen3-8b",
+    ]);
+
+    await user.click(picker);
+    await user.keyboard("gemini");
+    const shown = screen.getAllByRole("option").map((o) => o.getAttribute("data-value"));
+    expect(shown).toEqual(["google/gemini-2.5-flash"]);
+    await user.keyboard("{Enter}");
+    expect(selectValue(picker)).toBe("google/gemini-2.5-flash");
+
+    await user.click(screen.getByText("Save"));
+    expect(mockUpdateProviderMutate).toHaveBeenCalledWith(
+      { id: "or1", config: { default_model: "google/gemini-2.5-flash" } },
       expect.anything()
     );
   });

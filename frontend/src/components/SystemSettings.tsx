@@ -12,11 +12,15 @@ import { AsyncStateLoading } from "@/components/AsyncState";
 /** A setting to scroll to and flash, set by a host that navigated here on the user's behalf (the Engine console's "Find a setting" search). `nonce` makes picking the same setting twice flash it twice. */
 export const SettingsHighlightContext = createContext<{ key: string; nonce: number } | null>(null);
 
+/** Draws the control for one setting in place of the type-based default. `value` is the pending value if there is one, else the saved one; `onChange` stages a change for the shared Save bar. */
+export type CustomSettingControl = (props: { value: unknown; onChange: (value: unknown) => void }) => React.ReactNode;
+
 export default function SystemSettings({
   filterGroups,
   filterKeys,
   excludeKeys,
   renderAfterKey,
+  customControls,
   hideGroupTitle,
   topSlot,
   flat,
@@ -26,6 +30,8 @@ export default function SystemSettings({
   filterKeys?: string[];
   excludeKeys?: string[];
   renderAfterKey?: Record<string, (pendingValue: unknown, meta: SettingValue) => React.ReactNode>;
+  /** Per-key controls for values the backend can't describe with `options`, such as a provider id shown as the provider's name. */
+  customControls?: Record<string, CustomSettingControl>;
   hideGroupTitle?: boolean;
   topSlot?: React.ReactNode;
   /** No group card chrome — for hosts (like Engine stage panels) that provide their own container. */
@@ -111,6 +117,7 @@ export default function SystemSettings({
     "observables",
     "scoring",
     "threads",
+    "embeddings",
     "maintenance",
     "retention",
     "translation",
@@ -160,6 +167,7 @@ export default function SystemSettings({
                     pendingValue={pendingChanges[key]}
                     onChange={handleChange}
                     onReset={handleReset}
+                    customControl={customControls?.[key]}
                   />
                   {renderAfterKey?.[key]?.(pendingChanges[key], meta)}
                 </React.Fragment>
@@ -199,6 +207,7 @@ function SettingRow({
   onReset,
   highlighted,
   highlightNonce,
+  customControl,
 }: {
   settingKey: string;
   meta: SettingValue;
@@ -207,6 +216,7 @@ function SettingRow({
   onReset: (key: string) => void;
   highlighted?: boolean;
   highlightNonce?: number;
+  customControl?: CustomSettingControl;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
 
@@ -250,6 +260,33 @@ function SettingRow({
             <span className={styles.sourceTag}>
               {meta.source}
             </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // A control the host supplies for this key
+  if (customControl) {
+    return (
+      <div className={rowClass} ref={rowRef}>
+        <div className={styles.settingInfo}>
+          <span className={styles.settingLabel}>{meta.label}</span>
+          <span className={styles.settingHint}>{meta.description}</span>
+        </div>
+        <div className={styles.settingControl}>
+          {customControl({ value: displayValue, onChange: (v) => onChange(settingKey, v) })}
+          {meta.source === "database" && pendingValue === undefined && (
+            <button
+              className={styles.resetBtn}
+              onClick={() => onReset(settingKey)}
+              title="Reset to default"
+            >
+              Reset
+            </button>
+          )}
+          {meta.source === "database" && pendingValue === undefined && (
+            <span className={styles.sourceTag}>customized</span>
           )}
         </div>
       </div>

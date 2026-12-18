@@ -313,7 +313,7 @@ Source: `backend/app/tools/search.py`.
 | Tool | What it does | Arguments | Kind |
 |---|---|---|---|
 | `search_entries` | Search articles with the full query language. Pages with `offset`. | **`query`**, `limit`, `offset`, `sort` | read |
-| `search_entities` | Search all entity types and analyst notes by name. | **`query`**, `limit` | read |
+| `search_entities` | Search all entity types, story threads and analyst notes by name. | **`query`**, `limit` | read |
 | `search_unified` | Search articles and entities in one call. | **`query`**, `limit` | read |
 | `get_search_facets` | Feed types, categories and top tags, with counts. | none | read |
 

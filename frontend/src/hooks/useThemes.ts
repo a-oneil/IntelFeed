@@ -121,6 +121,20 @@ export type ThemeSource = "user" | "default";
 
 const THEME_SOURCE_KEY = "intelfeed-theme-source";
 
+/** The nav panel background for a theme that sets no nav-bg: its card surface mixed into its page color (the same mix as --nav-bg in index.css). */
+export function navBgMix(bgSecondary: string, bgPrimary: string): string {
+  return `color-mix(in srgb, ${bgSecondary} 60%, ${bgPrimary})`;
+}
+
+/** The nav panel color a theme's own variables give, for previews that can't read the page's CSS variables. */
+export function themeNavBg(vars: Record<string, string>): string {
+  return vars["nav-bg"] || navBgMix(vars["bg-secondary"], vars["bg-primary"]);
+}
+
+/** The entry list pane and its day dividers, for a theme that sets neither; the same values as index.css. */
+const LIST_BG_DEFAULT = "var(--bg-primary)";
+const DAY_DIVIDER_BG_DEFAULT = "var(--bg-secondary)";
+
 export function applyTheme(theme: Theme, source?: ThemeSource) {
   const root = document.documentElement;
 
@@ -152,6 +166,12 @@ export function applyTheme(theme: Theme, source?: ThemeSource) {
 
   // The same applies to --danger: it is theme-managed and is used as a fill by delete/confirm buttons, where white text gives only 3.35:1 contrast on the default #f85149. --accent-text can't be used there because it is derived from the accent, not from this fill, so --danger gets its own derived foreground.
   vars["danger-fg"] = contrastText(vars["danger"] ?? "#f85149");
+
+  // nav-bg is optional: most themes leave it out and the nav panels use the index.css mix. Write that mix back explicitly rather than leaving it unset, because neither the previous theme's inline value nor the instance default's /api/themes/default.css would otherwise be cleared.
+  vars["nav-bg"] = theme.css_variables["nav-bg"] || navBgMix("var(--bg-secondary)", "var(--bg-primary)");
+  // Optional the same way, and written back for the same reason.
+  vars["list-bg"] = theme.css_variables["list-bg"] || LIST_BG_DEFAULT;
+  vars["day-divider-bg"] = theme.css_variables["day-divider-bg"] || DAY_DIVIDER_BG_DEFAULT;
 
   // Native controls (number spinners, date pickers) follow color-scheme, so derive it from the page background; index.css reads it as --color-scheme.
   const bgRgb = parseHex(vars["bg-primary"] ?? "");
@@ -225,7 +245,7 @@ export function clearTheme() {
     "accent", "accent-hover", "accent-text", "border",
     "danger", "danger-fg", "success", "warning",
     "sidebar-bg", "sidebar-hover", "sidebar-active",
-    "card-bg", "card-border",
+    "card-bg", "card-border", "nav-bg", "list-bg", "day-divider-bg",
     "severity-critical", "severity-high", "severity-medium", "severity-low", "severity-info",
     "severity-critical-fg", "severity-high-fg", "severity-medium-fg", "severity-low-fg", "severity-info-fg",
     "heatmap-empty", "heatmap-1", "heatmap-2", "heatmap-3", "heatmap-4", "heatmap-5",
@@ -241,7 +261,7 @@ export function clearTheme() {
   localStorage.removeItem("intelfeed-theme-bg");
 }
 
-const DEFAULT_THEME_NAME = "GitHub Dark";
+const DEFAULT_THEME_NAME = "IntelFeed";
 
 /** Public (no auth): the instance default theme, fetched to style pre-auth pages like login and register. Resolves to null when no default is set. */
 function usePublicDefaultTheme(enabled: boolean) {
@@ -257,7 +277,7 @@ function usePublicDefaultTheme(enabled: boolean) {
 }
 
 /**
- * Auto-applies the user's saved theme on login. Users without a theme of their own get the admin-set instance default, then the localStorage cache, then GitHub Dark as the last resort.
+ * Auto-applies the user's saved theme on login. Users without a theme of their own get the admin-set instance default, then the localStorage cache, then the built-in IntelFeed theme as the last resort.
  *
  * Logged out (login/register), two cases:
  *   - This browser remembers a palette its user picked for themselves: keep it, so signing out doesn't repaint the app in someone else's colors.
@@ -311,7 +331,7 @@ export function useAutoTheme() {
       }
     }
 
-    // Fall back to GitHub Dark
+    // Fall back to the built-in IntelFeed theme
     const defaultTheme = themes.find((t) => t.name === DEFAULT_THEME_NAME);
     if (defaultTheme) {
       applyTheme(defaultTheme, "default");

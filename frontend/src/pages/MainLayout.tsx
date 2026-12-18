@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMarkRead, consumeKeptUnread, clearKeptUnread } from "@/hooks/useEntries";
 import { useUIStore } from "@/stores/uiStore";
@@ -14,12 +14,13 @@ import { AppHeader } from "@/components/AppHeader";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
 import { RailToggle } from "@/components/primitives";
+import { RAIL_NUDGE_PX, RESIZE_HANDLE_PX, useEasedCollapse, usePaneMotion, useRailNudge } from "@/hooks/usePaneMotion";
 import { AppSidePanel } from "@/components/sidePanel/AppSidePanel";
 import styles from "./MainLayout.module.css";
 import { isVisitorNow } from "@/stores/authStore";
 
 export function MainLayout() {
-  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
+  const sidebarCollapsedState = useUIStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUIStore((s) => s.toggleSidebar);
   const sidebarWidth = useUIStore((s) => s.sidebarWidth);
   const setSidebarWidth = useUIStore((s) => s.setSidebarWidth);
@@ -39,7 +40,7 @@ export function MainLayout() {
   const setSelectedEntry = useUIStore((s) => s.setSelectedEntry);
   const entryListWidth = useUIStore((s) => s.entryListWidth);
   const setEntryListWidth = useUIStore((s) => s.setEntryListWidth);
-  const entryListCollapsed = useUIStore((s) => s.entryListCollapsed);
+  const entryListCollapsedState = useUIStore((s) => s.entryListCollapsed);
   const setEntryListCollapsed = useUIStore((s) => s.setEntryListCollapsed);
   const markReadOnScroll = useUIStore((s) => s.markReadOnScroll);
   const markRead = useMarkRead();
@@ -65,6 +66,21 @@ export function MainLayout() {
   const sidePanelOpen = useUIStore((s) => s.sidePanelStack.length > 0);
   const panelAsReader = !readerOpen && sidePanelOpen && !isMobile;
   const listBeside = readerOpen || panelAsReader;
+
+  // The collapse rails animate their pane's width, holding the reading text still until the pane stops (usePaneMotion). Hovering a rail nudges its pane's edge the way a click would move it (useRailNudge).
+  const sidebarRef = useRef<HTMLDivElement>(null);
+  const sidebarMotion = usePaneMotion(sidebarRef);
+  const sidebarNudge = useRailNudge(sidebarMotion);
+  const listRef = useRef<HTMLDivElement>(null);
+  const listMotion = usePaneMotion(listRef);
+  const listNudge = useRailNudge(listMotion);
+  const storyDockRef = useRef<HTMLElement>(null);
+  const dockMotion = usePaneMotion(storyDockRef);
+  const dockNudge = useRailNudge(dockMotion);
+  const animate = !isMobile;
+  // The menu and the list ease open and shut whatever changes them: their rails, or the store collapsing them to make room for a reader panel and restoring them when it closes. What renders trails the store while a pane eases.
+  const sidebarCollapsed = useEasedCollapse(sidebarCollapsedState, sidebarMotion, animate);
+  const entryListCollapsed = useEasedCollapse(entryListCollapsedState, listMotion, animate);
   const [searchParams, setSearchParams] = useSearchParams();
 
   // On mobile, ensure sidebar starts collapsed and stays collapsed on navigation
@@ -161,12 +177,41 @@ export function MainLayout() {
   const showDock = readerOpen && !!storyDockEntryId && (!!selectedThreadSlug || (!!selectedEntryId && selectedEntryId !== storyDockEntryId));
   const storyDockExpanded = showDock && storyDockFullscreen && !isMobile;
 
+  const toggleStoryDockFullscreen = () => {
+    const dock = storyDockRef.current;
+    if (!animate || !dock) {
+      setStoryDockFullscreen((v) => !v);
+    } else if (storyDockFullscreen) {
+      dockMotion.change(() => setStoryDockFullscreen(false));
+    } else {
+      // Expanding: grow over the story beside it first (the change then hides the story).
+      const story = dock.parentElement?.querySelector<HTMLElement>(`.${styles.reader}`);
+      const grow = (story?.getBoundingClientRect().width ?? 0) + RESIZE_HANDLE_PX;
+      dockMotion.changeAfter(dock.getBoundingClientRect().width + grow, () => setStoryDockFullscreen(true));
+    }
+  };
+
+  const storyDockStyle = (): CSSProperties | undefined => {
+    if (isMobile) return undefined;
+    // The hover nudge previews the click: the dock narrows before Restore and widens before Expand.
+    const nudgePx = dockNudge.nudged ? RAIL_NUDGE_PX : 0;
+    // Expanded, the storyDockExpanded class sizes the dock.
+    if (storyDockExpanded) return nudgePx ? { marginLeft: nudgePx } : undefined;
+    const width = storyDockRail.width + nudgePx;
+    return { ...storyDockRail.style, width, minWidth: width };
+  };
+
+  // Hovering the menu's rail narrows the open sidebar, previewing the collapse.
+  const sidebarPx = sidebarWidth - (sidebarNudge.nudged ? RAIL_NUDGE_PX : 0);
+
   const renderEntryListAndReader = (listContent: React.ReactNode) => (
     <>
       {!entryListCollapsed && (
         <div
+          ref={listRef}
           className={`${styles.entryList} ${listBeside ? styles.withReader : ""}`}
-          style={listBeside && !isMobile ? { width: entryListWidth, flex: "none" } : undefined}
+          // Hovering the list's rail narrows it, previewing the collapse.
+          style={listBeside && !isMobile ? { width: entryListWidth - (listNudge.nudged ? RAIL_NUDGE_PX : 0), flex: "none" } : undefined}
         >
           {listContent}
         </div>
@@ -176,24 +221,29 @@ export function MainLayout() {
           onResize={(delta) => setEntryListWidth(entryListWidth + delta)}
         />
       )}
+      {/* The collapsed list's hover hint: a sliver of the list beside its rail. */}
+      {listBeside && entryListCollapsed && !isMobile && (
+        <div className={`${styles.listSliver} ${listNudge.nudged ? styles.listSliverShown : ""}`} aria-hidden="true" />
+      )}
       {listBeside && !isMobile && (
         <RailToggle
           // With the list open, the resize handle just before this already draws the line on its left; a second one beside it reads as a double border.
           side={entryListCollapsed ? "both" : "left"}
           collapsed={entryListCollapsed}
-          onToggle={() => setEntryListCollapsed(!entryListCollapsed)}
+          onToggle={() => setEntryListCollapsed(!entryListCollapsedState)}
           label="entry list"
           verbs={["Show", "Hide"]}
+          {...listNudge.railHover}
         />
       )}
       {panelAsReader && <AppSidePanel asReader />}
       {readerOpen && selectedThreadSlug && (
-        <div className={`${styles.reader} ${storyDockExpanded ? styles.readerHidden : ""}`}>
+        <div className={`${styles.reader} ${storyDockExpanded ? styles.readerHidden : ""}`} data-text-pane="">
           <ThreadReader slug={selectedThreadSlug} />
         </div>
       )}
       {readerOpen && !selectedThreadSlug && selectedEntryId && (
-        <div className={`${styles.reader} ${storyDockExpanded ? styles.readerHidden : ""}`}>
+        <div className={`${styles.reader} ${storyDockExpanded ? styles.readerHidden : ""}`} data-text-pane="">
           <EntryReader entryId={selectedEntryId} />
         </div>
       )}
@@ -202,9 +252,10 @@ export function MainLayout() {
         <RailToggle
           side="right"
           collapsed={!storyDockFullscreen}
-          onToggle={() => setStoryDockFullscreen((v) => !v)}
+          onToggle={toggleStoryDockFullscreen}
           label="article"
           verbs={["Expand", "Restore"]}
+          {...dockNudge.railHover}
         />
       )}
       {showDock && !isMobile && !storyDockExpanded && (
@@ -218,8 +269,9 @@ export function MainLayout() {
       )}
       {showDock && (
         <aside
+          ref={storyDockRef}
           className={`${styles.storyDock} ${storyDockExpanded ? styles.storyDockExpanded : ""}`}
-          style={isMobile || storyDockExpanded ? undefined : storyDockRail.style}
+          style={storyDockStyle()}
         >
           <EntryReader entryId={storyDockEntryId!} />
         </aside>
@@ -229,7 +281,7 @@ export function MainLayout() {
 
   const mainSwipeRef = useSwipe<HTMLElement>({
     onSwipeRight: () => {
-      if (sidebarCollapsed && isMobile) toggleSidebar();
+      if (sidebarCollapsedState && isMobile) toggleSidebar();
     },
     edgeOnly: true,
     edgeWidth: 25,
@@ -250,9 +302,12 @@ export function MainLayout() {
       {/* Body: sidebar + main */}
       <div className={styles.layout}>
         <div
-          ref={sidebarSwipeRef}
-          className={`${styles.sidebar} ${sidebarCollapsed ? styles.collapsed : ""}`}
-          style={!sidebarCollapsed && !isMobile ? { width: sidebarWidth, minWidth: sidebarWidth } : undefined}
+          ref={(el) => {
+            sidebarSwipeRef.current = el;
+            sidebarRef.current = el;
+          }}
+          className={`${styles.sidebar} ${sidebarCollapsed ? styles.collapsed : ""} ${sidebarCollapsed && sidebarNudge.nudged ? styles.sidebarHintOpen : ""}`}
+          style={!sidebarCollapsed && !isMobile ? { width: sidebarPx, minWidth: sidebarPx } : undefined}
         >
           <Sidebar />
         </div>
@@ -270,6 +325,7 @@ export function MainLayout() {
             collapsed={sidebarCollapsed}
             onToggle={toggleSidebar}
             label="menu"
+            {...sidebarNudge.railHover}
           />
         )}
         <main id="main-content" className={styles.main} role="main" ref={mainSwipeRef}>

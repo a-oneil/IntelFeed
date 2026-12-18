@@ -1,12 +1,15 @@
 import { IconChevronLeft, IconX } from "@tabler/icons-react";
-import { type ReactNode, type RefObject } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useRef } from "react";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useUIStore } from "@/stores/uiStore";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { Hint, RailToggle } from "@/components/primitives";
+import { RAIL_NUDGE_PX, RAIL_PX, usePaneMotion, usePanePresence, useRailNudge } from "@/hooks/usePaneMotion";
 import styles from "./EntryReader.module.css";
 
 interface ReaderSidePanelProps {
+  /** Whether the panel is open. The host keeps rendering it closed, so it can ease shut showing what it last showed. */
+  open: boolean;
   title: ReactNode;
   /** The reader's outer box, which bounds how wide the panel can be dragged. */
   containerRef: RefObject<HTMLElement | null>;
@@ -24,6 +27,7 @@ interface ReaderSidePanelProps {
  * The reader's right-hand panel (Contents, Intel, AI, Notes, Tags…): full height beside the text, with a resize handle on its edge. Shared by the article reader and the story reader so both panels look and behave the same.
  */
 export function ReaderSidePanel({
+  open,
   title,
   containerRef,
   onClose,
@@ -43,22 +47,59 @@ export function ReaderSidePanel({
   const isMobile = useIsMobile();
   const sidePanelWidth = useUIStore((s) => s.sidePanelWidth);
   const setSidePanelWidth = useUIStore((s) => s.setSidePanelWidth);
+  // Expand / Restore animates the panel's width while the article's text holds still (usePaneMotion), and hovering the rail nudges the panel's edge the way a click would move it.
+  const panelRef = useRef<HTMLElement>(null);
+  const panelMotion = usePaneMotion(panelRef);
+  const nudge = useRailNudge(panelMotion);
+
+  // Opening eases the panel in from the reader's edge. Closing eases it out while it still shows what it showed when open: the host has already moved on, so `shown` keeps the props from the last open render.
+  const presence = usePanePresence(open ? true : null, panelMotion, !isMobile);
+  const lastOpen = useRef({ title, children, expandable, expanded, hideHeader });
+  if (open) lastOpen.current = { title, children, expandable, expanded, hideHeader };
+  const shown = lastOpen.current;
+
+  const toggleExpanded = () => {
+    if (!onToggleExpanded) return;
+    const panel = panelRef.current;
+    if (!panel) {
+      onToggleExpanded();
+    } else if (shown.expanded) {
+      panelMotion.change(onToggleExpanded);
+    } else {
+      // Expanding: grow over the article first (the change then hides it), leaving the rail beside the panel.
+      const rowWidth = panel.parentElement?.clientWidth ?? panel.getBoundingClientRect().width;
+      panelMotion.changeAfter(rowWidth - RAIL_PX, onToggleExpanded);
+    }
+  };
+
+  const panelStyle = (): CSSProperties | undefined => {
+    if (isMobile) return undefined;
+    // The first render of an opening panel is at zero width; usePanePresence then eases it out to its own.
+    if (presence.opening) return { width: 0, minWidth: 0 };
+    // The hover nudge previews the click: the panel narrows before Restore and widens before Expand.
+    const nudgePx = nudge.nudged ? RAIL_NUDGE_PX : 0;
+    if (shown.expanded) return { flex: 1, minWidth: 0, marginLeft: nudgePx };
+    return { width: sidePanelWidth + nudgePx };
+  };
+
+  if (!presence.shown) return null;
 
   return (
     <>
       {/* The panel's left edge: the resize handle, whose hairline is the divider. The × in the header and the open tab close the panel. */}
-      {!isMobile && expandable && (
+      {!isMobile && shown.expandable && (
         <RailToggle
           side="right"
-          collapsed={!expanded}
-          onToggle={() => onToggleExpanded?.()}
+          collapsed={!shown.expanded}
+          onToggle={toggleExpanded}
           label="panel"
           verbs={["Expand", "Restore"]}
+          {...nudge.railHover}
           // Expanded, the resize handle (whose hairline is the rail's right edge) is gone, so the rail draws that edge itself.
-          className={expanded ? styles.railEdgeRight : undefined}
+          className={shown.expanded ? styles.railEdgeRight : undefined}
         />
       )}
-      {!isMobile && !expanded && (
+      {!isMobile && !shown.expanded && (
         <>
           <ResizeHandle
             label="panel"
@@ -70,17 +111,14 @@ export function ReaderSidePanel({
           />
         </>
       )}
-      <aside
-        className={styles.sidePanel}
-        style={isMobile ? undefined : expanded ? { flex: 1, minWidth: 0 } : { width: sidePanelWidth }}
-      >
-        {!hideHeader && (
+      <aside ref={panelRef} className={styles.sidePanel} style={panelStyle()}>
+        {!shown.hideHeader && (
           <div className={styles.sidePanelHeader}>
-            <span className={styles.sidePanelTitle}>{title}</span>
+            <span className={styles.sidePanelTitle}>{shown.title}</span>
             <div className={styles.sidePanelHeaderActions}>{closeButton}</div>
           </div>
         )}
-        <div className={styles.sidePanelContent}>{children}</div>
+        <div className={styles.sidePanelContent}>{shown.children}</div>
       </aside>
     </>
   );

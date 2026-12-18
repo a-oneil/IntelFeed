@@ -101,13 +101,14 @@ export interface PipelineStageInfo {
   description: string;
   default_enabled: boolean;
   config_schema: Record<string, unknown>;
-  /** `queued` appears only on the synthetic analyze row: queue rows waiting on the AI worker. `new_error` / `new_retry` count only what came in after the check-engine light was last cleared (the same as `error` / `retry` when it was never cleared). */
+  /** `success` / `retry` are run tallies; `error` / `retrying` count entries whose latest run at the stage is an error / a retry, so an entry whose retry later succeeded is not counted. `queued` appears only on the synthetic analyze row: queue rows waiting on the AI worker. `new_error` / `new_retrying` are `error` / `retrying` counted only since the check-engine light was last cleared (the same numbers when it was never cleared). */
   runs_24h: {
     success: number;
     error: number;
     retry: number;
+    retrying?: number;
     new_error?: number;
-    new_retry?: number;
+    new_retrying?: number;
     queued?: number;
   };
 }
@@ -302,6 +303,9 @@ export interface ProcessingStats {
   errored: number;
   processing: number;
   by_stage_errors: Record<string, number>;
+  /** Entries whose latest run at some stage is a retry made in the window (whenever the entry came in). */
+  retrying?: number;
+  by_stage_retrying?: Record<string, number>;
   median_latency_ms: number | null;
   p95_latency_ms: number | null;
   ingest_series: number[];
@@ -360,7 +364,7 @@ export interface ProcessingPage {
 
 export interface ProcessingFilters {
   window: string; // 1h | 24h | 7d
-  status?: string; // error | in_flight | complete
+  status?: string; // error | in_flight | complete | retrying
   stage?: string;
   feedId?: string;
   search?: string;
@@ -544,8 +548,9 @@ export interface EngineHealth {
   level: EngineHealthLevel;
   /** Entries stuck on an errored stage, per stage, since the last clear. */
   failing: { stage: string; count: number }[];
+  /** Entries still waiting on a retry, across every stage, since the last clear. */
   retrying: number;
-  /** Retried runs per stage, since the last clear. */
+  /** Entries still waiting on a retry, per stage, since the last clear. A retry that has since succeeded, or run out of attempts and become an error, is not counted. */
   retryingStages: { stage: string; count: number }[];
   /** When the light was last cleared, and the errors still stuck from before it. */
   clearedAt: string | null;
@@ -553,7 +558,7 @@ export interface EngineHealth {
 }
 
 /**
- * One status for the whole engine, for the header light. Stopped takes precedence over errors. Errors are entries still stuck at a stage (a successful retry removes them), so a red light always points at something to fix. An admin can clear the light; it then counts only errors and retries newer than the clear. Fewer than ERROR_LIGHT_THRESHOLD stuck entries in total don't turn it red: a single failure is usually noise, ten suggest a real problem.
+ * One status for the whole engine, for the header light. Stopped takes precedence over errors. Errors are entries still stuck at a stage (a successful retry removes them), so a red light always points at something to fix. Retries count the same way: entries still waiting on a retry, so a retry that went on to succeed doesn't keep the light amber. An admin can clear the light; it then counts only errors and retries newer than the clear. Fewer than ERROR_LIGHT_THRESHOLD stuck entries in total don't turn it red: a single failure is usually noise, ten suggest a real problem.
  *
  * The light is on every page for every admin, so it polls once a minute; the Engine console's own queries poll faster while it is open, and TanStack uses the shortest interval.
  */
@@ -568,10 +573,10 @@ export function useEngineHealth(enabled: boolean): EngineHealth | undefined {
   const failing = overview.stages
     .filter((s) => newError(s) > 0)
     .map((s) => ({ stage: s.name, count: newError(s) }));
-  const newRetry = (s: PipelineStageInfo) => s.runs_24h.new_retry ?? s.runs_24h.retry;
+  const newRetrying = (s: PipelineStageInfo) => s.runs_24h.new_retrying ?? s.runs_24h.retrying ?? 0;
   const retryingStages = overview.stages
-    .filter((s) => newRetry(s) > 0)
-    .map((s) => ({ stage: s.name, count: newRetry(s) }));
+    .filter((s) => newRetrying(s) > 0)
+    .map((s) => ({ stage: s.name, count: newRetrying(s) }));
   const retrying = retryingStages.reduce((n, s) => n + s.count, 0);
   const clearedAt = overview.health_cleared_at ?? null;
   const clearedErrors = clearedAt ? overview.stages.reduce((n, s) => n + s.runs_24h.error, 0) : 0;
@@ -584,6 +589,14 @@ export function useEngineHealth(enabled: boolean): EngineHealth | undefined {
         ? "warn"
         : "ok";
   return { level, failing, retrying, retryingStages, clearedAt, clearedErrors };
+}
+
+/** "translate (2), extract (1)": which stages a check-engine count comes from, busiest first. */
+export function stageBreakdown(rows: { stage: string; count: number }[]): string {
+  return [...rows]
+    .sort((a, b) => b.count - a.count)
+    .map((r) => `${r.stage.replace(/_/g, " ")} (${r.count.toLocaleString()})`)
+    .join(", ");
 }
 
 /** The Engine console's time picker: one window for every tab but Review. */

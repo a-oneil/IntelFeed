@@ -8,6 +8,7 @@ import { useDebouncedValue } from "@/components/search";
 import { SearchFacetSidebar, type MatchKind } from "@/components/search/SearchFacetSidebar";
 import { SearchResults } from "@/components/search/SearchResults";
 import { EntryReader } from "@/components/EntryReader";
+import { ThreadReader } from "@/components/ThreadReader";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { RailToggle } from "@/components/primitives";
 import { useRailWidth } from "@/hooks/useRailWidth";
@@ -68,6 +69,7 @@ export function SearchPage() {
   const facetsCollapsed = useUIStore((s) => s.searchFacetsCollapsed);
   const setFacetsCollapsed = useUIStore((s) => s.setSearchFacetsCollapsed);
   const selectedEntryId = useUIStore((s) => s.selectedEntryId);
+  const selectedThreadSlug = useUIStore((s) => s.selectedThreadSlug);
   const setSelectedEntry = useUIStore((s) => s.setSelectedEntry);
   const entryListWidth = useUIStore((s) => s.entryListWidth);
   const setEntryListWidth = useUIStore((s) => s.setEntryListWidth);
@@ -178,8 +180,12 @@ export function SearchPage() {
     });
   }, []);
 
-  const entityCounts = results?.entities.counts ?? {};
-  const items = useMemo(() => results?.entities.items ?? [], [results]);
+  // Stories come back with the entities but are listed with the articles (see SearchResults), so the rail's entity facets leave them out.
+  const entityCounts = useMemo(
+    () => Object.fromEntries(Object.entries(results?.entities.counts ?? {}).filter(([type]) => type !== "story")),
+    [results],
+  );
+  const items = useMemo(() => (results?.entities.items ?? []).filter((e) => e.type !== "story"), [results]);
   // The rail's entity value facets match what the results show: unticking "Mentioned in text" has to remove those entities from the filter list too, or the rail offers filters for rows that are not on screen.
   const visibleEntities = useMemo(
     () => items.filter((e) => matchKinds.has(e.match_kind === "direct" ? "direct" : "mention")),
@@ -192,7 +198,8 @@ export function SearchPage() {
     (e) => e.match_kind !== "direct" && (entityTypeFilter === null || e.type === entityTypeFilter),
   ).length;
 
-  const readerOpen = !!selectedEntryId && scope !== "workbench";
+  // The reader opens a story or an article, so it shows only in the scopes that list them: not in `workbench`, which shows entities only.
+  const readerOpen = (!!selectedThreadSlug || !!selectedEntryId) && scope !== "workbench";
 
   // Reading mode, as in the feed reader: on desktop, opening an article collapses the filter rail so the results list and the reader get the width, and closing it expands the rail again. Only a rail this effect collapsed is expanded again: a rail the user had already collapsed stays collapsed, and one they reopen by hand while reading stays open.
   const facetsAutoCollapsedRef = useRef(false);
@@ -316,7 +323,12 @@ export function SearchPage() {
 
       {readerOpen && (
         <div className={styles.reader}>
-          <EntryReader entryId={selectedEntryId!} />
+          {/* The store holds one or the other: selecting a story clears the article and the reverse. */}
+          {selectedThreadSlug ? (
+            <ThreadReader slug={selectedThreadSlug} />
+          ) : (
+            <EntryReader entryId={selectedEntryId!} />
+          )}
         </div>
       )}
     </div>

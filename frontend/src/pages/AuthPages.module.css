@@ -36,11 +36,13 @@
   flex-shrink: 0;
 }
 
+/* Same wordmark as the app header's BrandButton: UI font, not the h1 heading font. */
 .titleText {
   margin: 0;
+  font-family: var(--font-ui);
   font-size: var(--fs-xl);
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: 0.02em;
   color: var(--text-primary);
 }
 
@@ -78,7 +80,7 @@
 
 .field:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(247, 129, 102, 0.14);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .field label {

@@ -482,7 +482,8 @@ export function EngineMatrix({
     if (!r) return "idle";
     if (r.error > 0) return "err";
     if (r.success + r.retry === 0) return "idle";
-    return r.retry > 0 ? "warn" : "ok";
+    // Amber only while entries still wait on a retry: one that went on to succeed is no longer a problem.
+    return (r.retrying ?? 0) > 0 ? "warn" : "ok";
   };
 
   const dotLabel = (st: string): string => {
@@ -491,7 +492,7 @@ export function EngineMatrix({
       case "err":
         return `failing: ${r?.error.toLocaleString()} errored in this window`;
       case "warn":
-        return `degraded: ${r?.retry.toLocaleString()} retried in this window`;
+        return `degraded: ${(r?.retrying ?? 0).toLocaleString()} waiting on a retry`;
       case "ok":
         return `healthy: ${r?.success.toLocaleString()} clean runs in this window`;
       default:
@@ -556,15 +557,21 @@ export function EngineMatrix({
   };
 
   // The entries table's own filter, in words, for the "showing …" readout. A stage alone means "errored at that stage" (the API's default).
-  const entriesFilter = !status && !stage
-    ? undefined
-    : status === "in_flight"
-      ? "in flight"
-      : status === "complete"
-        ? "complete"
-        : stage
-          ? `errored at ${labelByStage[stage] ?? stage}`
-          : "errored";
+  const entriesFilter = ((): string | undefined => {
+    if (!status && !stage) return undefined;
+    if (status === "in_flight") return "in flight";
+    if (status === "complete") return "complete";
+    const at = stage ? ` at ${labelByStage[stage] ?? stage}` : "";
+    return status === "retrying" ? `waiting on a retry${at}` : `errored${at}`;
+  })();
+
+  // Lists the entries behind the check-engine light (banner, peek popover). The light counts the last 24h, so the table switches to that window too.
+  const showCheckEngineEntries = (st: "error" | "retrying", atStage?: string) => {
+    switchView("entries");
+    setStatus(st);
+    setStage(atStage);
+    setWindow("24h");
+  };
   const clearEntriesFilter = () => {
     setStatus(undefined);
     setStage(undefined);
@@ -640,6 +647,24 @@ export function EngineMatrix({
         switchView("entries");
         setStatus("error");
         setStage(undefined);
+      },
+    },
+    {
+      key: "retrying",
+      n: stats?.retrying,
+      label: stats?.retrying === 1 ? "entry retrying" : "entries retrying",
+      cls: m.aWarn,
+      active: view === "entries" && status === "retrying",
+      clear: clearEntriesFilter,
+      onClick: () => {
+        switchView("entries");
+        setStatus("retrying");
+        setStage(undefined);
+      },
+      hint: {
+        title: "Retrying",
+        body: "These entries hit a temporary failure at a stage (a timeout, a locked row, a busy service) and are waiting for Celery to run that stage again. Each row's stage timeline gives the reason.",
+        aside: "A retry that succeeds drops off this list. One that runs out of attempts becomes a stage error.",
       },
     },
     {
@@ -732,7 +757,7 @@ export function EngineMatrix({
         <EngineSwitch />
       </div>
 
-      <CheckEngineBanner />
+      <CheckEngineBanner onShow={showCheckEngineEntries} />
 
       {/* matrix */}
       <div className={m.popWrap}>
@@ -760,8 +785,23 @@ export function EngineMatrix({
                 {(peekInfo?.runs_24h.error ?? 0) > 0 && (
                   <span className={`${m.popStat} ${m.popErrStat}`}>{peekInfo?.runs_24h.error} <IconX size={14} stroke={1.75} aria-hidden /></span>
                 )}
+                {(peekInfo?.runs_24h.retrying ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    className={`${m.popStat} ${m.popStatLink}`}
+                    title="List the entries still waiting on a retry at this stage"
+                    onClick={() => {
+                      setPeek(null);
+                      showCheckEngineEntries("retrying", peek.stage);
+                    }}
+                  >
+                    {peekInfo?.runs_24h.retrying} retrying
+                  </button>
+                )}
                 {(peekInfo?.runs_24h.retry ?? 0) > 0 && (
-                  <span className={m.popStat}>{peekInfo?.runs_24h.retry} retrying</span>
+                  <span className={m.popStat} title="Retry runs in the last 24h, including ones that went on to succeed">
+                    {peekInfo?.runs_24h.retry} retries
+                  </span>
                 )}
                 {(peekInfo?.runs_24h.queued ?? 0) > 0 && (
                   <span className={m.popStat}>{peekInfo?.runs_24h.queued} queued</span>
@@ -1316,7 +1356,10 @@ function StatusCell({
     );
   if (cell.status === "retry")
     return (
-      <span className={`${styles.pip} ${styles.retry}`} title={`${title} · retry`}>
+      <span
+        className={`${styles.pip} ${styles.retry}`}
+        title={`${title} · waiting on a retry${cell.error ? `: ${cell.error}` : ""}`}
+      >
         retry
       </span>
     );
@@ -1445,7 +1488,7 @@ function Row({
                             {isErr
                               ? c.error
                               : c.status === "retry"
-                                ? "retrying"
+                                ? `retrying${c.error ? `: ${c.error}` : ""}${c.created_at ? ` (${relTime(c.created_at)})` : ""}`
                                 : c.status === "queued"
                                   ? "queued: waiting on the AI worker"
                                   : skip

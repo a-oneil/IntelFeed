@@ -9,7 +9,7 @@
   width: 232px;
   min-width: 232px;
   border-right: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
+  background: var(--nav-bg);
   display: flex;
   flex-direction: column;
   overflow: hidden;

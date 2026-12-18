@@ -1,6 +1,7 @@
 import { IconX } from "@tabler/icons-react";
 import { useState, useMemo } from "react";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
+import { themeNavBg } from "@/hooks/useThemes";
 import type { Theme } from "@/api/types";
 import styles from "./ThemeEditor.module.css";
 
@@ -35,7 +36,11 @@ const COLOR_GROUPS: ColorGroup[] = [
   },
   {
     label: "Sidebar",
-    vars: ["sidebar-bg", "sidebar-hover", "sidebar-active"],
+    vars: ["nav-bg", "sidebar-bg", "sidebar-hover", "sidebar-active"],
+  },
+  {
+    label: "Entry list",
+    vars: ["list-bg", "day-divider-bg"],
   },
   {
     label: "Cards",
@@ -52,6 +57,9 @@ const COLOR_GROUPS: ColorGroup[] = [
     ],
   },
 ];
+
+/** Variables a theme may leave out. They start empty, and an empty one is not saved, so the app's own default applies. */
+const OPTIONAL_VARS = new Set(["nav-bg", "list-bg", "day-divider-bg"]);
 
 const DEFAULT_COLORS: Record<string, string> = {
   "bg-primary": "#1a1a2e",
@@ -121,7 +129,7 @@ export default function ThemeEditor({ theme, onSave, onClose }: Props) {
     const base: Record<string, string> = {};
     for (const group of COLOR_GROUPS) {
       for (const v of group.vars) {
-        base[v] = theme?.css_variables[v] ?? DEFAULT_COLORS[v] ?? "#000000";
+        base[v] = theme?.css_variables[v] ?? (OPTIONAL_VARS.has(v) ? "" : (DEFAULT_COLORS[v] ?? "#000000"));
       }
     }
     return base;
@@ -140,7 +148,10 @@ export default function ThemeEditor({ theme, onSave, onClose }: Props) {
 
   const handleSave = () => {
     if (!name.trim()) return;
-    onSave(name.trim(), vars);
+    const saved = Object.fromEntries(
+      Object.entries(vars).filter(([k, v]) => !(OPTIONAL_VARS.has(k) && !v.trim())),
+    );
+    onSave(name.trim(), saved);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -185,9 +196,7 @@ export default function ThemeEditor({ theme, onSave, onClose }: Props) {
             >
               <div
                 className={styles.previewSidebar}
-                style={{
-                  backgroundColor: vars["sidebar-bg"] || vars["bg-secondary"],
-                }}
+                style={{ backgroundColor: themeNavBg(vars) }}
               >
                 <div
                   className={styles.previewSidebarItemActive}
@@ -247,6 +256,7 @@ export default function ThemeEditor({ theme, onSave, onClose }: Props) {
                     type="text"
                     className={styles.hexInput}
                     value={vars[varName] || ""}
+                    placeholder={OPTIONAL_VARS.has(varName) ? "Not set" : undefined}
                     onChange={(e) => handleHexChange(varName, e.target.value)}
                   />
                 </div>

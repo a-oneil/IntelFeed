@@ -872,7 +872,7 @@ export function EntryReader({ entryId }: EntryReaderProps) {
       ref={swipeRef}
       style={articlePaneStyle}
     >
-      <div className={`${styles.entryPane} ${panelExpanded ? styles.entryPaneHidden : ""}`} ref={setEntryPaneEl}>
+      <div className={`${styles.entryPane} ${panelExpanded ? styles.entryPaneHidden : ""}`} ref={setEntryPaneEl} data-text-pane="">
         <div className={styles.topBar}>
           {dockedByStory ? (
             <ReaderCloseButton label="Close article" onClick={() => useUIStore.getState().closeStoryDock()} />
@@ -1283,20 +1283,19 @@ export function EntryReader({ entryId }: EntryReaderProps) {
         </div>
       </div>
 
-      {activeReaderPanel && (
-        <ReaderSidePanel
-          containerRef={swipeRef}
-          onClose={() => setActiveReaderPanel(null)}
-          expandable={activeReaderPanel === "intel" && !!intelEntity}
-          expanded={panelExpanded}
-          onToggleExpanded={() => setPanelExpanded((v) => !v)}
-          // An entity open in the Intel tab is a profile with its own top bar (close X, Back), so the panel drops its header.
-          hideHeader={activeReaderPanel === "intel" && !!intelEntity}
-          title={PANEL_TITLES[activeReaderPanel] ?? ""}
-        >
-          {panelContent}
-        </ReaderSidePanel>
-      )}
+      <ReaderSidePanel
+        open={!!activeReaderPanel}
+        containerRef={swipeRef}
+        onClose={() => setActiveReaderPanel(null)}
+        expandable={activeReaderPanel === "intel" && !!intelEntity}
+        expanded={panelExpanded}
+        onToggleExpanded={() => setPanelExpanded((v) => !v)}
+        // An entity open in the Intel tab is a profile with its own top bar (close X, Back), so the panel drops its header.
+        hideHeader={activeReaderPanel === "intel" && !!intelEntity}
+        title={activeReaderPanel ? (PANEL_TITLES[activeReaderPanel] ?? "") : ""}
+      >
+        {panelContent}
+      </ReaderSidePanel>
 
       {showStrip && <ReaderTabStrip tabs={tabs} active={activeReaderPanel} onToggle={togglePanel} label="Article panels" />}
     </div>
