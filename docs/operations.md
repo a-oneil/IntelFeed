@@ -106,6 +106,7 @@ Only Caddy is public in prod. The `backend` network holds data services and work
 - `SITE_DOMAIN` comes from `.env`; prod compose won't start without it.
 - Caddy gets and renews a Let's Encrypt certificate, ends TLS, redirects HTTP to HTTPS, and proxies to the frontend.
 - DNS for `SITE_DOMAIN` must point at the server **before** Caddy starts, or the certificate request fails.
+- Behind a tunnel on the same host (cloudflared sending to `http://localhost:80`), the tunnel ends TLS: set `SITE_DOMAIN=http://<domain>` so Caddy serves plain HTTP, and `CADDY_BIND=127.0.0.1` so ports 80 and 443 are published on loopback only. Otherwise anything that can route to the host reaches Caddy directly and can send its own `Cf-Connecting-Ip`, which `TRUSTED_CLIENT_IP_HEADER` trusts.
 - The service worker (`/sw.js`) is never cached.
 - The frontend nginx ([frontend/nginx.conf](../frontend/nginx.conf)) serves `index.html` with `expires -1`, so browsers fetch the new build after a deploy.
 

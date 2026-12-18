@@ -436,9 +436,12 @@ services:
     environment:
       # Caddyfile reads {$SITE_DOMAIN}; without it Caddy has no site to serve.
       - SITE_DOMAIN=${SITE_DOMAIN:?set SITE_DOMAIN in .env, e.g. SITE_DOMAIN=intelfeed.example.com}
+    # CADDY_BIND is the host address both ports are published on. Behind a
+    # tunnel on the same host (cloudflared -> localhost:80), set it to
+    # 127.0.0.1 so nothing else on the network can reach Caddy directly.
     ports:
-      - "80:80"
-      - "443:443"
+      - "${CADDY_BIND:-0.0.0.0}:80:80"
+      - "${CADDY_BIND:-0.0.0.0}:443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
