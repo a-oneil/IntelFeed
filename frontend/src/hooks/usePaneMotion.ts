@@ -326,8 +326,17 @@ export function usePanePresence<T>(value: T | null | undefined, motion: PaneMoti
  */
 export function useEasedCollapse(collapsed: boolean, motion: PaneMotion, animate: boolean): boolean {
   const [shown, setShown] = useState(collapsed);
-  if (!animate && shown !== collapsed) setShown(collapsed);
+  const snapped = useRef(false);
+  if (!animate && shown !== collapsed) {
+    setShown(collapsed);
+    snapped.current = true;
+  }
   useLayoutEffect(() => {
+    // A snap cuts short an ease still running, so it can't land later and undo the snap.
+    if (snapped.current) {
+      snapped.current = false;
+      motion.stop();
+    }
     if (!animate || shown === collapsed) return;
     if (collapsed) motion.changeAfter(0, () => setShown(true));
     else motion.change(() => setShown(false));
