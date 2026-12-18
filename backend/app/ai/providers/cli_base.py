@@ -98,6 +98,78 @@ def parse_reset_hint(stderr: str) -> datetime | None:
     return None
 
 
+# ------------------------------------------------------------- the deliverable
+#
+# Both CLIs are coding agents. Our system text is added to their own
+# instructions, not swapped in for them, and those instructions end a task with
+# a short report on the work. Handed a schema whose one field is "summary", the
+# agent put that report there: a daily briefing was saved as "Completed the
+# daily cyber threat intelligence briefing covering all 19 articles from
+# 2026-12-16 in the requested Markdown and JSON format." So a schema run says up
+# front that the JSON is the work itself, and an answer that is still only a
+# report fails the run instead of being kept as its result.
+
+STRUCTURED_OUTPUT_NOTE = (
+    "A program reads your answer, not a person, and nothing but the JSON is kept. "
+    "That JSON is the finished work itself: put the full text, lists and values the "
+    "instructions ask for in its fields. Never put a note about the work there (such as "
+    '"Completed the briefing in the requested format"), and do not save anything to files.'
+)
+
+
+def with_structured_output_note(system: str | None) -> str:
+    """The system text for a run that must answer in a JSON schema."""
+    if system and system.strip():
+        return f"{system.rstrip()}\n\n{STRUCTURED_OUTPUT_NOTE}"
+    return STRUCTURED_OUTPUT_NOTE
+
+
+# How a CLI agent's report on its own work reads, as observed. Conservative,
+# like QUOTA_SENTINELS: a match fails the run, so each pattern must be wording
+# that real output doesn't use. A summary names its subject ("LockBit hit…").
+# A report on the work opens with a verb and no subject ("Completed the
+# briefing…"), says the deliverable "has been written", or quotes the request's
+# format back. Add new wording here when it shows up in ai_results.
+_WORK_REPORT = re.compile(
+    r"^(?:(?:i|we)(?:['’]ve|\s+have)\s+)?(?:now\s+|successfully\s+)?"
+    r"(?:completed|finished|generated|produced|prepared|written|wrote|drafted|compiled)\s+(?:the|a|an|your|this)\s"
+    r"|^(?:the|your|this)\s+(?:[\w-]+\s+){0,6}?(?:briefing|summary|brief|report|digest|section|write-?up)\s+"
+    r"(?:has|have)\s+been\s+(?:completed|finished|generated|produced|prepared|written|drafted|compiled|saved)\b"
+    r"|\bin\s+the\s+requested\s+(?:markdown|json|format)\b",
+    re.IGNORECASE,
+)
+# A report on the work is a line or two. Longer or multi-paragraph text is the
+# work, whatever its first words.
+_WORK_REPORT_MAX_CHARS = 400
+
+
+def looks_like_work_report(text: str) -> bool:
+    """Whether ``text`` is a note about the work instead of the work (see ``_WORK_REPORT``)."""
+    text = text.strip()
+    return 0 < len(text) <= _WORK_REPORT_MAX_CHARS and "\n" not in text and bool(_WORK_REPORT.search(text))
+
+
+def refuse_work_report(parsed: object, cli: str) -> None:
+    """Raise ValueError when a schema answer's only text is a note about the work.
+
+    Checks only a single-text answer: one field filled in, holding a string (a
+    summary, a briefing, a brief, a report section). That is the shape an agent
+    reads as "summarize what you did". The engine stores the error as the run's
+    result, so the note never stands in for a briefing or a summary.
+    """
+    if not isinstance(parsed, dict):
+        return
+    filled = [(key, value) for key, value in parsed.items() if value not in (None, "", [], {})]
+    if len(filled) != 1:
+        return
+    field, value = filled[0]
+    if isinstance(value, str) and looks_like_work_report(value):
+        raise ValueError(
+            f'{cli} answered with a note about the task instead of the task\'s output ("{field}": '
+            f"{value.strip()[:200]!r}). The note was not kept as the result; run the task again."
+        )
+
+
 class CliProvider(AIProvider):
     supports_tools: ClassVar[bool] = True
     runs_cli: ClassVar[bool] = True

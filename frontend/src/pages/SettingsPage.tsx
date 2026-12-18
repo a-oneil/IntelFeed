@@ -42,6 +42,7 @@ import styles from "./SettingsPage.module.css";
 import { Chip, MobileNavSheet, RailToggle, Select } from "@/components/primitives";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
+import { useCollapsiblePane } from "@/hooks/usePaneMotion";
 import { confirmDialog } from "@/utils/dialog";
 
 /* Chip tints for automation-log statuses. These are status categories, not entity types, so they stay literals (see the --entity-* aliasing rule). */
@@ -90,8 +91,8 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   {
     group: "Administration",
     items: [
-      { key: "ai", keywords: ["provider", "ollama", "openai", "model", "prompts", "tasks", "copilot", "cost", "budget"],  label: "AI Configuration", icon: "M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1.07A7 7 0 0 1 14 23h-4a7 7 0 0 1-6.93-4H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2zM9 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm6 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z", adminOnly: true },
-      { key: "engine", keywords: ["pipeline", "ingest", "stages", "autolinking", "extraction", "enrichment", "feed health", "jobs", "schedules", "plans", "maintenance", "console", "thresholds", "api keys", "rate limit", "signal engine", "embeddings", "ranking"],  label: "Engine", icon: ENGINE_ICON_PATH, iconViewBox: ENGINE_ICON_VIEWBOX, adminOnly: true },
+      { key: "ai", keywords: ["provider", "ollama", "openai", "model", "prompts", "tasks", "copilot", "cost", "budget", "embeddings", "embedding model"],  label: "AI Configuration", icon: "M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1.07A7 7 0 0 1 14 23h-4a7 7 0 0 1-6.93-4H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2zM9 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm6 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z", adminOnly: true },
+      { key: "engine", keywords: ["pipeline", "ingest", "stages", "autolinking", "extraction", "enrichment", "feed health", "jobs", "schedules", "plans", "maintenance", "console", "thresholds", "api keys", "rate limit", "signal engine", "story threads", "ranking"],  label: "Engine", icon: ENGINE_ICON_PATH, iconViewBox: ENGINE_ICON_VIEWBOX, adminOnly: true },
       { key: "logs", keywords: ["audit", "errors", "activity", "history"],  label: "Logs", icon: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8", adminOnly: true },
       { key: "system", keywords: ["email", "smtp", "mail", "monitoring", "sentry", "maintenance", "search index", "reindex"],  label: "System", icon: "M5 12h14M12 5l7 7-7 7", adminOnly: true },
       { key: "users", keywords: ["accounts", "admin", "roles", "invite", "registration", "permissions"],  label: "Users", icon: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75", adminOnly: true },
@@ -112,12 +113,16 @@ export function SettingsPage() {
   };
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.role === "admin";
-  const navCollapsed = useUIStore((s) => s.settingsNavCollapsed);
+  const navCollapsedState = useUIStore((s) => s.settingsNavCollapsed);
   const toggleSettingsNav = useUIStore((s) => s.toggleSettingsNav);
   const navRail = useRailWidth("settings-nav", { default: 220, min: 170, max: 420 });
   // Settings has its own nav rail; the app sidebar folds away beside it.
   useAppSidebarAutoCollapse();
   const isMobile = useIsMobile();
+  // The menu eases open and shut from its rail, like every collapsible pane (useCollapsiblePane).
+  const navPane = useCollapsiblePane<HTMLElement>(navCollapsedState, !isMobile);
+  const navCollapsed = navPane.collapsed;
+  const navPx = navPane.nudgeWidth(navRail.width);
 
   // location.key changes on every navigation, even to the same URL, so clicking the header gear while already on /settings re-runs this effect.
   const locationKey = useLocation().key;
@@ -257,8 +262,9 @@ export function SettingsPage() {
   return (
     <div className={styles.layout}>
       <nav
+        ref={navPane.ref}
         className={`${styles.nav} ${navCollapsed ? styles.navCollapsed : ""}`}
-        style={navCollapsed ? undefined : navRail.style}
+        style={navCollapsed ? undefined : { ...navRail.style, width: navPx, minWidth: navPx }}
       >
         {navSearch}
         {filteredGroups.map((group) => (
@@ -300,6 +306,7 @@ export function SettingsPage() {
         collapsed={navCollapsed}
         onToggle={toggleSettingsNav}
         label="settings menu"
+        {...navPane.railHover}
       />
       <main className={`${styles.content} ${navCollapsed ? styles.contentFluid : ""}`}>
         {sectionContent}

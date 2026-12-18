@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { apiErrorInfo } from "@/api/errors";
 import {
   useDailySummary,
   useGenerateDailySummary,
@@ -464,11 +465,8 @@ export function DayDividerSummary({ dayKey, dayCount, filters, label }: Props) {
 
   const summary = cached?.summary ?? null;
   const isGenerating = generate.isPending;
-  const errorMessage = (() => {
-    const err = generate.error as { response?: { data?: { message?: string } } } | null;
-    if (!err) return null;
-    return err.response?.data?.message ?? (generate.error as Error)?.message ?? "Could not generate the summary";
-  })();
+  // The API's own reason (in its {error: {message}} envelope), such as a model that answered with a note about the briefing instead of the briefing; not axios's "Request failed with status code 502".
+  const errorMessage = generate.error ? apiErrorInfo(generate.error).message : null;
 
   const handleGenerate = (force: boolean) => {
     const win = dayWindowIso(dayKey);

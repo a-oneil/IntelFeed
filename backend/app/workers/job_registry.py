@@ -103,10 +103,13 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
         "default_schedule": {"type": "crontab", "minute": "20", "hour": "*/4"},
     },
     "embed-entries": {
+        # Not embedding_provider_id: it holds a provider row id, which only the
+        # picker on AI Configuration → Embeddings can show as a name.
         "settings_keys": [
             "embeddings_enabled",
             "embedding_model",
             "embedding_base_url",
+            "embedding_request_dimensions",
             "embedding_batch_size",
             "embedding_backfill_limit",
         ],

@@ -290,7 +290,7 @@ When the app loads, it picks a theme in this order:
 1. The user's own theme.
 2. The admin's instance default (`is_default`).
 3. The theme saved in localStorage.
-4. "GitHub Dark".
+4. The built-in "IntelFeed" theme.
 
 Signed-out pages use the instance default from the public `/themes/default` endpoint.
 
@@ -327,12 +327,12 @@ There is one search box and one results page. `HeaderSearch` is the box; `/searc
 - **search/queryFields.ts:** the query language as data: fields, known values, hints, examples and colors. The syntax help, autocomplete and completion list all read from it.
 - **SearchPage** (`pages/SearchPage.tsx`): owns the query, scope, filters and a reader pane. Its filter rail is a second sidebar inside the page.
 - **search/SearchFacetSidebar:** filters for scope, entity type (with counts), match type, and entry fields (date, read state, feed, content type, tags, media, language). Entry filters are written into the query as `field:value`, so you can see, edit and save them.
-- **search/SearchResults:** direct matches first, then mentions grouped by type, then articles (shared `EntryRow`). Also holds saved and recent searches, the query builder and syntax help.
-- **search/EntityResults:** groups, labels and click targets for every result type, including notes. An entity note opens `/workbench/{type}/{id}?tab=notes`; an article note opens the reader's notes panel; a standalone note opens the notes browser filtered to it.
+- **search/SearchResults:** direct matches first, then mentions grouped by type, then stories, then articles (shared `EntryRow`). Stories arrive with the entities (`type: "story"`) but are split out into their own section on the article side, and the entity facets don't filter them. A story row (`StoryRow`) is laid out like an article row and opens the story in the reader on one click, with no preview card. Also holds saved and recent searches, the query builder and syntax help.
+- **search/EntityResults:** groups, labels and click targets for every result type, including notes. An entity note opens `/workbench/{type}/{id}?tab=notes`; an article note opens the reader's notes panel; a standalone note opens the notes browser filtered to it. A story opens through `useOpenThread` (`utils/openEntry.ts`), which on `/search` puts it in the search page's own reader.
 - **QueryBuilder:** helps build advanced queries.
 - **HeaderSearch command mode:** a query starting with `>` (or `Cmd+K`) lists commands instead of searching. `search/useCommandResults` builds the list from `search/commands.ts`; `search/CommandMenu` draws it.
 
-The `in:` scope controls content only: `feeds` shows articles, `workbench` shows entities, `everything` shows both. It starts from the page you came from.
+The `in:` scope controls content only: `feeds` shows articles and stories, `workbench` shows entities, `everything` shows all three. The reader pane, for an article or a story, opens only in `feeds` and `everything`. It starts from the page you came from.
 
 **On phones** the filter rail opens as a sheet from a Filters button, and the reader opens full screen.
 
@@ -421,9 +421,9 @@ Examples: `OverviewWidget`, `FeedActivityChart`, `NewActorsWidget`, `DetectionCo
 
 ### Settings & System Components
 
-- **SystemSettings:** renders system settings, filtered by group or key. Used across Settings and the Engine console.
+- **SystemSettings:** renders system settings, filtered by group or key. Used across Settings and the Engine console. A host can pass `customControls` to draw one key's control itself (a provider id shown as a name) while keeping the shared Save bar and Reset.
 - **ThemeEditor:** create and edit themes with a live preview.
-- **AISettings:** the AI Configuration tabs: Providers, Prompts (`PromptWorkspace`, with `prompts/QuickSetup`, `prompts/PromptTable` and the run-group map in `prompts/promptGroups.ts`), User keys and Cost. A CLI provider's Configure opens `CliProviderConfig`.
+- **AISettings:** the AI Configuration tabs: Providers, Prompts (`PromptWorkspace`, with `prompts/QuickSetup`, `prompts/PromptTable` and the run-group map in `prompts/promptGroups.ts`), Embeddings (the `embeddings` settings group through `SystemSettings`, with `EmbeddingProviderPicker` as the control for `embedding_provider_id`: it lists instance Ollama and OpenAI-compatible providers by name), User keys and Cost. A CLI provider's Configure opens `CliProviderConfig`.
 - **UserKeysSection:** the User keys tab: whether people may use their own keys (Off, Optional, Required), allowed key types, private addresses, limits, which tasks may use personal keys, and everyone's keys.
 - **MyAISection:** Settings → My AI: this month's spend, your own keys, which key and model each task uses, the fallback switch and your cap. `utils/aiProvenance.ts` holds the wording for why a fallback happened.
 - **engine/EngineSection:** the Settings → Engine console (`/settings?section=engine`): one table card (entries, links, relationships, Review, stage settings) and the Jobs, Feeds, Plans, Enrichment, Publishing and Maintenance screens. `?view=`, `?tab=` and `?section=` deep links open the matching screen.

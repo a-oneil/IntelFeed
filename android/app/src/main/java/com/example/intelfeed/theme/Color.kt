@@ -20,9 +20,17 @@ data class ResolvedThemeSelection(
 
 object ThemeEngine {
 
+    /** Name of the built-in default theme; servers before the rename call it [LEGACY_DEFAULT_THEME_NAME]. */
+    const val DEFAULT_THEME_NAME = "IntelFeed"
+    const val LEGACY_DEFAULT_THEME_NAME = "GitHub Dark"
+
+    /** The built-in default theme in [themes], under its current or its pre-rename name. */
+    fun findBuiltInDefault(themes: List<ThemeDto>): ThemeDto? =
+        themes.find { it.name == DEFAULT_THEME_NAME } ?: themes.find { it.name == LEGACY_DEFAULT_THEME_NAME }
+
     /** Default CSS variables matching the workbench's `:root` (`frontend/src/index.css`, `entityTheme.ts`, `colorSchemes.ts`, `ransomwareColors.ts`, `severity.ts`, and `backend/app/api/themes.py` `COLOR_SCHEMA`). */
     val DEFAULT_VARIABLES: Map<String, String> = mapOf(
-        // Base theme variables (GitHub Dark)
+        // Base theme variables (the built-in IntelFeed theme)
         "bg-primary" to "#0d1117",
         "bg-secondary" to "#161b22",
         "bg-tertiary" to "#21262d",
@@ -149,7 +157,7 @@ object ThemeEngine {
 
     var activeThemeId by mutableStateOf<String?>(null)
         private set
-    var activeThemeName by mutableStateOf("GitHub Dark")
+    var activeThemeName by mutableStateOf(DEFAULT_THEME_NAME)
         private set
     var activeThemeSource by mutableStateOf("default")
         private set
@@ -324,7 +332,7 @@ object ThemeEngine {
 
     fun resetToDefault() {
         activeThemeId = null
-        activeThemeName = "GitHub Dark"
+        activeThemeName = DEFAULT_THEME_NAME
         activeThemeSource = "default"
         themeVariables = emptyMap()
         rebuildVariables()
@@ -341,7 +349,7 @@ object ThemeEngine {
      * 1. User's saved `themeId` (`source = "user"`)
      * 2. Instance default theme `isDefault == true` (`source = "default"`)
      * 3. Cached theme ID if no user object is loaded yet
-     * 4. Built-in "GitHub Dark" (`source = "default"`)
+     * 4. Built-in "IntelFeed" ("GitHub Dark" on older servers) (`source = "default"`)
      */
     fun resolveSignedInTheme(
         themes: List<ThemeDto>,
@@ -366,7 +374,7 @@ object ThemeEngine {
             }
         }
 
-        val fallback = themes.find { it.name == "GitHub Dark" } ?: themes.first()
+        val fallback = findBuiltInDefault(themes) ?: themes.first()
         return ResolvedThemeSelection(fallback, "default")
     }
 

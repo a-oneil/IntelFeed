@@ -1,4 +1,5 @@
 import type { AIProvider } from "@/api/types";
+import { sortedModels } from "@/utils/aiModels";
 import { Select } from "./primitives";
 
 /**
@@ -24,6 +25,8 @@ export default function AssignmentSelect({
   return (
     <Select
       className={className}
+      searchable
+      searchPlaceholder="Filter models…"
       value={value}
       onChange={(v) => {
         const [providerId, model] = v.split("|");
@@ -33,7 +36,7 @@ export default function AssignmentSelect({
       <option value="">{placeholder}</option>
       {providers?.filter((p) => !p.user_id).map((p) => {
         const incompatible = requiresTools && !p.supports_tools;
-        return p.models.map((m) => (
+        return sortedModels(p.models).map((m) => (
           <option
             key={`${p.id}|${m}`}
             value={`${p.id}|${m}`}

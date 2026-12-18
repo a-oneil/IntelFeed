@@ -955,8 +955,8 @@
   margin-top: auto;
   position: sticky;
   bottom: 0;
-  /* Matches the panel background both layouts paint, so rows scroll underneath it instead of showing through it. */
-  background: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
+  /* The nav panel background (--nav-bg, index.css), so rows scroll underneath it instead of showing through it. */
+  background: var(--nav-bg);
 }
 
 .sidebarFooter {

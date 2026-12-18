@@ -179,7 +179,7 @@ data class IntelFeedUiState(
     // Themes & Color Schema
     val availableThemes: List<ThemeDto> = emptyList(),
     val activeThemeId: String? = null,
-    val activeThemeName: String = "GitHub Dark",
+    val activeThemeName: String = ThemeEngine.DEFAULT_THEME_NAME,
     val activeThemeSource: String = "default"
 ) {
     val workbenchQuery: WorkbenchQuery get() = workbenchQueries[selectedWorkbenchTab] ?: WorkbenchQuery()
@@ -423,7 +423,7 @@ class IntelFeedViewModel(
     /** Clears the user's personal theme override and follows the server's instance default theme. */
     fun useDefaultTheme() {
         val themes = _uiState.value.availableThemes
-        val defaultTheme = themes.find { it.isDefault } ?: themes.find { it.name == "GitHub Dark" } ?: themes.firstOrNull()
+        val defaultTheme = themes.find { it.isDefault } ?: ThemeEngine.findBuiltInDefault(themes) ?: themes.firstOrNull()
         if (defaultTheme != null) {
             ThemeEngine.applyThemeDto(defaultTheme, "default")
         } else {

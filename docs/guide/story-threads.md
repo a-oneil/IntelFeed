@@ -15,15 +15,18 @@ thread** holds all of that together: the story, its articles, and a short
 
 ## Check that threading is on
 
-Threads are off by default. If you never see a thread row, this is the usual
-reason.
+Threads are built from article embeddings. If you never see a thread row, the
+usual reason is that embeddings are off or have no provider to run on.
 
-An admin turns them on under **Settings → Engine**, in the score stage, under
-**Story threads**. IntelFeed uses Ollama to compare articles, so it needs an
-Ollama server it can reach that has the embedding model installed (by default
-`nomic-embed-text`). It works through the backlog newest first, so threads
-appear over the first few runs, not all at once. Setup details and tuning are
-in the developer page [Story Threads](../story-threads.md).
+IntelFeed compares articles with an embedding model, so it needs a provider
+that serves one: an Ollama server with the model installed (by default
+`nomic-embed-text`), or an OpenAI-compatible provider such as OpenAI or
+OpenRouter. An admin sets this under **Settings → AI Configuration →
+Embeddings**: the **Entry Embeddings** switch, the provider and the model.
+Thread tuning is under **Settings → Engine**, in the score stage, under
+**Story threads**. IntelFeed works through the backlog newest first, so
+threads appear over the first few runs, not all at once. Setup details and
+tuning are in the developer page [Story Threads](../story-threads.md).
 
 Threading runs on a timer and can be up to about half an hour behind. A story
 reported a few minutes ago may show as separate articles first, then be

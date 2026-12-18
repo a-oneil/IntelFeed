@@ -132,8 +132,10 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "translation_default_target": str,
     # Embeddings & Story Threads
     "embeddings_enabled": bool,
+    "embedding_provider_id": str,
     "embedding_model": str,
     "embedding_base_url": str,
+    "embedding_request_dimensions": bool,
     "embedding_batch_size": int,
     "embedding_backfill_limit": int,
     "thread_window_days": int,
@@ -1390,33 +1392,60 @@ SETTING_METADATA: dict[str, dict] = {
         "description": "Open Threats board rows given an AI-written summary per nightly run.",
         "group": "content",
     },
+    # Embeddings have their own group, rendered on AI Configuration → Embeddings
+    # (next to the providers they call) rather than in an Engine stage panel.
     "embeddings_enabled": {
         "label": "Entry Embeddings",
         "description": (
-            "Embed entries so articles about the same story can be grouped into one thread. Requires an embedding "
-            "model on the Ollama host."
+            "Embed entries so articles about the same story can be grouped into one thread. Story threads, "
+            "relationship evidence stories, thread-based signals and similar-article lookups need it. Requires an "
+            "embedding provider that serves the embedding model."
         ),
-        "group": "threads",
+        "group": "embeddings",
+    },
+    "embedding_provider_id": {
+        "label": "Embedding Provider",
+        "description": (
+            "The AI provider that embeds articles: an Ollama provider, or an OpenAI-compatible one such as OpenAI, "
+            "OpenRouter, LM Studio or vLLM. Blank is automatic: the first Ollama provider."
+        ),
+        "group": "embeddings",
     },
     "embedding_model": {
         "label": "Embedding Model",
-        "description": "Ollama model used for entry embeddings (must output 768 dimensions, e.g. nomic-embed-text)",
-        "group": "threads",
+        "description": (
+            "Embedding model on the provider, as the provider names it (nomic-embed-text on Ollama, "
+            "openai/text-embedding-3-small on OpenRouter). It must output 768 dimensions, or shorten to 768 "
+            "with Request 768 Dimensions on."
+        ),
+        "group": "embeddings",
     },
     "embedding_base_url": {
         "label": "Embedding Base URL",
-        "description": "Ollama host for embeddings. Blank uses the configured Ollama provider",
-        "group": "threads",
+        "description": (
+            "Send embedding requests to this server instead of the provider's own URL; the provider's key is "
+            "still sent. Blank uses the provider's URL. With no provider at all, this is an Ollama server."
+        ),
+        "group": "embeddings",
+    },
+    "embedding_request_dimensions": {
+        "label": "Request 768 Dimensions",
+        "description": (
+            "Ask an OpenAI-compatible provider for 768-dimension vectors (the dimensions parameter), for models "
+            "that output more but can shorten them, such as OpenAI's text-embedding-3. Leave off for models that "
+            "already output 768: some servers reject the parameter. Ollama ignores it."
+        ),
+        "group": "embeddings",
     },
     "embedding_batch_size": {
         "label": "Embedding Batch Size",
         "description": "Texts sent per embedding request",
-        "group": "threads",
+        "group": "embeddings",
     },
     "embedding_backfill_limit": {
         "label": "Entries Embedded Per Run",
         "description": "Cap on entries the embedding sweeper processes each run",
-        "group": "threads",
+        "group": "embeddings",
     },
     "thread_window_days": {
         "label": "Thread Window (days)",
@@ -1549,6 +1578,7 @@ GROUP_LABELS: dict[str, str] = {
     "read_aloud": "Read Aloud",
     "content": "Content Generation",
     "threads": "Story Threads",
+    "embeddings": "Embeddings",
     "plans": "Pipeline Plans",
     "feed_value": "Feed Value Weights",
     "rate_limiting": "Rate Limiting",
@@ -1637,12 +1667,8 @@ _ENGINE_SECTION_GROUPS: dict[str, str] = {
     "assessment_refresh_batch_size": "maintenance",
     "narrative_themes_enabled": "maintenance",
     "narrative_theme_gating": "maintenance",
-    # Score stage — Story Threads block
-    "embeddings_enabled": "threads",
-    "embedding_model": "threads",
-    "embedding_base_url": "threads",
-    "embedding_batch_size": "threads",
-    "embedding_backfill_limit": "threads",
+    # Score stage — Story Threads block. The embedding_* keys that feed it are
+    # not here: their "embeddings" group renders on AI Configuration.
     "thread_window_days": "threads",
     "thread_dormancy_days": "threads",
     "thread_gap_days": "threads",

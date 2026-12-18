@@ -108,3 +108,8 @@
   font-size: var(--fs-md);
   color: var(--text-secondary);
 }
+
+.noteList {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

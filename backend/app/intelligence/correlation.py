@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from itertools import combinations
 
-from sqlalchemy import String, cast, func, or_, select, type_coerce
+from sqlalchemy import String, case, cast, func, or_, select, text, type_coerce
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.intelligence.cve import risk_tier_for
@@ -1963,12 +1963,93 @@ def _classify_match(item: dict, query_lower: str) -> str:
     return "mention"
 
 
+async def _search_stories(db: AsyncSession, pattern: str, query_lower: str, limit: int) -> list[dict]:
+    """Story threads whose title, summary or key entities match, as search results.
+
+    Key entities are searched because a story's title often names the victim or
+    the product rather than the actor behind it: "lockbit" should still find the
+    story whose articles are about LockBit. `pattern` is the escaped ILIKE
+    pattern the other entity queries use.
+
+    Title matches come first; within each group, the most recently active story
+    comes first. A title is a headline, so it goes through the same prefix rule
+    as rule and report titles (`_classify_match`); summary and key-entity
+    matches are mentions.
+    """
+    from app.core.public_access import viewer_is_anonymous
+    from app.models.story_thread import StoryThread
+
+    # A visitor in public read-only mode sees a story rebuilt from the articles
+    # they may read (api/threads.py). A stored title or summary is written from
+    # every member, so search leaves stories out for visitors.
+    if viewer_is_anonymous():
+        return []
+
+    title_hit = StoryThread.title.ilike(pattern, escape="\\")
+    key_entity_hit = text(
+        "EXISTS (SELECT 1 FROM jsonb_array_elements(story_threads.key_entities) AS k "
+        "WHERE k ->> 'label' ILIKE :story_pattern ESCAPE '\\')"
+    ).bindparams(story_pattern=pattern)
+    rows = (
+        (
+            await db.execute(
+                select(StoryThread)
+                .where(or_(title_hit, StoryThread.summary.ilike(pattern, escape="\\"), key_entity_hit))
+                .order_by(case((title_hit, 0), else_=1), StoryThread.last_seen.desc().nullslast())
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    results: list[dict] = []
+    for thread in rows:
+        if query_lower in (thread.title or "").lower():
+            match_field = "title"
+        elif query_lower in (thread.summary or "").lower():
+            match_field = "summary"
+        else:
+            match_field = "key_entities"
+        results.append(
+            {
+                "id": str(thread.id),
+                "type": "story",
+                # The reader opens a story by slug, not by id.
+                "slug": thread.slug,
+                "title": thread.title,
+                "summary": thread.summary,
+                "status": thread.status,
+                # The same name every other result uses for its article count,
+                # so the row and the facet rail show it without a special case.
+                "article_count": thread.entry_count,
+                "source_count": thread.source_count,
+                "first_seen": thread.first_seen.isoformat() if thread.first_seen else None,
+                "last_seen": thread.last_seen.isoformat() if thread.last_seen else None,
+                "match_field": match_field,
+            }
+        )
+    return results
+
+
 async def search_all_entities(
-    db: AsyncSession, query: str, limit: int = 50, entity_types: list[str] | None = None
+    db: AsyncSession,
+    query: str,
+    limit: int = 50,
+    entity_types: list[str] | None = None,
+    include_stories: bool = False,
 ) -> list[dict]:
     """Search across all entity types. Returns results sorted by relevance (exact match first).
 
     If entity_types is provided, only those types are searched and each gets the full limit.
+
+    Story threads are not entities: the search page lists them with the
+    articles. They are searched only when a caller asks for them, with
+    `include_stories` or by listing `story` in `entity_types`, so the workbench's
+    entity search (`GET /intelligence/search`: entity pickers, copilot mentions,
+    the browser extension) never returns them. Stories come after the entities
+    and do not count against `limit`, so a query that matches many entities
+    still finds its stories.
     """
     results: list[dict] = []
     escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -2353,6 +2434,13 @@ async def search_all_entities(
                 }
             )
 
+    # Story threads — title, summary, and the names of the story's key entities.
+    # Opt-in, unlike every other type (see the docstring): a type filter decides
+    # when there is one, else include_stories.
+    wants_stories = include_stories if _search_type is None else "story" in _search_type
+    if wants_stories:
+        results.extend(await _search_stories(db, q, ql, per_type_limit))
+
     # Notes — analyst writing, from the two tables that hold it. The `note:`
     # query-language field runs the same fetch with its own WHERE clauses, so
     # both paths return identically shaped rows.
@@ -2396,7 +2484,12 @@ async def search_all_entities(
     if _search_type:
         results = [r for r in results if r["type"] in _search_type]
 
+    # Stories keep the order _search_stories gave them and go after the
+    # entities, outside `limit` (see the docstring).
+    stories = [r for r in results if r["type"] == "story"]
+    results = [r for r in results if r["type"] != "story"]
     results.sort(key=sort_key)
+    results = results[:limit] + stories
 
     # Split identity matches from incidental ones. `match_field` already says
     # WHICH column matched; this says what that means to a reader. Searching
@@ -2405,7 +2498,7 @@ async def search_all_entities(
     for item in results:
         item["match_kind"] = _classify_match(item, ql)
 
-    return results[:limit]
+    return results
 
 
 async def entity_timeline(db: AsyncSession, entity_type: str, entity_id: uuid.UUID) -> list[dict]:

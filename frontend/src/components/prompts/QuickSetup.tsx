@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import type { AIProvider, AITask, AITaskAssignment, BulkAssignmentItem, PromptGroupRoute } from "@/api/types";
 import { useBulkAssignments, useSetGroupRoute } from "@/hooks/useAI";
+import { sortedModels } from "@/utils/aiModels";
 
 import AssignmentSelect from "../AssignmentSelect";
 import { Select } from "@/components/primitives";
@@ -191,13 +192,15 @@ export default function QuickSetup({
                       size="sm"
                       fullWidth
                       className={styles.groupPick}
+                      searchable
+                      searchPlaceholder="Filter models…"
                       value={value}
                       onChange={(v) => setCustom((c) => ({ ...c, [g.key]: v }))}
                     >
                       <option value="keep">Leave as it is</option>
                       <option value="off">Turn these off</option>
                       {providers?.flatMap((p) =>
-                        p.models.map((m) => (
+                        sortedModels(p.models).map((m) => (
                           <option key={`${p.id}|${m}`} value={`${p.id}|${m}`}>
                             {p.name} / {m}
                           </option>

@@ -15,8 +15,8 @@
   min-height: 0;
   padding: var(--sp-4) 0;
   border-right: 1px solid var(--border);
-  /* Same background as the settings nav: two theme tokens mixed so the rail is slightly darker than a card without hard-coding a color. The two rails occupy the same slot on adjacent routes, so they should look identical. */
-  background: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
+  /* Same nav panel background as the settings nav (--nav-bg): the two rails occupy the same slot on adjacent routes, so they should look identical. */
+  background: var(--nav-bg);
 }
 
 /* The drag handle beside this pane draws the edge line; a border here as well sat 2px from it as a double line. The handle is hidden on phones, so the border stays there. */

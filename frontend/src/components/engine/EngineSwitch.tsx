@@ -3,6 +3,7 @@ import { toast } from "sonner";
 
 import {
   type EngineState,
+  stageBreakdown,
   useClearEngineHealth,
   useEngineHealth,
   useEngineState,
@@ -114,13 +115,19 @@ export function EngineStoppedBanner() {
   );
 }
 
-/** Says why the header's check-engine light is on, under the Engine top bar. Hidden while the light is green (or cleared), and while the engine is stopped, since the stopped banner covers that case. */
-export function CheckEngineBanner() {
+/** Says why the header's check-engine light is on, and at which stages, under the Engine top bar. "Show them" filters the Entries table to what lit it. Hidden while the light is green (or cleared), and while the engine is stopped, since the stopped banner covers that case. */
+export function CheckEngineBanner({ onShow }: { onShow?: (status: "error" | "retrying") => void }) {
   const health = useEngineHealth(true);
   const retryErrors = useRetryPipelineErrors();
   if (!health || (health.level !== "err" && health.level !== "warn")) return null;
   const err = health.level === "err";
-  const total = (err ? health.failing : health.retryingStages).reduce((n, r) => n + r.count, 0);
+  const rows = err ? health.failing : health.retryingStages;
+  const total = rows.reduce((n, r) => n + r.count, 0);
+  const show = onShow && (
+    <button type="button" className={styles.bannerLink} onClick={() => onShow(err ? "error" : "retrying")}>
+      Show them
+    </button>
+  );
 
   const retry = () =>
     retryErrors.mutate(
@@ -140,13 +147,19 @@ export function CheckEngineBanner() {
       <strong>Check engine:</strong>{" "}
       {err ? (
         <>
-          {total.toLocaleString()} {total === 1 ? "entry is" : "entries are"} failing.{" "}
+          {total.toLocaleString()} {total === 1 ? "entry is" : "entries are"} failing at {stageBreakdown(rows)}.{" "}
+          {show}
+          {show && " · "}
           <button type="button" className={styles.bannerLink} onClick={retry} disabled={retryErrors.isPending}>
             {retryErrors.isPending ? "Retrying…" : "Retry"}
           </button>
         </>
       ) : (
-        `${total.toLocaleString()} ${total === 1 ? "run is" : "runs are"} retrying`
+        <>
+          {total.toLocaleString()} {total === 1 ? "entry is" : "entries are"} waiting on a retry at{" "}
+          {stageBreakdown(rows)}. The light goes out once the retries succeed.{show && " "}
+          {show}
+        </>
       )}
     </div>
   );

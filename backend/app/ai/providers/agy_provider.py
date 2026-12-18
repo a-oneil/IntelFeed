@@ -45,7 +45,13 @@ from jsonschema.exceptions import ValidationError as JsonSchemaError
 from app.ai.providers.base import AIResponse
 from app.ai.providers.claude_code_provider import _INTELFEED_ALIASES
 from app.ai.providers.cli_base import QUOTA_SENTINELS as _QUOTA_SENTINELS
-from app.ai.providers.cli_base import CliProvider, QuotaExhaustedError, heartbeat
+from app.ai.providers.cli_base import (
+    CliProvider,
+    QuotaExhaustedError,
+    heartbeat,
+    refuse_work_report,
+    with_structured_output_note,
+)
 from app.ai.providers.cli_base import parse_reset_hint as _parse_reset_hint
 
 logger = logging.getLogger(__name__)
@@ -377,6 +383,8 @@ class AgyProvider(CliProvider):
         # agy's print mode exposes neither temperature nor an output cap.
         del temperature, max_tokens
         cli = await self._cli()
+        if response_format is not None:
+            system = with_structured_output_note(system)
         text = self._full_prompt(prompt, system)
         effective_timeout = self._resolve_timeout(timeout_seconds)
         max_attempts = 1 if timeout_seconds is not None else self.cli_retries + 1
@@ -440,6 +448,7 @@ class AgyProvider(CliProvider):
                 Draft202012Validator(response_format).validate(parsed)
             except JsonSchemaError as e:
                 raise ValueError(f"agy JSON failed schema validation: {e.message} (path={list(e.path)})") from e
+            refuse_work_report(parsed, "agy")
             content = json.dumps(parsed, separators=(",", ":"))
         else:
             content = str(payload.get("response") or "")

@@ -34,7 +34,7 @@ A database value that equals the default does nothing useful, and it stops you g
 |---|---|---|
 | `CONFIGURABLE_KEYS` | `backend/app/services/system_settings.py:27` | Which keys the UI can edit, and each value's type |
 | `SETTING_METADATA` | `backend/app/services/system_settings.py:237` | Label, description and group shown in the UI |
-| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1569` | Moves engine keys into the group of the Engine panel that owns them |
+| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1599` | Moves engine keys into the group of the Engine panel that owns them |
 | `SECRET_KEYS` | `backend/app/services/system_settings.py:14` | Encrypted in the database, hidden on read |
 | `GROUP_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:23` | Which Engine screen shows each group; drives the Engine settings search |
 | `KEY_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:63` | Single keys that live somewhere other than their group's screen |
@@ -141,7 +141,7 @@ Each article gets one AI call, `entry_analysis`, that extracts everything at onc
 
 ## Score stage
 
-Settings → Engine → *score* stage panel. It has two groups: signal scoring (`scoring`) and story threads (`threads`). The scoring model is in [engine.md](engine.md#signal-scoring-model); thread clustering is in [story-threads.md](story-threads.md).
+Settings → Engine → *score* stage panel. It has two groups: signal scoring (`scoring`) and story threads (`threads`). The scoring model is in [engine.md](engine.md#signal-scoring-model); thread clustering is in [story-threads.md](story-threads.md). The embeddings that threads are built from are set on Settings → AI Configuration → Embeddings ([below](#settings--ai-configuration--embeddings)).
 
 ### Signal engine and Radar
 
@@ -161,18 +161,6 @@ Radar is the ranked view of articles (the `radar` sort and the Priority sort). A
 Jobs: `signal-rate-recompute` (daily 04:20 UTC), `signal-personal-weight-fit` (daily 04:35 UTC), `signal-rescore-recent` (every 6 hours at :35), `signal-rescore-all` (off by default; Sundays 03:00 UTC once an admin turns it on).
 
 Signal family weights and the Radar threshold are not settings rows. They live in Redis and are changed with the sliders on the score stage card (`PUT /api/engine/signals/settings`). See [engine.md](engine.md#redis-state).
-
-### Embeddings
-
-An embedding is a list of numbers that captures what an article is about, so similar articles can be found. These settings sit outside the AI task assignments so embedding keeps running when chat models are paused. Job: `embed-entries`, every 15 minutes.
-
-| Setting | Type / default | What it does |
-|---|---|---|
-| `embeddings_enabled` | bool, `true` | Master switch. Story threads, evidence stories and thread-based signals need it. It needs an Ollama provider serving `embedding_model`, or `embedding_base_url`. Without either, the job logs a line and skips. |
-| `embedding_model` | str, `nomic-embed-text` | Ollama model to use. It must output **768 numbers**, because the database column has that fixed size. |
-| `embedding_base_url` | str, empty | Ollama server for embeddings. Blank uses the Ollama provider's URL, then `OLLAMA_BASE_URL`. |
-| `embedding_batch_size` | int, `32` | Texts per request. |
-| `embedding_backfill_limit` | int, `2000` | Articles embedded per run. |
 
 ### Story threads
 
@@ -492,6 +480,22 @@ These are editable in the UI too, but live on other Settings pages.
 | `sentry_traces_sample_rate` | float, `0.1` | Share of traces sampled. Read at startup. |
 | `sentry_profiles_sample_rate` | float, `0.1` | Chance that an API process runs the profiler while a trace is open, decided once when the process starts. Read at startup. |
 
+### Settings → AI Configuration → Embeddings
+
+An embedding is a list of numbers that captures what an article is about, so similar articles can be found. These settings are in their own `embeddings` group rather than an AI task assignment, so embedding keeps running when chat models are paused. Embedding runs on any instance provider with an embeddings endpoint: Ollama (`/api/embed`) or OpenAI-compatible (`/embeddings`: OpenAI, OpenRouter, LM Studio, vLLM, llama.cpp, LiteLLM). Claude and the CLI providers have none. Job: `embed-entries`, every 15 minutes; its row in Engine → Jobs shows every setting here except the provider, which only the picker on this tab can show by name.
+
+| Setting | Type / default | What it does |
+|---|---|---|
+| `embeddings_enabled` | bool, `true` | Master switch. Story threads, evidence stories, thread-based signals and similar-article lookups need it. With no provider chosen, no Ollama provider and no `embedding_base_url`, the job logs a line and skips. |
+| `embedding_provider_id` | str, empty | The provider row to embed with (an instance provider, never a personal key). Blank is automatic: the first Ollama provider, or an Ollama server at `embedding_base_url`. Installs set up before the picker existed keep working this way. |
+| `embedding_model` | str, `nomic-embed-text` | The model, as the provider names it: `nomic-embed-text` on Ollama, `openai/text-embedding-3-small` on OpenRouter, `text-embedding-3-small` on OpenAI. It must output **768 numbers**, because the database column has that fixed size. Changing it embeds every article again. |
+| `embedding_base_url` | str, empty | Sends embedding requests to this server instead of the provider's own URL; the provider's key is still sent. Blank uses the provider's URL; an Ollama provider with no URL gets `http://localhost:11434`. With no provider at all it is an Ollama server. |
+| `embedding_request_dimensions` | bool, `false` | Sends `dimensions: 768` to an OpenAI-compatible provider, for models that output more but can shorten their vectors (OpenAI's `text-embedding-3`). Leave it off for models that already output 768: some servers reject the parameter. Ollama ignores it. |
+| `embedding_batch_size` | int, `32` | Texts per request. |
+| `embedding_backfill_limit` | int, `2000` | Articles embedded per run. |
+
+The story-thread thresholds (`thread_join_similarity` and the rest, [above](#story-threads)) are tuned for `nomic-embed-text`. Another model spreads cosine similarity differently, so check thread quality after a switch. A paid provider bills the first backfill and every re-embed after a model change; embedding calls are not counted on the Cost tab.
+
 ### Settings → AI Configuration → User keys
 
 Rules for people using their own AI keys. Everything here depends on the first switch: with it off, the rest do nothing. See [automation-ai-enrichment.md](automation-ai-enrichment.md#personal-keys--the-lookup).
@@ -541,7 +545,7 @@ Each job in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) lists the set
 | `poll-feeds` | every 60 s | `default_feed_fetch_interval`, `user_agent` |
 | `check-feed-health` | every 6 h at :30 | `feed_auto_pause_days` |
 | `learn-cve-nicknames` | hourly at :40 | `cve_nickname_learning_enabled`, `cve_nickname_min_feeds` |
-| `embed-entries` | every 15 min | `embeddings_enabled`, `embedding_model`, `embedding_base_url`, `embedding_batch_size`, `embedding_backfill_limit` |
+| `embed-entries` | every 15 min | `embeddings_enabled`, `embedding_model`, `embedding_base_url`, `embedding_request_dimensions`, `embedding_batch_size`, `embedding_backfill_limit` |
 | `story-threads` | every 2 h | every `thread_*` except `thread_narrate_limit` and `thread_signals_enabled` |
 | `narrate-story-threads` | 06:10 | `thread_narrate_limit` |
 | `ai-analysis-batch-submit` | every 30 min | `ai_one_pass_enabled`, `ai_use_batches`, `ai_daily_budget_usd`, `ai_batch_max_requests`, `ai_est_cost_per_request`, `ai_analysis_relevance_threshold`, `ai_analysis_content_max_chars` |

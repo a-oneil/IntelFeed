@@ -17,6 +17,7 @@ import {
 } from "@/hooks/useAI";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { apiErrorInfo } from "@/api/errors";
+import { sortedModels } from "@/utils/aiModels";
 import { formatCapInput, formatUsd } from "@/utils/format";
 import { formatDate, formatRelative } from "@/utils/formatDate";
 import { Chip, Select } from "@/components/primitives";
@@ -407,13 +408,15 @@ function DefaultModelPicker({
         size="sm"
         value={model ?? ""}
         disabled={disabled}
+        searchable
+        searchPlaceholder="Filter models…"
         aria-label="Default model"
         title="The model the default key answers with"
         onChange={(v) => onChange(v)}
       >
         {!model && <option value="">Pick a model…</option>}
         {model && !provider.models.includes(model) && <option value={model}>{model}</option>}
-        {provider.models.map((m) => (
+        {sortedModels(provider.models).map((m) => (
           <option key={m} value={m}>
             {m}
           </option>
@@ -743,12 +746,14 @@ function RoutesCard({
                             size="sm"
                             value={own.model_name ?? ""}
                             onChange={(v) => commit(prompt, key.id, v)}
+                            searchable
+                            searchPlaceholder="Filter models…"
                             aria-label={`${prompt.display_name} model`}
                           >
                             {own.model_name && !key.models.includes(own.model_name) && (
                               <option value={own.model_name}>{own.model_name}</option>
                             )}
-                            {key.models.map((m) => (
+                            {sortedModels(key.models).map((m) => (
                               <option key={m} value={m}>
                                 {m}
                               </option>

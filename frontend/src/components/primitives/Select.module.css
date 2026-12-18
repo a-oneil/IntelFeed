@@ -169,8 +169,6 @@
 }
 
 .check {
-  width: 14px;
-  height: 14px;
   flex: none;
 }
 
@@ -178,4 +176,36 @@
   .option {
     min-height: 40px;
   }
+}
+
+/* Filter box for `searchable` menus: stays at the top while the options scroll under it. */
+.search {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  flex: none;
+  margin: -4px -4px 4px;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--bg-primary);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--fs-md);
+  outline: none;
+}
+.search::placeholder {
+  color: var(--text-muted);
+}
+
+.searchList {
+  display: flex;
+  flex-direction: column;
+}
+
+.noMatch {
+  padding: var(--sp-3);
+  color: var(--text-muted);
+  font-size: var(--fs-md);
 }

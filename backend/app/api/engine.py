@@ -972,6 +972,30 @@ async def retry_pipeline_errors(
     }
 
 
+async def _entries_by_latest_status(db, status: str, since) -> dict[str, int]:
+    """Count, per stage, the entries whose latest run at that stage has ``status``
+    and was made at or after ``since``.
+
+    "Latest" ignores the window: any newer run at the same stage replaces the
+    old one, so an entry re-run green drops out at once.
+    """
+    from sqlalchemy import and_, exists, func, select
+    from sqlalchemy.orm import aliased
+
+    from app.models.entry_pipeline_run import EntryPipelineRun as Run
+
+    Newer = aliased(Run)
+    superseded = exists().where(
+        and_(Newer.entry_id == Run.entry_id, Newer.stage == Run.stage, Newer.created_at > Run.created_at)
+    )
+    rows = await db.execute(
+        select(Run.stage, func.count(func.distinct(Run.entry_id)))
+        .where(Run.created_at >= since, Run.status == status, ~superseded)
+        .group_by(Run.stage)
+    )
+    return {stage: n for stage, n in rows.all()}
+
+
 @router.get("/pipeline")
 async def pipeline_overview(
     user: User = Depends(get_current_user),
@@ -983,11 +1007,17 @@ async def pipeline_overview(
     of entries whose *latest* run at the stage is an error — a stage the entry is
     still stuck on — so re-running to green immediately drops it, instead of the
     old behavior where a superseded error lingered in the tally for 24h.
+    ``retrying`` counts the same way for retries: entries whose latest run at the
+    stage is a retry, i.e. still waiting on Celery to run them again. A retry that
+    later succeeded (or ran out of attempts and became an error) is not counted.
+
+    ``new_error`` / ``new_retrying`` feed the check-engine light: the entries still
+    errored / still retrying since the light was last cleared (the same as
+    ``error`` / ``retrying`` when it was never cleared, or cleared over 24h ago).
     """
     from datetime import UTC, datetime, timedelta
 
-    from sqlalchemy import and_, exists, func, select
-    from sqlalchemy.orm import aliased
+    from sqlalchemy import func, select
 
     from app.models.entry_pipeline_run import EntryPipelineRun
     from app.pipeline.registry import PIPELINE_STAGES
@@ -996,54 +1026,26 @@ async def pipeline_overview(
     cutoff = datetime.now(UTC) - timedelta(hours=24)
     Run = EntryPipelineRun
 
-    async def run_counts(since) -> dict:
-        return {
-            (stage, status): n
-            for stage, status, n in (
-                await db.execute(
-                    select(Run.stage, Run.status, func.count())
-                    .where(Run.created_at >= since)
-                    .group_by(Run.stage, Run.status)
-                )
-            ).all()
-        }
-
-    # Entries currently errored at a stage: an error run with no newer run at the
-    # same stage (a later success/retry supersedes it). Newer-run check is NOT
-    # window-bounded so a green re-run just outside 24h still clears the error.
-    Newer = aliased(Run)
-
-    async def errored(since) -> dict:
-        return {
-            stage: n
-            for stage, n in (
-                await db.execute(
-                    select(Run.stage, func.count(func.distinct(Run.entry_id)))
-                    .where(
-                        Run.created_at >= since,
-                        Run.status == "error",
-                        ~exists().where(
-                            and_(
-                                Newer.entry_id == Run.entry_id,
-                                Newer.stage == Run.stage,
-                                Newer.created_at > Run.created_at,
-                            )
-                        ),
-                    )
-                    .group_by(Run.stage)
-                )
-            ).all()
-        }
-
-    counts = await run_counts(cutoff)
-    errored_now = await errored(cutoff)
+    counts = {
+        (stage, status): n
+        for stage, status, n in (
+            await db.execute(
+                select(Run.stage, Run.status, func.count())
+                .where(Run.created_at >= cutoff)
+                .group_by(Run.stage, Run.status)
+            )
+        ).all()
+    }
+    errored_now = await _entries_by_latest_status(db, "error", since=cutoff)
+    retrying_now = await _entries_by_latest_status(db, "retry", since=cutoff)
     # "Clear check engine": the header light only counts what came in after
     # the admin cleared it. The console's own counts stay whole.
     cleared_at = await health_cleared_at()
     if cleared_at and cleared_at > cutoff:
-        new_counts, new_errored = await run_counts(cleared_at), await errored(cleared_at)
+        new_errored = await _entries_by_latest_status(db, "error", since=cleared_at)
+        new_retrying = await _entries_by_latest_status(db, "retry", since=cleared_at)
     else:
-        new_counts, new_errored = counts, errored_now
+        new_errored, new_retrying = errored_now, retrying_now
     stages = [
         {
             "name": s.name,
@@ -1055,8 +1057,9 @@ async def pipeline_overview(
                 "success": counts.get((s.name, "success"), 0),
                 "error": errored_now.get(s.name, 0),
                 "retry": counts.get((s.name, "retry"), 0),
+                "retrying": retrying_now.get(s.name, 0),
                 "new_error": new_errored.get(s.name, 0),
-                "new_retry": new_counts.get((s.name, "retry"), 0),
+                "new_retrying": new_retrying.get(s.name, 0),
             },
         }
         for s in PIPELINE_STAGES.values()
@@ -1099,8 +1102,9 @@ async def pipeline_overview(
             "success": analysis_counts.get("completed", 0) + analysis_counts.get("reused_echo", 0),
             "error": analysis_counts.get("failed", 0),
             "retry": 0,
+            "retrying": 0,
             "new_error": new_failed,
-            "new_retry": 0,
+            "new_retrying": 0,
             "queued": analysis_counts.get("pending", 0) + analysis_counts.get("submitted", 0),
         },
     }
@@ -1153,7 +1157,13 @@ async def _window_cutoff(db, window: str, default: str = "24h"):
 @router.get("/processing")
 async def processing_flow(
     window: str = Query("24h", description="Stats window: 1h, 24h, 7d, 30d or all (unknown values fall back to 24h)"),
-    status: str | None = Query(None, description="Bucket filter: complete, errored/error or in_flight/processing"),
+    status: str | None = Query(
+        None,
+        description=(
+            "Bucket filter: complete, errored/error, in_flight/processing, or retrying/retry "
+            "(entries whose latest run at a stage is a retry made in the window)"
+        ),
+    ),
     stage: str | None = Query(
         None, description="Entries whose latest run at this stage matches status (default error)"
     ),
@@ -1169,8 +1179,10 @@ async def processing_flow(
     Pivots ``entry_pipeline_runs`` (latest run per stage) into one row per entry,
     newest first, cursor-paginated on ``entries.created_at``. ``status`` buckets:
     ``complete`` (score succeeded), ``errored`` (a stage's latest run failed and
-    not yet complete), ``in_flight`` (neither). ``stage`` + ``status`` narrows to
-    entries whose latest run at that stage matches (e.g. errored-at-extract).
+    not yet complete), ``in_flight`` (neither), ``retrying`` (a stage's latest
+    run is a retry made in the window, whenever the entry came in). ``stage`` +
+    ``status`` narrows to entries whose latest run at that stage matches (e.g.
+    errored-at-extract, retrying-at-translate).
     """
     import uuid as _uuid
     from datetime import UTC, datetime
@@ -1204,13 +1216,15 @@ async def processing_flow(
     def _score_success_exists():
         return exists().where(and_(Run.entry_id == Entry.id, Run.stage == "score", Run.status == "success"))
 
-    def _latest_is_error(stage: str | None = None):
-        """Entry has an error run — at ``stage`` if given — that no later run at
-        the same stage supersedes. A green re-run adds a newer success/retry run,
-        so the entry immediately stops matching (unlike "any error run ever")."""
-        conds = [Run.entry_id == Entry.id, Run.status == "error"]
+    def _latest_is(run_status: str, stage: str | None = None, since=None):
+        """Entry's latest run at a stage has ``run_status``: at ``stage`` if
+        given, made at or after ``since`` if given. A re-run adds a newer run, so
+        the entry stops matching at once."""
+        conds = [Run.entry_id == Entry.id, Run.status == run_status]
         if stage is not None:
             conds.append(Run.stage == stage)
+        if since is not None:
+            conds.append(Run.created_at >= since)
         superseded = exists().where(
             and_(
                 _Newer.entry_id == Run.entry_id,
@@ -1220,8 +1234,15 @@ async def processing_flow(
         )
         return exists().where(and_(*conds, ~superseded))
 
+    # Retrying is about the run, not the entry: an entry ingested last week that
+    # a re-run sent into retry this hour is retrying now. So the retrying filter
+    # takes retry runs made in the window, whenever the entry came in (as the
+    # check-engine light does). Every other filter takes entries that came in
+    # during the window.
+    retry_filter = status in ("retry", "retrying")
+
     # --- base entry query (window + optional feed/search) -------------------
-    base = select(Entry).where(Entry.created_at >= cutoff)
+    base = select(Entry) if retry_filter else select(Entry).where(Entry.created_at >= cutoff)
     if feed_id:
         try:
             base = base.where(Entry.feed_id == _uuid.UUID(feed_id))
@@ -1251,17 +1272,22 @@ async def processing_flow(
             base = base.where(exists().where(and_(_Req.entry_id == Entry.id, req_cond)))
         elif stage_status == "error":
             # Only entries still stuck at this stage — not ones already re-run green.
-            base = base.where(_latest_is_error(stage))
+            base = base.where(_latest_is("error", stage))
+        elif retry_filter:
+            # Still waiting on a retry at this stage, not ones whose retry already ran.
+            base = base.where(_latest_is("retry", stage, since=cutoff))
         else:
             base = base.where(
                 exists().where(and_(Run.entry_id == Entry.id, Run.stage == stage, Run.status == stage_status))
             )
+    elif retry_filter:
+        base = base.where(_latest_is("retry", since=cutoff))
     elif status == "complete":
         base = base.where(_score_success_exists())
     elif status in ("error", "errored"):
-        base = base.where(_latest_is_error(), ~_score_success_exists())
+        base = base.where(_latest_is("error"), ~_score_success_exists())
     elif status in ("in_flight", "processing"):
-        base = base.where(~_score_success_exists(), ~_latest_is_error())
+        base = base.where(~_score_success_exists(), ~_latest_is("error"))
 
     # --- cursor pagination (created_at desc, id desc tiebreak) --------------
     if cursor:
@@ -1482,32 +1508,18 @@ async def processing_flow(
         await db.execute(
             select(func.count())
             .select_from(Entry)
-            .where(Entry.created_at >= cutoff, _latest_is_error(), ~_score_success_exists())
+            .where(Entry.created_at >= cutoff, _latest_is("error"), ~_score_success_exists())
         )
     ).scalar_one()
-    # Per-stage: entries whose latest run at the stage is an error (still stuck),
-    # not raw error-run counts — so re-run-to-green entries drop out immediately.
-    _NewerStat = aliased(Run)
-    by_stage_errors = {
-        st: n
-        for st, n in (
-            await db.execute(
-                select(Run.stage, func.count(func.distinct(Run.entry_id)))
-                .where(
-                    Run.created_at >= cutoff,
-                    Run.status == "error",
-                    ~exists().where(
-                        and_(
-                            _NewerStat.entry_id == Run.entry_id,
-                            _NewerStat.stage == Run.stage,
-                            _NewerStat.created_at > Run.created_at,
-                        )
-                    ),
-                )
-                .group_by(Run.stage)
-            )
-        ).all()
-    }
+    # Per-stage: entries whose latest run at the stage is an error (still stuck)
+    # or a retry (still waiting to run again), not raw run counts — so entries
+    # re-run to green drop out immediately.
+    by_stage_errors = await _entries_by_latest_status(db, "error", since=cutoff)
+    by_stage_retrying = await _entries_by_latest_status(db, "retry", since=cutoff)
+    # Retry runs made in the window, whenever the entry came in (as in the retrying filter above).
+    retrying_ct = (
+        await db.execute(select(func.count()).select_from(Entry).where(_latest_is("retry", since=cutoff)))
+    ).scalar_one()
     # The analysis column has no runs; its failures are failed queue rows.
     analyze_failed = (
         await db.execute(
@@ -1562,6 +1574,8 @@ async def processing_flow(
             "errored": errored_ct,
             "processing": max(0, ingested - complete_ct - errored_ct),
             "by_stage_errors": by_stage_errors,
+            "retrying": retrying_ct,
+            "by_stage_retrying": by_stage_retrying,
             "median_latency_ms": int(median_s * 1000) if median_s is not None else None,
             "p95_latency_ms": int(p95_s * 1000) if p95_s is not None else None,
             "ingest_series": ingest_series,

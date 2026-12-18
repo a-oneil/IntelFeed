@@ -79,7 +79,8 @@ export function ThreadReader({ slug }: ThreadReaderProps) {
   const openThread = useOpenThread();
   const { pathname } = useLocation();
   const isFeedSelection = useUIStore((s) => s.selectedThreadSlug === slug);
-  const inFeedReader = isFeedSelection && !pathname.startsWith("/workbench");
+  // The search page reads the same selection but has no dock beside its reader, so there an opened article replaces the story, as in the workbench.
+  const inFeedReader = isFeedSelection && !pathname.startsWith("/workbench") && pathname !== "/search";
   const setSelectedThread = useUIStore((s) => s.setSelectedThread);
   const closeReader = () => {
     // With an article docked beside the story in the feed, closing the story makes that article the main reader (it keeps the way back to the story).
@@ -299,7 +300,7 @@ export function ThreadReader({ slug }: ThreadReaderProps) {
   if (isLoading || !thread) {
     return (
       <div className={readerStyles.readerContainer}>
-        <div className={readerStyles.entryPane}>
+        <div className={readerStyles.entryPane} data-text-pane="">
           {topBar}
           <div className={styles.loading}>{isLoading ? "Loading story…" : "Story not found."}</div>
         </div>
@@ -316,7 +317,7 @@ export function ThreadReader({ slug }: ThreadReaderProps) {
       entryIds: thread.entry_ids,
       unreadIds: byStrength(spineMembers.filter((m) => !m.is_read)).map((m) => m.entry_id),
     });
-    // In the feed the article docks beside the story, which stays open as its list. In the workbench the dock holds one thing, so the article takes the story's place there.
+    // In the feed the article docks beside the story, which stays open as its list. The workbench dock and the search page's reader hold one thing, so the article takes the story's place there, and the article reader's bar leads back to the story.
     if (inFeedReader) useUIStore.getState().openStoryDock(entryId);
     else openEntry(entryId);
   };
@@ -347,7 +348,7 @@ export function ThreadReader({ slug }: ThreadReaderProps) {
 
   return (
     <div className={readerStyles.readerContainer} ref={containerRef}>
-      <div className={readerStyles.entryPane}>
+      <div className={readerStyles.entryPane} data-text-pane="">
         {topBar}
       <div className={readerStyles.articleScroll}>
       <article className={styles.reader}>
@@ -423,11 +424,9 @@ export function ThreadReader({ slug }: ThreadReaderProps) {
       </article>
       </div>
       </div>
-      {panel && (
-        <ReaderSidePanel title={PANEL_TITLE[panel]} containerRef={containerRef} onClose={closePanel}>
-          {panelBody}
-        </ReaderSidePanel>
-      )}
+      <ReaderSidePanel open={!!panel} title={panel ? PANEL_TITLE[panel] : ""} containerRef={containerRef} onClose={closePanel}>
+        {panelBody}
+      </ReaderSidePanel>
       {showStrip && <ReaderTabStrip tabs={tabs} active={panel} onToggle={togglePanel} label="Story panels" />}
     </div>
   );

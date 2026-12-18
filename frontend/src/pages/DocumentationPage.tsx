@@ -7,6 +7,7 @@ import { MermaidDiagram } from "@/components/MermaidDiagram";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { MobileNavSheet, RailToggle } from "@/components/primitives";
 import { useRailWidth } from "@/hooks/useRailWidth";
+import { useCollapsiblePane } from "@/hooks/usePaneMotion";
 import { useAppSidebarAutoCollapse } from "@/hooks/useAppSidebarAutoCollapse";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useDocumentationIndex, useDocumentationPage } from "@/hooks/useDocumentation";
@@ -171,12 +172,15 @@ export default function DocumentationPage() {
   const { data: index, isLoading: indexLoading } = useDocumentationIndex();
   const { data: page, isLoading: pageLoading, isError } = useDocumentationPage(slug);
   const rail = useRailWidth("docs-nav", { default: 260, min: 190, max: 480 });
-  const navCollapsed = useUIStore((s) => s.docsNavCollapsed);
+  const navCollapsedState = useUIStore((s) => s.docsNavCollapsed);
   const isVisitorPage = useIsVisitor();
   const toggleDocsNav = useUIStore((s) => s.toggleDocsNav);
   // Docs have their own contents rail, so the app sidebar collapses beside it, as it does in Settings.
   useAppSidebarAutoCollapse();
   const isMobile = useIsMobile();
+  // The contents rail eases open and shut from its rail, like every collapsible pane (useCollapsiblePane).
+  const navPane = useCollapsiblePane<HTMLElement>(navCollapsedState, !isMobile);
+  const navCollapsed = navPane.collapsed;
 
   // Remember the page being read, so the landing page's chat can use it as context after navigating back.
   const setDocsChat = useUIStore((s) => s.setDocsChat);
@@ -346,9 +350,9 @@ export default function DocumentationPage() {
   return (
     <div
       className={styles.container}
-      style={{ "--docs-rail-w": `${rail.width}px` } as React.CSSProperties}
+      style={{ "--docs-rail-w": `${navPane.nudgeWidth(rail.width)}px` } as React.CSSProperties}
     >
-      <aside className={`${styles.sidebar} ${navCollapsed ? styles.sidebarCollapsed : ""}`}>
+      <aside ref={navPane.ref} className={`${styles.sidebar} ${navCollapsed ? styles.sidebarCollapsed : ""}`}>
         {navContent}
       </aside>
 
@@ -360,6 +364,7 @@ export default function DocumentationPage() {
         collapsed={navCollapsed}
         onToggle={toggleDocsNav}
         label="documentation contents"
+        {...navPane.railHover}
       />
 
       <main className={styles.content}>{pageContent}</main>

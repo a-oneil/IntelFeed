@@ -762,6 +762,25 @@ Every note result also has `title`, `tags` and `match_field`.
 
 **Anyone on the instance can find any note.** Search shows every note, the same as the notes browser. Only the author or an admin can edit or delete one. Notes are not private.
 
+### Stories as Results
+
+Plain words also search [story threads](story-threads.md). There is no story field, so a query with only field filters returns no stories. A story comes back as `type: "story"` and matches on:
+
+| `match_field` | What matched | `match_kind` |
+|---------------|--------------|--------------|
+| `title` | The story's title | `direct` when the title starts with the query, else `mention` |
+| `summary` | The story's summary | `mention` |
+| `key_entities` | The name of one of its key entities (actor, malware, tool, CVE, product, or technique ID) | `mention` |
+
+Every story result also has `slug` (what the reader and `GET /api/threads/{slug}` open it by), `title`, `summary`, `status` (`open`, `dormant` or `closed`), `article_count`, `source_count`, `first_seen` and `last_seen`.
+
+- Title matches come first. Within each group, the most recently active story comes first.
+- Every status is searched, so a closed story can still be found.
+- In the API response, stories come after every entity and note result and don't count against `entity_limit`, so a query that matches many entities still returns its stories. The search page splits them out into their own **Stories** section above the articles.
+- Stories are not entities. The search page shows them in the `everything` and `feeds` scopes, not `workbench`, and the entity-type and match-kind filters don't apply to them.
+- `GET /api/intelligence/search`, the workbench's entity search, returns stories only when asked with `entity_types=story`. The `search_entities` and `search_unified` tools return them.
+- Visitors in public read-only mode get no stories from search.
+
 ---
 
 ## The Search Surface
@@ -774,9 +793,9 @@ The box has a scope chip. Press Tab (or click the chip) to change it:
 
 | Scope | Shows |
 |-------|-------|
-| `everything` | Entities and articles |
+| `everything` | Entities, stories and articles |
 | `workbench` | Entities only |
-| `feeds` | Articles only |
+| `feeds` | Stories and articles |
 
 The scope only changes what the results page shows. It starts at `everything` and stays where you put it.
 

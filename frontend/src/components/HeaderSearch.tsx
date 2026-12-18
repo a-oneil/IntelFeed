@@ -31,7 +31,7 @@ const SCOPE_CYCLE: SearchScope[] = ["everything", "workbench", "feeds"];
 const SCOPE_PLACEHOLDER: Record<SearchScope, string> = {
   everything: "Search entries & intel",
   workbench: "Search actors, malware, CVEs…",
-  feeds: "Search articles",
+  feeds: "Search articles & stories",
 };
 const COMMAND_PLACEHOLDER = "Run a command or go to a page";
 

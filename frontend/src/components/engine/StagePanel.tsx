@@ -128,12 +128,25 @@ export function StagePanel({
         {stage === "analyze" && (
           <>
             <p className={styles.note}>
-              The analyze stage is the one-pass AI read of each article. It is requested when scoring
-              finishes and runs on the AI worker. An article skips it when the switch on the task page (AI Configuration → Prompts → One-Pass Entry Analysis) is off, when its feed's{" "}
-              <strong>AI analysis</strong> toggle is off or its extraction mode is <strong>none</strong>{" "}
-              (feed settings), or when it scores under the junk gate. A near-duplicate of an article
-              already analyzed copies that analysis instead. The <strong>AI review</strong> column runs
-              after this one.
+              One AI call reads each article once it has been scored. It runs on the AI worker, and the{" "}
+              <strong>AI review</strong> column runs after it.
+            </p>
+            <div className={styles.note}>
+              An article is skipped when:
+              <ul className={styles.noteList}>
+                <li>
+                  <strong>One-Pass Entry Analysis</strong> is switched off (AI Configuration → Prompts)
+                </li>
+                <li>
+                  its feed has <strong>AI analysis</strong> off, or its extraction mode set to{" "}
+                  <strong>none</strong>
+                </li>
+                <li>its score is under the junk gate</li>
+              </ul>
+            </div>
+            <p className={styles.note}>
+              A near-duplicate of an article that was already analyzed gets a copy of that analysis, with
+              no new AI call.
             </p>
             <AnalyzeStageConfig />
           </>

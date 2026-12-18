@@ -26,7 +26,7 @@ const theme = (id: string, name: string, bg: string, isDefault = false) => ({
 });
 
 const BLACKLIGHT = theme("t-black", "Blacklight (Orange)", "#000000", true);
-const GITHUB_DARK = theme("t-gh", "GitHub Dark", "#0d1117");
+const INTELFEED = theme("t-if", "IntelFeed", "#0d1117");
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -59,7 +59,7 @@ describe("useAutoTheme (logged out)", () => {
 
   it("keeps a signed-out user's own theme instead of the instance default", async () => {
     // Simulates the state left behind by a session where the user picked a theme
-    applyTheme(GITHUB_DARK, "user");
+    applyTheme(INTELFEED, "user");
     document.documentElement.removeAttribute("style");
 
     renderHook(() => useAutoTheme(), { wrapper: createWrapper() });
@@ -68,7 +68,7 @@ describe("useAutoTheme (logged out)", () => {
   });
 
   it("treats a pre-marker cache that isn't the instance default as a personal pick", async () => {
-    applyTheme(GITHUB_DARK, "user");
+    applyTheme(INTELFEED, "user");
     localStorage.removeItem("intelfeed-theme-source");
     document.documentElement.removeAttribute("style");
 

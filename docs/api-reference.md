@@ -804,7 +804,7 @@ The links between articles and entities that the autolinker and extraction creat
 | GET | `/api/intelligence/timeline/{entity_type}/{entity_id}` | Visitor | Activity over time |
 | DELETE | `/api/intelligence/timeline/{entity_type}/{entity_id}` | Admin | Clear the entity's correlation events |
 | DELETE | `/api/intelligence/related/{entity_type}/{entity_id}/{other_type}/{other_id}` | User | Unlink `other` from every article it shares with `entity` |
-| GET | `/api/intelligence/search` | User | Name search across all entity types |
+| GET | `/api/intelligence/search` | User | Name search across all entity types. Story threads only with `entity_types=story` |
 | GET | `/api/intelligence/temporal-clusters` | Visitor | Articles from different feeds close in time that share entities |
 | GET | `/api/intelligence/events` | User | Correlation events (new cross-source matches) |
 | GET | `/api/intelligence/events/grouped` | Visitor | Events grouped by article |
@@ -1348,6 +1348,7 @@ Enrichment fills in entity details from outside sources (NVD, EPSS, CISA KEV, Ma
 - `entities.counts` is the full count per type; `entities.items` is trimmed to `entity_group_limit` per type.
 - `match_kind` is `direct` (the name, alias or id matched) or `mention` (a description, tag or rule body matched).
 - Free-text queries also return notes as `"type": "note"`. `note_source` tells them apart: `note` (on an article, or standalone) or `entity_note` (on an entity, with `entity_name`). Notes are not limited to your own: search returns every note, like `GET /api/notes`. The `note:` filters (`note:`, `note.tag:`, `note.type:`, `note.about:`, `note.pinned:`) are in [query-language.md](query-language.md).
+- Free-text queries also return story threads as `"type": "story"`, matched on title, summary or key entity names, with the `slug` that `GET /api/threads/{slug}` takes. See [Stories as Results](query-language.md#stories-as-results).
 - When the query runs in PostgreSQL (`sort:radar`, an entity-only query, or more than 500 matching article ids), `estimatedTotalHits` is exact and `facetDistribution` is missing.
 - `parsed_filters` is what the parser understood; the UI shows them as chips.
 - `did_you_mean` suggests a fix when a filter value was cut at a space. `country:North Korea` filters on `country:North` and searches the text `Korea`; the suggestion is `country:"North Korea"`. It is only set when the longer value really exists.

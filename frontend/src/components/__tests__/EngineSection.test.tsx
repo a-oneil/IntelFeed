@@ -133,6 +133,17 @@ describe("EngineSection", () => {
     expect(screen.getByTestId("engine-matrix")).toHaveAttribute("data-lens", "");
   });
 
+  it("filters the Entries table from ?view=entries&status= (the sidebar light's link)", () => {
+    renderSection("?section=engine&view=entries&status=retrying");
+    const matrix = screen.getByTestId("engine-matrix");
+    expect(matrix).toHaveAttribute("data-view", "entries");
+    expect(matrix).toHaveAttribute("data-status", "retrying");
+    cleanup();
+    // Other views take no table filter.
+    renderSection("?view=links&status=retrying");
+    expect(screen.getByTestId("engine-matrix")).toHaveAttribute("data-status", "");
+  });
+
   it("ignores an unknown ?view=", () => {
     renderSection("?view=nope");
     expect(screen.getByTestId("engine-matrix")).not.toHaveAttribute("data-view", "nope");

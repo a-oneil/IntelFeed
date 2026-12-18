@@ -9,13 +9,13 @@
   width: 232px;
   min-width: 232px;
   border-right: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
+  background: var(--nav-bg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   position: relative;
   z-index: 20;
-  transition: width 0.2s, min-width 0.2s, visibility 0.2s;
+  /* No CSS transition: useCollapsiblePane eases it open and shut. */
 }
 
 /* The drag handle beside this pane draws the edge line; a border here as well sat 2px from it as a double line. The handle is hidden on phones, so the border stays there. */

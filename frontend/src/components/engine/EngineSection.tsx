@@ -48,7 +48,7 @@ interface ConsoleState {
   keyFor?: string;
 }
 
-// Deep links: ?view= opens one of the console's tabs (?view=entities; ?view=review&lens=history opens one of Review's lenses, and &lens=entities&show=dupe one status of its Entities lens). Older links still work: the six-tab layout (?tab=), the per-status lenses (?lens=duplicates) and the Settings sections (?section=) are mapped onto the console's states.
+// Deep links: ?view= opens one of the console's tabs (?view=entities; ?view=review&lens=history opens one of Review's lenses, and &lens=entities&show=dupe one status of its Entities lens; ?view=entries&status=retrying filters the Entries table, and &stage= narrows it to one stage). Older links still work: the six-tab layout (?tab=), the per-status lenses (?lens=duplicates) and the Settings sections (?section=) are mapped onto the console's states.
 function legacyState(params: URLSearchParams): ConsoleState {
   const view = params.get("view");
   if (view && (MATRIX_VIEWS as readonly string[]).includes(view)) {
@@ -60,6 +60,11 @@ function legacyState(params: URLSearchParams): ConsoleState {
       view: view as MatrixView,
       lens: legacyStatus ? "entities" : REVIEW_LENSES.find((l) => l === lensParam),
       entityStatus,
+      // The Entries table's filter (?view=entries&status=retrying, from the sidebar's check-engine light).
+      ...(view === "entries" && {
+        status: params.get("status") ?? undefined,
+        stage: params.get("stage") ?? undefined,
+      }),
     };
   }
   const tab = params.get("tab");

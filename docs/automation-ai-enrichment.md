@@ -308,6 +308,8 @@ A CLI provider runs an agent program on the AI worker under an account sign-in i
 - **Not listed:** it can't be added or signed in to, and every call through an existing row is refused with 409 `cli_disabled` (`CliProviderDisabledError`). The row shows "Off: not in AI_CLI_PROVIDERS" in Settings. Startup assigns the tasks that default to Claude Code to the regular default provider.
 - **Neither can be a personal key**: each is one sign-in for the whole instance.
 
+**Schema answers.** Both CLIs are coding agents. IntelFeed's system text is added to their own instructions, which end a task with a short report on the work. Without a guard, an agent asked for `{"summary": …}` can return that report in place of the briefing ("Completed the daily … briefing … in the requested Markdown and JSON format."). So a run that must answer in a task's JSON schema adds `STRUCTURED_OUTPUT_NOTE` (`backend/app/ai/providers/cli_base.py`) to the system text, saying the JSON is the finished work and nothing goes to files. The single-text fields of the shipped tasks (`summary`, `brief`, `content`) also say in their schema `description` what they hold. If an answer's only text is still a one-line report on the work (`looks_like_work_report`), the run fails with an error that quotes it and says to run the task again. The report is never kept as the result, and on the day divider the error shows in place of a briefing.
+
 `agy` lives entirely in the `agy_cli` volume, mounted at `/home/appuser/agy` (`AGY_HOME`), and runs with `HOME` set there: the binary, the Google sign-in and its MCP server list. The first sign-in or call installs it with Google's installer (`https://antigravity.google/cli/install.sh`, which checks the download's checksum), and agy updates itself after that, so it is the one dependency that isn't pinned. How a run is confined (`backend/app/ai/providers/agy_provider.py`):
 
 - The prompt goes on the command line (`-p=`), since agy doesn't read stdin, so a prompt is limited to 120,000 bytes. agy has no system-prompt flag; the system text leads the prompt.
@@ -338,7 +340,7 @@ Useful `config` keys by type (provider row, overridable per assignment):
 - `claude_code`: `cli_path`, `cli_retries`, `allowed_tools`, `max_budget_usd`, `extra_args`, `mcp_server_path`, `agent_api_url`.
 - `agy`: `cli_retries`, `allowed_tools` (`IntelFeed` is the only tool it offers), `extra_args`, `mcp_server_path`, `agent_api_url`.
 - `ollama`: `default_model`, `keep_alive`, `model_overrides`.
-- `openai_compatible`: `default_model`, `model_overrides`, `model_filter`, `extra_headers`, `embedding_dimensions`, `pricing` (`input_per_mtok`, `output_per_mtok`), `tools_enabled` (default `true`).
+- `openai_compatible`: `default_model`, `model_overrides`, `model_filter`, `extra_headers`, `embedding_dimensions` (sent with embedding requests when the provider is the embedding provider; the `embedding_request_dimensions` setting sets it to 768), `pricing` (`input_per_mtok`, `output_per_mtok`), `tools_enabled` (default `true`).
 - Agentic tasks on `claude`, `ollama` or `openai_compatible`, per assignment: `agent_tools` (the tool allowlist) and `agent_tools_read_only` (default `true`).
 
 ### Model Configuration

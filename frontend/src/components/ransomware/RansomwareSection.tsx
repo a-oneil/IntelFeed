@@ -3,6 +3,8 @@ import { useCallback, useState } from "react";
 import { PageHeader, RailToggle, Segmented } from "@/components/primitives";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
+import { useCollapsiblePane } from "@/hooks/usePaneMotion";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useRansomwareStats } from "@/hooks/useRansomware";
 import { useUIStore } from "@/stores/uiStore";
 
@@ -26,9 +28,14 @@ export function RansomwareSection() {
   // "All" means no time window for the disclosure list, but the stat tiles and facet counts still need a finite one, so they use a year.
   const { data: stats } = useRansomwareStats(filters.days >= ALL_TIME_DAYS ? 365 : filters.days);
 
-  const railCollapsed = useUIStore((s) => s.ransomwareFacetsCollapsed);
+  const railCollapsedState = useUIStore((s) => s.ransomwareFacetsCollapsed);
   const setRailCollapsed = useUIStore((s) => s.setRansomwareFacetsCollapsed);
   const railWidth = useRailWidth("ransomware-facets", { default: 248, min: 190, max: 460 });
+  // The filter rail eases open and shut from its rail, like every collapsible pane (useCollapsiblePane).
+  const isMobile = useIsMobile();
+  const railPane = useCollapsiblePane<HTMLElement>(railCollapsedState, !isMobile);
+  const railCollapsed = railPane.collapsed;
+  const railPx = railPane.nudgeWidth(railWidth.width);
 
   // The Landscape time-range switch sits in the page header next to the tab switch, so `days` is owned here rather than inside the chart column.
   const [landscapeDays, setLandscapeDays] = useState(90);
@@ -41,9 +48,10 @@ export function RansomwareSection() {
       {onFeed && (
         <>
           <aside
+            ref={railPane.ref}
             className={`${styles.rail} ${railCollapsed ? styles.railCollapsed : ""}`}
             aria-label="Leak watch filters"
-            style={railCollapsed ? undefined : railWidth.style}
+            style={railCollapsed ? undefined : { ...railWidth.style, width: railPx, minWidth: railPx }}
           >
             <LeakWatchRail filters={filters} onChange={patch} stats={stats} />
           </aside>
@@ -57,10 +65,11 @@ export function RansomwareSection() {
           <RailToggle
             side="left"
             collapsed={railCollapsed}
-            onToggle={() => setRailCollapsed(!railCollapsed)}
+            onToggle={() => setRailCollapsed(!railCollapsedState)}
             label="ransomware filters"
             verbs={["Show", "Hide"]}
             className={styles.railToggle}
+            {...railPane.railHover}
           />
         </>
       )}

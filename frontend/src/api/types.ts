@@ -1749,6 +1749,11 @@ export interface EntitySearchResult {
   entity_id?: string;
   entity_name?: string | null;
   is_pinned?: boolean;
+  // Story fields. A story opens by `slug`; `id` is its UUID. `article_count` (shared, below) is its number of articles.
+  slug?: string;
+  source_count?: number;
+  first_seen?: string | null;
+  last_seen?: string | null;
   // Shared
   value?: string;
   status?: string;

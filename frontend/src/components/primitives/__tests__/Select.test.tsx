@@ -110,4 +110,42 @@ describe("Select", () => {
     fireEvent.mouseDown(document.body);
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
+
+  it("searchable: the filter box narrows the options, skips disabled ones and picks with Enter", () => {
+    const onChange = vi.fn();
+    render(
+      <Select value="" onChange={onChange} searchable searchPlaceholder="Filter models" aria-label="Model">
+        <option value="">Not set</option>
+        <option value="openai/gpt-4o">openai/gpt-4o</option>
+        <option value="openai/o3" disabled>
+          openai/o3
+        </option>
+        <option value="openai/gpt-5">openai/gpt-5</option>
+        <option value="qwen/qwen3 8b">qwen/qwen3 8b</option>
+      </Select>,
+    );
+    fireEvent.click(screen.getByRole("combobox"));
+    const box = screen.getByRole("searchbox", { name: "Filter models" });
+    expect(box).toHaveFocus();
+
+    fireEvent.change(box, { target: { value: "GPT" } });
+    expect(screen.getAllByRole("option").map((o) => o.getAttribute("data-value"))).toEqual([
+      "openai/gpt-4o",
+      "openai/gpt-5",
+    ]);
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(onChange).toHaveBeenCalledWith("openai/gpt-5");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    // A space is typed into the box, not taken as a pick.
+    fireEvent.click(screen.getByRole("combobox"));
+    const again = screen.getByRole("searchbox");
+    expect(again).toHaveValue("");
+    fireEvent.keyDown(again, { key: " " });
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    fireEvent.change(again, { target: { value: "nothing like this" } });
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(screen.getByText("No matches")).toBeInTheDocument();
+  });
 });

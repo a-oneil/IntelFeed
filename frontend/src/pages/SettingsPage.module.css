@@ -13,8 +13,8 @@
   min-width: 220px;
   padding: var(--sp-4) 0;
   border-right: 1px solid var(--border);
-  /* Nav panels are slightly darker than the card surface but distinct from the page background, so the sidebar still reads as a separate panel. Mixed from two theme tokens, so it follows the theme instead of clashing with it as a fixed --sidebar-bg color would. */
-  background: color-mix(in srgb, var(--bg-secondary) 60%, var(--bg-primary));
+  /* The shared nav panel background (--nav-bg, index.css). */
+  background: var(--nav-bg);
   display: flex;
   flex-direction: column;
   overflow-y: auto;

@@ -60,6 +60,7 @@ import { TLP_COLORS, getTLPColor } from "@/utils/colorSchemes";
 import { CreateEntityPanel, isCreatableEntityType } from "@/components/CreateEntityPanel";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { useRailWidth } from "@/hooks/useRailWidth";
+import { RAIL_NUDGE_PX, RESIZE_HANDLE_PX, useCollapsiblePane, usePaneMotion, usePanePresence, useRailNudge } from "@/hooks/usePaneMotion";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { SECTION_KEYS, VISITOR_HIDDEN_SECTIONS } from "@/components/WorkbenchNav";
 import styles from "./WorkbenchPage.module.css";
@@ -175,8 +176,44 @@ export function WorkbenchLayout() {
     }
   }, [foldWorkbenchNav]);
 
+  // The docked reader eases in when it opens and out when it closes (usePanePresence), and Expand / Restore eases its width (usePaneMotion), like the docked article in the feed reader. `shownKey` is what it shows, kept while it eases shut.
+  const readerRef = useRef<HTMLElement>(null);
+  const readerMotion = usePaneMotion(readerRef);
+  const readerNudge = useRailNudge(readerMotion);
+  const readerKey = readerEntryId ? `e:${readerEntryId}` : readerThreadSlug ? `t:${readerThreadSlug}` : null;
+  const presence = usePanePresence(readerKey, readerMotion, !isMobile);
+  const shownKey = presence.shown;
+  const shownEntryId = shownKey?.startsWith("e:") ? shownKey.slice(2) : null;
+  const shownThreadSlug = shownKey?.startsWith("t:") ? shownKey.slice(2) : null;
+  const readerShown = !!shownKey;
+
   // Fullscreen reading: the reader takes the whole workbench, and the page it was opened from is hidden. The page stays mounted (hidden, not unmounted) so its table state survives the round trip.
-  const readerExpanded = readerOpen && readerFullscreen && !isMobile;
+  const readerExpanded = readerShown && readerFullscreen && !isMobile;
+
+  const toggleReaderFullscreen = () => {
+    const dock = readerRef.current;
+    if (isMobile || !dock) {
+      setReaderFullscreen((v) => !v);
+    } else if (readerFullscreen) {
+      readerMotion.change(() => setReaderFullscreen(false));
+    } else {
+      // Expanding: grow over the page beside it first (the change then hides the page).
+      const page = dock.parentElement?.querySelector<HTMLElement>(`.${styles.mainContent}`);
+      const grow = (page?.getBoundingClientRect().width ?? 0) + RESIZE_HANDLE_PX;
+      readerMotion.changeAfter(dock.getBoundingClientRect().width + grow, () => setReaderFullscreen(true));
+    }
+  };
+
+  const readerStyle = (): React.CSSProperties | undefined => {
+    if (isMobile) return undefined;
+    // The first render of an opening reader is at zero width; usePanePresence then eases it out to its own.
+    if (presence.opening) return { width: 0, minWidth: 0 };
+    // The hover nudge previews the click: the reader narrows before Restore and widens before Expand.
+    const nudgePx = readerNudge.nudged ? RAIL_NUDGE_PX : 0;
+    if (readerExpanded) return nudgePx ? { marginLeft: nudgePx } : undefined;
+    const width = readerRail.width + nudgePx;
+    return { ...readerRail.style, width, minWidth: width };
+  };
 
   return (
     <div className={styles.container}>
@@ -200,16 +237,17 @@ export function WorkbenchLayout() {
       </div>
 
       {/* The workbench's docked reader: the page on the left is the entry list and the reader sits on the right, with the same collapse and resize controls as every other rail in the app. */}
-      {readerOpen && !isMobile && (
+      {readerShown && !isMobile && (
         <RailToggle
           side="right"
           collapsed={!readerFullscreen}
-          onToggle={() => setReaderFullscreen((v) => !v)}
+          onToggle={toggleReaderFullscreen}
           label="reader"
           verbs={["Expand", "Restore"]}
+          {...readerNudge.railHover}
         />
       )}
-      {readerOpen && !readerExpanded && !isMobile && (
+      {readerShown && !readerExpanded && !isMobile && (
         <ResizeHandle
           label="reader"
           onResize={(delta) => readerRail.handleProps.onResize(-delta)}
@@ -218,17 +256,18 @@ export function WorkbenchLayout() {
           onReset={readerRail.handleProps.onReset}
         />
       )}
-      {readerOpen && (
+      {readerShown && (
         <aside
+          ref={readerRef}
           className={`${styles.dockedReader} ${readerExpanded ? styles.dockedReaderExpanded : ""}`}
-          style={isMobile || readerExpanded ? undefined : readerRail.style}
+          style={readerStyle()}
         >
           {/* Labeled explicitly: an unlabeled RouteFallback names the *route*, so a slow reader chunk showed "Loading Threat Actor Profile…" inside the reader pane, which looks like the click did nothing. */}
-          <Suspense fallback={<RouteFallback label={readerThreadSlug ? "story" : "article"} />}>
-            {readerThreadSlug ? (
-              <DockedThreadReader slug={readerThreadSlug} />
+          <Suspense fallback={<RouteFallback label={shownThreadSlug ? "story" : "article"} />}>
+            {shownThreadSlug ? (
+              <DockedThreadReader slug={shownThreadSlug} />
             ) : (
-              <DockedEntryReader entryId={readerEntryId!} />
+              <DockedEntryReader entryId={shownEntryId!} />
             )}
           </Suspense>
         </aside>
@@ -1960,7 +1999,7 @@ function RulesSection() {
   const [searchParams, setSearchParams] = useSearchParams();
   // Bulk delete hits an admin-only endpoint.
   const isAdmin = useAuthStore((s) => s.user?.role === "admin");
-  const ruleFacetsCollapsed = useUIStore((s) => s.ruleFacetsCollapsed);
+  const ruleFacetsCollapsedState = useUIStore((s) => s.ruleFacetsCollapsed);
   const setRuleFacetsCollapsed = useUIStore((s) => s.setRuleFacetsCollapsed);
   const facetRailWidth = useRailWidth("rule-facets", { default: 210, min: 170, max: 420 });
   // Seeded from the persisted snapshot so opening a rule and coming back restores the list, rather than resetting to "all rules, no filters".
@@ -1994,6 +2033,10 @@ function RulesSection() {
   const [showGenerator, setShowGenerator] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const isMobile = useIsMobile();
+  // The filter rail eases open and shut from its rail, like every collapsible pane (useCollapsiblePane).
+  const ruleFacetsPane = useCollapsiblePane<HTMLElement>(ruleFacetsCollapsedState, !isMobile);
+  const ruleFacetsCollapsed = ruleFacetsPane.collapsed;
+  const ruleFacetsPx = ruleFacetsPane.nudgeWidth(facetRailWidth.width);
   const [sort, toggleSort, setSort] = useSort(saved.sortField, saved.sortOrder);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const RULES_PAGE_SIZE = 100;
@@ -2334,8 +2377,9 @@ function RulesSection() {
   const facetRail = (
     <>
       <aside
+        ref={ruleFacetsPane.ref}
         className={`${lib.rail} ${ruleFacetsCollapsed ? lib.railCollapsed : ""}`}
-        style={ruleFacetsCollapsed ? undefined : facetRailWidth.style}
+        style={ruleFacetsCollapsed ? undefined : { ...facetRailWidth.style, width: ruleFacetsPx, minWidth: ruleFacetsPx }}
       >
         <div className={lib.railGroup}>
           <div className={lib.railLabel}>Research Views</div>
@@ -2395,10 +2439,11 @@ function RulesSection() {
       <RailToggle
         side="left"
         collapsed={ruleFacetsCollapsed}
-        onToggle={() => setRuleFacetsCollapsed(!ruleFacetsCollapsed)}
+        onToggle={() => setRuleFacetsCollapsed(!ruleFacetsCollapsedState)}
         label="rule filters"
         verbs={["Show", "Hide"]}
         className={lib.railToggle}
+        {...ruleFacetsPane.railHover}
       />
     </>
   );

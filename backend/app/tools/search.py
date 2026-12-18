@@ -65,7 +65,9 @@ async def _run_search_plan(
         if plan.join_mode == "AND":
             linked_entry_ids = found_entry_ids
     elif plan.meili_query.strip() and search_entities_for_text:
-        entity_results = await search_all_entities(db, plan.meili_query.strip(), limit=entity_limit)
+        entity_results = await search_all_entities(
+            db, plan.meili_query.strip(), limit=entity_limit, include_stories=True
+        )
 
     # A Postgres-backed entry filter narrows the same way an entity join does.
     if plan.db_entry_ids is not None:
@@ -181,12 +183,14 @@ async def _search_entries(
 @_tool(
     name="search_entities",
     description=(
-        "Search all 13 intelligence entity types and the analyst notes stored on the instance. "
+        "Search all 13 intelligence entity types, story threads and the analyst notes stored on the instance. "
         "The types are TTPs, CVEs, CWEs (weaknesses), threat actors, malware, detection rules, tools, "
         "vendors, products, countries, mitigations, campaigns and intel reports. Returns matching entities "
         "with type and key details. Note results use type 'note' and carry note_source: 'note' for a "
         "note on an article or a standalone note, 'entity_note' for a note attached to an entity. "
-        "Their description snippet is centered on the match, not the note's opening line."
+        "Their description snippet is centered on the match, not the note's opening line. "
+        "Story threads use type 'story' and match on title, summary or key entity names; pass a "
+        "story's slug to get_story_thread to read it."
     ),
     input_schema={
         "properties": {
@@ -199,7 +203,8 @@ async def _search_entries(
 async def _search_entities(db: AsyncSession, user_id: uuid.UUID, query: str, limit: int = 30) -> dict:
     from app.intelligence.correlation import search_all_entities
 
-    results = await search_all_entities(db, query, limit=min(limit, 50))
+    # Includes stories, since this is the AI's only entity lookup.
+    results = await search_all_entities(db, query, limit=min(limit, 50), include_stories=True)
     return {"results": results, "count": len(results)}
 
 

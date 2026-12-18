@@ -15,6 +15,7 @@ from app.ai.capabilities import enabled_cli_types
 from app.ai.providers import agy_provider
 from app.ai.providers.agy_provider import AgyProvider
 from app.ai.providers.claude_code_provider import ClaudeCodeProvider, QuotaExhaustedError
+from app.ai.providers.cli_base import STRUCTURED_OUTPUT_NOTE
 from app.ai.providers.remote_cli import RemoteCliProvider
 from app.config import settings
 from app.workers import cli_signin_tasks
@@ -175,6 +176,27 @@ async def test_complete_rejects_json_that_breaks_the_schema(fake_agy):
     outputs.append(_FakeProc(_payload(response="{}", structured_output={})))
     with pytest.raises(ValueError, match="schema validation"):
         await AgyProvider().complete("Name a color", response_format=schema)
+
+
+async def test_schema_runs_say_the_json_is_the_work(fake_agy):
+    calls, outputs = fake_agy
+    schema = {"type": "object", "properties": {"summary": {"type": "string"}}}
+    outputs.append(_FakeProc(_payload(structured_output={"summary": "## TL;DR\nLockBit hit three hospitals."})))
+    await AgyProvider().complete("Write the briefing", system="sys", response_format=schema)
+    assert calls[0]["argv"][1] == f"-p=sys\n\n{STRUCTURED_OUTPUT_NOTE}\n\n---\n\nWrite the briefing"
+
+
+async def test_a_report_on_the_work_is_not_kept_as_the_briefing(fake_agy):
+    """agy once answered a daily briefing with a line saying it had written one."""
+    _, outputs = fake_agy
+    schema = {"type": "object", "properties": {"summary": {"type": "string"}}}
+    report = (
+        "Completed the daily cyber threat intelligence briefing covering all 19 articles "
+        "from 2026-12-16 in the requested Markdown and JSON format."
+    )
+    outputs.append(_FakeProc(_payload(response=report, structured_output={"summary": report})))
+    with pytest.raises(ValueError, match="agy answered with a note about the task"):
+        await AgyProvider().complete("Write the briefing", response_format=schema)
 
 
 async def test_error_status_with_exit_zero_is_a_failure(fake_agy):

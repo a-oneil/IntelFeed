@@ -5,13 +5,14 @@
  *
  * On desktop it docks the way the entity page docks its reader: the stock RailToggle (Expand / Restore) and ResizeHandle on its left edge and a persisted rail width. Expanded, the layout hides its page content and the panel takes the room, with the sidebar and its rails left in place. It has no header: the close X (and Back, when there is somewhere to go back to) sit at the top left, where the article reader keeps its close button. On a phone it is a full-screen sheet whose "‹ Back" closes it from the first page.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useUIStore, type SidePanelItem } from "@/stores/uiStore";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useRailWidth } from "@/hooks/useRailWidth";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { RailToggle } from "@/components/primitives";
+import { RAIL_NUDGE_PX, RAIL_PX, usePaneMotion, usePanePresence, useRailNudge } from "@/hooks/usePaneMotion";
 import { getEntityLabel } from "@/utils/entityTheme";
 import { PanelProfile } from "./PanelProfile";
 import { PanelNavControls } from "./PanelNavControls";
@@ -46,6 +47,23 @@ export function AppSidePanel({ asReader = false }: { asReader?: boolean } = {}) 
 
   // Expanded, the panel covers the page content (the element just before it in the layout row) and nothing to its left: the page stays laid out underneath, untouched, so closing or restoring lands exactly where you were, and the sidebar and its rails stay on screen.
   const markerRef = useRef<HTMLSpanElement>(null);
+  // Expand / Restore animates the panel's width while the page's text holds still (usePaneMotion), and hovering the rail nudges the panel's edge the way a click would move it.
+  const panelRef = useRef<HTMLElement>(null);
+  const panelMotion = usePaneMotion(panelRef);
+  const nudge = useRailNudge(panelMotion);
+  const toggleExpanded = () => {
+    const panel = panelRef.current;
+    if (!panel) {
+      setExpanded(!expanded);
+    } else if (expanded) {
+      panelMotion.change(() => setExpanded(false));
+    } else {
+      // Expanding: grow over the page content first (the change then covers it), leaving the rail beside the panel.
+      const page = markerRef.current?.previousElementSibling;
+      const pageLeft = page ? page.getBoundingClientRect().left : 0;
+      panelMotion.changeAfter(panel.getBoundingClientRect().right - pageLeft - RAIL_PX, () => setExpanded(true));
+    }
+  };
   const [coverLeft, setCoverLeft] = useState(0);
   useLayoutEffect(() => {
     if (!expanded) return;
@@ -87,16 +105,29 @@ export function AppSidePanel({ asReader = false }: { asReader?: boolean } = {}) 
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open, close]);
 
-  if (!top) return null;
+  // Docked beside the page, the panel eases in when it opens and out when it closes, still showing the last profile while it goes. In the reader's place or on a phone it just appears.
+  const presence = usePanePresence(top ?? null, panelMotion, !isMobile && !asReader);
+  const shown = presence.shown;
+  if (!shown) return null;
 
   const controls = <PanelNavControls canGoBack={!!prev} backTo={itemName(prev)} onBack={back} onClose={close} />;
-  const body = <PanelProfile type={top.type} id={top.id} onClose={close} leading={controls} />;
-  const label = `${getEntityLabel(top.type)} profile`;
+  const body = <PanelProfile type={shown.type} id={shown.id} onClose={close} leading={controls} />;
+  const label = `${getEntityLabel(shown.type)} profile`;
+
+  const panelStyle = (): CSSProperties | undefined => {
+    // The first render of an opening panel is at zero width; usePanePresence then eases it out to its own.
+    if (presence.opening) return { width: 0, minWidth: 0 };
+    // The hover nudge previews the click: the panel narrows before Restore and widens before Expand.
+    const nudgePx = nudge.nudged ? RAIL_NUDGE_PX : 0;
+    // Expanded, the panelExpanded class sizes the panel.
+    if (expanded) return nudgePx ? { marginLeft: nudgePx } : undefined;
+    return { ...rail.style, width: rail.width + nudgePx, minWidth: rail.width + nudgePx };
+  };
 
   if (asReader && !isMobile) {
     return (
       <aside data-side-panel="" className={`${styles.panel} ${styles.panelExpanded}`} aria-label={label}>
-        <div className={styles.content} key={itemKey(top)}>
+        <div className={styles.content} key={itemKey(shown)}>
           {body}
         </div>
       </aside>
@@ -106,7 +137,7 @@ export function AppSidePanel({ asReader = false }: { asReader?: boolean } = {}) 
   if (isMobile) {
     return (
       <aside data-side-panel="" className={styles.sheet} aria-label={label}>
-        <div className={styles.content} key={itemKey(top)}>
+        <div className={styles.content} key={itemKey(shown)}>
           {body}
         </div>
       </aside>
@@ -120,9 +151,10 @@ export function AppSidePanel({ asReader = false }: { asReader?: boolean } = {}) 
       <RailToggle
         side="right"
         collapsed={!expanded}
-        onToggle={() => setExpanded(!expanded)}
+        onToggle={toggleExpanded}
         label="panel"
         verbs={["Expand", "Restore"]}
+        {...nudge.railHover}
         // Expanded, the resize handle (whose hairline is the rail's right edge) is gone, so the rail draws that edge itself.
         className={expanded ? styles.railEdgeRight : undefined}
       />
@@ -135,8 +167,14 @@ export function AppSidePanel({ asReader = false }: { asReader?: boolean } = {}) 
           onReset={rail.handleProps.onReset}
         />
       )}
-      <aside data-side-panel="" className={`${styles.panel} ${expanded ? styles.panelExpanded : ""}`} style={expanded ? undefined : rail.style} aria-label={label}>
-        <div className={styles.content} key={itemKey(top)}>
+      <aside
+        ref={panelRef}
+        data-side-panel=""
+        className={`${styles.panel} ${expanded ? styles.panelExpanded : ""}`}
+        style={panelStyle()}
+        aria-label={label}
+      >
+        <div className={styles.content} key={itemKey(shown)}>
           {body}
         </div>
       </aside>

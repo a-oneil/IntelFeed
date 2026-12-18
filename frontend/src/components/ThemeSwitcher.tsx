@@ -10,6 +10,7 @@ import {
   useDeleteTheme,
   useDuplicateTheme,
   applyTheme,
+  themeNavBg,
 } from "@/hooks/useThemes";
 import { useAuthStore } from "@/stores/authStore";
 import type { Theme } from "@/api/types";
@@ -331,11 +332,8 @@ function ThemeCard({
       >
         <div
           className={styles.previewSidebar}
-          style={{
-            backgroundColor:
-              theme.css_variables["sidebar-bg"] ||
-              theme.css_variables["bg-secondary"],
-          }}
+          // The color the app's nav panels really get with this theme.
+          style={{ backgroundColor: themeNavBg(theme.css_variables) }}
         >
           <div
             className={styles.previewDot}

@@ -1,7 +1,7 @@
 import { IconAlertCircle, IconRefresh } from "@tabler/icons-react";
 import { useNavigate } from "react-router-dom";
 
-import { useEngineHealth, type EngineHealth } from "@/hooks/useEngine";
+import { stageBreakdown, useEngineHealth, type EngineHealth } from "@/hooks/useEngine";
 import { useIsAdmin } from "@/stores/authStore";
 import { useUIStore } from "@/stores/uiStore";
 
@@ -21,14 +21,29 @@ function describe(h: EngineHealth): { title: string; body: string } {
     case "stopped":
       return { title: "Engine stopped", body: "Nothing runs until you start it." };
     case "err":
-      return { title: "Engine errors", body: entries(failing) };
+      return { title: "Engine errors", body: `${entries(failing)} Stages: ${stageBreakdown(h.failing)}.` };
     case "warn":
       return {
         title: "Engine retrying",
-        body: `${h.retrying.toLocaleString()} ${h.retrying === 1 ? "run is" : "runs are"} retrying.`,
+        body:
+          `${h.retrying.toLocaleString()} ${h.retrying === 1 ? "entry is" : "entries are"} waiting on a retry: ` +
+          `${stageBreakdown(h.retryingStages)}. The light goes out by itself once the retries succeed.`,
       };
     default:
       return { title: "Engine healthy", body: failing ? entries(failing) : "No errors." };
+  }
+}
+
+/** Where a click lands, and the hover card's line saying so: the Entries table filtered to the entries behind the light, or the console. */
+function engineLink(h: EngineHealth): { href: string; aside: string } {
+  const base = "/settings?section=engine";
+  switch (h.level) {
+    case "err":
+      return { href: `${base}&view=entries&status=error`, aside: "Click to list the failing entries in the Engine." };
+    case "warn":
+      return { href: `${base}&view=entries&status=retrying`, aside: "Click to list the retrying entries in the Engine." };
+    default:
+      return { href: base, aside: "Click to open the Engine." };
   }
 }
 
@@ -41,7 +56,7 @@ function detail(h: EngineHealth): string {
     case "err":
       return `${failing.toLocaleString()} ${failing === 1 ? "entry" : "entries"}`;
     case "warn":
-      return `${h.retrying.toLocaleString()} ${h.retrying === 1 ? "run" : "runs"}`;
+      return `${h.retrying.toLocaleString()} ${h.retrying === 1 ? "entry" : "entries"}`;
     default:
       return failing ? `${failing.toLocaleString()} erroring` : "No errors";
   }
@@ -74,15 +89,16 @@ export function EngineStatusBar({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate();
   if (!isAdmin || !health) return null;
   const { title, body } = describe(health);
+  const link = engineLink(health);
 
   return (
-    <Hint title={title} body={body} aside="Click to open the Engine." place="top" align="start">
+    <Hint title={title} body={body} aside={link.aside} place="top" align="start">
       <button
         className={`${styles.bar} ${styles[health.level]}`}
         onClick={() => {
           // The Engine console needs the width, so collapse the settings nav. The nav's own toggle expands it again.
           setSettingsNavCollapsed(true);
-          navigate("/settings?section=engine");
+          navigate(link.href);
           onNavigate?.();
         }}
         data-level={health.level}

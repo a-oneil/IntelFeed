@@ -184,7 +184,7 @@
 }
 
 .entryItem.checked {
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-primary));
+  background: color-mix(in srgb, var(--accent) 8%, var(--list-bg));
 }
 
 /* Checkbox wrapper — hidden by default, shown on hover or in bulk mode */
@@ -976,7 +976,8 @@
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  background: var(--bg-secondary);
+  /* Set apart from the list pane (--list-bg) so each day's header stands out from the rows. */
+  background: var(--day-divider-bg);
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   user-select: none;

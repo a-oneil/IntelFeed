@@ -10,11 +10,17 @@ vi.mock("@/stores/authStore", () => ({ useIsAdmin: () => admin }));
 
 import { EngineStatusBar } from "../EngineStatusButton";
 
-const runs = (error = 0, retry = 0, newCounts?: { new_error: number; new_retry: number }) => ({
+// `retrying`: entries still waiting on a retry. `retry` is the run tally, which also counts retries that went on to succeed; it defaults to `retrying`. `new_error` / `new_retrying` are the counts since the light was last cleared.
+const runs = (
+  error = 0,
+  retrying = 0,
+  more: { retry?: number; new_error?: number; new_retrying?: number } = {},
+) => ({
   success: 10,
   error,
-  retry,
-  ...newCounts,
+  retrying,
+  ...more,
+  retry: more.retry ?? retrying,
 });
 
 function mockApi(
@@ -55,10 +61,19 @@ describe("EngineStatusBar", () => {
     expect(await screen.findByRole("button", { name: /^Engine healthy/ })).toHaveAttribute("data-level", "ok");
   });
 
-  it("is amber when stages retried", async () => {
+  it("is amber while entries wait on a retry", async () => {
     mockApi(false, [{ name: "extract", runs_24h: runs(0, 2) }]);
     renderIt();
-    expect(await screen.findByRole("button", { name: /^Engine retrying/ })).toHaveAttribute("data-level", "warn");
+    const bar = await screen.findByRole("button", { name: /^Engine retrying/ });
+    expect(bar).toHaveAttribute("data-level", "warn");
+    expect(bar).toHaveTextContent("2 entries");
+  });
+
+  it("stays green when every retry already succeeded", async () => {
+    // Six retry runs in the window, none still waiting: they went on to succeed.
+    mockApi(false, [{ name: "extract", runs_24h: runs(0, 0, { retry: 6 }) }]);
+    renderIt();
+    expect(await screen.findByRole("button", { name: /^Engine healthy/ })).toHaveAttribute("data-level", "ok");
   });
 
   it("is red when entries are stuck on a stage", async () => {
@@ -86,13 +101,13 @@ describe("EngineStatusBar", () => {
   });
 
   it("is green after a clear while only older errors remain", async () => {
-    mockApi(false, [{ name: "extract", runs_24h: runs(13, 2, { new_error: 0, new_retry: 0 }) }], "2026-11-04T09:00:00Z");
+    mockApi(false, [{ name: "extract", runs_24h: runs(13, 2, { new_error: 0, new_retrying: 0 }) }], "2026-11-04T09:00:00Z");
     renderIt();
     expect(await screen.findByRole("button", { name: /^Engine healthy/ })).toHaveAttribute("data-level", "ok");
   });
 
   it("turns red again when ten new errors come in after a clear", async () => {
-    mockApi(false, [{ name: "extract", runs_24h: runs(23, 2, { new_error: 10, new_retry: 0 }) }], "2026-11-04T09:00:00Z");
+    mockApi(false, [{ name: "extract", runs_24h: runs(23, 2, { new_error: 10, new_retrying: 0 }) }], "2026-11-04T09:00:00Z");
     renderIt();
     expect(await screen.findByRole("button", { name: /^Engine errors/ })).toHaveAttribute("data-level", "err");
   });
@@ -122,5 +137,29 @@ describe("EngineStatusButton click", () => {
     renderIt();
     await userEvent.click(await screen.findByRole("button", { name: /^Engine healthy/ }));
     expect(useUIStore.getState().settingsNavCollapsed).toBe(true);
+  });
+
+  it("opens the Entries table filtered to the retrying entries when amber", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
+    const { Routes, Route, useLocation } = await import("react-router-dom");
+    function Where() {
+      const loc = useLocation();
+      return <div data-testid="where">{loc.pathname + loc.search}</div>;
+    }
+    admin = true;
+    mockApi(false, [{ name: "extract", runs_24h: runs(0, 2) }]);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <EngineStatusBar />
+          <Routes>
+            <Route path="*" element={<Where />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /^Engine retrying/ }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/settings?section=engine&view=entries&status=retrying");
   });
 });

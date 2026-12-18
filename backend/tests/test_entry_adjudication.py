@@ -3345,7 +3345,15 @@ async def test_processing_rows_show_the_ai_analysis_column(client, admin_headers
     names = [s["name"] for s in resp.json()["stages"]]
     assert names.index("analyze") == names.index("adjudicate") - 1
     analyze = next(s for s in resp.json()["stages"] if s["name"] == "analyze")
-    assert analyze["runs_24h"] == {"success": 1, "error": 1, "retry": 0, "new_error": 1, "new_retry": 0, "queued": 1}
+    assert analyze["runs_24h"] == {
+        "success": 1,
+        "error": 1,
+        "retry": 0,
+        "retrying": 0,
+        "new_error": 1,
+        "new_retrying": 0,
+        "queued": 1,
+    }
 
 
 @pytest.mark.asyncio
