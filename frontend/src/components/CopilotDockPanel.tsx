@@ -16,6 +16,7 @@ import {
 } from "@/hooks/useAI";
 import { useCopilotContext } from "@/hooks/useCopilotContext";
 import { useIsMobile } from "@/hooks/useMediaQuery";
+import { useCollapsiblePane } from "@/hooks/usePaneMotion";
 import { useCliSignInStatus } from "@/hooks/useCliSignIn";
 import { useCopilotConfig } from "@/hooks/useCopilotConfig";
 import { useUIStore } from "@/stores/uiStore";
@@ -269,7 +270,10 @@ export function CopilotDockPanel() {
   const [slashIndex, setSlashIndex] = useState(0);
 
   const messagesRef = useRef<HTMLDivElement>(null);
-  const dockRef = useRef<HTMLDivElement>(null);
+  // The panel eases open and shut from its rail, like every collapsible pane (useCollapsiblePane); `dockCollapsed` trails the store while it eases.
+  const dockPane = useCollapsiblePane<HTMLDivElement>(collapsed, !isMobile);
+  const dockRef = dockPane.ref;
+  const dockCollapsed = dockPane.collapsed;
   // Follow new output only while the analyst is at the bottom of the thread; scrolling up to read stops it.
   const followRef = useRef(true);
   const [following, setFollowing] = useState(true);
@@ -470,7 +474,7 @@ export function CopilotDockPanel() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [streaming, stopTurn]);
+  }, [streaming, stopTurn, dockRef]);
 
   // Consume a seed from external "Ask Copilot" buttons. Keyed on the nonce so a repeat seed with the same shape still fires; guarded against the initial 0.
   const lastSeedNonce = useRef(0);
@@ -819,15 +823,16 @@ export function CopilotDockPanel() {
       {!isMobile && (
         <RailToggle
           side="right"
-          collapsed={collapsed}
+          collapsed={dockCollapsed}
           onToggle={() => setCollapsed(!collapsed)}
           label="copilot"
           verbs={["Expand", "Collapse"]}
+          {...dockPane.railHover}
         />
       )}
 
-      {(!collapsed || isMobile) && (
-        <div className={styles.dock} style={isMobile ? undefined : { width }} ref={dockRef}>
+      {(!dockCollapsed || isMobile) && (
+        <div className={styles.dock} style={isMobile ? undefined : { width: dockPane.nudgeWidth(width) }} ref={dockRef}>
           <ResizeHandle
             className={styles.resize}
             // Panel is docked right: dragging left (negative delta) widens it.

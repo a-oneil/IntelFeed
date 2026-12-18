@@ -44,8 +44,7 @@
   /* Zero-width nav buttons must not remain click/hit-test targets — clicks aimed at them land on overlaying content (toggle rail, page content). */
   visibility: hidden;
   pointer-events: none;
-  /* Eases the hover sliver below in and out. Opening and closing are animated by usePaneMotion. */
-  transition: width 0.15s ease, min-width 0.15s ease;
+  /* No CSS transition: usePaneMotion animates opening, closing and the hover sliver below. A width transition here started from the open width when the collapsed class went on (Firefox), so the menu shut twice. */
 }
 
 /* Collapsed, with its rail hovered: a sliver of the sidebar shows, a hint that a click opens it. 6px is RAIL_NUDGE_PX (usePaneMotion.ts). The extra class outranks .sidebar.collapsed's !important width. */
@@ -89,8 +88,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .listSliver,
-  .sidebar.collapsed {
+  .listSliver {
     transition: none;
   }
 }

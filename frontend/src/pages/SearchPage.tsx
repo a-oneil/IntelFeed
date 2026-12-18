@@ -12,6 +12,7 @@ import { ThreadReader } from "@/components/ThreadReader";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { RailToggle } from "@/components/primitives";
 import { useRailWidth } from "@/hooks/useRailWidth";
+import { useCollapsiblePane } from "@/hooks/usePaneMotion";
 import { parseQuery, extractFilters, removeFilterFromQuery } from "@/utils/queryParser";
 import styles from "./SearchPage.module.css";
 
@@ -66,14 +67,14 @@ export function SearchPage() {
   const setQuery = useUIStore((s) => s.setHeaderSearchQuery);
   const scope = useUIStore((s) => s.searchScope);
   const setScope = useUIStore((s) => s.setSearchScope);
-  const facetsCollapsed = useUIStore((s) => s.searchFacetsCollapsed);
+  const facetsCollapsedState = useUIStore((s) => s.searchFacetsCollapsed);
   const setFacetsCollapsed = useUIStore((s) => s.setSearchFacetsCollapsed);
   const selectedEntryId = useUIStore((s) => s.selectedEntryId);
   const selectedThreadSlug = useUIStore((s) => s.selectedThreadSlug);
   const setSelectedEntry = useUIStore((s) => s.setSelectedEntry);
   const entryListWidth = useUIStore((s) => s.entryListWidth);
   const setEntryListWidth = useUIStore((s) => s.setEntryListWidth);
-  const entryListCollapsed = useUIStore((s) => s.entryListCollapsed);
+  const entryListCollapsedState = useUIStore((s) => s.entryListCollapsed);
   const setEntryListCollapsed = useUIStore((s) => s.setEntryListCollapsed);
   const pendingSavedSearch = useUIStore((s) => s.pendingSavedSearch);
   const clearPendingSavedSearch = useUIStore((s) => s.clearPendingSavedSearch);
@@ -222,8 +223,14 @@ export function SearchPage() {
     }
   }, [readerOpen, isMobile, setFacetsCollapsed]);
 
+  // The filter rail and the results column ease open and shut, from their rails or when an article opens or closes (useCollapsiblePane). An article that has just opened is laid out as they move, so its text flows with them.
+  const readerKey = `${selectedEntryId ?? ""}|${selectedThreadSlug ?? ""}`;
+  const facetsPane = useCollapsiblePane<HTMLElement>(facetsCollapsedState, !isMobile, readerKey);
+  const facetsCollapsed = facetsPane.collapsed;
   // The results column can collapse entirely for a full-width read, as the entry list does; `entryListCollapsed` is the same shared pane state, so the choice carries over between the two pages.
-  const listCollapsed = readerOpen && !isMobile && entryListCollapsed;
+  const listPane = useCollapsiblePane<HTMLDivElement>(readerOpen && !isMobile && entryListCollapsedState, !isMobile, readerKey);
+  const listCollapsed = listPane.collapsed;
+  const entryListCollapsed = listCollapsed;
   const railHidden = isMobile ? !filterSheetOpen : facetsCollapsed;
   // The rail is a sized column only on desktop; on mobile it is a sheet whose width the stylesheet sets.
   const facetRailWidth = useRailWidth("search-facets", { default: 232, min: 180, max: 480 });
@@ -234,8 +241,9 @@ export function SearchPage() {
         <div className={styles.sheetBackdrop} onClick={() => setFilterSheetOpen(false)} />
       )}
       <aside
+        ref={facetsPane.ref}
         className={`${styles.facetRail} ${railHidden ? styles.facetRailCollapsed : ""} ${isMobile ? styles.facetSheet : ""}`}
-        style={!isMobile && !railHidden ? facetRailWidth.style : undefined}
+        style={!isMobile && !railHidden ? { ...facetRailWidth.style, width: facetsPane.nudgeWidth(facetRailWidth.width), minWidth: facetsPane.nudgeWidth(facetRailWidth.width) } : undefined}
       >
         {isMobile && (
           <div className={styles.sheetHead}>
@@ -274,16 +282,18 @@ export function SearchPage() {
         <RailToggle
           side="left"
           collapsed={facetsCollapsed}
-          onToggle={() => setFacetsCollapsed(!facetsCollapsed)}
+          onToggle={() => setFacetsCollapsed(!facetsCollapsedState)}
           label="search filters"
           verbs={["Show", "Hide"]}
+          {...facetsPane.railHover}
         />
       )}
 
       {!listCollapsed && (
         <div
+          ref={listPane.ref}
           className={styles.stream}
-          style={readerOpen && !isMobile ? { width: entryListWidth, flex: "none" } : undefined}
+          style={readerOpen && !isMobile ? { width: listPane.nudgeWidth(entryListWidth), flex: "none" } : undefined}
         >
           <SearchResults
             query={query}
@@ -315,9 +325,10 @@ export function SearchPage() {
           // With the list open, the resize handle just before this already draws the line on its left; a second one beside it reads as a double border.
           side={entryListCollapsed ? "both" : "left"}
           collapsed={entryListCollapsed}
-          onToggle={() => setEntryListCollapsed(!entryListCollapsed)}
+          onToggle={() => setEntryListCollapsed(!entryListCollapsedState)}
           label="results"
           verbs={["Show", "Hide"]}
+          {...listPane.railHover}
         />
       )}
 

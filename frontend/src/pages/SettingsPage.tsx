@@ -42,6 +42,7 @@ import styles from "./SettingsPage.module.css";
 import { Chip, MobileNavSheet, RailToggle, Select } from "@/components/primitives";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
+import { useCollapsiblePane } from "@/hooks/usePaneMotion";
 import { confirmDialog } from "@/utils/dialog";
 
 /* Chip tints for automation-log statuses. These are status categories, not entity types, so they stay literals (see the --entity-* aliasing rule). */
@@ -112,12 +113,16 @@ export function SettingsPage() {
   };
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.role === "admin";
-  const navCollapsed = useUIStore((s) => s.settingsNavCollapsed);
+  const navCollapsedState = useUIStore((s) => s.settingsNavCollapsed);
   const toggleSettingsNav = useUIStore((s) => s.toggleSettingsNav);
   const navRail = useRailWidth("settings-nav", { default: 220, min: 170, max: 420 });
   // Settings has its own nav rail; the app sidebar folds away beside it.
   useAppSidebarAutoCollapse();
   const isMobile = useIsMobile();
+  // The menu eases open and shut from its rail, like every collapsible pane (useCollapsiblePane).
+  const navPane = useCollapsiblePane<HTMLElement>(navCollapsedState, !isMobile);
+  const navCollapsed = navPane.collapsed;
+  const navPx = navPane.nudgeWidth(navRail.width);
 
   // location.key changes on every navigation, even to the same URL, so clicking the header gear while already on /settings re-runs this effect.
   const locationKey = useLocation().key;
@@ -257,8 +262,9 @@ export function SettingsPage() {
   return (
     <div className={styles.layout}>
       <nav
+        ref={navPane.ref}
         className={`${styles.nav} ${navCollapsed ? styles.navCollapsed : ""}`}
-        style={navCollapsed ? undefined : navRail.style}
+        style={navCollapsed ? undefined : { ...navRail.style, width: navPx, minWidth: navPx }}
       >
         {navSearch}
         {filteredGroups.map((group) => (
@@ -300,6 +306,7 @@ export function SettingsPage() {
         collapsed={navCollapsed}
         onToggle={toggleSettingsNav}
         label="settings menu"
+        {...navPane.railHover}
       />
       <main className={`${styles.content} ${navCollapsed ? styles.contentFluid : ""}`}>
         {sectionContent}

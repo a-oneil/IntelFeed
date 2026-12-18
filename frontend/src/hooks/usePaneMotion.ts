@@ -6,7 +6,7 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRe
  * The pane's real width eases to its new value, so its edge moves and the panes beside it give way. While it moves, the reading text on the page keeps the width it had (see `data-text-pane`) and re-wraps once when the motion ends, instead of on every frame. Dragging a resize handle is untouched: these run only on rail hovers and clicks.
  *
  * - `change(apply)`: make a state change, then ease the pane from its old width to its new one. For a pane that opens, grows or shrinks but stays on screen.
- * - `changeAfter(toWidth, apply)`: ease the pane to `toWidth` first, then make the change. For a pane that disappears (collapses to nothing, unmounts) or grows over something the change hides.
+ * - `changeAfter(toWidth, apply)`: ease the pane to `toWidth` first, then make the change. For a pane that disappears (collapses to nothing, unmounts) or grows over something the change hides. With `reflow`, the reading text is not held: for a reader that has just opened beside the collapsing pane. Held, it was laid out at its narrow first width and re-wrapped in one jump when the pane stopped; its final width can't be known up front, since the article is still rendering.
  * - `hover(on, apply)`: the rail is hovered or left, and `apply` sets or clears the nudge. Hovered, the text stays held until the pointer leaves, so the nudge and a click on the rail re-wrap it only once. `useRailNudge` wires this to a RailToggle.
  * - `enter(apply)` / `exit(apply)`: a pane opening from nothing or closing to nothing (a reader side panel, the profile panel). Like `change` / `changeAfter`, but the pane's own content is also held at its full width and clipped, so it slides in and out instead of re-wrapping on every frame. `usePanePresence` drives these from a pane's open state.
  * - `stop()`: cut a running open or close short where it is (the pane was reopened while closing) and let everything go.
@@ -91,7 +91,7 @@ export function usePaneMotion(ref: RefObject<HTMLElement | null>) {
   // The ease after a change (`change`, hover nudges) and the ease before one (`changeAfter`) are tracked apart: a hover's nudge settling must not cancel a click's collapse that started meanwhile.
   const easing = useRef<Animation | null>(null);
   const leading = useRef<Animation | null>(null);
-  const pending = useRef<{ from: number; ms: number; inner?: boolean } | null>(null);
+  const pending = useRef<{ from: number; ms: number; inner?: boolean; reflow?: boolean } | null>(null);
   // A pane whose own content is held while it opens or closes clips it meanwhile; the overflow it had comes back on release.
   const clipped = useRef<{ el: HTMLElement; overflow: string } | null>(null);
   const [tick, setTick] = useState(0);
@@ -152,31 +152,38 @@ export function usePaneMotion(ref: RefObject<HTMLElement | null>) {
       release();
       return;
     }
-    held.current.push(...holdText(held.current));
+    if (!job.reflow) held.current.push(...holdText(held.current));
     if (job.inner) holdInner(el);
+    // An ease still running (a click's open, then the rail's hover ending as the rail moves out from under the pointer): start from where it is now, since it kept moving after `change` measured, and drop it before measuring, or its mid-flight width is taken for the end width (the pane eases there, then snaps the rest of the way).
+    let from = job.from;
+    if (easing.current) {
+      from = el.getBoundingClientRect().width;
+      easing.current.cancel();
+      easing.current = null;
+    }
     const to = el.getBoundingClientRect().width;
-    if (Math.abs(to - job.from) < 1) {
-      // Nothing this hook can animate, but a CSS transition may be moving something (the collapsed sidebar's sliver): let the text go once it has had time to finish.
+    if (Math.abs(to - from) < 1) {
+      // Nothing this hook can animate, but a CSS transition may be moving something (the collapsed list's sliver): let the text go once it has had time to finish.
       const t = window.setTimeout(release, job.ms);
       return () => window.clearTimeout(t);
     }
-    easing.current?.cancel();
-    const animation = el.animate([widthFrame(job.from), widthFrame(to)], { duration: job.ms, easing: "ease-out" });
+    const animation = el.animate([widthFrame(from), widthFrame(to)], { duration: job.ms, easing: "ease-out" });
     easing.current = animation;
     animation.onfinish = () => finish(animation);
     animation.oncancel = () => finish(animation);
   }, [tick, ref, release, finish, holdInner]);
 
   const change = useCallback(
-    (apply: () => void, ms = CLICK_MS) => {
+    (apply: () => void, ms = CLICK_MS, opts: { inner?: boolean; reflow?: boolean } = {}) => {
       const el = ref.current;
       // A pane that isn't mounted yet (the collapsed entry list) opens from zero.
-      if (el ? !canAnimate(el) : reducedMotion()) {
+      // Easing shut (changeAfter): its animation decides the width until it lands, so a change meanwhile (the hover ending as the rail slides out from under the pointer) has nothing to ease. Animating it anyway overrode the collapse for a few frames, and the pane jumped back.
+      if ((el ? !canAnimate(el) : reducedMotion()) || leading.current) {
         apply();
         return;
       }
-      held.current.push(...holdText(held.current));
-      pending.current = { from: el ? el.getBoundingClientRect().width : 0, ms };
+      if (!opts.reflow) held.current.push(...holdText(held.current));
+      pending.current = { from: el ? el.getBoundingClientRect().width : 0, ms, ...opts };
       apply();
       setTick((t) => t + 1);
     },
@@ -184,19 +191,20 @@ export function usePaneMotion(ref: RefObject<HTMLElement | null>) {
   );
 
   const changeAfter = useCallback(
-    (toWidth: number, apply: () => void, inner = false) => {
+    (toWidth: number, apply: () => void, inner = false, reflow = false) => {
       const el = ref.current;
       if (leading.current) return;
       if (!canAnimate(el)) {
         apply();
         return;
       }
-      held.current.push(...holdText(held.current));
-      if (inner) holdInner(el);
       const from = el.getBoundingClientRect().width;
+      const target = Math.max(0, toWidth);
+      if (!reflow) held.current.push(...holdText(held.current));
+      if (inner) holdInner(el);
       easing.current?.cancel();
       easing.current = null;
-      const animation = el.animate([widthFrame(from), widthFrame(Math.max(0, toWidth))], {
+      const animation = el.animate([widthFrame(from), widthFrame(target)], {
         duration: CLICK_MS,
         easing: "ease-in",
         fill: "forwards",
@@ -220,20 +228,7 @@ export function usePaneMotion(ref: RefObject<HTMLElement | null>) {
     [change],
   );
 
-  const enter = useCallback(
-    (apply: () => void) => {
-      const el = ref.current;
-      if (!canAnimate(el)) {
-        apply();
-        return;
-      }
-      held.current.push(...holdText(held.current));
-      pending.current = { from: el.getBoundingClientRect().width, ms: CLICK_MS, inner: true };
-      apply();
-      setTick((t) => t + 1);
-    },
-    [ref],
-  );
+  const enter = useCallback((apply: () => void) => change(apply, CLICK_MS, { inner: true }), [change]);
 
   /** Stop a running open / close where it is (the pane was reopened while closing) and let everything go. */
   const stop = useCallback(() => {
@@ -321,16 +316,29 @@ export function usePanePresence<T>(value: T | null | undefined, motion: PaneMoti
   return { shown: current ?? last, opening };
 }
 
+/** How long after the reader or page beside a pane changes that the pane's motion lets its text flow rather than holding it. Some panes collapse in the same commit as the change (the menu when an article opens), others an effect later (Search's filters, the workbench menu on a detail route). */
+const READER_SETTLE_MS = 500;
+
 /**
- * A pane that collapses to nothing (the menu, the entry list), eased whoever collapses it: its rail, a shortcut, or the store collapsing it to make room for a reader panel. Returns the collapsed state to render, which trails `collapsed` while the pane eases: it stays open until it has eased shut, and opens before it eases out.
+ * A pane that collapses to nothing (the menu, the entry list, a page's filter or contents rail, the copilot), eased whoever collapses it: its rail, a shortcut, or the store collapsing it to make room for a reader or panel. Returns the collapsed state to render, which trails `collapsed` while the pane eases: it stays open until it has eased shut, and opens before it eases out. The pane may unmount while collapsed.
+ *
+ * The pane's own content keeps its full width and is clipped while it moves, so it slides rather than re-wraps. `readerKey` names what the reader or page beside the pane shows: when it has just changed, that reader's text flows with the pane instead of being held, since it was laid out at a width that is about to change and its final width isn't known yet (the article may still be rendering). Held, it re-wrapped in one jump when the pane stopped.
  */
-export function useEasedCollapse(collapsed: boolean, motion: PaneMotion, animate: boolean): boolean {
+export function useEasedCollapse(collapsed: boolean, motion: PaneMotion, animate: boolean, readerKey?: string): boolean {
   const [shown, setShown] = useState(collapsed);
   const snapped = useRef(false);
+  const lastReaderKey = useRef(readerKey);
+  const readerChangedAt = useRef(Number.NEGATIVE_INFINITY);
   if (!animate && shown !== collapsed) {
     setShown(collapsed);
     snapped.current = true;
   }
+  // Declared before the motion effect below, so a change in the same commit is seen by it.
+  useLayoutEffect(() => {
+    if (readerKey === lastReaderKey.current) return;
+    lastReaderKey.current = readerKey;
+    readerChangedAt.current = performance.now();
+  }, [readerKey]);
   useLayoutEffect(() => {
     // A snap cuts short an ease still running, so it can't land later and undo the snap.
     if (snapped.current) {
@@ -338,8 +346,21 @@ export function useEasedCollapse(collapsed: boolean, motion: PaneMotion, animate
       motion.stop();
     }
     if (!animate || shown === collapsed) return;
-    if (collapsed) motion.changeAfter(0, () => setShown(true));
-    else motion.change(() => setShown(false));
+    const reflow = performance.now() - readerChangedAt.current < READER_SETTLE_MS;
+    if (collapsed) motion.changeAfter(0, () => setShown(true), true, reflow);
+    else motion.change(() => setShown(false), CLICK_MS, { inner: true, reflow });
   }, [collapsed, shown, animate, motion]);
   return animate ? shown : collapsed;
+}
+
+/**
+ * A collapsible pane and its RailToggle, wired the same way everywhere: give `ref` to the pane, render it with `collapsed` (which trails the store while it eases, see useEasedCollapse), size it with `nudgeWidth(width)` while open, and spread `railHover` onto the RailToggle so hovering the rail narrows the pane by RAIL_NUDGE_PX, previewing the click.
+ */
+export function useCollapsiblePane<E extends HTMLElement = HTMLElement>(collapsedState: boolean, animate: boolean, readerKey?: string) {
+  const ref = useRef<E>(null);
+  const motion = usePaneMotion(ref);
+  const { nudged, railHover } = useRailNudge(motion);
+  const collapsed = useEasedCollapse(collapsedState, motion, animate, readerKey);
+  const nudgeWidth = useCallback((width: number) => width - (nudged ? RAIL_NUDGE_PX : 0), [nudged]);
+  return { ref, motion, collapsed, nudged, railHover, nudgeWidth };
 }

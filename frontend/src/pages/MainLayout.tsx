@@ -78,14 +78,10 @@ export function MainLayout() {
   const dockMotion = usePaneMotion(storyDockRef);
   const dockNudge = useRailNudge(dockMotion);
   const animate = !isMobile;
-  // Opening, switching or closing an article or story re-lays out the whole row (the reader mounts or unmounts, the list changes width), so a menu or list collapse in the same update applies at once: easing it would lay the new reader out narrow, pin its text, and re-wrap it when the menu finishes.
+  // The menu and the list ease open and shut whatever changes them: their rails, opening or closing an article or story, or the store collapsing them to make room for a reader panel and restoring them when it closes. What renders trails the store while a pane eases. When an article opens as the menu collapses, readerKey lets its text flow with the menu instead of being held narrow and re-wrapped at the end.
   const readerKey = `${readerOpen}|${selectedEntryId ?? ""}|${selectedThreadSlug ?? ""}`;
-  const [prevReaderKey, setPrevReaderKey] = useState(readerKey);
-  const readerChanged = readerKey !== prevReaderKey;
-  if (readerChanged) setPrevReaderKey(readerKey);
-  // Otherwise the menu and the list ease open and shut whatever changes them: their rails, or the store collapsing them to make room for a reader panel and restoring them when it closes. What renders trails the store while a pane eases.
-  const sidebarCollapsed = useEasedCollapse(sidebarCollapsedState, sidebarMotion, animate && !readerChanged);
-  const entryListCollapsed = useEasedCollapse(entryListCollapsedState, listMotion, animate && !readerChanged);
+  const sidebarCollapsed = useEasedCollapse(sidebarCollapsedState, sidebarMotion, animate, readerKey);
+  const entryListCollapsed = useEasedCollapse(entryListCollapsedState, listMotion, animate, readerKey);
   const [searchParams, setSearchParams] = useSearchParams();
 
   // On mobile, ensure sidebar starts collapsed and stays collapsed on navigation

@@ -25,7 +25,7 @@
   background: var(--nav-bg);
   padding: 14px 0;
   overflow-y: auto;
-  transition: width 0.2s, min-width 0.2s, visibility 0.2s;
+  /* No CSS transition: useCollapsiblePane eases it open and shut. */
 }
 
 .railCollapsed {

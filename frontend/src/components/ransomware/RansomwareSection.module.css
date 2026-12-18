@@ -12,7 +12,7 @@
   /* No right border: the drag handle beside the rail draws that line, and both together read as a double line. Rail and handle hide together below 860px. */
   background: var(--nav-bg);
   overflow-y: auto;
-  transition: width 0.2s, min-width 0.2s, visibility 0.2s;
+  /* No CSS transition: useCollapsiblePane eases it open and shut. */
 }
 
 .railCollapsed {

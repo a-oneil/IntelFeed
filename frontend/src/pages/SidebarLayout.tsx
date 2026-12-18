@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useRef } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { useUIStore } from "@/stores/uiStore";
 import { usePlayerStore } from "@/stores/playerStore";
+import { useIntelStore } from "@/stores/intelStore";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useSwipe } from "@/hooks/useSwipe";
 import { Sidebar } from "@/components/Sidebar";
@@ -25,8 +26,10 @@ export function SidebarLayout() {
   const sidebarRef = useRef<HTMLDivElement>(null);
   const sidebarMotion = usePaneMotion(sidebarRef);
   const sidebarNudge = useRailNudge(sidebarMotion);
-  // Eased open and shut whatever changes it (the rail, a shortcut, the store); what renders trails the store while it eases.
-  const sidebarCollapsed = useEasedCollapse(sidebarCollapsedState, sidebarMotion, !isMobile);
+  // Eased open and shut whatever changes it (the rail, a shortcut, the store); what renders trails the store while it eases. A new page, or the workbench's docked reader opening, is laid out as the sidebar moves: its text flows with it (useEasedCollapse's readerKey).
+  const { pathname } = useLocation();
+  const workbenchReader = useIntelStore((s) => s.workbenchReaderEntryId ?? s.workbenchReaderThreadSlug ?? "");
+  const sidebarCollapsed = useEasedCollapse(sidebarCollapsedState, sidebarMotion, !isMobile, `${pathname}|${workbenchReader}`);
   // Hovering the rail narrows the open sidebar, previewing the collapse.
   const sidebarPx = sidebarWidth - (sidebarNudge.nudged ? RAIL_NUDGE_PX : 0);
 
