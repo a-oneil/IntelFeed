@@ -269,7 +269,7 @@
         function reg(type, def) {
             def.category = def.category || CAT;
             def.color = GREY;
-            def.icon = def.icon || "font-awesome/fa-shield";
+            def.icon = def.icon || "intelfeed.svg";
             def.labelStyle = function () { return this.name ? "node_label_italic" : ""; };
             if (!def.label) {
                 def.label = function () { return this.name || type.replace("intelfeed-", "intelfeed "); };

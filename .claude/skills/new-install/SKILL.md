@@ -394,6 +394,13 @@ All optional; each can be added once the instance is running. Details are in
   `docker compose -f docker-compose.prod.yml exec -it api python scripts/telegram/telegram_login.py`.
   The resulting `telegram_data/telegram.session` is a credential: back it up and
   `chmod 600` it.
+- **Automation (Node-RED flows).** Ships as the compose profile `automation`, off by
+  default. To enable: run `scripts/ops/nodered_token.sh` from the repo root with the
+  api container up (mints the service token into `.env` without printing it), make
+  sure `NODE_RED_CREDENTIAL_SECRET` is set (`fill-env.sh` generates it), add
+  `COMPOSE_PROFILES=automation` to `.env`, and `up -d`. The Automation page's
+  Templates section then offers 44 starter flows. `docs/automation.md` is the full
+  page.
 - **GitHub token.** Settings → Engine → Enrichment → Keys. Needed for the rule
   repository pack and GitHub repository tracking.
 - **Translation.** `docker compose -f docker-compose.prod.yml --profile translate up -d libretranslate`.

@@ -599,6 +599,8 @@ export interface AITask {
   /** Agentic task: only works on a tool-capable provider (Claude Code CLI, Ollama, Claude API, or an OpenAI-compatible endpoint with tools enabled). */
   requires_tools: boolean;
   is_deprecated: boolean;
+  /** An automation flow has run this prompt (from the activity log). */
+  used_by_flows?: boolean;
   show_in_entry_actions: boolean;
   entry_action_order: number | null;
   /** Renders as an action row on entity profile AI tabs. */

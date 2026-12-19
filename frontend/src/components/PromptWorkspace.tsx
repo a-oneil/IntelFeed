@@ -972,6 +972,11 @@ function TaskDetail({
               Deprecated
             </Chip>
           )}
+          {task.used_by_flows && (
+            <Chip pill tone="quiet" className={styles.badge}>
+              Used by flows
+            </Chip>
+          )}
           <span className={styles.spacer} />
           <button className={styles.ghostBtn} onClick={handleDuplicate}>
             Duplicate as custom
