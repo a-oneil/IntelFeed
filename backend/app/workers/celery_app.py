@@ -20,6 +20,7 @@ celery_app = Celery(
         "app.workers.feed_tasks",
         "app.workers.maintenance",
         "app.workers.automation_tasks",
+        "app.workers.ai_run_tasks",
         "app.workers.correlation_tasks",
         "app.workers.intel_feed_tasks",
         "app.workers.saved_search_tasks",
@@ -71,6 +72,9 @@ celery_app.conf.update(
         # both of that worker's slots and starves poll_due_feeds, which stops
         # ingest outright.
         "app.workers.ai_batch_tasks.run_entry_analysis_task": {"queue": "ai"},
+        # Gateway runs (POST /api/ai/runs): any Prompts-tab prompt, queued by
+        # people and automation flows alike.
+        "app.workers.ai_run_tasks.execute_ai_run": {"queue": "ai"},
         # The post-analysis review is one more generative call per entry;
         # same worker, same serialization, never alongside the analysis.
         "app.workers.adjudication_tasks.adjudicate_entry_task": {"queue": "ai"},

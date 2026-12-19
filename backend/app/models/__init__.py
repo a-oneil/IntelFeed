@@ -7,6 +7,7 @@ from app.models.ai_conversation import AIConversation
 from app.models.ai_prompt_template import AIPromptTemplate
 from app.models.ai_provider import AIProvider
 from app.models.ai_result import AIResult
+from app.models.ai_run import AIRun
 from app.models.ai_task import AITask
 from app.models.ai_task_assignment import AITaskAssignment
 from app.models.api_token import ApiToken
@@ -198,6 +199,7 @@ __all__ = [
     # Phase 5
     "AutomationRule",
     "AutomationLog",
+    "AIRun",
     "ApiToken",
     "OutboxEvent",
     "WebhookPreset",

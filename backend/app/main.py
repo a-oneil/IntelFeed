@@ -791,6 +791,7 @@ from app.api.ai_conversations import router as ai_conversations_router
 from app.api.ai_prompts import router as ai_prompts_router
 from app.api.ai_providers import router as ai_providers_router
 from app.api.ai_results import router as ai_results_router
+from app.api.ai_runs import router as ai_runs_router
 from app.api.ai_tasks import router as ai_tasks_router
 from app.api.analytics import router as analytics_router
 from app.api.attack import router as attack_router
@@ -878,6 +879,7 @@ app.include_router(health_router, tags=["health"])
 app.include_router(metrics_router, tags=["metrics"])
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(tokens_router, prefix="/api/tokens", tags=["tokens"])
+app.include_router(ai_runs_router, prefix="/api/ai/runs", tags=["ai-runs"])
 app.include_router(users_router, prefix="/api/admin/users", tags=["admin"])
 app.include_router(feeds_router, prefix="/api/feeds", tags=["feeds"])
 app.include_router(entries_router, prefix="/api/entries", tags=["entries"])
