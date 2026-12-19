@@ -58,3 +58,12 @@ async def _draft(user_id: str, entity_type: str, entity_key: str, scope: str, la
         await hp.set_draft_state(target_id, "failed", error=reason)
         return
     await hp.clear_draft_state(target_id)
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone(
+        "hunt_pack.drafted",
+        subject_type=entity_type,
+        subject_id=entity_key,
+        audience="all",
+        payload={"scope": scope, "append": append},
+    )

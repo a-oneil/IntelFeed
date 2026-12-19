@@ -1737,7 +1737,7 @@ async def _rank_threat_board() -> dict:
                 for etype, ekey in flipped:
                     await emit_event(
                         db,
-                        "threat.reopened",
+                        "threat_board.reopened",
                         subject_type=etype,
                         subject_id=ekey,
                         audience="all",

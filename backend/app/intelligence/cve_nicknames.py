@@ -293,6 +293,16 @@ async def learn_cve_nicknames(
         stats["added"].append([cve_id, name, len(feeds)])
         if not dry_run:
             cve.aliases = [*(cve.aliases or []), name]
+            from app.services.outbox import emit_event
+
+            await emit_event(
+                db,
+                "cve.nickname_learned",
+                subject_type="cve",
+                subject_id=cve_id,
+                audience="all",
+                payload={"nickname": name, "feeds": len(feeds)},
+            )
             db.add(cve)
     if stats["promoted"] and not dry_run:
         await db.flush()

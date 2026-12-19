@@ -258,6 +258,17 @@ async def set_threat_state(
                 "note": body.note,
             },
         )
+    if body.state == "tracked":
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "threat_board.tracked",
+            subject_type=entity_type,
+            subject_id=entity_key,
+            audience="all",
+            payload={"label": row.label[:200] if row.label else None, "by": user.username},
+        )
     await db.commit()
 
     briefs = await get_cached_briefs(db, [(row.entity_type, row.entity_key)], window=window)

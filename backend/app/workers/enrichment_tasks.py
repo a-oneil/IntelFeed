@@ -782,6 +782,17 @@ async def _run_cve_nvd_refresh():
                 if old_cvss is not None and new_cvss is not None:
                     old_rank = _cvss_tier_rank(old_cvss)
                     new_rank = _cvss_tier_rank(new_cvss)
+                    if new_cvss != old_cvss:
+                        from app.services.outbox import emit_event
+
+                        await emit_event(
+                            db,
+                            "cve.cvss_changed",
+                            subject_type="cve",
+                            subject_id=cve_obj.cve_id,
+                            audience="all",
+                            payload={"from": old_cvss, "to": new_cvss},
+                        )
                     if new_rank > old_rank and new_rank >= 3:
                         try:
                             await create_cve_score_change_event(

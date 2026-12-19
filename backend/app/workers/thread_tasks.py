@@ -240,6 +240,16 @@ async def _narrate_story_threads(limit: int | None = None) -> dict:
                 continue
             key = result.get("status", "skipped")
             stats[key] = stats.get(key, 0) + 1
+            if key == "narrated":
+                from app.services.outbox import emit_event
+
+                await emit_event(
+                    db,
+                    "thread.narrated",
+                    subject_type="thread",
+                    subject_id=thread_id,
+                    audience="feed",
+                )
             # Only a pass that called the model counts against the cap.
             if key in {"narrated", "heuristic", "failed"}:
                 attempts += 1

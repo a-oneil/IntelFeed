@@ -172,6 +172,16 @@ async def _resolve_group(
     )
     db.add(actor)
     await db.flush()
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "ransomware.group_created",
+        subject_type="threat_actor",
+        subject_id=actor.id,
+        audience="all",
+        payload={"name": proper[:200], "source": source},
+    )
     await record_claim(
         db,
         entity_type=entity_types.THREAT_ACTOR,
@@ -238,6 +248,16 @@ async def _resolve_victim(
         db.add(victim)
         await db.flush()
         new_victim_ids.append(str(victim.id))
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "ransomware.victim_created",
+            subject_type=entity_types.RANSOMWARE_VICTIM,
+            subject_id=victim.id,
+            audience="all",
+            payload={"name": name[:200], "sector": sector, "domain": domain},
+        )
         stats["new_victims"] += 1
     else:
         if not victim.domain and domain:

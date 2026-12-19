@@ -572,6 +572,18 @@ async def _add_member(
             "source_key": _source_key(entry.get("url"), entry.get("feed_id"))[:255],
         },
     )
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "thread.entry_added",
+        entry_id=entry["id"],
+        subject_type="thread",
+        subject_id=thread_id,
+        audience="feed",
+        feed_id=entry.get("feed_id"),
+        payload={"role": role},
+    )
 
 
 async def refresh_thread(db: AsyncSession, thread_id: uuid.UUID) -> None:
@@ -1020,6 +1032,15 @@ async def merge_overlapping(
         # The spine describes a member set that just changed.
         await db.execute(text("UPDATE story_threads SET narrative_hash = NULL WHERE id = :keep"), {"keep": keep_id})
         await refresh_thread(db, keep_id)
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "thread.merged",
+            subject_type="thread",
+            subject_id=keep_id,
+            audience="feed",
+        )
         if touched is not None:
             # Every member of the survivor now belongs to a bigger story than
             # it was scored against.

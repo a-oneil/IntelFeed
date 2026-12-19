@@ -705,6 +705,17 @@ async def extract_and_store_cves(
             cve_obj = CVE(cve_id=cve_id, created_via="ai_extraction", created_from_entry_id=entry_id)
             db.add(cve_obj)
             await db.flush()
+            from app.services.outbox import emit_event
+
+            await emit_event(
+                db,
+                "cve.created",
+                entry_id=entry_id,
+                subject_type="cve",
+                subject_id=cve_obj.cve_id,
+                audience="all",
+                payload={"created_via": "ai_extraction"},
+            )
             if enrich:
                 to_enqueue.append(cve_obj)
 
