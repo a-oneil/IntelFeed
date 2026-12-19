@@ -1,4 +1,5 @@
 import app.models.applied_by  # noqa: F401 — registers the applied_by session hook
+import app.models.outbox_hooks  # noqa: F401 — emits outbox events for created rows
 from app.models.ai_analysis import AIAnalysisRequest, AIBatchJob
 
 # Phase 4: AI & Threat Intelligence

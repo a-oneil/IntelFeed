@@ -335,6 +335,19 @@ async def _autolink_entry(entry_id: str):
             summary=entry.summary or "",
             source_confidence_weight=source_weight,
         )
+        from app.services.outbox import emit_event
+
+        for link in stored:
+            await emit_event(
+                db,
+                "entity_link.created",
+                entry_id=entry.id,
+                feed_id=entry.feed_id,
+                subject_type=link.get("entity_type"),
+                subject_id=link.get("entity_id"),
+                audience="feed",
+                payload={"name": link.get("name") or link.get("matched_name"), "tier": link.get("tier", "auto")},
+            )
         await db.commit()
         return stored
 
@@ -507,6 +520,16 @@ async def _scan_entry_observables(entry_id: str):
                 except Exception:
                     logger.warning("Publisher IOC door failed for entry %s", entry_id, exc_info=True)
 
+        if stats.get("publisher_iocs"):
+            from app.services.outbox import emit_event
+
+            await emit_event(
+                db,
+                "observable.captured",
+                entry_id=entry_id,
+                audience="feed",
+                payload={"publisher_iocs": stats["publisher_iocs"]},
+            )
         await db.commit()
         if stats.get("publisher_iocs"):
             from app.workers.automation_tasks import dispatch_observable_capture_automations

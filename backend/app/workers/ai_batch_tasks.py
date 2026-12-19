@@ -441,6 +441,15 @@ async def _ingest_batch_results(db, client, job, task, provider_model) -> dict:
                     request_row.batch_id = None
                 else:
                     request_row.status = "failed"
+                    from app.services.outbox import emit_event
+
+                    await emit_event(
+                        db,
+                        "entry.analysis_failed",
+                        entry_id=entry_id,
+                        audience="admin",
+                        payload={"error": err[:300]},
+                    )
                 request_row.error = err
                 db.add(request_row)
             counts["errored"] += 1
@@ -551,6 +560,16 @@ async def _run_entry_analysis(entry_id_str: str, force: bool = False):
             request_row.status = "failed" if request_row.attempts >= ANALYSIS_MAX_ATTEMPTS else "pending"
             request_row.error = (result or {}).get("_error") if isinstance(result, dict) else None
             db.add(request_row)
+            if request_row.status == "failed":
+                from app.services.outbox import emit_event
+
+                await emit_event(
+                    db,
+                    "entry.analysis_failed",
+                    entry_id=entry_id,
+                    audience="admin",
+                    payload={"error": (request_row.error or "")[:300]},
+                )
         await db.commit()
         if adjudicate_status == "pending":
             from app.services.entry_adjudication import dispatch_adjudication

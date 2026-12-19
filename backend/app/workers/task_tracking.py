@@ -138,6 +138,17 @@ def _record_run(
                     detail=detail,
                 )
             )
+            if status == "error":
+                from app.services.outbox import emit_event
+
+                await emit_event(
+                    db,
+                    "job.failed",
+                    subject_type="job",
+                    subject_id=KNOWN_JOB_TASKS.get(task_name) or task_name,
+                    audience="admin",
+                    payload={"task_name": task_name, "error": (str(error) if error else "")[:300]},
+                )
             await db.commit()
 
     run_async(_write())

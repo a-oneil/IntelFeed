@@ -1046,6 +1046,18 @@ async def get_or_create_observable(
     obs.evidence = obs.evidence or evidence
     obs.label = obs.label or label
     obs.infra_tag = obs.infra_tag or infra_tag
+    if inserted.rowcount:
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            session,
+            "observable.created",
+            entry_id=entry_id,
+            subject_type="observable",
+            subject_id=str(obs.id),
+            audience="feed",
+            payload={"kind": kind, "value": canonical, "door": via, "confidence": base, "role": role},
+        )
     return obs
 
 

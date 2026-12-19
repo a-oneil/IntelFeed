@@ -54,12 +54,23 @@ def score_entry_task(self, *_args, entry_id: str = "", **_kwargs):
 
 
 async def _score_entry(entry_id: str) -> float | None:
+    from app.services.outbox import emit_event
     from app.services.system_settings import get_setting
 
     async with _get_worker_session() as db:
         if not await _engine_enabled(db):
+            # The pipeline still finished; only scoring is switched off.
+            await emit_event(db, "entry.pipeline_completed", entry_id=uuid.UUID(entry_id), audience="feed")
+            await db.commit()
             return None
         score = await score_entry(db, uuid.UUID(entry_id))
+        await emit_event(
+            db,
+            "entry.pipeline_completed",
+            entry_id=uuid.UUID(entry_id),
+            audience="feed",
+            payload={"priority_score": score},
+        )
         try:
             from app.services.entry_analysis import enqueue_entry_analysis
 
@@ -119,6 +130,8 @@ async def score_entry(db: AsyncSession, entry_id: uuid.UUID) -> float | None:
         logger.warning("score_entry: entry %s not found", entry_id)
         return None
 
+    prior_score = entry.priority_score
+
     hits = await compute_entry_signals(db, entry)
     rates = await get_signal_rates()
     multipliers = await get_family_multipliers()
@@ -130,6 +143,9 @@ async def score_entry(db: AsyncSession, entry_id: uuid.UUID) -> float | None:
     now = datetime.now(UTC)
 
     fired_types = [h.signal_type for h in hits]
+    previously_fired = set(
+        (await db.execute(select(EntrySignal.signal_type).where(EntrySignal.entry_id == entry_id))).scalars().all()
+    )
     # Remove signals that no longer fire (re-score), then upsert the rest.
     stale = delete(EntrySignal).where(EntrySignal.entry_id == entry_id)
     if fired_types:
@@ -165,6 +181,42 @@ async def score_entry(db: AsyncSession, entry_id: uuid.UUID) -> float | None:
     entry.priority_score = score
     entry.scored_at = now
     db.add(entry)
+
+    from app.intelligence.signals import get_radar_threshold
+    from app.services.outbox import emit_event
+
+    for hit in hits:
+        if hit.signal_type in previously_fired:
+            continue
+        await emit_event(
+            db,
+            "signal.fired",
+            entry_id=entry_id,
+            feed_id=entry.feed_id,
+            audience="feed",
+            payload={"signal_type": hit.signal_type, "score": hit.score, "explanation": hit.explanation},
+        )
+    await emit_event(
+        db,
+        "entry.scored",
+        entry_id=entry_id,
+        feed_id=entry.feed_id,
+        audience="feed",
+        payload={"priority_score": score, "signals": fired_types},
+    )
+    try:
+        threshold, _auto = await get_radar_threshold()
+    except Exception:
+        threshold = None
+    if threshold is not None and score is not None and score >= threshold and (prior_score or 0) < threshold:
+        await emit_event(
+            db,
+            "entry.surfaced",
+            entry_id=entry_id,
+            feed_id=entry.feed_id,
+            audience="feed",
+            payload={"priority_score": score, "threshold": threshold},
+        )
     return score
 
 

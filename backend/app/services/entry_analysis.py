@@ -293,6 +293,16 @@ async def apply_ai_observables(
     else:
         if iocs or ttp_items or scripts:
             counts["observables_shadow"] = await shadow_observables(db, entry_id, iocs + ttp_items, scripts)
+    if any(counts.get(k) for k in ("observables", "scripts", "host_observables")):
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "observable.captured",
+            entry_id=entry_id,
+            audience="feed",
+            payload={k: counts.get(k, 0) for k in ("observables", "scripts", "host_observables")},
+        )
     if fire_automations and any(counts.get(k) for k in ("observables", "scripts", "host_observables")):
         from app.workers.automation_tasks import dispatch_observable_capture_automations
 
@@ -384,6 +394,17 @@ async def store_entry_analysis(db: AsyncSession, entry_id: uuid.UUID, parsed: di
             counts["autolinks_rejected"] = reconciled["rejected"]
     except Exception:
         logger.warning("Pending autolink reconcile failed for entry %s", entry_id, exc_info=True)
+
+    # One emit covers every analysis path: Batches API, sequential and manual.
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "entry.analyzed",
+        entry_id=entry_id,
+        audience="feed",
+        payload={"stored": {k: v for k, v in counts.items() if isinstance(v, int)}},
+    )
     return counts
 
 

@@ -1126,6 +1126,16 @@ async def run_task(
             .where(AIProviderModel.id == provider_model.id)
             .values(paused_until=pause_until, paused_reason=str(e)[:500])
         )
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "ai_provider.paused",
+            subject_type="ai_provider",
+            subject_id=str(provider_model.id),
+            audience="admin",
+            payload={"name": provider_model.name, "paused_until": pause_until.isoformat()},
+        )
         await db.flush()
         logger.warning(
             "Provider %s (%s) auto-paused until %s after quota hit: %s",

@@ -41,6 +41,15 @@ async def _setting(key: str, default: int) -> int:
         return default
 
 
+async def _emit_outbox_event(event_type: str, payload: dict, audience: str = "all") -> None:
+    """Emit one event from a worker task wrapper, in its own session."""
+    from app.services.outbox import emit_event
+
+    async with _get_worker_session() as db:
+        await emit_event(db, event_type, audience=audience, payload=payload)
+        await db.commit()
+
+
 @celery_app.task(name="app.workers.maintenance.prune_outbox_events", soft_time_limit=300, time_limit=360)
 def prune_outbox_events():
     """Delete outbox events older than outbox_retention_days."""
@@ -1650,11 +1659,25 @@ async def _rank_threat_board() -> dict:
                 sa_text(
                     "UPDATE threat_board_state SET state = 'open' "
                     "WHERE state = 'handled' AND (entity_type, entity_key) IN "
-                    "(SELECT unnest(CAST(:types AS text[])), unnest(CAST(:keys AS text[])))"
+                    "(SELECT unnest(CAST(:types AS text[])), unnest(CAST(:keys AS text[]))) "
+                    "RETURNING entity_type, entity_key"
                 ),
                 {"types": [t for t, _ in reopen], "keys": [k for _, k in reopen]},
             )
-            stats["reopened"] = result.rowcount or 0
+            flipped = result.fetchall()
+            stats["reopened"] = len(flipped)
+            if flipped:
+                from app.services.outbox import emit_event
+
+                for etype, ekey in flipped:
+                    await emit_event(
+                        db,
+                        "threat.reopened",
+                        subject_type=etype,
+                        subject_id=ekey,
+                        audience="all",
+                        payload={"entity_type": etype},
+                    )
 
         # `muted` is a standing decision about the entity, so it is pruned by
         # the same rule: if the entity is gone, so is anything said about it.
@@ -1739,6 +1762,7 @@ def generate_threat_briefs(limit: int | None = None):
     try:
         stats = run_async(_generate_threat_briefs(limit))
         logger.info("Threat brief stats: %s", stats)
+        run_async(_emit_outbox_event("threat_brief.generated", stats if isinstance(stats, dict) else {}))
         CELERY_TASKS_TOTAL.labels(task_name="generate_threat_briefs", status="success").inc()
         return stats
     except Exception:
@@ -1829,10 +1853,21 @@ async def _decay_observable_confidence():
         ).scalars()
         changed = 0
         now = datetime.now(UTC)
+        from app.services.outbox import emit_event
+
         for obs in rows:
             new_conf = compute_confidence(obs.base_confidence, obs.kind, obs.last_seen_at, now)
             new_status = status_for(new_conf)
             if abs(new_conf - obs.current_confidence) > 1e-4 or new_status != obs.status:
+                if new_status != obs.status:
+                    await emit_event(
+                        db,
+                        "observable.status_changed",
+                        subject_type="observable",
+                        subject_id=str(obs.id),
+                        audience="all",
+                        payload={"kind": obs.kind, "value": obs.value, "from": obs.status, "to": new_status},
+                    )
                 obs.current_confidence = new_conf
                 obs.status = new_status
                 changed += 1

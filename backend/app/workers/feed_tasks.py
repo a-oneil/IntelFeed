@@ -115,11 +115,29 @@ def _note_fetch_error(feed: Feed, message: str) -> None:
     feed.last_fetched_at = now
 
 
-def _note_fetch_success(feed: Feed) -> None:
-    """A clean fetch ends the failure streak."""
+def _note_fetch_success(feed: Feed, db: AsyncSession | None = None) -> None:
+    """A clean fetch ends the failure streak.
+
+    With ``db``, a streak that just ended also queues a feed.recovered event
+    on that session (the ops counterpart of correlation.feed_error).
+    """
+    recovered = isinstance(feed.error_count, int) and feed.error_count > 0
     feed.error_count = 0
     feed.last_error = None
     feed.error_since = None
+    if recovered and db is not None:
+        from app.models.outbox_event import OutboxEvent
+
+        db.add(
+            OutboxEvent(
+                type="feed.recovered",
+                feed_id=feed.id,
+                subject_type="feed",
+                subject_id=str(feed.id),
+                audience="admin",
+                payload={"title": feed.title},
+            )
+        )
 
 
 async def _auto_pause_dead_feeds(db: AsyncSession, pause_days: int) -> int:
@@ -499,7 +517,7 @@ async def _fetch_feed(feed_id: str):
         if feed.feed_type in NON_FETCHABLE_FEED_TYPES or not feed.url.lower().startswith(("http://", "https://")):
             feed.last_fetched_at = datetime.now(UTC)
             if feed.error_count:
-                _note_fetch_success(feed)
+                _note_fetch_success(feed, db)
             db.add(feed)
             await db.commit()
             FEED_FETCH_TOTAL.labels(status="skipped").inc()
@@ -834,7 +852,7 @@ async def _fetch_feed(feed_id: str):
         feed.last_fetched_at = datetime.now(UTC)
         feed.etag = response.headers.get("etag")
         feed.last_modified = response.headers.get("last-modified")
-        _note_fetch_success(feed)
+        _note_fetch_success(feed, db)
 
         # Update feed title/description from parsed metadata
         if feed_meta.title and _title_is_placeholder(feed):
@@ -1016,6 +1034,17 @@ async def _refresh_same_url_entry(db: AsyncSession, feed: Feed, entry_id, parsed
     entry.summary = parsed.summary
     entry.word_count = len(content_text.split())
     entry.content_hash = content_hash
+
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "entry.content_changed",
+        entry_id=entry.id,
+        feed_id=feed.id,
+        audience="feed",
+        payload={"title": entry.title},
+    )
     await db.flush()
 
     from app.services.meilisearch_client import index_entry
@@ -1437,7 +1466,7 @@ async def _fetch_extended_feed(db: AsyncSession, feed: Feed) -> None:
 
     # Update feed metadata
     feed.last_fetched_at = datetime.now(UTC)
-    _note_fetch_success(feed)
+    _note_fetch_success(feed, db)
 
     if feed_meta.title and _title_is_placeholder(feed):
         feed.title = feed_meta.title
@@ -1597,6 +1626,16 @@ async def _probe_telegram_edits_and_deletes(db: AsyncSession, feed: Feed, adapte
             existing_meta["telegram_deleted_at"] = datetime.now(UTC).isoformat()
             entry.metadata_ = existing_meta
             db.add(entry)
+            from app.services.outbox import emit_event
+
+            await emit_event(
+                db,
+                "entry.source_deleted",
+                entry_id=entry.id,
+                feed_id=feed.id,
+                audience="feed",
+                payload={"title": entry.title},
+            )
             deleted += 1
             continue
 
@@ -1629,6 +1668,16 @@ async def _probe_telegram_edits_and_deletes(db: AsyncSession, feed: Feed, adapte
                 merged_meta[k] = parsed.metadata[k]
         entry.metadata_ = merged_meta
         db.add(entry)
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "entry.source_edited",
+            entry_id=entry.id,
+            feed_id=feed.id,
+            audience="feed",
+            payload={"title": entry.title},
+        )
         edited += 1
         re_extract_ids.append(str(entry.id))
 
@@ -2044,7 +2093,7 @@ async def _attempt_feed_url_autodiscovery(db: AsyncSession, feed: Feed, headers:
                 feed.url = candidate
                 feed.etag = None
                 feed.last_modified = None
-                _note_fetch_success(feed)
+                _note_fetch_success(feed, db)
                 db.add(feed)
                 await db.commit()
                 logger.info(

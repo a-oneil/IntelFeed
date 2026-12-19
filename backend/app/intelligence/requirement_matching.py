@@ -205,6 +205,19 @@ async def match_entry_against_requirements(db: AsyncSession, entry_id: uuid.UUID
         req.match_count += 1
         req.last_matched_at = datetime.now(UTC)
 
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "requirement.matched",
+            entry_id=entry_id,
+            subject_type="requirement",
+            subject_id=str(req.id),
+            audience="owner" if req.created_by else "all",
+            owner_user_id=req.created_by,
+            payload={"title": req.title, "match_type": match_type, "matched_on": matched_on},
+        )
+
         matches.append(
             {
                 "requirement_id": str(req.id),

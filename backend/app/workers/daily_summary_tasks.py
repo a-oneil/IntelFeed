@@ -39,6 +39,7 @@ def generate_daily_summaries():
     try:
         result = run_async(_generate_daily_summaries())
         logger.info("Generate daily summaries result: %s", result)
+        run_async(_emit_generated(result))
         CELERY_TASKS_TOTAL.labels(task_name="generate_daily_summaries", status="success").inc()
         return result
     except Exception:
@@ -106,3 +107,16 @@ async def _backfill_narrative_themes(db) -> int:
         await record_themes(db, day_key, markdown, force=True)
         parsed += 1
     return parsed
+
+
+async def _emit_generated(result) -> None:
+    from app.services.outbox import emit_event
+
+    async with worker_session() as db:
+        await emit_event(
+            db,
+            "daily_summary.generated",
+            audience="all",
+            payload=result if isinstance(result, dict) else {},
+        )
+        await db.commit()

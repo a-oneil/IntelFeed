@@ -41,6 +41,25 @@ def generate_full_report(self, report_id: str, user_id: str):
     answer, and their allowance is spent.
     """
     run_async(_generate_full_report(self, report_id, user_id))
+    run_async(_emit_report_generated(report_id, user_id))
+
+
+async def _emit_report_generated(report_id: str, user_id: str) -> None:
+    import uuid
+
+    from app.services.outbox import emit_event
+    from app.workers.db import worker_session
+
+    async with worker_session() as db:
+        await emit_event(
+            db,
+            "report.generated",
+            subject_type="report",
+            subject_id=report_id,
+            audience="owner",
+            owner_user_id=uuid.UUID(user_id),
+        )
+        await db.commit()
 
 
 async def _generate_full_report(task, report_id: str, user_id: str):

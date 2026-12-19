@@ -201,6 +201,26 @@ async def settle_edge(db: AsyncSession, edge: EntityRelationship) -> str | None:
         edge.confidence = "probable"
     db.add(edge)
     await invalidate_edge(edge)
+
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "relationship.verdict_changed",
+        subject_type="relationship",
+        subject_id=str(edge.id),
+        audience="all",
+        payload={
+            "verdict": new,
+            "previous": old,
+            "confidence": edge.confidence,
+            "source_type": edge.source_type,
+            "source_id": str(edge.source_id),
+            "target_type": edge.target_type,
+            "target_id": str(edge.target_id),
+            "relationship_type": getattr(edge, "relationship_type", None),
+        },
+    )
     return new
 
 
