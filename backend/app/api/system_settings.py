@@ -82,6 +82,21 @@ async def update_system_settings_endpoint(
     except ValueError as e:
         raise AppError(code="invalid_setting", message=str(e), status_code=400)
     await _sync_enrichment_pause(db, body.settings)
+
+    from app.services.outbox import emit_event
+
+    # Keys only; a secret's value never reaches the stream.
+    changed = {
+        k: ("(changed)" if k.endswith(("_key", "_token", "_secret", "_password", "_code")) else v)
+        for k, v in body.settings.items()
+    }
+    await emit_event(
+        db,
+        "settings.changed",
+        audience="admin",
+        payload={"changed": changed, "by": user.username},
+    )
+    await db.commit()
     return {"settings": settings, "groups": GROUP_LABELS}
 
 
@@ -98,6 +113,11 @@ async def reset_setting_endpoint(
     except ValueError as e:
         raise AppError(code="invalid_setting", message=str(e), status_code=400)
     await _sync_enrichment_pause(db, {key})
+
+    from app.services.outbox import emit_event
+
+    await emit_event(db, "settings.reset", audience="admin", payload={"key": key, "by": user.username})
+    await db.commit()
     return {"settings": settings, "groups": GROUP_LABELS}
 
 
@@ -118,6 +138,11 @@ async def regenerate_public_rss_token_endpoint(
 ):
     """Issue a new token. Any previously shared URLs stop working immediately."""
     token = await regenerate_public_rss_token(db)
+
+    from app.services.outbox import emit_event
+
+    await emit_event(db, "public_rss.token_rotated", audience="admin", payload={"by": user.username})
+    await db.commit()
     return {"token": token}
 
 

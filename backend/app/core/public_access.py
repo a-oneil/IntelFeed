@@ -142,10 +142,20 @@ class AnonymousWriteLockMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         method, path = request.method, request.url.path
         if not anonymous_write_allowed(method, path):
+            from app.services.outbox import emit_event_standalone
+
+            await emit_event_standalone(
+                "public.write_refused", audience="admin", payload={"method": method, "path": path}
+            )
             return _error(401, "unauthorized", "Sign in to make changes")
         if method not in SAFE_METHODS and (limit := read_post_limit(path)) is not None:
             length = request.headers.get("content-length", "")
             if not length.isdigit() or int(length) > limit:
+                from app.services.outbox import emit_event_standalone
+
+                await emit_event_standalone(
+                    "public.payload_refused", audience="admin", payload={"method": method, "path": path}
+                )
                 return _error(413, "payload_too_large", "Request body too large")
         if method == "GET":
             _cap_page_size(request, path)

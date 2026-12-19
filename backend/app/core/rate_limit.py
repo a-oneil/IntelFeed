@@ -130,6 +130,32 @@ def _get_limit(path: str, method: str = "GET", *, anonymous: bool = False) -> tu
     return None
 
 
+# One audit event per (kind, subject) per minute: a burst that keeps hitting
+# the limiter must not flood the audit stream it is being reported to.
+_audit_recent: dict[str, float] = {}
+_AUDIT_DEDUP_SECONDS = 60.0
+
+
+async def _audit_once(key: str, event_type: str, payload: dict) -> None:
+    now = time.time()
+    if now - _audit_recent.get(key, 0.0) < _AUDIT_DEDUP_SECONDS:
+        return
+    _audit_recent[key] = now
+    if len(_audit_recent) > 4096:
+        cutoff = now - _AUDIT_DEDUP_SECONDS
+        for k in [k for k, ts in _audit_recent.items() if ts < cutoff]:
+            _audit_recent.pop(k, None)
+    identity = payload.get("identity")
+    if isinstance(identity, str) and identity.startswith("ip:"):
+        # IPs are hashed on the stream (audit rule: ids and hashes, not addresses).
+        import hashlib
+
+        payload = {**payload, "identity": "ip:" + hashlib.sha256(identity.encode()).hexdigest()[:16]}
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone(event_type, audience="admin", payload=payload)
+
+
 def _get_identity(request: Request) -> str:
     """Extract rate limit identity: the sub of a *verified* JWT, else the client IP.
 
@@ -262,10 +288,14 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         except (TimeoutError, redis.exceptions.RedisError, ConnectionError, OSError, RuntimeError):
             # If Redis is down, allow the request but log
             logger.warning("Rate limiter Redis unavailable, allowing request", path=path)
+            await _audit_once(f"fail_open:{bucket}", "ratelimit.fail_open", {"bucket": bucket, "path": path})
             return await call_next(request)
 
         if not allowed:
             logger.warning("rate_limited", identity=identity, path=path, bucket=bucket)
+            await _audit_once(
+                f"hit:{bucket}:{identity}", "ratelimit.hit", {"bucket": bucket, "identity": identity, "path": path}
+            )
             return JSONResponse(
                 status_code=429,
                 content={"error": {"code": "rate_limited", "message": "Too many requests", "details": []}},

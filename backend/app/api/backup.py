@@ -252,6 +252,9 @@ async def export_config(
     }
 
     filename = f"intelfeed-config-{datetime.utcnow().strftime('%Y%m%d')}.json"
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone("backup.config_exported", audience="admin", payload={"by": user.username})
     return JSONResponse(
         content=export_data,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
@@ -362,5 +365,10 @@ async def import_config(
             )
             imported["detection_rules"] += 1
 
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db, "backup.config_imported", audience="admin", payload={"by": user.username, "imported": imported}
+    )
     await db.flush()
     return {"imported": imported}

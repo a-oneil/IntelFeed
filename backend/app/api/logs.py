@@ -74,6 +74,10 @@ async def clear_log(
     if os.path.isfile(path):
         open(path, "w").close()
 
+    from app.services.outbox import emit_event_standalone
+
+    # An anti-forensics signal: a durable record that a log was emptied.
+    await emit_event_standalone("logs.truncated", audience="admin", payload={"file": filename})
     return {"status": "cleared"}
 
 

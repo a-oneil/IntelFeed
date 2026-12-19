@@ -78,6 +78,25 @@ async def _engine():
     await engine.dispose()
 
 
+@pytest_asyncio.fixture(autouse=True)
+async def _outbox_sessions_use_test_db(_engine, monkeypatch):
+    """Point the module-level session factory at the test database.
+
+    emit_event_standalone (audit events for refused requests) and the outbox
+    stream open sessions of their own via ``app.database.async_session``,
+    which is bound to the live settings URL; without this, a test that trips
+    an audit emit would write into the development database.
+    """
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    import app.api.events as events_module
+    import app.database as database
+
+    maker = async_sessionmaker(_engine, class_=AsyncSession, expire_on_commit=False)
+    monkeypatch.setattr(database, "async_session", maker)
+    monkeypatch.setattr(events_module, "async_session", maker)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _cheap_bcrypt():
     """Drop the bcrypt work factor for the suite.

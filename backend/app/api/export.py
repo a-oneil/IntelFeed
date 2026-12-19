@@ -313,6 +313,9 @@ async def bulk_export(
 ):
     """Export multiple entries and/or notes as a ZIP archive of markdown files
     (under entries/ and notes/ folders). IDs that do not resolve are silently skipped."""
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone("export.bulk", audience="admin", payload={"kind": "entries_notes", "by": str(user.id)})
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         # Export entries (deduplicating ZIP filenames)
@@ -446,6 +449,9 @@ async def bulk_export_entities(
     Pass explicit `entity_ids`, or `all: true` to export every entity of the
     type (capped at MAX_BULK_ENTITIES, most-referenced first).
     """
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone("export.bulk", audience="admin", payload={"kind": "entities", "by": str(user.id)})
     from app.intelligence.correlation import ENTITY_CONFIG, VALID_ENTITY_TYPES
 
     if body.entity_type not in VALID_ENTITY_TYPES:
@@ -555,6 +561,11 @@ async def export_research_bundle(
     URLs + a regex pass for IPv4/hashes), and an ATT&CK Navigator layer for
     the union of referenced techniques — an Obsidian/vault-ready hand-off.
     """
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone(
+        "export.bulk", audience="admin", payload={"kind": "research_bundle", "by": str(user.id)}
+    )
     if not body.entry_ids:
         raise AppError(code="no_entries", message="No entries selected", status_code=400)
 

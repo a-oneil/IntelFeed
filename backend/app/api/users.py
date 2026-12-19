@@ -101,6 +101,18 @@ async def update_user(
             raise AppError(code="conflict", message="Username already taken", status_code=409)
         user.username = request.username
 
+    from app.services.outbox import emit_event
+
+    def _audit(event_type: str, **extra):
+        return emit_event(
+            db,
+            event_type,
+            subject_type="user",
+            subject_id=str(user.id),
+            audience="admin",
+            payload={"username": user.username, "by": admin.username, **extra},
+        )
+
     if request.role is not None:
         # Prevent removing your own admin role
         if user.id == admin.id and request.role != "admin":
@@ -109,6 +121,8 @@ async def update_user(
                 message="Cannot remove your own admin role",
                 status_code=400,
             )
+        if request.role != user.role:
+            await _audit("user.role_changed", role=request.role, previous=user.role)
         user.role = request.role
 
     if request.is_active is not None:
@@ -119,10 +133,13 @@ async def update_user(
                 message="Cannot deactivate your own account",
                 status_code=400,
             )
+        if request.is_active != user.is_active:
+            await _audit("user.reactivated" if request.is_active else "user.deactivated")
         user.is_active = request.is_active
 
     if request.password is not None:
         user.password_hash = hash_password(request.password)
+        await _audit("user.password_reset_by_admin")
 
     db.add(user)
     await db.flush()
@@ -158,6 +175,16 @@ async def delete_user(
 
     await db.execute(sa_update(AutomationRule).where(AutomationRule.created_by == user_id).values(is_enabled=False))
 
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "user.deleted",
+        subject_type="user",
+        subject_id=str(user.id),
+        audience="admin",
+        payload={"username": user.username, "by": admin.username},
+    )
     await db.delete(user)
     await db.flush()
 
@@ -203,6 +230,21 @@ async def impersonate_user(
         user.id,
         impersonation.expires_at.isoformat(),
     )
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "impersonation.started",
+        subject_type="user",
+        subject_id=str(user.id),
+        audience="admin",
+        payload={
+            "username": user.username,
+            "admin": admin.username,
+            "until": impersonation.expires_at.isoformat(),
+        },
+    )
+    await db.commit()
     return ImpersonationResponse(
         access_token=create_access_token(user.id, user.role, user.username, impersonation),
         refresh_token=create_refresh_token(user.id, impersonation),

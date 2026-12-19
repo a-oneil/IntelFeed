@@ -206,10 +206,20 @@ async def _user_from_pat_request(raw_token: str, db: AsyncSession) -> User:
     return user
 
 
-async def refuse_while_impersonating(_user: User = Depends(get_current_user)) -> None:
+async def refuse_while_impersonating(request: Request, _user: User = Depends(get_current_user)) -> None:
     """A dependency for routes that stay the account owner's alone: an admin
     acting as the user gets a 403 (their password, their AI credentials)."""
-    if current_impersonator() is not None:
+    impersonator = current_impersonator()
+    if impersonator is not None:
+        from app.services.outbox import emit_event_standalone
+
+        await emit_event_standalone(
+            "impersonation.refused_action",
+            subject_type="user",
+            subject_id=str(impersonator),
+            audience="admin",
+            payload={"path": request.url.path},
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not available while acting as another user",
@@ -430,7 +440,16 @@ async def get_current_user_from_query(
     return await user_from_access_token(token, db)
 
 
-async def get_admin_user(user: User = Depends(get_current_user)) -> User:
+async def get_admin_user(request: Request = None, user: User = Depends(get_current_user)) -> User:
     if user.role != "admin":
+        from app.services.outbox import emit_event_standalone
+
+        await emit_event_standalone(
+            "authz.admin_denied",
+            subject_type="user",
+            subject_id=str(user.id),
+            audience="admin",
+            payload={"path": request.url.path if request is not None else None},
+        )
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     return user

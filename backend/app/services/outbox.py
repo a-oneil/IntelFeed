@@ -80,3 +80,40 @@ async def emit_event(
     # so a batch of emits costs one wake-up.
     await db.execute(text(f"SELECT pg_notify('{OUTBOX_CHANNEL}', '')"))
     return event
+
+
+async def emit_event_standalone(
+    type: str,
+    *,
+    entry_id: uuid.UUID | None = None,
+    feed_id: uuid.UUID | None = None,
+    subject_type: str | None = None,
+    subject_id: str | uuid.UUID | None = None,
+    audience: str = AUDIENCE_ALL,
+    owner_user_id: uuid.UUID | None = None,
+    payload: dict[str, Any] | None = None,
+) -> None:
+    """Emit on a session of its own, committed at once.
+
+    For refusals and middleware: an audit event about a request that is being
+    rejected must not ride the request's transaction, which rolls back with
+    the error. Never raises.
+    """
+    from app.database import async_session
+
+    try:
+        async with async_session() as db:
+            await emit_event(
+                db,
+                type,
+                entry_id=entry_id,
+                feed_id=feed_id,
+                subject_type=subject_type,
+                subject_id=subject_id,
+                audience=audience,
+                owner_user_id=owner_user_id,
+                payload=payload,
+            )
+            await db.commit()
+    except Exception:
+        logger.warning("standalone outbox emit failed", type=type, exc_info=True)

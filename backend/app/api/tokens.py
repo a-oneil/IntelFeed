@@ -64,6 +64,17 @@ async def create_token_endpoint(
     row, token = await create_token(
         db, user_id=user.id, name=body.name.strip(), scopes=body.scopes, expires_at=body.expires_at
     )
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "api_token.created",
+        subject_type="api_token",
+        subject_id=str(row.id),
+        audience="admin",
+        payload={"name": row.name, "scopes": row.scopes, "owner": str(user.id)},
+    )
+    await db.commit()
     return ApiTokenCreated(token=token, **ApiTokenRead.model_validate(row).model_dump())
 
 
@@ -80,4 +91,14 @@ async def revoke_token(
         raise HTTPException(status_code=404, detail="Token not found")
     if row.revoked_at is None:
         row.revoked_at = datetime.now(UTC)
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "api_token.revoked",
+            subject_type="api_token",
+            subject_id=str(row.id),
+            audience="admin",
+            payload={"name": row.name, "owner": str(row.user_id), "revoked_by": str(user.id)},
+        )
         await db.commit()

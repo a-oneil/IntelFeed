@@ -54,11 +54,25 @@ async def execute_tool_endpoint(
     same gate the in-process providers use, app.tools.gate). Neither may pass
     a confirmation token: those stand for the user's yes, not a model's.
     """
+    from app.services.outbox import emit_event, emit_event_standalone
+
     user = caller.user
     name = request.tool_name
+
+    async def _refused(reason: str):
+        # Arguments stay out of the stream: names only.
+        await emit_event_standalone(
+            "tool.refused",
+            subject_type="tool",
+            subject_id=name,
+            audience="admin",
+            payload={"user": str(user.id), "reason": reason},
+        )
+
     if caller.is_agent:
         refusal = check_call(name, request.args, role=user.role, offered=None)
         if refusal:
+            await _refused("agent_gate")
             raise AppError(code="forbidden", message=refusal, status_code=403)
         if needs_confirmation(name):
             if caller.agent_scope == AGENT_SCOPE_PROPOSE:
@@ -75,12 +89,14 @@ async def execute_tool_endpoint(
             elif name in MUTATING_TOOLS:
                 # A read token may still run reads that store results (extractions);
                 # only tools in MUTATING_TOOLS are refused.
+                await _refused("read_only_credential")
                 raise AppError(
                     code="forbidden",
                     message=f"Tool '{name}' changes data; this credential is read-only",
                     status_code=403,
                 )
     if name in ADMIN_TOOLS and user.role != "admin":
+        await _refused("admin_tool")
         raise AppError(
             code="forbidden",
             message=f"Tool '{name}' requires admin access",
@@ -90,12 +106,24 @@ async def execute_tool_endpoint(
     # dependency checks that); a mutating tool also needs api:write.
     scopes = current_token_scopes()
     if scopes is not None and name in MUTATING_TOOLS and SCOPE_API_WRITE not in scopes:
+        await _refused("missing_api_write")
         raise AppError(
             code="forbidden",
             message=f"Tool '{name}' changes data; the token is missing the {SCOPE_API_WRITE} scope",
             status_code=403,
         )
     result = await execute_isolated(db, name, request.args, user.id)
+    if name in MUTATING_TOOLS:
+        # Mutating calls only: reads would flood the audit stream.
+        await emit_event(
+            db,
+            "tool.executed",
+            subject_type="tool",
+            subject_id=name,
+            audience="admin",
+            payload={"user": str(user.id), "agent": caller.is_agent},
+        )
+        await db.commit()
     return ToolExecuteResponse(result=result)
 
 
