@@ -115,6 +115,7 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     # Retention / eviction sweeps
     "engine_run_retention_days": int,
     "outbox_retention_days": int,
+    "automation_editor_access": str,
     "automation_file_max_mb": int,
     "automation_file_retention_days": int,
     "tts_cache_ttl_days": int,
@@ -1303,6 +1304,15 @@ SETTING_METADATA: dict[str, dict] = {
             "with an older cursor gets a stream.reset event and starts over."
         ),
         "group": "retention",
+    },
+    "automation_editor_access": {
+        "label": "Flow Editor Access",
+        "description": (
+            "Who may open the automation flow editor: admins, or all_users (every active account). The "
+            "editor is one shared workspace: with all_users, anyone allowed in can change anyone's flow, "
+            "reuse stored webhook credentials, and a tab acts with its last editor's rights."
+        ),
+        "group": "security",
     },
     "automation_file_max_mb": {
         "label": "Automation File Size Limit",

@@ -13,6 +13,7 @@ from app.models.ai_task_assignment import AITaskAssignment
 from app.models.api_token import ApiToken
 from app.models.automation_activity import AutomationActivity
 from app.models.automation_file import AutomationFile
+from app.models.automation_flow import AutomationFlow
 from app.models.automation_log import AutomationLog
 
 # Phase 5: Automation
@@ -205,6 +206,7 @@ __all__ = [
     "ApiToken",
     "AutomationActivity",
     "AutomationFile",
+    "AutomationFlow",
     "OutboxEvent",
     "WebhookPreset",
     # Phase 6

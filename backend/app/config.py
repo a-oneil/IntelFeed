@@ -425,6 +425,8 @@ class Settings(BaseSettings):
     engine_run_retention_days: int = 30
     # Event outbox retention (outbox_events, the /api/events/stream backlog).
     outbox_retention_days: int = 14
+    # Who may open the Node-RED flow editor: admins | all_users.
+    automation_editor_access: str = "admins"
     # Files automation flows hand over (POST /api/automation/files).
     automation_files_dir: str = "./automation_files"
     automation_file_max_mb: int = 25

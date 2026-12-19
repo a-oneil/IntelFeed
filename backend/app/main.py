@@ -797,6 +797,7 @@ from app.api.analytics import router as analytics_router
 from app.api.attack import router as attack_router
 from app.api.auth import router as auth_router
 from app.api.automation import router as automation_router
+from app.api.automation_editor import router as automation_editor_router
 from app.api.automation_facts import router as automation_facts_router
 from app.api.automation_files import router as automation_files_router
 from app.api.backup import router as backup_router
@@ -884,6 +885,7 @@ app.include_router(tokens_router, prefix="/api/tokens", tags=["tokens"])
 app.include_router(ai_runs_router, prefix="/api/ai/runs", tags=["ai-runs"])
 app.include_router(automation_files_router, prefix="/api/automation/files", tags=["automation-files"])
 app.include_router(automation_facts_router, prefix="/api/automation", tags=["automation-facts"])
+app.include_router(automation_editor_router, prefix="/api/automation/editor", tags=["automation-editor"])
 app.include_router(users_router, prefix="/api/admin/users", tags=["admin"])
 app.include_router(feeds_router, prefix="/api/feeds", tags=["feeds"])
 app.include_router(entries_router, prefix="/api/entries", tags=["entries"])
