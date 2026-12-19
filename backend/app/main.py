@@ -375,6 +375,25 @@ async def _warn_unknown_provider_types() -> None:
                 logger.warning("AI provider %r has unrecognized provider_type %r", name, provider_type)
 
 
+async def _ensure_automation_service_account() -> None:
+    """The node-red service account exists on every install, so
+    scripts/ops/nodered_token.sh only has to mint the token. Role stays
+    "user": the editor-access toggle is the ceiling, never the account."""
+    import secrets as _secrets
+
+    from sqlalchemy import select
+
+    from app.core.security import hash_password
+    from app.database import async_session
+    from app.models.user import User
+
+    async with async_session() as db:
+        exists = (await db.execute(select(User.id).where(User.username == "node-red"))).scalar_one_or_none()
+        if exists is None:
+            db.add(User(username="node-red", password_hash=hash_password(_secrets.token_urlsafe(32)), role="user"))
+            await db.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
@@ -382,6 +401,7 @@ async def lifespan(app: FastAPI):
     _init_sentry()
     await _seed_enrichment_sources()
     await _seed_ai_tasks()
+    await _ensure_automation_service_account()
     await _sync_job_schedules_to_redis()
     await _warn_unknown_provider_types()
     yield

@@ -99,3 +99,14 @@ test("unknown types and broken configs throw instead of counting as no-match", (
     assert.throws(() => evaluate({ type: "no_such_condition", config: {} }, FACTS));
     assert.throws(() => evaluate({ type: "priority_score_above", config: { min: "not-a-number" } }, FACTS));
 });
+
+test("is_bookmarked follows the owner's flag and the value switch", () => {
+    assert.equal(evaluate({ type: "is_bookmarked", config: {} }, { is_bookmarked: true }).matched, true);
+    assert.equal(evaluate({ type: "is_bookmarked", config: {} }, { is_bookmarked: false }).matched, false);
+    assert.equal(evaluate({ type: "is_bookmarked", config: { value: false } }, { is_bookmarked: false }).matched, true);
+});
+
+test("has_note answers from the facts flag", () => {
+    assert.equal(evaluate({ type: "has_note", config: {} }, { has_note: true }).matched, true);
+    assert.equal(evaluate({ type: "has_note", config: {} }, { has_note: false }).matched, false);
+});

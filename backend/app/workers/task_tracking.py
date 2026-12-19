@@ -138,6 +138,7 @@ def _record_run(
                     detail=detail,
                 )
             )
+            job_key = KNOWN_JOB_TASKS.get(task_name) or task_name
             if status == "error":
                 from app.services.outbox import emit_event
 
@@ -145,9 +146,23 @@ def _record_run(
                     db,
                     "job.failed",
                     subject_type="job",
-                    subject_id=KNOWN_JOB_TASKS.get(task_name) or task_name,
+                    subject_id=job_key,
                     audience="admin",
                     payload={"task_name": task_name, "error": (str(error) if error else "")[:300]},
+                )
+            elif any(word in job_key for word in ("sync", "catalog", "refresh", "epss", "kev")):
+                # The generic family: every catalogue and enrichment sync,
+                # with its counters, from this one hook.
+                from app.services.outbox import emit_event
+
+                stats = {k: v for k, v in (detail or {}).items() if isinstance(v, int)}
+                await emit_event(
+                    db,
+                    "source.synced",
+                    subject_type="source",
+                    subject_id=job_key,
+                    audience="admin",
+                    payload={"source": job_key, **dict(list(stats.items())[:12])},
                 )
             await db.commit()
 

@@ -30,6 +30,7 @@
             "radar.feedback", "campaign.entry_added", "entry.translated",
             "feed.url_auto_updated", "telegram.channel_discovered", "ingest.batch_completed",
             "enrichment.paused", "enrichment.resumed", "cli_signin.expired",
+            "pipeline.stage_completed", "source.synced", "automation.deleted",
             "threat_brief.generated", "daily_summary.generated", "report.generated",
             "ai_run.completed", "automation.file_created",
             "feed.error", "feed.stale", "feed.recovered", "feed.auto_paused",
@@ -560,6 +561,8 @@
                     var update = function (isChange) {
                         var chosen = opts.find(function (o) { return o.value === $("#node-input-tool").val(); });
                         showTip("#intelfeed-tool-tip", chosen ? chosen.description : "");
+                        var destructive = Boolean(chosen && chosen.mutating && /^(delete_|purge_|merge_|reclassify_)/.test(chosen.value));
+                        $("#intelfeed-tool-danger").toggle(destructive);
                         buildParamRows(
                             $("#intelfeed-tool-params"),
                             chosen ? chosen.schema : null,
@@ -800,6 +803,7 @@
 <script type="text/html" data-template-name="intelfeed-tool">
     <div class="form-row"><label for="node-input-tool">Tool</label><select id="node-input-tool"></select></div>
     <div class="form-tips" id="intelfeed-tool-tip" style="display:none"></div>
+    <div class="form-tips" id="intelfeed-tool-danger" style="display:none; color: var(--red-ui-text-color-error);">This tool deletes or merges data. Every run is logged and audited, and admin-only tools stay admin-only.</div>
     <div id="intelfeed-tool-params"></div>
     <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
