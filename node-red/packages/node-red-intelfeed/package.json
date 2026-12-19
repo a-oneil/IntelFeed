@@ -1,0 +1,18 @@
+{
+  "name": "node-red-intelfeed",
+  "version": "0.1.0",
+  "description": "IntelFeed nodes and runtime plugin for Node-RED",
+  "license": "MIT",
+  "node-red": {
+    "plugins": {
+      "intelfeed-runtime": "plugin.js"
+    },
+    "nodes": {}
+  },
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

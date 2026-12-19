@@ -73,6 +73,27 @@ else
     echo "[backup] ERROR: Meilisearch snapshot request failed (HTTP $HTTP_CODE)" >&2
 fi
 
+# Back up the Node-RED data volume (flows, credentials, context) when the
+# automation profile is running. Flows are code the editor holds nowhere
+# else, so they ride every backup; the optional automation_files volume
+# (generated output) is included only with BACKUP_AUTOMATION_FILES=true.
+if "${COMPOSE[@]}" ps --status running node-red 2>/dev/null | grep -q node-red; then
+    echo "[backup] Archiving Node-RED data volume..."
+    NODERED_FILE="$BACKUP_DIR/nodered_${TIMESTAMP}.tar.gz"
+    if "${COMPOSE[@]}" exec -T node-red sh -c 'tar -C /data -czf - .' > "$NODERED_FILE"; then
+        echo "[backup] Created $NODERED_FILE ($(du -h "$NODERED_FILE" | cut -f1))"
+    else
+        echo "[backup] ERROR: Node-RED volume archive failed" >&2
+        rm -f "$NODERED_FILE"
+    fi
+    if [ "${BACKUP_AUTOMATION_FILES:-false}" = "true" ]; then
+        AUTO_FILES_DIR=$("${COMPOSE[@]}" exec -T api sh -c 'echo "${AUTOMATION_FILES_DIR:-./automation_files}"' 2>/dev/null | tr -d '\r')
+        echo "[backup] Archiving automation files ($AUTO_FILES_DIR)..."
+        "${COMPOSE[@]}" exec -T api sh -c "tar -czf - -C \"${AUTO_FILES_DIR}\" . 2>/dev/null" \
+            > "$BACKUP_DIR/automation_files_${TIMESTAMP}.tar.gz" || rm -f "$BACKUP_DIR/automation_files_${TIMESTAMP}.tar.gz"
+    fi
+fi
+
 # Prune old backups
 if [ "$RETENTION_DAYS" -gt 0 ]; then
     DELETED=$(find "$BACKUP_DIR" \( -name "intelfeed_*.sql.gz" -o -name "intelfeed_*.sql.gz.gpg" \) -mtime +"$RETENTION_DAYS" -delete -print | wc -l | tr -d ' ')

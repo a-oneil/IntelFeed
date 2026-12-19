@@ -278,6 +278,33 @@ services:
     depends_on:
       - api
 
+  # The automation flow editor. Off by default: enable with
+  # COMPOSE_PROFILES=automation (or --profile automation). It holds one
+  # IntelFeed service token and reaches only the API; flows run here.
+  node-red:
+    profiles: ["automation"]
+    build:
+      context: ./node-red
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1880:1880"
+    environment:
+      - INTELFEED_API_URL=http://api:8000
+      - INTELFEED_TOKEN=${NODE_RED_INTELFEED_TOKEN:-}
+      - NODE_RED_CREDENTIAL_SECRET=${NODE_RED_CREDENTIAL_SECRET:-dev-only-credential-secret}
+      - NODE_OPTIONS=--max-old-space-size=384
+      - TZ=${TZ:-UTC}
+    volumes:
+      - nodered_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:1880/automation/hooks/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      - api
+
 volumes:
   pgdata:
   redisdata:
@@ -288,3 +315,4 @@ volumes:
   telegram_data:
   telegram_media:
   libretranslate_models:
+  nodered_data:

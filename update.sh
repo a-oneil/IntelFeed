@@ -127,7 +127,7 @@ else
     changed=$(git diff --name-only "$base" "$HEAD_SHA")
     match() { printf '%s\n' "$changed" | grep -qE "$1"; }
 
-    if match '^(backend/|frontend/|db/|docker-compose.*\.yml$)'; then
+    if match '^(backend/|frontend/|db/|node-red/|docker-compose.*\.yml$)'; then
         needs_build=true
     fi
     if match '^Caddyfile$'; then

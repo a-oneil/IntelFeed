@@ -125,6 +125,24 @@ export default defineConfig({
         target: process.env.VITE_API_URL || "http://localhost:8000",
         changeOrigin: true,
       },
+      // The Node-RED editor (dev: the compose service's published port).
+      // Mirrors the prod nginx location: the if_nr cookie becomes the
+      // X-IntelFeed-Automation header, and any client-supplied copy is
+      // dropped. ws covers the editor's comms socket.
+      "/automation": {
+        target: process.env.VITE_NODERED_URL || "http://localhost:1880",
+        changeOrigin: true,
+        ws: true,
+        configure: (proxy) => {
+          const inject = (proxyReq: { setHeader(name: string, value: string): void }, req: { headers: Record<string, string | string[] | undefined> }) => {
+            const cookies = String(req.headers.cookie || "");
+            const match = cookies.match(/(?:^|;\s*)if_nr=([^;]+)/);
+            proxyReq.setHeader("x-intelfeed-automation", match ? match[1] : "");
+          };
+          proxy.on("proxyReq", inject);
+          proxy.on("proxyReqWs", inject);
+        },
+      },
     },
   },
   test: {
