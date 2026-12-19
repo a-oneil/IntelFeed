@@ -45,7 +45,6 @@ _DELETABLE_ENTITIES = {
     "note": ("app.models.note:Note", "note", False),
     "detection_rule": ("app.models.detection_rule:DetectionRule", "detection rule", False),
     "campaign": ("app.models.campaign:Campaign", "campaign", False),
-    "automation_rule": ("app.models.automation_rule:AutomationRule", "automation rule", False),
     "intelligence_requirement": (
         "app.models.intelligence_requirement:IntelligenceRequirement",
         "intelligence requirement",

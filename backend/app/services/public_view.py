@@ -375,7 +375,6 @@ HIDDEN_WIDGET_TYPES: frozenset[str] = frozenset(
         "telegram_mentions",
         "playbook_drift",
         "worker_queue",
-        "automation_logs",
         "ransomware_pulse",
         "targeting_grid",
         "relationship_inbox",

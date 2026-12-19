@@ -2981,12 +2981,19 @@ async def _drop_ioc(db: AsyncSession, entry, kind: str, value: str, observable_i
     return snap or None
 
 
+async def _emit_capture_event(db, entry_id, count: int) -> None:
+    """The adjudicator captured observables into this article."""
+    from app.services.outbox import emit_event
+
+    await emit_event(db, "observable.captured", entry_id=entry_id, audience="feed", payload={"observables": count})
+
+
 async def _capture_candidate(db: AsyncSession, entry, cand: dict) -> dict | None:
     """Turn a candidate into a ledger row sighted in this article (the
     adjudicator's capture door) and take it off the candidate list. Returns
     what a restore needs, or None when the value is invalid or on the
-    never-capture list. The caller queues the capture automations, once per
-    article (``_queue_capture_automations``)."""
+    never-capture list. The caller emits observable.captured, once per
+    article (``_emit_capture_event``)."""
     from app.intelligence.observables import (
         SCRIPT_KIND,
         get_or_create_observable,
@@ -3039,14 +3046,6 @@ async def _capture_candidate(db: AsyncSession, entry, cand: dict) -> dict | None
         logger.debug("search indexing failed for observable %s", obs.id, exc_info=True)
     created = obs.created_via == VIA_ADJUDICATOR and obs.created_from_entry_id == entry.id
     return {"observable_id": str(obs.id), "created": created, "sighted": sighted}
-
-
-def _queue_capture_automations(entry_id: uuid.UUID) -> None:
-    """Run the on_observable_captured rules for an article the stage captured
-    into. The countdown lets the capturing transaction commit first."""
-    from app.workers.automation_tasks import dispatch_observable_capture_automations
-
-    dispatch_observable_capture_automations(entry_id, countdown=30)
 
 
 def _json_safe(resp) -> dict | str:
@@ -3874,7 +3873,7 @@ async def apply_verdicts(
         for rows in earlier.values():
             closed_n += await _close_rows(db, rows)
     if captured_n:
-        _queue_capture_automations(entry.id)
+        await _emit_capture_event(db, entry.id, captured_n)
     detail_look = (
         {"second_look": True, "confirmed": confirmed_n, "closed": closed_n, "unfiled": dropped_n} if second_look else {}
     )
@@ -4063,7 +4062,7 @@ async def apply_adjudication_row(db: AsyncSession, row, reviewer: str = "analyst
             return {"applied": False, "reason": "value refused"}
         before.update(snap)
         row.entity_id = uuid.UUID(snap["observable_id"])
-        _queue_capture_automations(entry.id)
+        await _emit_capture_event(db, entry.id, 1)
     elif row.action == ACTION_ASSESSMENT:
         return {"applied": False, "reason": "assessment flags are informational"}
     else:

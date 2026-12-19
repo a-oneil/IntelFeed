@@ -10,8 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import AppError
 from app.core.security import get_current_user, get_viewer
 from app.database import get_db
-from app.models.automation_log import AutomationLog
-from app.models.automation_rule import AutomationRule
+from app.models.automation_activity import AutomationActivity
 from app.models.correlation_event import CorrelationEventRecord
 from app.models.cve import CVE, EntryCVE
 from app.models.detection_rule import DetectionRule
@@ -553,56 +552,44 @@ async def new_detections(
 
 @router.get("/automation-logs")
 async def automation_logs_widget(
-    limit: int = Query(15, ge=1, le=100, description="Maximum number of log rows to return."),
-    status: str | None = Query(None, description="Filter logs by execution status (success, error, skipped)."),
+    limit: int = Query(15, ge=1, le=100, description="Maximum number of activity rows to return."),
+    status: str | None = Query(None, description="Filter by status (success, error)."),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Recent automation execution logs with summary stats for dashboard widget."""
+    """Recent automation flow activity with summary stats for the dashboard widget."""
     try:
-        # Only logs for rules created by this user
-        user_rule_ids = select(AutomationRule.id).where(AutomationRule.created_by == user.id)
-
-        # Summary counts (last 24h)
         last_24h = datetime.now(UTC) - timedelta(hours=24)
         summary_q = (
-            select(AutomationLog.status, func.count().label("count"))
-            .where(AutomationLog.rule_id.in_(user_rule_ids), AutomationLog.executed_at >= last_24h)
-            .group_by(AutomationLog.status)
+            select(AutomationActivity.status, func.count().label("count"))
+            .where(AutomationActivity.created_at >= last_24h)
+            .group_by(AutomationActivity.status)
         )
-        summary_result = await db.execute(summary_q)
-        summary = {row.status: row.count for row in summary_result.all()}
+        summary = {row.status: row.count for row in (await db.execute(summary_q)).all()}
 
-        # Recent logs
-        logs_q = (
-            select(AutomationLog, AutomationRule.name.label("rule_name"))
-            .join(AutomationRule, AutomationRule.id == AutomationLog.rule_id)
-            .where(AutomationLog.rule_id.in_(user_rule_ids))
-        )
+        rows_q = select(AutomationActivity)
         if status:
-            logs_q = logs_q.where(AutomationLog.status == status)
-        logs_q = logs_q.order_by(AutomationLog.executed_at.desc()).limit(limit)
-
-        result = await db.execute(logs_q)
+            rows_q = rows_q.where(AutomationActivity.status == status)
+        rows_q = rows_q.order_by(AutomationActivity.created_at.desc()).limit(limit)
+        rows = (await db.execute(rows_q)).scalars().all()
         logs = [
             {
-                "id": str(log.id),
-                "rule_id": str(log.rule_id),
-                "rule_name": rule_name,
-                "trigger_type": log.trigger_type,
-                "status": log.status,
-                "actions_executed": log.actions_executed or [],
-                "error_message": log.error_message,
-                "executed_at": log.executed_at.isoformat() if log.executed_at else None,
+                "id": str(row.id),
+                "rule_id": row.flow_id,
+                "rule_name": row.name,
+                "trigger_type": row.kind,
+                "status": row.status,
+                "actions_executed": [],
+                "error_message": row.error,
+                "executed_at": row.created_at.isoformat() if row.created_at else None,
             }
-            for log, rule_name in result.all()
+            for row in rows
         ]
-
         return {
             "summary": {
                 "success": summary.get("success", 0),
                 "error": summary.get("error", 0),
-                "skipped": summary.get("skipped", 0),
+                "skipped": 0,
                 "total_24h": sum(summary.values()),
             },
             "logs": logs,

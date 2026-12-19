@@ -317,3 +317,10 @@ async def merge_assignments(db: AsyncSession, source_ids: list[uuid.UUID], targe
             )
         )
     return affected
+
+
+def clean_tag_name(raw: object) -> str:
+    """A tag name as the Tag model accepts it: trimmed, capped at the column's
+    100 chars, with the two characters a search filter can't take (`"` and `\\`)
+    dropped — see TAG_NAME_PATTERN in app.schemas.tag."""
+    return str(raw or "").replace('"', "").replace("\\", "").strip()[:100]

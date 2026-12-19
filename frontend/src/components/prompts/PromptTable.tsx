@@ -7,7 +7,6 @@ import type {
   AITask,
   AITaskAssignment,
   AITaskUsage,
-  AutomationRule,
   BulkAssignmentItem,
   PromptGroupRoute,
 } from "@/api/types";
@@ -42,7 +41,6 @@ interface Row {
   shownIn: string;
   version: string;
   tools: string;
-  usedBy: number;
   maxTokens: number | null;
 }
 
@@ -92,7 +90,6 @@ export default function PromptTable({
   assignments,
   usage,
   routes,
-  rulesUsing,
   actionOrder,
   onOpen,
   onNew,
@@ -103,7 +100,6 @@ export default function PromptTable({
   usage: Record<string, AITaskUsage> | undefined;
   routes: Record<string, PromptGroupRoute> | undefined;
   /** How many automation rules run a prompt, by task name. */
-  rulesUsing: (taskName: string) => AutomationRule[];
   actionOrder: Map<string, number>;
   onOpen: (task: AITask) => void;
   onNew: () => void;
@@ -161,11 +157,10 @@ export default function PromptTable({
         shownIn: shown.join(", "),
         version: u?.prompt_version ? `${u.prompt_custom ? "Custom" : "Default"} v${u.prompt_version}` : "Default",
         tools: toolNames.join(", "),
-        usedBy: rulesUsing(t.name).length,
         maxTokens: (a?.config?.max_tokens as number | undefined) ?? null,
       };
     });
-  }, [live, assignments, usage, routes, providers, schedules, actionOrder, rulesUsing]);
+  }, [live, assignments, usage, routes, providers, schedules, actionOrder]);
 
   const columns = useMemo<DataTableColumn<Row>[]>(
     () => [
@@ -377,16 +372,6 @@ export default function PromptTable({
         textValue: (r) => r.tools,
         sortValue: (r) => r.tools,
         render: (r) => <span className={styles.muted}>{r.tools || "—"}</span>,
-      },
-      {
-        key: "usedBy",
-        hideable: true,
-        label: "Used by",
-        defaultHidden: true,
-        width: 84,
-        numValue: (r) => r.usedBy,
-        hint: { title: "Used by", body: "How many automation rules run this prompt." },
-        render: (r) => <NumCell value={r.usedBy} />,
       },
       {
         key: "maxTokens",

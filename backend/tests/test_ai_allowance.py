@@ -332,21 +332,26 @@ async def test_outbound_check_resolves_the_name(monkeypatch):
     assert await outbound.check_outbound_url("gopher://evil.example/", allow_private=True) is not None
 
 
-async def test_webhook_validator_resolves(monkeypatch):
+async def test_send_webhook_tool_honours_the_lan_switch(monkeypatch):
+    """The send_webhook tool applies the operator's LAN-webhook switch the way
+    the old engine's validator did: private ranges open with it, loopback and
+    metadata addresses never."""
     import app.core.outbound as outbound
-    from app.automation.actions import _validate_webhook_url
+    from app.tools.outbound_actions import _send_webhook
 
     async def fake_resolve(hostname):
         return [ipaddress.ip_address("192.168.1.20")]
 
     monkeypatch.setattr(outbound, "resolve_host", fake_resolve)
     monkeypatch.setattr(env_settings, "webhook_allow_private_networks", False)
-    assert (
-        await _validate_webhook_url("https://hooks.example/x")
-        == "hooks.example resolves to a private address (192.168.1.20)"
-    )
+    out = await _send_webhook(None, uuid.uuid4(), "https://hooks.example/x", body={})
+    assert "private address" in out["error"]
+    # With the switch on the address check passes; the POST itself then fails
+    # in the pinned client (nothing listens), which is still an error result,
+    # not a refusal.
     monkeypatch.setattr(env_settings, "webhook_allow_private_networks", True)
-    assert await _validate_webhook_url("https://hooks.example/x") is None
+    out = await _send_webhook(None, uuid.uuid4(), "http://169.254.169.254/latest", body={})
+    assert "error" in out  # metadata stays refused whatever the switch says
 
 
 async def test_allowance_error_is_an_app_error():

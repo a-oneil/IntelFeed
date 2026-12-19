@@ -155,12 +155,6 @@ PIPELINE_STAGES: dict[str, StageDef] = {
             "the dispatcher runs them as each source allows"
         ),
     ),
-    "automate": StageDef(
-        name="automate",
-        kind="side",
-        task_path="app.workers.automation_tasks.run_entry_automations",
-        description="Automation rule evaluation (on_new_entry, keyword and CVE triggers)",
-    ),
 }
 
 

@@ -483,13 +483,6 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
             "hour": "4",
         },
     },
-    # --- Automation ---
-    "run-scheduled-automations": {
-        "task": "app.workers.automation_tasks.run_scheduled_automations",
-        "description": "Evaluate on_schedule automation rules",
-        "category": "automation",
-        "default_schedule": {"type": "interval", "seconds": 60},
-    },
     # --- Saved Searches ---
     "refresh-saved-search-counts": {
         "task": "app.workers.saved_search_tasks.refresh_saved_search_counts",

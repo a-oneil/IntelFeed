@@ -173,7 +173,6 @@ async def test_extended_adapter_fetch_applies_the_same_filter():
         patch.object(feed_tasks, "_create_entry_media", new=AsyncMock()),
         patch.object(feed_tasks, "_apply_post_ingest_links", new=AsyncMock()),
         patch.object(feed_tasks, "dispatch_entry_pipeline"),
-        patch("app.workers.automation_tasks.run_entry_automations"),
     ):
         await feed_tasks._fetch_extended_feed(db, feed)
 

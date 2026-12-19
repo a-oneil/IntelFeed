@@ -19,7 +19,6 @@ from app.intelligence.relationship_matrix import (
     orient_relationship,
 )
 from app.intelligence.reporting import REPORT_TEMPLATES
-from app.models.automation_rule import AutomationRule
 from app.models.campaign import Campaign
 from app.models.detection_rule import DetectionRule
 from app.models.entity_note import EntityNote
@@ -31,7 +30,6 @@ from app.models.malware_family import MalwareFamily
 from app.models.note import Note
 from app.models.tag import Tag
 from app.models.threat_actor import ThreatActor
-from app.schemas.automation import VALID_ACTION_TYPES, VALID_TRIGGER_TYPES
 from app.schemas.intelligence import RULE_TYPE_PATTERN
 from app.schemas.tlp import TLP_VALUES, normalize_tlp
 from app.services.entity_backlink import dispatch_backlink_for_added_aliases
@@ -821,10 +819,9 @@ async def _create_entity_note(
 )
 async def _add_tag(db: AsyncSession, user_id: uuid.UUID, entry_id: str, tag_name: str) -> dict:
     """The assignment is the caller's own unless the tag is global."""
-    from app.automation.actions import _clean_tag_name
-    from app.services.entry_tags import ensure_assignment, sync_entry_tags_to_search
+    from app.services.entry_tags import clean_tag_name, ensure_assignment, sync_entry_tags_to_search
 
-    tag_name = _clean_tag_name(tag_name)  # same normalization as a rule's add_tags
+    tag_name = clean_tag_name(tag_name)
     if not tag_name:
         return {"error": "tag_name is required"}
     tag_q = await db.execute(select(Tag).where(Tag.name == tag_name))
@@ -1135,79 +1132,6 @@ async def _link_entities(
 
     await _invalidate_rel_caches(rel)
     return {"id": str(rel.id), "created": True}
-
-
-@_tool(
-    name="create_automation_rule",
-    description=(
-        "Set up an automation rule with trigger, conditions, and actions. Trigger types: "
-        + ", ".join(sorted(VALID_TRIGGER_TYPES))
-        + ". Each action is {type, config}; valid action types: "
-        + ", ".join(sorted(VALID_ACTION_TYPES))
-        + ". The rule is created enabled."
-    ),
-    input_schema={
-        "properties": {
-            "name": {"type": "string", "description": "Rule name"},
-            "description": {"type": "string"},
-            "trigger_type": {
-                "type": "string",
-                "enum": sorted(VALID_TRIGGER_TYPES),
-                "description": "What triggers the rule",
-            },
-            "trigger_config": {
-                "type": "object",
-                "description": "Trigger configuration (e.g. feed_ids, pattern, min_severity, execution_mode)",
-            },
-            "conditions": {
-                "type": "object",
-                "description": "Conditions to check before executing",
-            },
-            "actions": {
-                "type": "array",
-                "items": {"type": "object"},
-                "description": "Actions to execute, each {type: <action type>, config: {...}}",
-            },
-        },
-        "required": ["name", "trigger_type", "actions"],
-    },
-)
-async def _create_automation_rule(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    name: str,
-    trigger_type: str,
-    actions: list,
-    description: str | None = None,
-    trigger_config: dict | None = None,
-    conditions: dict | None = None,
-) -> dict:
-    if trigger_type not in VALID_TRIGGER_TYPES:
-        return {"error": f"invalid trigger_type '{trigger_type}'; valid: {sorted(VALID_TRIGGER_TYPES)}"}
-    invalid_actions = [
-        (a.get("type") if isinstance(a, dict) else str(a))
-        for a in actions
-        if not isinstance(a, dict) or a.get("type") not in VALID_ACTION_TYPES
-    ]
-    if invalid_actions:
-        return {
-            "error": "invalid action types",
-            "invalid_actions": invalid_actions,
-            "valid_action_types": sorted(VALID_ACTION_TYPES),
-        }
-    rule = AutomationRule(
-        created_by=user_id,
-        name=name,
-        description=description,
-        trigger_type=trigger_type,
-        trigger_config=trigger_config or {},
-        conditions=conditions or {},
-        actions=actions,
-        is_enabled=True,
-    )
-    db.add(rule)
-    await db.flush()
-    return {"id": str(rule.id), "created": True, "name": name}
 
 
 @_tool(
@@ -2077,122 +2001,6 @@ async def _update_requirement(db: AsyncSession, user_id: uuid.UUID, requirement_
         "updated": True,
         "requirement_id": requirement_id,
         "fields_updated": updated,
-    }
-
-
-@_tool(
-    name="test_automation_rule",
-    description="Dry-run an automation rule against an entry to see what would happen without executing actions.",
-    input_schema={
-        "properties": {
-            "rule_id": {"type": "string", "description": "Automation rule UUID"},
-            "entry_id": {"type": "string", "description": "Entry UUID to test against"},
-        },
-        "required": ["rule_id", "entry_id"],
-    },
-)
-async def _test_automation_rule(db: AsyncSession, user_id: uuid.UUID, rule_id: str, entry_id: str) -> dict:
-    from app.automation.engine import execute_automation
-    from app.models.entry import Entry
-
-    rid = uuid.UUID(rule_id)
-    rule_q = await db.execute(select(AutomationRule).where(AutomationRule.id == rid))
-    rule = rule_q.scalar_one_or_none()
-    if not rule:
-        return {"error": "Rule not found"}
-
-    eid = uuid.UUID(entry_id)
-    entry_q = await db.execute(select(Entry).where(Entry.id == eid))
-    entry = entry_q.scalar_one_or_none()
-    if not entry:
-        return {"error": "Entry not found"}
-
-    log = await execute_automation(db, entry, rule, dry_run=True)
-    return {
-        "dry_run": True,
-        "rule_name": rule.name,
-        "status": log.status,
-        "actions_executed": log.actions_executed,
-        "error_message": log.error_message,
-    }
-
-
-@_tool(
-    name="run_automation_rule",
-    description=(
-        "Execute an automation rule immediately, once per matching recent entry. Trigger-level "
-        "filters (keyword pattern, CVE severity) and rule conditions are applied first. Only "
-        "entries whose actions ran count as matched. WARNING: this executes the actions once "
-        "PER ENTRY. Never use it to test batch or briefing rules: it creates one briefing per "
-        "entry. Use test_automation_rule (dry run) or the rule's schedule instead."
-    ),
-    input_schema={
-        "properties": {
-            "rule_id": {"type": "string", "description": "Automation rule UUID"},
-            "hours": {
-                "type": "integer",
-                "default": 24,
-                "description": "How many hours back to look for entries",
-            },
-        },
-        "required": ["rule_id"],
-    },
-)
-async def _run_automation_rule(db: AsyncSession, user_id: uuid.UUID, rule_id: str, hours: int = 24) -> dict:
-    from datetime import timedelta
-
-    from app.automation.engine import (
-        _check_cve_trigger,
-        _check_keyword_trigger,
-        _enrich_entry_feed_type,
-        execute_automation,
-    )
-    from app.models.entry import Entry
-
-    rid = uuid.UUID(rule_id)
-    rule_q = await db.execute(select(AutomationRule).where(AutomationRule.id == rid))
-    rule = rule_q.scalar_one_or_none()
-    if not rule:
-        return {"error": "Rule not found"}
-
-    since = datetime.now(UTC) - timedelta(hours=hours)
-    entries_q = await db.execute(
-        select(Entry).where(Entry.fetched_at >= since).order_by(Entry.fetched_at.desc()).limit(100)
-    )
-    entries = entries_q.scalars().all()
-
-    # Apply trigger-level filters first (mirrors the run-now API endpoint), then
-    # execute. The engine evaluates rule conditions itself and bumps run_count /
-    # last_triggered_at per successful execution — no extra bump here.
-    succeeded = 0
-    skipped = 0
-    errors = 0
-    for entry in entries:
-        try:
-            await _enrich_entry_feed_type(db, entry)
-            should_fire = True
-            if rule.trigger_type == "on_keyword_match":
-                should_fire = _check_keyword_trigger(entry, rule.trigger_config or {})
-            elif rule.trigger_type == "on_cve_detected":
-                should_fire = await _check_cve_trigger(db, entry, rule.trigger_config or {})
-            if not should_fire:
-                continue
-            log = await execute_automation(db, entry, rule)
-            if log.status == "success":
-                succeeded += 1
-            elif log.status == "skipped":
-                skipped += 1
-            else:
-                errors += 1
-        except Exception:
-            errors += 1
-
-    return {
-        "rule_name": rule.name,
-        "entries_scanned": len(entries),
-        "entries_matched": succeeded,
-        "entries_skipped_by_conditions": skipped,
-        "entries_errored": errors,
     }
 
 

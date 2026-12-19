@@ -15,7 +15,7 @@ import { EditorState } from "@codemirror/state";
 import { StreamLanguage, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { tags } from "@lezer/highlight";
-import type { AITask, AIProvider, AITaskAssignment, AIPromptTemplate, AutomationRule } from "@/api/types";
+import type { AITask, AIProvider, AITaskAssignment, AIPromptTemplate } from "@/api/types";
 import {
   useAITasks,
   useAIProviders,
@@ -37,7 +37,6 @@ import {
 } from "@/hooks/useAI";
 import { useCopilotConfig } from "@/hooks/useCopilotConfig";
 import { useSystemSettings, useUpdateSystemSettings } from "@/hooks/useSystemSettings";
-import { useAutomationRules } from "@/hooks/useAutomation";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { sortedModels } from "@/utils/aiModels";
 import { AI_VARIABLE_GROUPS } from "@/utils/aiVariables";
@@ -234,23 +233,6 @@ function orderedActionTasks(tasks: AITask[]): AITask[] {
     });
 }
 
-function actionUsesTask(action: Record<string, unknown>, taskName: string): boolean {
-  if (action.type === "run_ai_task") {
-    const cfg = (action.config ?? {}) as Record<string, unknown>;
-    if (cfg.task_id === taskName) return true;
-  }
-  for (const key of ["then_actions", "else_actions"]) {
-    const sub = action[key];
-    if (Array.isArray(sub) && sub.some((a) => actionUsesTask(a as Record<string, unknown>, taskName))) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function rulesUsingTask(rules: AutomationRule[] | undefined, taskName: string): AutomationRule[] {
-  return (rules ?? []).filter((r) => r.actions.some((a) => actionUsesTask(a, taskName)));
-}
 
 type DiffLine = { type: "ctx" | "add" | "del" | "gap"; text: string };
 
@@ -359,10 +341,8 @@ export default function PromptWorkspace() {
   // Site assignments only ever point at the instance's providers; the caller's personal keys in the same response are not candidates here.
   const providers = useMemo(() => allProviders?.filter((p) => !p.user_id), [allProviders]);
   const { data: assignments } = useAllTaskAssignments();
-  const { data: rulesPage } = useAutomationRules();
   const { data: usage } = useTaskUsage();
   const { data: routes } = useGroupRoutes();
-  const rulesUsing = useCallback((taskName: string) => rulesUsingTask(rulesPage?.items, taskName), [rulesPage]);
 
   // null = the list; a task id = that prompt's page, in place of the list.
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -437,7 +417,6 @@ export default function PromptWorkspace() {
           providers={providers}
           assignment={assignments?.[selected.id]}
           assignments={assignments}
-          rules={rulesPage?.items}
           onDuplicate={(seed) => setCreateSeed(seed)}
           onDeleted={backToList}
         />
@@ -454,7 +433,6 @@ export default function PromptWorkspace() {
         assignments={assignments}
         usage={usage}
         routes={routes}
-        rulesUsing={rulesUsing}
         actionOrder={actionOrder}
         onOpen={(t) => setSelectedId(t.id)}
         onNew={() => setCreateSeed({ ...EMPTY_SEED })}
@@ -469,7 +447,7 @@ type Trigger = "click" | "rule" | "test";
 
 const TRIGGERS: { id: Trigger; title: string; desc: string }[] = [
   { id: "click", title: "When someone clicks", desc: "A button in the reader's AI panel." },
-  { id: "rule", title: "From an automation rule", desc: "A rule's Run AI task action calls it." },
+  { id: "rule", title: "From an automation flow", desc: "A flow's intelfeed ai node runs it by name." },
   { id: "test", title: "Only when tested", desc: "A draft: it runs from Try it alone." },
 ];
 
@@ -726,7 +704,6 @@ function TaskDetail({
   providers,
   assignment,
   assignments,
-  rules,
   onDuplicate,
   onDeleted,
 }: {
@@ -735,7 +712,6 @@ function TaskDetail({
   providers: AIProvider[] | undefined;
   assignment: AITaskAssignment | undefined;
   assignments: Record<string, AITaskAssignment> | undefined;
-  rules: AutomationRule[] | undefined;
   onDuplicate: (seed: CreateSeed) => void;
   onDeleted: () => void;
 }) {
@@ -950,8 +926,6 @@ function TaskDetail({
     });
   };
 
-  // "Used by" line
-  const usedByRules = useMemo(() => rulesUsingTask(rules, task.name), [rules, task.name]);
   const actionTasks = useMemo(() => orderedActionTasks(allTasks), [allTasks]);
   const visibleActionTasks = useMemo(
     () => actionTasks.filter((t) => t.show_in_entry_actions ?? true),
@@ -1025,18 +999,12 @@ function TaskDetail({
         {task.description && <div className={styles.workDesc}>{task.description}</div>}
         <div className={styles.usedBy}>
           <b>Used by:</b>{" "}
-          {usedByRules.length > 0 ? (
-            usedByRules.map((r, i) => (
-              <span key={r.id}>
-                {i > 0 && ", "}
-                <Link to="/automation" className={styles.usedByLink}>
-                  {r.name}
-                </Link>
-              </span>
-            ))
-          ) : (
-            <span>no automation rules</span>
-          )}
+          <span>
+            flows run prompts by name from the{" "}
+            <Link to="/automation" className={styles.usedByLink}>
+              Automation page
+            </Link>
+          </span>
           {isActionEligible(task) && (
             <span>
               {" · "}

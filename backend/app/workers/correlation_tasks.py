@@ -52,11 +52,6 @@ async def _detect_correlation_events(entry_id: str):
 
         for event in events:
             CORRELATION_EVENTS_TOTAL.labels(event_type=event.event_type).inc()
-            # The old rule engine keeps firing until the cut-over commit
-            # removes it along with this dispatch.
-            from app.workers.automation_tasks import run_correlation_automations
-
-            run_correlation_automations.delay(event.to_dict())
             logger.info(f"Correlation event: {event.event_type} for entry {entry_id}")
 
         if not events:

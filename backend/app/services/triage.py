@@ -16,7 +16,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.intelligence.cve import risk_tier_rank_expr
-from app.models.automation_log import AutomationLog
+from app.models.automation_activity import AutomationActivity
 from app.models.correlation_event import CorrelationEventRecord
 from app.models.cve import CVE, EntryCVE
 from app.models.entry import Entry
@@ -142,14 +142,14 @@ async def get_triage_entries(
         .subquery()
     )
 
-    # 3. Automation trigger count per entry
+    # 3. Automation activity per entry: what the flows did with it
     auto_sub = (
         select(
-            AutomationLog.entry_id,
+            AutomationActivity.entry_id,
             func.count().label("auto_count"),
         )
-        .where(AutomationLog.entry_id.isnot(None))
-        .group_by(AutomationLog.entry_id)
+        .where(AutomationActivity.entry_id.isnot(None), AutomationActivity.created_at >= cutoff)
+        .group_by(AutomationActivity.entry_id)
         .subquery()
     )
 
@@ -263,7 +263,7 @@ async def get_triage_entries(
         if corr_c > 0:
             reasons.append(f"{corr_c} correlation event{'s' if corr_c > 1 else ''}")
         if auto_c > 0:
-            reasons.append(f"{auto_c} automation trigger{'s' if auto_c > 1 else ''}")
+            reasons.append(f"{auto_c} automation action{'s' if auto_c > 1 else ''}")
         if reliability in ("A", "B"):
             reasons.append(f"Feed reliability: {reliability}")
 

@@ -14,10 +14,6 @@ from app.models.api_token import ApiToken
 from app.models.automation_activity import AutomationActivity
 from app.models.automation_file import AutomationFile
 from app.models.automation_flow import AutomationFlow
-from app.models.automation_log import AutomationLog
-
-# Phase 5: Automation
-from app.models.automation_rule import AutomationRule
 
 # Phase 9-12: Detection Engineering, Threat Intelligence, Enrichment
 from app.models.campaign import Campaign, CampaignEntity, CampaignEntry, CampaignSavedSearch
@@ -85,6 +81,7 @@ from app.models.note import Note
 from app.models.observable import EntryObservable, Observable
 from app.models.outbox_event import OutboxEvent
 from app.models.pending_autolink import PendingAutolinkMatch
+from app.models.pending_flow_import import PendingFlowImport
 from app.models.pipeline_plan import PipelinePlan
 from app.models.playback_progress import PlaybackProgress
 from app.models.podcast import Podcast
@@ -131,7 +128,6 @@ from app.models.user_entity_watch import UserEntityWatch
 from app.models.user_feed_subscription import UserFeedSubscription
 from app.models.user_signal_weight import UserSignalWeight
 from app.models.vendor import EntryVendor, Vendor
-from app.models.webhook_preset import WebhookPreset
 
 __all__ = [
     "User",
@@ -200,15 +196,13 @@ __all__ = [
     "DetectionRule",
     "CorrelationEventRecord",
     # Phase 5
-    "AutomationRule",
-    "AutomationLog",
     "AIRun",
     "ApiToken",
     "AutomationActivity",
     "AutomationFile",
     "AutomationFlow",
+    "PendingFlowImport",
     "OutboxEvent",
-    "WebhookPreset",
     # Phase 6
     "Theme",
     "Dashboard",

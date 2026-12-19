@@ -528,57 +528,6 @@
   "mutating": true
  },
  {
-  "name": "create_automation_rule",
-  "description": "Set up an automation rule with trigger, conditions, and actions. Trigger types: on_correlation_event, on_cve_detected, on_entry_scored, on_keyword_match, on_manual, on_new_entry, on_observable_captured, on_schedule. Each action is {type, config}; valid action types: add_tags, add_to_campaign, bookmark_entry, branch, chain_rule, create_intel_report, create_note, extract_cves, extract_malware, extract_threat_actors, extract_ttps, generate_detection_rules, hide_entry, mark_priority, mark_read, remove_tags, run_ai_task, run_webhook, send_email, send_notification, star_entry, track_on_threat_board, use_daily_summary. The rule is created enabled.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "name": {
-     "type": "string",
-     "description": "Rule name"
-    },
-    "description": {
-     "type": "string"
-    },
-    "trigger_type": {
-     "type": "string",
-     "enum": [
-      "on_correlation_event",
-      "on_cve_detected",
-      "on_entry_scored",
-      "on_keyword_match",
-      "on_manual",
-      "on_new_entry",
-      "on_observable_captured",
-      "on_schedule"
-     ],
-     "description": "What triggers the rule"
-    },
-    "trigger_config": {
-     "type": "object",
-     "description": "Trigger configuration (e.g. feed_ids, pattern, min_severity, execution_mode)"
-    },
-    "conditions": {
-     "type": "object",
-     "description": "Conditions to check before executing"
-    },
-    "actions": {
-     "type": "array",
-     "items": {
-      "type": "object"
-     },
-     "description": "Actions to execute, each {type: <action type>, config: {...}}"
-    }
-   },
-   "required": [
-    "name",
-    "trigger_type",
-    "actions"
-   ]
-  },
-  "mutating": true
- },
- {
   "name": "create_campaign",
   "description": "Create a new campaign to track a threat operation and link entities/entries to it. TLP markings use TLP 2.0 (TLP:CLEAR/GREEN/AMBER/AMBER+STRICT/RED); the legacy TLP:WHITE is accepted and normalized to TLP:CLEAR.",
   "input_schema": {
@@ -1180,47 +1129,6 @@
   "mutating": true
  },
  {
-  "name": "create_webhook_preset",
-  "description": "Create a webhook preset: a reusable URL, payload and header set. Automation rule actions can reference it by preset id instead of repeating the URL.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "name": {
-     "type": "string",
-     "description": "Preset name"
-    },
-    "url": {
-     "type": "string",
-     "description": "Webhook URL",
-     "default": ""
-    },
-    "payload": {
-     "type": "string",
-     "description": "Payload template as a JSON string (single-brace {var} placeholders)",
-     "default": "{}"
-    },
-    "headers": {
-     "type": "object",
-     "description": "HTTP headers to send",
-     "default": {}
-    },
-    "preset_type": {
-     "type": "string",
-     "default": "webhook"
-    },
-    "config": {
-     "type": "object",
-     "description": "Extra preset configuration",
-     "default": {}
-    }
-   },
-   "required": [
-    "name"
-   ]
-  },
-  "mutating": true
- },
- {
   "name": "decide_proposals",
   "description": "Apply a reviewed batch of Review-queue decisions in one call (POST /admin/hygiene/decisions). Each decision is {id: '<source>:<log_id>', decision: 'apply' | 'dismiss' | 'reclassify:<entity_type>'}. apply runs the row's own action. dismiss removes the row and the dismissal is kept: a dismissed reclassify covers the entity, and an adjudicator verdict is not filed again for its article. reclassify converts the entity and closes every proposal about it. The server handles duplicates: a row an earlier decision already closed returns 'settled', and an apply whose result already exists returns 'resolved'. Returns one result per decision plus counts. Admin only.",
   "input_schema": {
@@ -1250,27 +1158,6 @@
    },
    "required": [
     "decisions"
-   ]
-  },
-  "mutating": true
- },
- {
-  "name": "delete_automation_rule",
-  "description": "Delete an automation rule permanently. REQUIRES user confirmation. The first call returns a confirmation prompt with a token. Show it to the user. Only call again with the confirmation_token after the user explicitly approves. To stop a rule from running without deleting it, use toggle_automation_rule instead.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "rule_id": {
-     "type": "string",
-     "description": "UUID of the automation rule to delete"
-    },
-    "confirmation_token": {
-     "type": "string",
-     "description": "Confirmation token from a previous call. Only provide after user confirms."
-    }
-   },
-   "required": [
-    "rule_id"
    ]
   },
   "mutating": true
@@ -1331,7 +1218,6 @@
       "note",
       "detection_rule",
       "campaign",
-      "automation_rule",
       "intelligence_requirement",
       "intel_report",
       "ttp",
@@ -1511,23 +1397,6 @@
    },
    "required": [
     "search_id"
-   ]
-  },
-  "mutating": true
- },
- {
-  "name": "delete_webhook_preset",
-  "description": "Delete a webhook preset. Automation actions that reference it by id will no longer find it. Check which rules use it first.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "preset_id": {
-     "type": "string",
-     "description": "UUID of the webhook preset to delete"
-    }
-   },
-   "required": [
-    "preset_id"
    ]
   },
   "mutating": true
@@ -2061,51 +1930,6 @@
      "default": "IntelFeed ATT&CK Coverage"
     }
    }
-  },
-  "mutating": false
- },
- {
-  "name": "get_automation_logs",
-  "description": "Get recent automation execution logs.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "rule_id": {
-     "type": "string",
-     "description": "Optional: filter by specific rule"
-    },
-    "limit": {
-     "type": "integer",
-     "default": 30
-    }
-   }
-  },
-  "mutating": false
- },
- {
-  "name": "get_automation_rules",
-  "description": "List automation rules with optional label filter.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "label": {
-     "type": "string",
-     "description": "Filter by label"
-    },
-    "limit": {
-     "type": "integer",
-     "default": 30
-    }
-   }
-  },
-  "mutating": false
- },
- {
-  "name": "get_automation_templates",
-  "description": "List pre-built automation rule templates with categories.",
-  "input_schema": {
-   "type": "object",
-   "properties": {}
   },
   "mutating": false
  },
@@ -4188,26 +4012,6 @@
   "mutating": false
  },
  {
-  "name": "list_webhook_presets",
-  "description": "List saved webhook presets (reusable URL, payload and header sets for automation actions), ordered by name. Webhook URLs and header values are redacted. View them in the web UI if needed.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "preset_type": {
-     "type": "string",
-     "description": "Filter by preset type (e.g. 'webhook')"
-    },
-    "limit": {
-     "type": "integer",
-     "default": 100,
-     "description": "Maximum presets to return"
-    }
-   },
-   "required": []
-  },
-  "mutating": false
- },
- {
   "name": "mark_all_read",
   "description": "Bulk-mark entries as read for the current user, optionally scoped to a single feed or a category. With no scope, marks EVERY entry in every feed as read, so confirm with the user before calling it without a scope. The search-index sync runs on a background worker. Returns the number of entries marked.",
   "input_schema": {
@@ -5055,28 +4859,6 @@
   "mutating": true
  },
  {
-  "name": "run_automation_rule",
-  "description": "Execute an automation rule immediately, once per matching recent entry. Trigger-level filters (keyword pattern, CVE severity) and rule conditions are applied first. Only entries whose actions ran count as matched. WARNING: this executes the actions once PER ENTRY. Never use it to test batch or briefing rules: it creates one briefing per entry. Use test_automation_rule (dry run) or the rule's schedule instead.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "rule_id": {
-     "type": "string",
-     "description": "Automation rule UUID"
-    },
-    "hours": {
-     "type": "integer",
-     "default": 24,
-     "description": "How many hours back to look for entries"
-    }
-   },
-   "required": [
-    "rule_id"
-   ]
-  },
-  "mutating": true
- },
- {
   "name": "search_documentation",
   "description": "Full-text search across all IntelFeed documentation, returning the pages that mention a term along with excerpts around each hit. Use this to find which page covers a topic, then read it with get_documentation_page.",
   "input_schema": {
@@ -5480,45 +5262,6 @@
   "mutating": false
  },
  {
-  "name": "test_automation_rule",
-  "description": "Dry-run an automation rule against an entry to see what would happen without executing actions.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "rule_id": {
-     "type": "string",
-     "description": "Automation rule UUID"
-    },
-    "entry_id": {
-     "type": "string",
-     "description": "Entry UUID to test against"
-    }
-   },
-   "required": [
-    "rule_id",
-    "entry_id"
-   ]
-  },
-  "mutating": true
- },
- {
-  "name": "toggle_automation_rule",
-  "description": "Switch an automation rule between enabled and disabled, and return the new state.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "rule_id": {
-     "type": "string",
-     "description": "UUID of the automation rule to toggle"
-    }
-   },
-   "required": [
-    "rule_id"
-   ]
-  },
-  "mutating": true
- },
- {
   "name": "track_entry_on_threat_board",
   "description": "Pin the entry's linked threat actors and malware onto the Threats board as tracked. Inserts only where no board state exists: a threat someone marked handled or muted keeps that state.",
   "input_schema": {
@@ -5624,66 +5367,6 @@
    "required": [
     "entity_type",
     "entity_id"
-   ]
-  },
-  "mutating": true
- },
- {
-  "name": "update_automation_rule",
-  "description": "Partially update an automation rule. Only the provided fields change (same as PUT /api/automation/rules/{id}). Trigger types: on_correlation_event, on_cve_detected, on_entry_scored, on_keyword_match, on_manual, on_new_entry, on_observable_captured, on_schedule. Each action is {type, config}; valid action types: add_tags, add_to_campaign, bookmark_entry, branch, chain_rule, create_intel_report, create_note, extract_cves, extract_malware, extract_threat_actors, extract_ttps, generate_detection_rules, hide_entry, mark_priority, mark_read, remove_tags, run_ai_task, run_webhook, send_email, send_notification, star_entry, track_on_threat_board, use_daily_summary (actions inside a branch are validated too). actions replaces the whole action list.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "rule_id": {
-     "type": "string",
-     "description": "UUID of the automation rule"
-    },
-    "name": {
-     "type": "string"
-    },
-    "description": {
-     "type": "string"
-    },
-    "trigger_type": {
-     "type": "string",
-     "enum": [
-      "on_correlation_event",
-      "on_cve_detected",
-      "on_entry_scored",
-      "on_keyword_match",
-      "on_manual",
-      "on_new_entry",
-      "on_observable_captured",
-      "on_schedule"
-     ]
-    },
-    "trigger_config": {
-     "type": "object",
-     "description": "Trigger configuration (e.g. feed_ids, pattern, min_severity, execution_mode)"
-    },
-    "conditions": {
-     "type": "object",
-     "description": "Conditions to check before executing"
-    },
-    "actions": {
-     "type": "array",
-     "items": {
-      "type": "object"
-     },
-     "description": "The complete new action list. Each item is {type: <action type>, config: {...}}"
-    },
-    "labels": {
-     "type": "array",
-     "items": {
-      "type": "string"
-     }
-    },
-    "is_enabled": {
-     "type": "boolean"
-    }
-   },
-   "required": [
-    "rule_id"
    ]
   },
   "mutating": true

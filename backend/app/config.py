@@ -482,7 +482,7 @@ class Settings(BaseSettings):
     # Webhooks
     webhook_allow_private_networks: bool = True
 
-    # Outbound email (the send_email automation action). Empty host = not set up.
+    # Outbound email (the send_email tool). Empty host = not set up.
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_security: str = "starttls"  # starttls | tls

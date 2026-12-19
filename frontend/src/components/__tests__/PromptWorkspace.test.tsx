@@ -165,20 +165,6 @@ vi.mock("@/hooks/useJobSchedules", () => ({
   useResetJobSchedule: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
 
-vi.mock("@/hooks/useAutomation", () => ({
-  useAutomationRules: vi.fn(() => ({
-    data: {
-      items: [
-        {
-          id: "rule-1",
-          name: "Weekday Morning Briefing",
-          actions: [{ type: "run_ai_task", config: { task_id: "threat_assessment" } }],
-        },
-      ],
-    },
-  })),
-}));
-
 vi.mock("@/hooks/useUndoableDelete", () => ({
   useUndoableDelete: vi.fn(() => vi.fn()),
 }));
@@ -233,7 +219,8 @@ describe("PromptWorkspace", () => {
     expect(screen.getByText("This prompt is on and runs on ollama / qwen3:14b. When it runs: Article actions #1.")).toBeDefined();
     expect(screen.getByText("Built-in")).toBeDefined();
     expect(screen.getByText(/Custom prompt · v2/)).toBeDefined();
-    expect(screen.getByText("Weekday Morning Briefing")).toBeDefined();
+    // Flows run prompts by name; the Used by line points at the Automation page.
+    expect(screen.getByText("Automation page")).toBeDefined();
   });
 
   it("keeps the prompt editor with versioned save", async () => {

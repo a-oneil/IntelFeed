@@ -79,24 +79,6 @@ async def _score_entry(entry_id: str) -> float | None:
             logger.warning("entry_analysis enqueue failed for %s", entry_id, exc_info=True)
         await db.commit()
         surface = bool(await get_setting("signal_engine_surface", db))
-        has_scored_rules = False
-        if score is not None:
-            from app.models.automation_rule import AutomationRule
-
-            has_scored_rules = (
-                await db.execute(
-                    select(AutomationRule.id)
-                    .where(AutomationRule.is_enabled.is_(True), AutomationRule.trigger_type == "on_entry_scored")
-                    .limit(1)
-                )
-            ).scalar_one_or_none() is not None
-    if has_scored_rules:
-        try:
-            from app.workers.automation_tasks import run_scored_entry_automations
-
-            run_scored_entry_automations.delay(entry_id)
-        except Exception:
-            logger.warning("on_entry_scored dispatch failed for %s", entry_id, exc_info=True)
     if surface and score is not None:
         try:
             from app.api.events import broadcast_event

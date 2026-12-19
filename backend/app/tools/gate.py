@@ -268,7 +268,6 @@ _LABELED_TYPES = (
     "detection_rule",
     "feed",
     "entry",
-    "automation_rule",
     "intelligence_requirement",
     "intel_report",
     "tag",

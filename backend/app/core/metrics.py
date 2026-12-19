@@ -93,14 +93,6 @@ ENTRY_SIGNALS_FIRED_TOTAL = Counter(
     ["signal_type"],
 )
 
-# --- Automation metrics ---
-
-AUTOMATION_RUNS_TOTAL = Counter(
-    "intelfeed_automation_runs_total",
-    "Total automation rule executions",
-    ["trigger_type", "status"],  # status: success, error, skipped
-)
-
 CORRELATION_EVENTS_TOTAL = Counter(
     "intelfeed_correlation_events_total",
     "Total correlation events detected",

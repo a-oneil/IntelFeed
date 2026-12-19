@@ -222,7 +222,7 @@ async def test_get_daily_summary_ignores_other_users_per_user_row(client, auth_h
     assert body["summary"] is None
 
 
-# --- reuse by the automation action ------------------------------------------
+# --- reuse by flows (the get_daily_summary tool reads the same cache) ---------
 # The Slack/Discord briefing rule reads this same shared row instead of running
 # a second LLM pass over the same day. These lock that reuse path.
 
@@ -242,88 +242,6 @@ async def test_get_cached_daily_summary_missing_returns_none(db_session, daily_s
     from app.services.daily_briefing import get_cached_daily_summary
 
     assert await get_cached_daily_summary(db_session, _DAY) is None
-
-
-@pytest.mark.asyncio
-async def test_use_daily_summary_action_fills_ai_summary(db_session, daily_summary_task, day_feed):
-    """The action populates the same context key {ai_summary} renders from,
-    without calling the model."""
-    from app.automation.actions import _action_use_daily_summary
-    from app.services.daily_briefing import yesterday_key
-
-    day = yesterday_key()
-    shared_id = _daily_summary_target_id(GLOBAL_SUMMARY_USER, day, {"dedup": True})
-    await _add_result(db_session, daily_summary_task, shared_id, "## TL;DR\nReused briefing.")
-
-    entry = await _make_entry(db_session, day_feed, "any", datetime.now(UTC))
-    ctx: dict = {}
-    result = await _action_use_daily_summary(db_session, [entry], {}, ctx)
-
-    assert result["status"] == "success"
-    assert result["source"] == "cache"
-    assert result["day"] == day
-    assert ctx["ai_summary"] == "## TL;DR\nReused briefing."
-    assert ctx["ai_results"]["daily_summary"]["summary"] == "## TL;DR\nReused briefing."
-
-
-@pytest.mark.asyncio
-async def test_use_daily_summary_action_skips_when_missing(db_session, daily_summary_task, day_feed):
-    """on_missing='skip' leaves the context empty so the notification action
-    skips rather than posting an empty message."""
-    from app.automation.actions import _action_use_daily_summary
-
-    entry = await _make_entry(db_session, day_feed, "any", datetime.now(UTC))
-    ctx: dict = {}
-    result = await _action_use_daily_summary(db_session, [entry], {"on_missing": "skip"}, ctx)
-
-    assert result["status"] == "skipped"
-    assert "ai_summary" not in ctx
-
-
-@pytest.mark.asyncio
-async def test_use_daily_summary_action_generate_without_task_is_skipped(db_session, day_feed):
-    """on_missing='generate' with no daily_summary AITask configured degrades to
-    a skip rather than raising through the rule."""
-    from app.automation.actions import _action_use_daily_summary
-
-    entry = await _make_entry(db_session, day_feed, "any", datetime.now(UTC))
-    ctx: dict = {}
-    result = await _action_use_daily_summary(db_session, [entry], {"on_missing": "generate"}, ctx)
-
-    assert result["status"] == "skipped"
-    assert "ai_summary" not in ctx
-
-
-@pytest.mark.asyncio
-async def test_use_daily_summary_action_rejects_bad_day(db_session, day_feed):
-    from app.automation.actions import _action_use_daily_summary
-
-    entry = await _make_entry(db_session, day_feed, "any", datetime.now(UTC))
-    result = await _action_use_daily_summary(db_session, [entry], {"day": "last_tuesday"}, {})
-    assert result["status"] == "error"
-
-
-@pytest.mark.asyncio
-async def test_use_daily_summary_runs_once_per_batch(db_session, daily_summary_task, day_feed):
-    """Registered as a batch action: one briefing for the whole run, not one per
-    entry (the bug that would reintroduce N generations)."""
-    from app.automation.actions import BATCH_ACTIONS, execute_actions_batch
-    from app.services.daily_briefing import yesterday_key
-
-    assert "use_daily_summary" in BATCH_ACTIONS
-
-    day = yesterday_key()
-    shared_id = _daily_summary_target_id(GLOBAL_SUMMARY_USER, day, {"dedup": True})
-    await _add_result(db_session, daily_summary_task, shared_id, "BRIEFING")
-
-    entries = [await _make_entry(db_session, day_feed, f"e{i}", datetime.now(UTC)) for i in range(3)]
-    results = await execute_actions_batch(
-        db_session, entries, [{"type": "use_daily_summary", "config": {}}], uuid.uuid4()
-    )
-
-    assert len(results) == 1
-    assert results[0]["type"] == "use_daily_summary"
-    assert results[0]["status"] == "success"
 
 
 # --- outbound link rewriting -------------------------------------------------
@@ -369,55 +287,3 @@ async def test_externalize_entry_links_ignores_other_links(db_session):
 
     md = "[Vendor](https://vendor.example.com/post) and [CVE](/workbench/cve/CVE-2026-1)."
     assert await externalize_entry_links(db_session, md) == md
-
-
-@pytest.mark.asyncio
-async def test_use_daily_summary_action_externalizes_links(db_session, daily_summary_task, day_feed):
-    """The briefing handed to the notification/webhook actions carries source
-    URLs, not reader deep links."""
-    from app.automation.actions import _action_use_daily_summary
-    from app.services.daily_briefing import yesterday_key
-
-    entry = await _make_entry(db_session, day_feed, "gamma", datetime.now(UTC))
-    day = yesterday_key()
-    shared_id = _daily_summary_target_id(GLOBAL_SUMMARY_USER, day, {"dedup": True})
-    await _add_result(db_session, daily_summary_task, shared_id, f"Read [Gamma](/?entry={entry.id}).")
-
-    ctx: dict = {}
-    result = await _action_use_daily_summary(db_session, [entry], {}, ctx)
-
-    assert result["status"] == "success"
-    assert result["links"] == "original"
-    assert ctx["ai_summary"] == "Read [Gamma](https://example.com/gamma)."
-    assert ctx["ai_results"]["daily_summary"]["summary"] == ctx["ai_summary"]
-
-
-@pytest.mark.asyncio
-async def test_use_daily_summary_action_links_app_keeps_reader_links(
-    db_session, daily_summary_task, day_feed, monkeypatch
-):
-    """links='app' keeps the IntelFeed deep links, absolutized for the post."""
-    from app.automation.actions import _action_use_daily_summary
-    from app.config import settings
-    from app.services.daily_briefing import yesterday_key
-
-    entry = await _make_entry(db_session, day_feed, "delta", datetime.now(UTC))
-    day = yesterday_key()
-    shared_id = _daily_summary_target_id(GLOBAL_SUMMARY_USER, day, {"dedup": True})
-    await _add_result(db_session, daily_summary_task, shared_id, f"Read [Delta](/?entry={entry.id}).")
-
-    monkeypatch.setattr(settings, "public_base_url", "https://intel.example.com")
-    ctx: dict = {}
-    result = await _action_use_daily_summary(db_session, [entry], {"links": "app"}, ctx)
-
-    assert result["status"] == "success"
-    assert ctx["ai_summary"] == f"Read [Delta](https://intel.example.com/?entry={entry.id})."
-
-
-@pytest.mark.asyncio
-async def test_use_daily_summary_action_rejects_bad_links_option(db_session, day_feed):
-    from app.automation.actions import _action_use_daily_summary
-
-    entry = await _make_entry(db_session, day_feed, "any", datetime.now(UTC))
-    result = await _action_use_daily_summary(db_session, [entry], {"links": "sideways"}, {})
-    assert result["status"] == "error"

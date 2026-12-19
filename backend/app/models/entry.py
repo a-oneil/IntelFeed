@@ -90,7 +90,6 @@ class Entry(Base):
     ai_results = relationship("AIResult", back_populates="entry")
     requirement_matches = relationship("RequirementMatch", back_populates="entry", cascade="all, delete-orphan")
     campaign_entries = relationship("CampaignEntry", back_populates="entry", cascade="all, delete-orphan")
-    automation_logs = relationship("AutomationLog", back_populates="entry")
     entry_mitigations = relationship("EntryMitigation", back_populates="entry", cascade="all, delete-orphan")
     entry_vendors = relationship("EntryVendor", back_populates="entry", cascade="all, delete-orphan")
     entry_products = relationship("EntryProduct", back_populates="entry", cascade="all, delete-orphan")

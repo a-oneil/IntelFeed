@@ -99,7 +99,6 @@ async def _run_fetch(feed: Feed, httpx_client, curl):
         patch("app.workers.feed_tasks._fetch_og_image", new_callable=AsyncMock, return_value=None),
         patch("app.workers.feed_tasks._maybe_create_feed_error_event", new_callable=AsyncMock),
         patch("app.workers.feed_tasks.dispatch_entry_pipeline"),
-        patch("app.workers.automation_tasks.run_entry_automations"),
         patch("app.api.events.broadcast_event"),
         patch("app.services.meilisearch_client.index_entry"),
         patch("app.pipeline.plans.resolve_feed_plan", new_callable=AsyncMock, return_value=None),

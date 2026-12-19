@@ -709,7 +709,7 @@ SETTING_METADATA: dict[str, dict] = {
         "label": "Per-User Daily AI Allowance",
         "description": (
             "Requests one person may make each day on this instance's own AI providers for the prompts they run "
-            "themselves (copilot, rule help, summaries, reports). Background work, automation rules and share "
+            "themselves (copilot, rule help, summaries, reports). Background work, automation flows and share "
             "links are not counted. Resets at midnight UTC. 0 = unlimited."
         ),
         "group": "ai",
@@ -727,7 +727,7 @@ SETTING_METADATA: dict[str, dict] = {
         "description": (
             "Let people add their own AI provider keys. Prompts they run themselves use their key and "
             "fall back to this instance's providers when it is missing, failing or over its cap. Background "
-            "work, automation rules and share links always use this instance's providers."
+            "work, automation flows and share links always use this instance's providers."
         ),
         "group": "ai",
     },
@@ -1115,7 +1115,7 @@ SETTING_METADATA: dict[str, dict] = {
     },
     "smtp_host": {
         "label": "SMTP Server",
-        "description": "Mail server the Send Email automation action delivers through. Leave empty to turn email off",
+        "description": "Mail server the send_email tool delivers through. Leave empty to turn email off",
         "group": "email",
     },
     "smtp_port": {

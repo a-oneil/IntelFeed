@@ -236,36 +236,6 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "get_automation_logs": {
-        "description": 'Get recent automation execution logs.',
-        "params": {
-            "rule_id": {
-                "type": 'str',
-                "default": None,
-            },
-            "limit": {
-                "type": 'int',
-                "default": 30,
-            },
-        },
-    },
-    "get_automation_rules": {
-        "description": 'List automation rules with optional label filter.',
-        "params": {
-            "label": {
-                "type": 'str',
-                "default": None,
-            },
-            "limit": {
-                "type": 'int',
-                "default": 30,
-            },
-        },
-    },
-    "get_automation_templates": {
-        "description": 'List pre-built automation rule templates with categories.',
-        "params": {},
-    },
     "get_campaign": {
         "description": 'Get campaign details with timeline, linked entries, linked entities, and detection gaps.',
         "params": {
@@ -1738,23 +1708,6 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "default": None,
                 "enum": ['watch', 'mute', 'stack'],
-            },
-        },
-    },
-    "list_webhook_presets": {
-        "description": (
-            "List saved webhook presets (reusable URL, payload and header sets for automation "
-            "actions), ordered by name. Webhook URLs and header values are redacted. View them in the "
-            "web UI if needed."
-        ),
-        "params": {
-            "preset_type": {
-                "type": 'str',
-                "default": None,
-            },
-            "limit": {
-                "type": 'int',
-                "default": 100,
             },
         },
     },

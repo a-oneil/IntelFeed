@@ -1,447 +1,354 @@
-import { IconPlus, IconX } from "@tabler/icons-react";
-import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { IconExternalLink } from "@tabler/icons-react";
+import { PageHeader, Segmented, Chip, Hint } from "@/components/primitives";
+import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
+import { NameCell, MetaCell, DateCell, ActionsCell, RowActionButton } from "@/components/table/cells";
+import { AsyncStateLoading, AsyncStateEmpty } from "@/components/AsyncState";
+import { confirmDialog } from "@/utils/dialog";
+import { formatRelative } from "@/utils/formatDate";
+import { compactCount } from "@/utils/format";
 import {
-  useAutomationRules,
-  useDeleteAutomationRule,
-  useToggleAutomationRule,
-  useRunAutomationRule,
-  useExportAutomationRules,
-  useUpdateAutomationRule,
-  useCreateAutomationRule,
-} from "@/hooks/useAutomation";
-import { toast } from "sonner";
-import { AutomationRuleEditor } from "@/components/AutomationRuleEditor";
-import { FlowBuilder } from "@/components/automation/FlowBuilder";
-import {
-  TemplateGallery,
-  type AutomationTemplate,
-} from "@/components/automation/TemplateGallery";
-import { ImportExportDialog } from "@/components/automation/ImportExportDialog";
-import { formatDate } from "@/utils/formatDate";
-import type { AutomationRule } from "@/api/types";
-import { useUndoableDelete } from "@/hooks/useUndoableDelete";
-import { useAuthStore } from "@/stores/authStore";
-import { useUIStore } from "@/stores/uiStore";
-import { Chip, PageHeader, Segmented } from "@/components/primitives";
+  useAutomationActivity,
+  useAutomationFiles,
+  useAutomationFlows,
+  useDeleteAutomationFile,
+  useEditorRuntimeConfig,
+  useOpenEditorSession,
+  useShareAutomationFile,
+  type AutomationActivityRow,
+  type AutomationFileRow,
+  type AutomationFlowRow,
+} from "@/hooks/useAutomationPlatform";
 import styles from "./AutomationPage.module.css";
-import { promptDialog } from "@/utils/dialog";
 
-type EditorMode = "flow" | "form";
+type Tab = "editor" | "flows" | "activity" | "files";
+
+// The editor session outlives the iframe, but refreshing it while the page
+// is open keeps the cookie from expiring under a long editing session.
+const SESSION_REFRESH_MS = 10 * 60 * 1000;
 
 export function AutomationPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [filterLabel, setFilterLabel] = useState<string | undefined>(undefined);
-  const { data: rulesData, isLoading } = useAutomationRules(filterLabel);
-  const toggleRule = useToggleAutomationRule();
-  const deleteRule = useDeleteAutomationRule();
-  const updateRule = useUpdateAutomationRule();
-  const undoableDelete = useUndoableDelete();
-  const runRule = useRunAutomationRule();
-  const createRule = useCreateAutomationRule();
-  const [editingRule, setEditingRule] = useState<AutomationRule | null>(null);
-  const [showEditor, setShowEditor] = useState(false);
-  const [editorMode, setEditorMode] = useState<EditorMode>("flow");
-  const [showGallery, setShowGallery] = useState(false);
-  const [showImport, setShowImport] = useState(false);
-  const exportRules = useExportAutomationRules();
-  const user = useAuthStore((s) => s.user);
-  // The backend allows run/toggle/edit/delete only for the rule's owner or an admin.
-  const canManage = (rule: AutomationRule) =>
-    user?.role === "admin" || rule.created_by === user?.id;
-  const automationShowDisabled = useUIStore((s) => s.automationShowDisabled);
-  const toggleAutomationShowDisabled = useUIStore(
-    (s) => s.toggleAutomationShowDisabled
-  );
-
-  // Auto-open editor when navigated with ?create=true
-  useEffect(() => {
-    if (searchParams.get("create") === "true") {
-      setEditingRule(null);
-      setShowEditor(true);
-      setSearchParams({}, { replace: true });
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Enabled rules first, then alphabetical; disabled rules go to the bottom (and are hidden entirely unless the toolbar toggle is on).
-  const rules = [...(rulesData?.items ?? [])].sort(
-    (a, b) =>
-      Number(b.is_enabled) - Number(a.is_enabled) ||
-      a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
-  );
-  const disabledCount = rules.filter((r) => !r.is_enabled).length;
-  const visibleRules = automationShowDisabled
-    ? rules
-    : rules.filter((r) => r.is_enabled);
-
-  // Collect all unique labels across rules for the filter bar
-  const allLabels = Array.from(
-    new Set(rules.flatMap((r) => r.labels ?? []))
-  ).sort();
-
-  const handleNewRule = () => {
-    setEditingRule(null);
-    setShowEditor(true);
-  };
-
-  const handleEditRule = (rule: AutomationRule) => {
-    setEditingRule(rule);
-    setShowEditor(true);
-  };
-
-  // Create a disabled draft rule from a template, then open it in the builder so the user can review, adjust and save it.
-  const handleUseTemplate = async (template: AutomationTemplate) => {
-    try {
-      const created = await createRule.mutateAsync({
-        name: template.name,
-        description: template.description,
-        trigger_type: template.trigger_type,
-        trigger_config: template.trigger_config,
-        conditions: template.conditions,
-        actions: template.actions as Array<Record<string, unknown>>,
-        is_enabled: false,
-      });
-      setShowGallery(false);
-      setEditingRule(created);
-      setShowEditor(true);
-      toast.success(`Created "${template.name}". Review and enable it.`);
-    } catch {
-      toast.error("Failed to create rule from template");
-    }
-  };
-
-  const handleCloseEditor = () => {
-    setShowEditor(false);
-    setEditingRule(null);
-  };
-
-  const handleDelete = (ruleId: string) => {
-    undoableDelete({
-      label: "Automation rule",
-      key: `automation-${ruleId}`,
-      onDelete: () => deleteRule.mutate(ruleId),
-    });
-  };
-
-  const handleToggleLabel = (ruleId: string, label: string, currentLabels: string[]) => {
-    const hasLabel = currentLabels.includes(label);
-    const nextLabels = hasLabel
-      ? currentLabels.filter((l) => l !== label)
-      : [...currentLabels, label];
-    updateRule.mutate({ ruleId, data: { labels: nextLabels } });
-  };
-
-  const handleAddLabel = async (ruleId: string, currentLabels: string[]) => {
-    const label = await promptDialog({
-      title: "Add label",
-      message: "Enter label name:",
-      confirmLabel: "Add label",
-    });
-    if (!label) return;
-    const normalized = label.toLowerCase();
-    if (currentLabels.includes(normalized)) return;
-    updateRule.mutate({ ruleId, data: { labels: [...currentLabels, normalized] } });
-  };
-
-  const handleExport = (ruleIds?: string[]) => {
-    exportRules.mutate(
-      { ruleIds },
-      {
-        onSuccess: (data) => {
-          const blob = new Blob([JSON.stringify(data, null, 2)], {
-            type: "application/json",
-          });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          const date = new Date().toISOString().slice(0, 10);
-          a.download = `intelfeed-rules-${date}.json`;
-          a.click();
-          URL.revokeObjectURL(url);
-          toast.success(
-            `Exported ${data.rules.length} rule(s)`
-          );
-        },
-        onError: () => {
-          toast.error("Export failed");
-        },
-      }
-    );
-  };
-
-  const handleRunNow = (ruleId: string, ruleName: string) => {
-    runRule.mutate(
-      { ruleId },
-      {
-        onSuccess: (data) => {
-          toast.success(`${ruleName}: ${data.message}`);
-        },
-      }
-    );
-  };
-
-  if (showGallery) {
-    return (
-      <TemplateGallery
-        onClose={() => setShowGallery(false)}
-        onUseTemplate={handleUseTemplate}
-      />
-    );
-  }
-
-  if (showEditor) {
-    if (editorMode === "flow") {
-      return (
-        <FlowBuilder rule={editingRule} onClose={handleCloseEditor} />
-      );
-    }
-    return (
-      <AutomationRuleEditor
-        rule={editingRule}
-        onClose={handleCloseEditor}
-      />
-    );
-  }
+  const [tab, setTab] = useState<Tab>("editor");
+  const { data: config, isLoading: configLoading } = useEditorRuntimeConfig();
 
   return (
-    <div className={styles.container}>
+    <div className={styles.page}>
       <PageHeader
         title="Automation"
-        count={`${rules.filter((r) => r.is_enabled).length} active / ${rules.length} rules`}
-        actions={
-          <>
-            {disabledCount > 0 && (
-              <button
-                onClick={toggleAutomationShowDisabled}
-                className={`${styles.templateBtn} ${automationShowDisabled ? styles.disabledToggleOn : ""}`}
-                title={
-                  automationShowDisabled
-                    ? "Hide disabled rules"
-                    : "Show disabled rules"
-                }
-              >
-                {automationShowDisabled ? "Hide" : "Show"} {disabledCount} disabled
-              </button>
-            )}
-            <button onClick={() => setShowGallery(true)} className={styles.templateBtn}>
-              Templates
-            </button>
-            <button
-              onClick={() => handleExport()}
-              className={styles.templateBtn}
-              disabled={exportRules.isPending || rules.length === 0}
-            >
-              {exportRules.isPending ? "Exporting..." : "Export"}
-            </button>
-            <button
-              onClick={() => setShowImport(true)}
-              className={styles.templateBtn}
-            >
-              Import
-            </button>
-            <button onClick={handleNewRule} className={styles.addBtn}>
-              <IconPlus size={14} stroke={2} aria-hidden /> New Rule
-            </button>
-          </>
-        }
+        subtitle="Flows run in the embedded editor and act on IntelFeed through its API."
         controls={
-          <Segmented<"flow" | "form">
-            label="Rule editor mode"
-            size="sm"
-            value={editorMode}
-            onChange={setEditorMode}
+          <Segmented
+            role="tablist"
+            label="Automation view"
+            value={tab}
+            onChange={(v) => setTab(v as Tab)}
             options={[
-              { value: "flow", label: "Flow", title: "Visual flow builder" },
-              { value: "form", label: "Form", title: "Classic form editor" },
+              { value: "editor", label: "Editor" },
+              { value: "flows", label: "Flows" },
+              { value: "activity", label: "Activity" },
+              { value: "files", label: "Files" },
             ]}
           />
         }
       />
-      {allLabels.length > 0 && (
-        <div className={styles.labelBar}>
-          <span className={styles.labelBarTitle}>Labels:</span>
-          <Chip
-            pill
-            tone={!filterLabel ? "toned" : "default"}
-            tint="var(--accent)"
-            aria-pressed={!filterLabel}
-            onClick={() => setFilterLabel(undefined)}
-          >
-            All
-          </Chip>
-          {allLabels.map((label) => (
-            <Chip
-              key={label}
-              pill
-              truncate
-              tone={filterLabel === label ? "toned" : "default"}
-              tint="var(--accent)"
-              aria-pressed={filterLabel === label}
-              onClick={() =>
-                setFilterLabel(filterLabel === label ? undefined : label)
-              }
-            >
-              {label}
-            </Chip>
-          ))}
-        </div>
-      )}
+      {tab === "editor" &&
+        (configLoading ? (
+          <AsyncStateLoading label="Checking editor access" />
+        ) : config?.may_open ? (
+          <EditorTab />
+        ) : (
+          <AsyncStateEmpty
+            title="The flow editor is admin-only on this instance"
+            description="An admin can open it to every account under Settings > Users > Flow Editor Access."
+          />
+        ))}
+      {tab === "flows" && <FlowsTab />}
+      {tab === "activity" && <ActivityTab />}
+      {tab === "files" && <FilesTab />}
+    </div>
+  );
+}
 
-      <div className={styles.content}>
-        {/* Rules list */}
-        <div className={styles.section}>
-          {isLoading && <p className={styles.muted}>Loading...</p>}
-          {!isLoading && rules.length === 0 && (
-            <p className={styles.muted}>
-              No automation rules yet.{" "}
-              <button
-                onClick={() => setShowGallery(true)}
-                className={styles.linkBtn}
-              >
-                Browse templates
-              </button>{" "}
-              or create one from scratch.
-            </p>
-          )}
-          {!isLoading && rules.length > 0 && visibleRules.length === 0 && (
-            <p className={styles.muted}>
-              All {rules.length} rules are disabled.{" "}
-              <button
-                onClick={toggleAutomationShowDisabled}
-                className={styles.linkBtn}
-              >
-                Show them
-              </button>
-            </p>
-          )}
-          <div className={styles.ruleList}>
-            {visibleRules.map((rule) => (
-              <div
-                key={rule.id}
-                className={`${styles.ruleCard} ${rule.is_enabled ? "" : styles.ruleCardDisabled}`}
-              >
-                <div className={styles.ruleHeader}>
-                  <span
-                    className={`${styles.statusDot} ${rule.is_enabled ? styles.active : styles.inactive}`}
-                  />
-                  <span
-                    className={styles.ruleName}
-                    onClick={canManage(rule) ? () => handleEditRule(rule) : undefined}
-                  >
-                    {rule.name}
-                  </span>
-                  <Chip>{rule.trigger_type.replace("on_", "")}</Chip>
-                  {!canManage(rule) && (
-                    <span className={styles.sharedTag} title="Owned by another user">
-                      shared
-                    </span>
-                  )}
-                </div>
-                {rule.description && (
-                  <p className={styles.ruleDesc}>{rule.description}</p>
-                )}
-                <div className={styles.ruleLabels}>
-                  {(rule.labels ?? []).map((label) =>
-                    canManage(rule) ? (
-                      <Chip
-                        key={label}
-                        pill
-                        truncate
-                        tone="toned"
-                        tint="var(--accent)"
-                        className={styles.ruleLabelChip}
-                        onClick={() =>
-                          handleToggleLabel(rule.id, label, rule.labels ?? [])
-                        }
-                        title={`Click to remove "${label}"`}
-                      >
-                        {label} <IconX size={12} stroke={2} aria-hidden />
-                      </Chip>
-                    ) : (
-                      <Chip
-                        key={label}
-                        pill
-                        truncate
-                        tone="toned"
-                        tint="var(--accent)"
-                        className={styles.ruleLabelChip}
-                      >
-                        {label}
-                      </Chip>
-                    )
-                  )}
-                  {canManage(rule) && (
-                    <button
-                      className={styles.addLabelBtn}
-                      onClick={() =>
-                        handleAddLabel(rule.id, rule.labels ?? [])
-                      }
-                    >
-                      <IconPlus size={12} stroke={2} aria-hidden /> label
-                    </button>
-                  )}
-                </div>
-                <div className={styles.ruleMeta}>
-                  <span>
-                    Last: {formatDate(rule.last_triggered_at, "Never")}
-                  </span>
-                  <span>{rule.run_count} runs</span>
-                  <span>{rule.actions.length} action(s)</span>
-                </div>
-                <div className={styles.ruleActions}>
-                  {canManage(rule) && (
-                    <>
-                      <button
-                        onClick={() => handleRunNow(rule.id, rule.name)}
-                        className={`${styles.smallBtn} ${styles.runBtn}`}
-                        disabled={runRule.isPending}
-                      >
-                        {runRule.isPending &&
-                        runRule.variables?.ruleId === rule.id
-                          ? "Running..."
-                          : "Run Now"}
-                      </button>
-                      <button
-                        onClick={() => toggleRule.mutate(rule.id)}
-                        className={styles.smallBtn}
-                      >
-                        {rule.is_enabled ? "Disable" : "Enable"}
-                      </button>
-                    </>
-                  )}
-                  <button
-                    onClick={() => handleExport([rule.id])}
-                    className={styles.smallBtn}
-                  >
-                    Export
-                  </button>
-                  {canManage(rule) && (
-                    <>
-                      <button
-                        onClick={() => handleEditRule(rule)}
-                        className={styles.smallBtn}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDelete(rule.id)}
-                        className={`${styles.smallBtn} ${styles.dangerBtn}`}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+function EditorTab() {
+  const openSession = useOpenEditorSession();
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const mintedOnce = useRef(false);
 
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const mint = () =>
+      openSession
+        .mutateAsync()
+        .then(() => setReady(true))
+        .catch(() => setFailed(true));
+    if (!mintedOnce.current) {
+      mintedOnce.current = true;
+      mint();
+      timer = setInterval(mint, SESSION_REFRESH_MS);
+    }
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (failed) {
+    return (
+      <AsyncStateEmpty
+        title="The editor is not reachable"
+        description="The Node-RED service may be off. It ships as the compose profile named automation; docs/automation.md covers enabling it."
+      />
+    );
+  }
+  if (!ready) return <AsyncStateLoading label="Opening the editor" />;
+  return (
+    <div className={styles.editorWrap}>
+      <div className={styles.editorBar}>
+        <Hint title="Open in a new tab">
+          <a className={styles.popOut} href="/automation/" target="_blank" rel="noreferrer" aria-label="Open the editor in a new tab">
+            <IconExternalLink size={14} stroke={1.75} aria-hidden />
+            Pop out
+          </a>
+        </Hint>
       </div>
+      <iframe className={styles.editorFrame} src="/automation/" title="Flow editor" />
+    </div>
+  );
+}
 
-      {showImport && (
-        <ImportExportDialog onClose={() => setShowImport(false)} />
-      )}
+function FlowsTab() {
+  const { data, isLoading } = useAutomationFlows();
+  const columns: DataTableColumn<AutomationFlowRow>[] = useMemo(
+    () => [
+      {
+        key: "label",
+        label: "Flow",
+        width: 280,
+        minWidth: 160,
+        flex: true,
+        textValue: (f) => f.label,
+        sortValue: (f) => f.label.toLowerCase(),
+        render: (f) => <NameCell value={f.label || f.tab_id} />,
+      },
+      {
+        key: "state",
+        label: "State",
+        width: 110,
+        sortValue: (f) => String(f.disabled),
+        render: (f) => <MetaCell value={f.disabled ? "disabled" : "enabled"} />,
+      },
+      {
+        key: "owner",
+        label: "Owner",
+        width: 160,
+        hint: {
+          title: "Owner",
+          body: "The last person who deployed a change to this tab. Its IntelFeed calls run with their rights.",
+        },
+        sortValue: (f) => f.owner ?? "",
+        render: (f) => <MetaCell value={f.owner ?? "—"} />,
+      },
+      {
+        key: "updated",
+        label: "Changed",
+        width: 140,
+        sortValue: (f) => f.updated_at ?? "",
+        render: (f) => <DateCell value={f.updated_at} />,
+      },
+    ],
+    []
+  );
+  return (
+    <div className={styles.tablePane}>
+      <DataTable<AutomationFlowRow>
+        tableId="automation-flows"
+        columns={columns}
+        rows={data ?? []}
+        getRowId={(f) => f.tab_id}
+        isLoading={isLoading}
+        noun="flow"
+        topBorder
+        emptyMessage="No flows yet. Build one in the editor; deployed tabs are listed here."
+      />
+    </div>
+  );
+}
+
+function ActivityTab() {
+  const { data, isLoading } = useAutomationActivity();
+  const columns: DataTableColumn<AutomationActivityRow>[] = useMemo(
+    () => [
+      {
+        key: "when",
+        label: "When",
+        width: 140,
+        sortValue: (a) => a.created_at ?? "",
+        render: (a) => <MetaCell value={a.created_at ? formatRelative(a.created_at) : "—"} />,
+      },
+      {
+        key: "name",
+        label: "Action",
+        width: 240,
+        minWidth: 140,
+        flex: true,
+        textValue: (a) => a.name,
+        render: (a) => <NameCell value={a.name} />,
+      },
+      {
+        key: "kind",
+        label: "Kind",
+        width: 100,
+        choices: [
+          { value: "all", label: "Any kind" },
+          ...["tool", "ai_run", "webhook", "email", "file"].map((k) => ({ value: k, label: k })),
+        ],
+        choiceMatch: (a, v) => a.kind === v,
+        render: (a) => <MetaCell value={a.kind} />,
+      },
+      {
+        key: "flow",
+        label: "Flow",
+        width: 140,
+        textValue: (a) => a.flow_id,
+        render: (a) => <MetaCell value={a.flow_id} />,
+      },
+      {
+        key: "status",
+        label: "Status",
+        width: 110,
+        choices: [
+          { value: "all", label: "Any status" },
+          { value: "success", label: "success" },
+          { value: "error", label: "error" },
+        ],
+        choiceMatch: (a, v) => a.status === v,
+        render: (a) =>
+          a.status === "error" ? (
+            <span className={styles.errorText} title={a.error ?? undefined}>
+              error
+            </span>
+          ) : (
+            <MetaCell value={a.status} />
+          ),
+      },
+      {
+        key: "duration",
+        label: "Took",
+        width: 90,
+        sortValue: (a) => a.duration_ms ?? 0,
+        render: (a) => <MetaCell value={a.duration_ms != null ? `${a.duration_ms} ms` : "—"} />,
+      },
+    ],
+    []
+  );
+  return (
+    <div className={styles.tablePane}>
+      <DataTable<AutomationActivityRow>
+        tableId="automation-activity"
+        columns={columns}
+        rows={data ?? []}
+        getRowId={(a) => a.id}
+        isLoading={isLoading}
+        noun="action"
+        topBorder
+        emptyMessage="Nothing yet. Every IntelFeed call a flow makes lands here."
+      />
+    </div>
+  );
+}
+
+function FilesTab() {
+  const { data, isLoading } = useAutomationFiles();
+  const deleteFile = useDeleteAutomationFile();
+  const shareFile = useShareAutomationFile();
+
+  const columns: DataTableColumn<AutomationFileRow>[] = useMemo(
+    () => [
+      {
+        key: "filename",
+        label: "File",
+        width: 260,
+        minWidth: 160,
+        flex: true,
+        textValue: (f) => f.filename,
+        render: (f) => <NameCell value={f.filename} />,
+      },
+      {
+        key: "flow",
+        label: "Flow",
+        width: 130,
+        render: (f) => <MetaCell value={f.flow_id ?? "—"} />,
+      },
+      {
+        key: "size",
+        label: "Size",
+        width: 90,
+        sortValue: (f) => f.size,
+        render: (f) => <MetaCell value={compactCount(f.size)} />,
+      },
+      {
+        key: "visibility",
+        label: "Shared",
+        width: 100,
+        render: (f) => (f.visibility === "all" ? <Chip tone="quiet">all users</Chip> : <MetaCell value="owner" />),
+      },
+      {
+        key: "created",
+        label: "Created",
+        width: 130,
+        sortValue: (f) => f.created_at ?? "",
+        render: (f) => <DateCell value={f.created_at} />,
+      },
+      {
+        key: "expires",
+        label: "Expires",
+        width: 130,
+        sortValue: (f) => f.expires_at ?? "",
+        render: (f) => <MetaCell value={f.pinned ? "kept" : f.expires_at ? formatRelative(f.expires_at) : "—"} />,
+      },
+      {
+        key: "actions",
+        label: "",
+        width: 190,
+        hideable: false,
+        render: (f) => (
+          <ActionsCell>
+            <RowActionButton onClick={() => window.open(`/api/automation/files/${f.id}`, "_blank")}>
+              Download
+            </RowActionButton>
+            {f.visibility !== "all" && (
+              <RowActionButton onClick={() => shareFile.mutate({ fileId: f.id, visibility: "all" })}>
+                Share
+              </RowActionButton>
+            )}
+            <RowActionButton
+              onClick={async () => {
+                if (await confirmDialog({ title: "Delete file", message: `Delete ${f.filename}?`, confirmLabel: "Delete" })) {
+                  deleteFile.mutate(f.id);
+                }
+              }}
+            >
+              Delete
+            </RowActionButton>
+          </ActionsCell>
+        ),
+      },
+    ],
+    [deleteFile, shareFile]
+  );
+  return (
+    <div className={styles.tablePane}>
+      <DataTable<AutomationFileRow>
+        tableId="automation-files"
+        columns={columns}
+        rows={data ?? []}
+        getRowId={(f) => f.id}
+        isLoading={isLoading}
+        noun="file"
+        topBorder
+        emptyMessage="No files yet. A flow's intelfeed file node saves its output here."
+      />
     </div>
   );
 }

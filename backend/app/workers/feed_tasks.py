@@ -882,15 +882,6 @@ async def _fetch_feed(feed_id: str):
             except Exception:
                 logger.warning("Failed to publish SSE events for feed %s", feed.id, exc_info=True)
 
-            # Dispatch automation tasks for new entries
-            try:
-                from app.workers.automation_tasks import run_entry_automations
-
-                for eid in new_entry_ids:
-                    run_entry_automations.delay(eid, str(feed.id))
-            except Exception:
-                logger.warning("Failed to dispatch automation tasks for feed %s", feed.id, exc_info=True)
-
             # Dispatch entry processing pipeline (translate? → autolink + extraction → post-processing)
             run_extraction = feed_runs_extraction(feed)
             try:
@@ -1528,15 +1519,6 @@ async def _fetch_extended_feed(db: AsyncSession, feed: Feed) -> None:
             )
         except Exception:
             logger.warning("Failed to publish SSE events for extended feed %s", feed.id, exc_info=True)
-
-        # Dispatch automation tasks
-        try:
-            from app.workers.automation_tasks import run_entry_automations
-
-            for eid in new_entry_ids:
-                run_entry_automations.delay(eid, str(feed.id))
-        except Exception:
-            logger.warning("Failed to dispatch automation tasks for extended feed %s", feed.id, exc_info=True)
 
         # Dispatch entry processing pipeline (translate? → autolink + extraction → post-processing)
         run_extraction = feed_runs_extraction(feed)

@@ -293,7 +293,7 @@ async def apply_ai_observables(
     else:
         if iocs or ttp_items or scripts:
             counts["observables_shadow"] = await shadow_observables(db, entry_id, iocs + ttp_items, scripts)
-    if any(counts.get(k) for k in ("observables", "scripts", "host_observables")):
+    if fire_automations and any(counts.get(k) for k in ("observables", "scripts", "host_observables")):
         from app.services.outbox import emit_event
 
         await emit_event(
@@ -303,10 +303,6 @@ async def apply_ai_observables(
             audience="feed",
             payload={k: counts.get(k, 0) for k in ("observables", "scripts", "host_observables")},
         )
-    if fire_automations and any(counts.get(k) for k in ("observables", "scripts", "host_observables")):
-        from app.workers.automation_tasks import dispatch_observable_capture_automations
-
-        dispatch_observable_capture_automations(entry_id)
     return counts
 
 

@@ -115,7 +115,6 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "confirm_extraction_entities",
         "confirm_relationship",
         "convert_detection_rule",
-        "create_automation_rule",
         "create_campaign",
         "create_category",
         "create_detection_rule",
@@ -131,9 +130,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "create_saved_search",
         "create_share_link",
         "create_threat_actor",
-        "create_webhook_preset",
         "decide_proposals",
-        "delete_automation_rule",
         "delete_campaign",
         "delete_detection_rule",
         "delete_entity",
@@ -145,7 +142,6 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "delete_relationship",
         "delete_requirement",
         "delete_saved_search",
-        "delete_webhook_preset",
         "deny_observable",
         "draft_hunt_pack",
         "enrich_entity_now",
@@ -189,20 +185,16 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "revoke_share_link",
         "rollback_detection_rule",
         "run_ai_task",
-        "run_automation_rule",
         "send_email",
         "send_webhook",
         "set_detection_rule_status",
         "set_target_sector",
         "set_threat_board_state",
         "star_entry",
-        "test_automation_rule",
-        "toggle_automation_rule",
         "track_entry_on_threat_board",
         "translate_entry",
         "unlink_entity_from_entry",
         "unwatch_entity",
-        "update_automation_rule",
         "update_campaign",
         "update_detection_rule",
         "update_entity_note",
@@ -584,54 +576,6 @@ TOOLS: dict[str, dict] = {
             "save": {
                 "type": 'bool',
                 "default": False,
-            },
-        },
-    },
-    "create_automation_rule": {
-        "description": (
-            "Set up an automation rule with trigger, conditions, and actions. Trigger types: "
-            "on_correlation_event, on_cve_detected, on_entry_scored, on_keyword_match, on_manual, "
-            "on_new_entry, on_observable_captured, on_schedule. Each action is {type, config}; valid "
-            "action types: add_tags, add_to_campaign, bookmark_entry, branch, chain_rule, "
-            "create_intel_report, create_note, extract_cves, extract_malware, extract_threat_actors, "
-            "extract_ttps, generate_detection_rules, hide_entry, mark_priority, mark_read, "
-            "remove_tags, run_ai_task, run_webhook, send_email, send_notification, star_entry, "
-            "track_on_threat_board, use_daily_summary. The rule is created enabled."
-        ),
-        "params": {
-            "name": {
-                "type": 'str',
-                "required": True,
-            },
-            "description": {
-                "type": 'str',
-                "default": None,
-            },
-            "trigger_type": {
-                "type": 'str',
-                "required": True,
-                "enum": [
-                    'on_correlation_event',
-                    'on_cve_detected',
-                    'on_entry_scored',
-                    'on_keyword_match',
-                    'on_manual',
-                    'on_new_entry',
-                    'on_observable_captured',
-                    'on_schedule',
-                ],
-            },
-            "trigger_config": {
-                "type": 'dict',
-                "default": None,
-            },
-            "conditions": {
-                "type": 'dict',
-                "default": None,
-            },
-            "actions": {
-                "type": 'list[dict]',
-                "required": True,
             },
         },
     },
@@ -1104,38 +1048,6 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "create_webhook_preset": {
-        "description": (
-            "Create a webhook preset: a reusable URL, payload and header set. Automation rule actions "
-            "can reference it by preset id instead of repeating the URL."
-        ),
-        "params": {
-            "name": {
-                "type": 'str',
-                "required": True,
-            },
-            "url": {
-                "type": 'str',
-                "default": '',
-            },
-            "payload": {
-                "type": 'str',
-                "default": '{}',
-            },
-            "headers": {
-                "type": 'dict',
-                "default": {},
-            },
-            "preset_type": {
-                "type": 'str',
-                "default": 'webhook',
-            },
-            "config": {
-                "type": 'dict',
-                "default": {},
-            },
-        },
-    },
     "decide_proposals": {
         "description": (
             "Apply a reviewed batch of Review-queue decisions in one call (POST "
@@ -1151,24 +1063,6 @@ TOOLS: dict[str, dict] = {
             "decisions": {
                 "type": 'list[dict]',
                 "required": True,
-            },
-        },
-    },
-    "delete_automation_rule": {
-        "description": (
-            "Delete an automation rule permanently. REQUIRES user confirmation. The first call "
-            "returns a confirmation prompt with a token. Show it to the user. Only call again with "
-            "the confirmation_token after the user explicitly approves. To stop a rule from running "
-            "without deleting it, use toggle_automation_rule instead."
-        ),
-        "params": {
-            "rule_id": {
-                "type": 'str',
-                "required": True,
-            },
-            "confirmation_token": {
-                "type": 'str',
-                "default": None,
             },
         },
     },
@@ -1231,7 +1125,6 @@ TOOLS: dict[str, dict] = {
                     'note',
                     'detection_rule',
                     'campaign',
-                    'automation_rule',
                     'intelligence_requirement',
                     'intel_report',
                     'ttp',
@@ -1367,18 +1260,6 @@ TOOLS: dict[str, dict] = {
         ),
         "params": {
             "search_id": {
-                "type": 'str',
-                "required": True,
-            },
-        },
-    },
-    "delete_webhook_preset": {
-        "description": (
-            "Delete a webhook preset. Automation actions that reference it by id will no longer find "
-            "it. Check which rules use it first."
-        ),
-        "params": {
-            "preset_id": {
                 "type": 'str',
                 "required": True,
             },
@@ -1790,36 +1671,6 @@ TOOLS: dict[str, dict] = {
                 "default": 'IntelFeed ATT&CK Coverage',
             },
         },
-    },
-    "get_automation_logs": {
-        "description": 'Get recent automation execution logs.',
-        "params": {
-            "rule_id": {
-                "type": 'str',
-                "default": None,
-            },
-            "limit": {
-                "type": 'int',
-                "default": 30,
-            },
-        },
-    },
-    "get_automation_rules": {
-        "description": 'List automation rules with optional label filter.',
-        "params": {
-            "label": {
-                "type": 'str',
-                "default": None,
-            },
-            "limit": {
-                "type": 'int',
-                "default": 30,
-            },
-        },
-    },
-    "get_automation_templates": {
-        "description": 'List pre-built automation rule templates with categories.',
-        "params": {},
     },
     "get_campaign": {
         "description": 'Get campaign details with timeline, linked entries, linked entities, and detection gaps.',
@@ -3486,23 +3337,6 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "list_webhook_presets": {
-        "description": (
-            "List saved webhook presets (reusable URL, payload and header sets for automation "
-            "actions), ordered by name. Webhook URLs and header values are redacted. View them in the "
-            "web UI if needed."
-        ),
-        "params": {
-            "preset_type": {
-                "type": 'str',
-                "default": None,
-            },
-            "limit": {
-                "type": 'int',
-                "default": 100,
-            },
-        },
-    },
     "mark_all_read": {
         "description": (
             "Bulk-mark entries as read for the current user, optionally scoped to a single feed or a "
@@ -4166,25 +4000,6 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "run_automation_rule": {
-        "description": (
-            "Execute an automation rule immediately, once per matching recent entry. Trigger-level "
-            "filters (keyword pattern, CVE severity) and rule conditions are applied first. Only "
-            "entries whose actions ran count as matched. WARNING: this executes the actions once PER "
-            "ENTRY. Never use it to test batch or briefing rules: it creates one briefing per entry. "
-            "Use test_automation_rule (dry run) or the rule's schedule instead."
-        ),
-        "params": {
-            "rule_id": {
-                "type": 'str',
-                "required": True,
-            },
-            "hours": {
-                "type": 'int',
-                "default": 24,
-            },
-        },
-    },
     "search_documentation": {
         "description": (
             "Full-text search across all IntelFeed documentation, returning the pages that mention a "
@@ -4516,31 +4331,6 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "test_automation_rule": {
-        "description": (
-            "Dry-run an automation rule against an entry to see what would happen without executing "
-            "actions."
-        ),
-        "params": {
-            "rule_id": {
-                "type": 'str',
-                "required": True,
-            },
-            "entry_id": {
-                "type": 'str',
-                "required": True,
-            },
-        },
-    },
-    "toggle_automation_rule": {
-        "description": 'Switch an automation rule between enabled and disabled, and return the new state.',
-        "params": {
-            "rule_id": {
-                "type": 'str',
-                "required": True,
-            },
-        },
-    },
     "track_entry_on_threat_board": {
         "description": (
             "Pin the entry's linked threat actors and malware onto the Threats board as tracked. "
@@ -4620,68 +4410,6 @@ TOOLS: dict[str, dict] = {
             "entity_id": {
                 "type": 'str',
                 "required": True,
-            },
-        },
-    },
-    "update_automation_rule": {
-        "description": (
-            "Partially update an automation rule. Only the provided fields change (same as PUT "
-            "/api/automation/rules/{id}). Trigger types: on_correlation_event, on_cve_detected, "
-            "on_entry_scored, on_keyword_match, on_manual, on_new_entry, on_observable_captured, "
-            "on_schedule. Each action is {type, config}; valid action types: add_tags, "
-            "add_to_campaign, bookmark_entry, branch, chain_rule, create_intel_report, create_note, "
-            "extract_cves, extract_malware, extract_threat_actors, extract_ttps, "
-            "generate_detection_rules, hide_entry, mark_priority, mark_read, remove_tags, "
-            "run_ai_task, run_webhook, send_email, send_notification, star_entry, "
-            "track_on_threat_board, use_daily_summary (actions inside a branch are validated too). "
-            "actions replaces the whole action list."
-        ),
-        "params": {
-            "rule_id": {
-                "type": 'str',
-                "required": True,
-            },
-            "name": {
-                "type": 'str',
-                "default": None,
-            },
-            "description": {
-                "type": 'str',
-                "default": None,
-            },
-            "trigger_type": {
-                "type": 'str',
-                "default": None,
-                "enum": [
-                    'on_correlation_event',
-                    'on_cve_detected',
-                    'on_entry_scored',
-                    'on_keyword_match',
-                    'on_manual',
-                    'on_new_entry',
-                    'on_observable_captured',
-                    'on_schedule',
-                ],
-            },
-            "trigger_config": {
-                "type": 'dict',
-                "default": None,
-            },
-            "conditions": {
-                "type": 'dict',
-                "default": None,
-            },
-            "actions": {
-                "type": 'list[dict]',
-                "default": None,
-            },
-            "labels": {
-                "type": 'list[str]',
-                "default": None,
-            },
-            "is_enabled": {
-                "type": 'bool',
-                "default": None,
             },
         },
     },

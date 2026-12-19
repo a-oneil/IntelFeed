@@ -1348,43 +1348,6 @@ async def test_job_run_detail_recorded(db_session, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_signal_automation_conditions(db_session, reliable_feed, test_user):
-    from app.automation.conditions import evaluate_conditions
-    from app.models.user_entity_watch import UserEntityWatch
-    from app.workers.signal_tasks import score_entry
-
-    entry = await _make_entry(db_session, reliable_feed, title="Condition entry")
-    actor = await _link_actor(db_session, entry, "ConditionActor", article_count=1)
-    await score_entry(db_session, entry.id)
-    await db_session.flush()
-    await db_session.refresh(entry)
-
-    # priority_score_above
-    assert await evaluate_conditions(
-        db_session, entry, {"type": "priority_score_above", "config": {"min": 0.1}}, test_user.id
-    )
-    assert not await evaluate_conditions(
-        db_session, entry, {"type": "priority_score_above", "config": {"min": 999}}, test_user.id
-    )
-
-    # has_signal
-    assert await evaluate_conditions(
-        db_session, entry, {"type": "has_signal", "config": {"types": ["novel_entity"]}}, test_user.id
-    )
-    assert not await evaluate_conditions(
-        db_session, entry, {"type": "has_signal", "config": {"types": ["kev_added"]}}, test_user.id
-    )
-
-    # entity_watchlisted
-    assert not await evaluate_conditions(db_session, entry, {"type": "entity_watchlisted", "config": {}}, test_user.id)
-    db_session.add(
-        UserEntityWatch(created_by=test_user.id, entity_type="threat_actor", entity_id=actor.id, mode="watch")
-    )
-    await db_session.flush()
-    assert await evaluate_conditions(db_session, entry, {"type": "entity_watchlisted", "config": {}}, test_user.id)
-
-
-@pytest.mark.asyncio
 async def test_radar_feedback_endpoint(client, auth_headers, db_session, reliable_feed):
     from app.models.entry_signal_feedback import EntrySignalFeedback
 

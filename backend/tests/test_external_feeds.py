@@ -284,7 +284,6 @@ async def test_bluesky_fetch_extended_feed_routes_to_adapter():
         patch.object(feed_tasks, "_create_entry_media", new=AsyncMock()),
         patch.object(feed_tasks, "_apply_post_ingest_links", new=AsyncMock()),
         patch.object(feed_tasks, "dispatch_entry_pipeline"),
-        patch("app.workers.automation_tasks.run_entry_automations"),
     ):
         await feed_tasks._fetch_extended_feed(db, feed)
 

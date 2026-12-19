@@ -19,7 +19,6 @@ celery_app = Celery(
     include=[
         "app.workers.feed_tasks",
         "app.workers.maintenance",
-        "app.workers.automation_tasks",
         "app.workers.ai_run_tasks",
         "app.workers.correlation_tasks",
         "app.workers.intel_feed_tasks",

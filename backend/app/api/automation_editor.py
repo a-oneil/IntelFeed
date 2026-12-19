@@ -204,6 +204,40 @@ async def record_editor_deploy(
     return {"recorded": len(body.tabs)}
 
 
+@router.get("/pending-imports")
+async def list_pending_imports(
+    _caller: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Converted old-engine rules waiting to become disabled Node-RED tabs.
+
+    The Node-RED plugin reads this on startup, posts each flow disabled,
+    and acknowledges it below.
+    """
+    from app.models.pending_flow_import import PendingFlowImport
+
+    rows = (await db.execute(select(PendingFlowImport).where(PendingFlowImport.imported_at.is_(None)))).scalars().all()
+    return [{"id": str(r.id), "label": r.label, "flow": r.flow_json} for r in rows]
+
+
+@router.post("/pending-imports/{import_id}/ack")
+async def ack_pending_import(
+    import_id: uuid.UUID,
+    _caller: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    from datetime import UTC, datetime
+
+    from app.models.pending_flow_import import PendingFlowImport
+
+    row = await db.get(PendingFlowImport, import_id)
+    if row is None:
+        raise AppError(code="not_found", message="Pending import not found", status_code=404)
+    row.imported_at = datetime.now(UTC)
+    await db.commit()
+    return {"acknowledged": str(import_id)}
+
+
 @router.get("/flows")
 async def list_flows(
     user: User = Depends(get_current_user),

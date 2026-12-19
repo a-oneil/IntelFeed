@@ -87,10 +87,14 @@ async def _send_webhook(
     if replay is not None:
         return replay
 
+    from app.config import settings
     from app.core.outbound import check_outbound_url
     from app.core.safe_http import OutboundBlocked, safe_async_client
 
-    problem = await check_outbound_url(url)
+    # The operator's LAN-webhook switch opens private ranges, never loopback
+    # or the cloud metadata addresses (core/outbound's is_never_reachable).
+    allow_private = bool(settings.webhook_allow_private_networks)
+    problem = await check_outbound_url(url, allow_private=allow_private)
     if problem:
         return {"error": f"Refused to call {url}: {problem}"}
 
@@ -101,7 +105,7 @@ async def _send_webhook(
     clean_headers = {str(k): str(v) for k, v in (headers or {}).items() if str(k).lower() != "host"}
     clean_headers.setdefault("Content-Type", "application/json")
     try:
-        async with safe_async_client(timeout=_WEBHOOK_TIMEOUT) as client:
+        async with safe_async_client(timeout=_WEBHOOK_TIMEOUT, allow_private=allow_private) as client:
             resp = await client.post(url, content=payload, headers=clean_headers)
         result = {"status_code": resp.status_code, "ok": resp.is_success}
     except OutboundBlocked as e:

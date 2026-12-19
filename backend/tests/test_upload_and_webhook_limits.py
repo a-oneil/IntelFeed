@@ -3,7 +3,6 @@ import and scheduled-rule webhooks."""
 
 import io
 import zipfile
-from types import SimpleNamespace
 
 import pytest
 from httpx import AsyncClient
@@ -57,14 +56,15 @@ async def test_sigma_zip_bomb_refused_before_inflating(client: AsyncClient, auth
 
 
 @pytest.mark.asyncio
-async def test_scheduled_webhook_goes_through_the_ssrf_gate():
-    """The scheduled-rule path POSTs to the URL and headers its author typed, so
-    it gets the gate every other webhook path applies. Even with private
+async def test_flow_webhooks_go_through_the_ssrf_gate():
+    """Flows POST through the send_webhook tool, so the URL a flow author
+    typed gets the gate every other webhook path applies. Even with private
     networks allowed (the default, for LAN webhooks), loopback and the cloud
     metadata service stay refused."""
-    from app.workers.automation_tasks import _execute_scheduled_notification
+    import uuid as uuid_mod
 
-    rule = SimpleNamespace(id="r1", name="nightly")
+    from app.tools.outbound_actions import _send_webhook
+
     for url in (
         "http://127.0.0.1:8000/metrics",
         "http://169.254.169.254/latest/meta-data/",
@@ -73,9 +73,9 @@ async def test_scheduled_webhook_goes_through_the_ssrf_gate():
         "http://localhost:5000/",
         "file:///etc/passwd",
     ):
-        result = await _execute_scheduled_notification({"type": "webhook", "config": {"url": url}}, rule, None)
-        assert result["status"] == "error"
-        assert "http_status" not in result
+        result = await _send_webhook(None, uuid_mod.uuid4(), url, body={})
+        assert "error" in result, url
+        assert "status_code" not in result
 
 
 @pytest.mark.asyncio

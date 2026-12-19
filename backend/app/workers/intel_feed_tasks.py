@@ -531,10 +531,6 @@ async def _scan_entry_observables(entry_id: str):
                 payload={"publisher_iocs": stats["publisher_iocs"]},
             )
         await db.commit()
-        if stats.get("publisher_iocs"):
-            from app.workers.automation_tasks import dispatch_observable_capture_automations
-
-            dispatch_observable_capture_automations(entry_id)
         return stats
 
 

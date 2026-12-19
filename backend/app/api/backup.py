@@ -13,7 +13,6 @@ from app.database import get_db
 from app.models.ai_prompt_template import AIPromptTemplate
 from app.models.ai_provider import AIProvider
 from app.models.ai_task_assignment import AITaskAssignment
-from app.models.automation_rule import AutomationRule
 from app.models.category import Category
 from app.models.dashboard import Dashboard
 from app.models.detection_rule import DetectionRule
@@ -27,6 +26,8 @@ router = APIRouter()
 
 
 class ConfigImportRequest(BaseModel):
+    # Accepted for compatibility with old exports; flows live in Node-RED now
+    # and ride its data volume in backups, so rules are no longer importable.
     automation_rules: list[dict] = []
     tags: list[dict] = []
     saved_searches: list[dict] = []
@@ -36,17 +37,6 @@ class ConfigImportRequest(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "automation_rules": [
-                    {
-                        "name": "Morning Briefing",
-                        "description": "Weekday summary of overnight entries",
-                        "is_enabled": True,
-                        "trigger_type": "schedule",
-                        "trigger_config": {"cron": "0 7 * * 1-5"},
-                        "conditions": {},
-                        "actions": [{"type": "ai_task", "task": "briefing"}],
-                    }
-                ],
                 "tags": [{"name": "ransomware", "color": "#DC2626", "display_as_chip": False, "is_global": True}],
                 "saved_searches": [{"name": "APT29 activity", "query": "APT29", "filters": {"unread_only": True}}],
                 "themes": [{"name": "Midnight Analyst", "css_variables": {"--bg-primary": "#0d1117"}}],
@@ -164,21 +154,6 @@ async def export_config(
         for p in prompt_result.scalars().all()
     ]
 
-    # Automation rules
-    auto_result = await db.execute(select(AutomationRule))
-    automation_rules = [
-        {
-            "name": r.name,
-            "description": r.description,
-            "is_enabled": r.is_enabled,
-            "trigger_type": r.trigger_type,
-            "trigger_config": r.trigger_config,
-            "conditions": r.conditions,
-            "actions": r.actions,
-        }
-        for r in auto_result.scalars().all()
-    ]
-
     # Saved searches
     search_result = await db.execute(select(SavedSearch))
     saved_searches = [{"name": s.name, "query": s.query, "filters": s.filters} for s in search_result.scalars().all()]
@@ -244,7 +219,6 @@ async def export_config(
         "ai_providers": providers,
         "ai_task_assignments": task_assignments,
         "ai_prompt_templates": prompt_templates,
-        "automation_rules": automation_rules,
         "saved_searches": saved_searches,
         "dashboards": dashboards,
         "detection_rules": detection_rules,
@@ -292,29 +266,6 @@ async def import_config(
                 )
             )
             imported["tags"] += 1
-
-    # Import automation rules (by name, skip duplicates).
-    # Dedup is instance-wide, matching the export: the export contains every
-    # rule regardless of who created it, so scoping this to the importing user
-    # would duplicate any rule another user happened to author.
-    existing_rules = await db.execute(select(AutomationRule.name))
-    existing_rule_names = {r[0] for r in existing_rules.all()}
-    for rule_data in body.automation_rules:
-        name = rule_data.get("name")
-        if name and name not in existing_rule_names:
-            db.add(
-                AutomationRule(
-                    created_by=user.id,
-                    name=name,
-                    description=rule_data.get("description"),
-                    is_enabled=rule_data.get("is_enabled", False),
-                    trigger_type=rule_data.get("trigger_type", "on_manual"),
-                    trigger_config=rule_data.get("trigger_config", {}),
-                    conditions=rule_data.get("conditions", {}),
-                    actions=rule_data.get("actions", []),
-                )
-            )
-            imported["automation_rules"] += 1
 
     # Import saved searches (by name, skip duplicates)
     existing_searches = await db.execute(select(SavedSearch.name))

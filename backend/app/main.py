@@ -477,8 +477,7 @@ _OPENAPI_TAG_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
     (
         "Automation",
         [
-            ("automation", "Automation rules: triggers, conditions, actions, and run history."),
-            ("webhook-presets", "Reusable webhook destinations for automation actions."),
+            ("automation", "Automation flows: the editor session, facts, activity, files and events."),
             ("job-schedules", "Celery beat schedule overrides for background jobs."),
             ("events", "Server-sent events stream for live UI updates."),
         ],
@@ -796,7 +795,7 @@ from app.api.ai_tasks import router as ai_tasks_router
 from app.api.analytics import router as analytics_router
 from app.api.attack import router as attack_router
 from app.api.auth import router as auth_router
-from app.api.automation import router as automation_router
+from app.api.automation_activity import router as automation_activity_router
 from app.api.automation_editor import router as automation_editor_router
 from app.api.automation_facts import router as automation_facts_router
 from app.api.automation_files import router as automation_files_router
@@ -869,7 +868,6 @@ from app.api.tts import router as tts_router
 from app.api.user_ai import router as user_ai_router
 from app.api.users import router as users_router
 from app.api.watchlist import router as watchlist_router
-from app.api.webhook_presets import router as webhook_presets_router
 from app.api.widgets import router as widgets_router
 from app.api.widgets_board import router as widgets_board_router
 from app.api.widgets_detection import router as widgets_detection_router
@@ -886,6 +884,7 @@ app.include_router(ai_runs_router, prefix="/api/ai/runs", tags=["ai-runs"])
 app.include_router(automation_files_router, prefix="/api/automation/files", tags=["automation-files"])
 app.include_router(automation_facts_router, prefix="/api/automation", tags=["automation-facts"])
 app.include_router(automation_editor_router, prefix="/api/automation/editor", tags=["automation-editor"])
+app.include_router(automation_activity_router, prefix="/api/automation/activity", tags=["automation-activity"])
 app.include_router(users_router, prefix="/api/admin/users", tags=["admin"])
 app.include_router(feeds_router, prefix="/api/feeds", tags=["feeds"])
 app.include_router(entries_router, prefix="/api/entries", tags=["entries"])
@@ -911,8 +910,6 @@ app.include_router(copilot_router, prefix="/api/ai/copilot", tags=["ai-copilot"]
 app.include_router(cli_signin_router, prefix="/api/ai/cli-sign-in", tags=["ai-cli-sign-in"])
 app.include_router(intelligence_router, prefix="/api", tags=["intelligence"])
 app.include_router(entity_merge_router, prefix="/api", tags=["entity-maintenance"])
-app.include_router(automation_router, prefix="/api/automation", tags=["automation"])
-app.include_router(webhook_presets_router, prefix="/api/webhook-presets", tags=["webhook-presets"])
 app.include_router(themes_router, prefix="/api/themes", tags=["themes"])
 app.include_router(dashboards_router, prefix="/api/dashboards", tags=["dashboards"])
 app.include_router(widgets_router, prefix="/api/widgets", tags=["widgets"])

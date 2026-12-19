@@ -110,7 +110,6 @@ async def _fetch(db_session: AsyncSession, feed: Feed, body: str, monkeypatch) -
         patch("app.workers.feed_tasks._fetch_og_image", new_callable=AsyncMock, return_value=None),
         patch("app.services.meilisearch_client.index_entry") as index_entry,
         patch("app.workers.feed_tasks.dispatch_entry_pipeline"),
-        patch("app.workers.automation_tasks.run_entry_automations"),
         patch("app.api.events.broadcast_event"),
     ):
         await feed_tasks._fetch_feed(str(feed.id))

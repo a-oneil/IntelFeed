@@ -48,11 +48,9 @@ class User(Base):
         "ReportTemplate", back_populates="creator", foreign_keys="[ReportTemplate.created_by]"
     )
     custom_themes = relationship("Theme", back_populates="creator", foreign_keys="[Theme.created_by]")
-    automation_rules = relationship("AutomationRule", back_populates="creator")
     telemetry_sources = relationship("TelemetrySource", back_populates="creator")
     glossary_terms = relationship("GlossaryTerm", back_populates="creator", foreign_keys="[GlossaryTerm.created_by]")
     intel_reports = relationship("IntelReport", back_populates="creator")
     campaigns = relationship("Campaign", back_populates="creator")
     dashboards = relationship("Dashboard", back_populates="creator")
     detection_summaries = relationship("DetectionSummary", back_populates="creator")
-    webhook_presets = relationship("WebhookPreset", back_populates="creator")

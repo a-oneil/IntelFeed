@@ -167,14 +167,6 @@ async def delete_user(
     if user.role == "system":
         raise AppError(code="forbidden", message="The system service account cannot be deleted", status_code=403)
 
-    # Automation rules run with their owner's identity; disable them rather than
-    # let the FK's SET NULL leave them running with no owner.
-    from sqlalchemy import update as sa_update
-
-    from app.models.automation_rule import AutomationRule
-
-    await db.execute(sa_update(AutomationRule).where(AutomationRule.created_by == user_id).values(is_enabled=False))
-
     from app.services.outbox import emit_event
 
     await emit_event(

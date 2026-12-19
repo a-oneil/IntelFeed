@@ -406,8 +406,6 @@ async def create_exploit_status_change_event(
     return await _persist_single_event(db, event)
 
 
-
-
 async def create_cve_score_change_event(
     db: AsyncSession,
     cve_id_str: str,

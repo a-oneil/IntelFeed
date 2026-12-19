@@ -58,13 +58,17 @@ module.exports = function (RED) {
             if (!resp.ok) return; // 404 until the cut-over ships the endpoint
             const pending = await resp.json();
             for (const item of pending) {
+                const tab = (item.flow || []).find((n) => n.type === "tab") || { label: item.label, info: "" };
+                const nodes = (item.flow || [])
+                    .filter((n) => n.type !== "tab")
+                    .map(({ z, ...rest }) => rest);
                 const posted = await fetch(`http://127.0.0.1:1880/automation/flow`, {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
                         "x-intelfeed-automation": TOKEN,
                     },
-                    body: JSON.stringify(item.flow),
+                    body: JSON.stringify({ label: tab.label, info: tab.info || "", disabled: true, nodes }),
                 });
                 if (posted.ok) {
                     await fetch(`${API}/api/automation/editor/pending-imports/${item.id}/ack`, {

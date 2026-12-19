@@ -1,4 +1,4 @@
-import { IconBook, IconChevronRight } from "@tabler/icons-react";
+import { IconBook } from "@tabler/icons-react";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useAuthStore } from "@/stores/authStore";
@@ -23,7 +23,6 @@ import { useExternalLinkSettings } from "@/hooks/useExternalLinkSettings";
 import { BUILT_IN_TRUSTED_DOMAINS, type ExternalLinkMode } from "@/utils/externalLinks";
 import { useUsers, useUpdateUser, useDeleteUser, useImpersonateUser } from "@/hooks/useUsers";
 import { useApiTokens, useCreateApiToken, useRevokeApiToken } from "@/hooks/useApiTokens";
-import { useAutomationLogs, useClearAutomationLogs } from "@/hooks/useAutomation";
 import { formatDate } from "@/utils/formatDate";
 import { toast } from "sonner";
 import api from "@/api/client";
@@ -46,12 +45,6 @@ import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
 import { useCollapsiblePane } from "@/hooks/usePaneMotion";
 import { confirmDialog } from "@/utils/dialog";
-
-/* Chip tints for automation-log statuses. These are status categories, not entity types, so they stay literals (see the --entity-* aliasing rule). */
-const AL_STATUS_TINT: Record<string, string | undefined> = {
-  success: "#22c55e",
-  error: "#ef4444",
-};
 
 type SettingsSection =
   | "account"
@@ -1554,203 +1547,6 @@ function highlightText(text: string, query: string): React.ReactNode {
   return parts.length > 0 ? <>{parts}</> : text;
 }
 
-const AUTOMATION_LOG_LIMIT = 500;
-
-type ActionRecord = Record<string, unknown>;
-
-function formatActionType(type: string): string {
-  return (type ?? "unknown")
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function collapseActions(
-  actions: ActionRecord[]
-): Array<{ action: ActionRecord; count: number }> {
-  const groups: Array<{ action: ActionRecord; count: number }> = [];
-  for (const a of actions) {
-    const key = `${a.type}|${a.status}`;
-    const last = groups[groups.length - 1];
-    const lastKey = last ? `${last.action.type}|${last.action.status}` : "";
-    if (last && lastKey === key) {
-      last.count++;
-    } else {
-      groups.push({ action: { ...a }, count: 1 });
-    }
-  }
-  return groups;
-}
-
-function summarizeActions(actions: ActionRecord[]): string {
-  if (actions.length === 0) return "";
-  const counts: Record<string, number> = {};
-  for (const a of actions) {
-    const status = (a.status as string) ?? "unknown";
-    counts[status] = (counts[status] ?? 0) + 1;
-  }
-  return Object.entries(counts)
-    .map(([s, n]) => `${n} ${s}`)
-    .join(", ");
-}
-
-function AutomationActionDetails({ action, count }: { action: ActionRecord; count: number }) {
-  const details: string[] = [];
-  if (action.task) details.push(`Task: ${action.task}`);
-  if (action.entries_processed != null) details.push(`${action.entries_processed} entries processed`);
-  if (action.platform) {
-    let line = `Platform: ${action.platform}`;
-    if (action.channel) line += ` / ${action.channel}`;
-    details.push(line);
-  }
-  if (action.entries_included != null) details.push(`${action.entries_included} entries included`);
-  if (action.has_ai_summary || action.included_ai_summary) details.push("Includes AI summary");
-  if (Array.isArray(action.tags_added) && (action.tags_added as string[]).length > 0) {
-    details.push(`Tags: ${(action.tags_added as string[]).join(", ")}`);
-  }
-  if (action.priority) details.push(`Priority: ${action.priority}`);
-  if (action.http_status != null) details.push(`HTTP ${action.http_status}`);
-  if (action.message) details.push(String(action.message));
-  if (action.error) details.push(String(action.error));
-  if (count > 1) details.push(`(x${count} entries)`);
-  if (details.length === 0) return null;
-  return (
-    <>
-      {details.map((d, i) => (
-        <span key={i} className={action.error && d === String(action.error) ? styles.alError : styles.alActionDetail}>
-          {d}
-        </span>
-      ))}
-    </>
-  );
-}
-
-function AutomationLogsPanel() {
-  const [hideSkipped, setHideSkipped] = useState(true);
-  const [expandedLogs, setExpandedLogs] = useState<Set<string>>(new Set());
-  const clearLogs = useClearAutomationLogs();
-
-  const excludeStatus = hideSkipped ? "skipped" : undefined;
-  const { data: logsData } = useAutomationLogs(undefined, 0, AUTOMATION_LOG_LIMIT, excludeStatus);
-
-  const logs = useMemo(() => [...(logsData?.items ?? [])].reverse(), [logsData]);
-  const logsTotal = logsData?.total ?? 0;
-  const rowsRef = useRef<HTMLDivElement>(null);
-
-  const toggleLogExpand = useCallback((logId: string) => {
-    setExpandedLogs((prev) => {
-      const next = new Set(prev);
-      if (next.has(logId)) next.delete(logId); else next.add(logId);
-      return next;
-    });
-  }, []);
-
-  // Scroll to bottom on load
-  useEffect(() => {
-    if (rowsRef.current) rowsRef.current.scrollTop = rowsRef.current.scrollHeight;
-  }, [logs]);
-
-  return (
-    <div className={styles.logPanel}>
-      <div className={styles.logToolbar}>
-        <div className={styles.logToolbarLeft}>
-          <span className={styles.logFileName}>Automation Execution Logs</span>
-          <span className={styles.logFileMeta}>{logsTotal} total</span>
-        </div>
-        <div className={styles.logToolbarRight}>
-          <label className={styles.logAutoRefresh} title="Hide skipped automation runs">
-            <input
-              type="checkbox"
-              checked={hideSkipped}
-              onChange={(e) => setHideSkipped(e.target.checked)}
-            />
-            <span>Hide skipped</span>
-          </label>
-          {logsTotal > 0 && (
-            <button
-              className={styles.logToolbarBtn}
-              onClick={async () => {
-                if (
-                  await confirmDialog({
-                    title: "Clear execution logs",
-                    message: "Clear all execution logs? This cannot be undone.",
-                    confirmLabel: "Clear logs",
-                    destructive: true,
-                  })
-                ) {
-                  clearLogs.mutate(undefined, {
-                    onSuccess: () => {
-                      setExpandedLogs(new Set());
-                      toast.success("Execution logs cleared");
-                    },
-                  });
-                }
-              }}
-              disabled={clearLogs.isPending}
-            >
-              {clearLogs.isPending ? "Clearing..." : "Clear All"}
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div ref={rowsRef} className={styles.logRows}>
-        {logs.length === 0 && (
-          <div className={styles.logEmpty}>No automation activity yet.</div>
-        )}
-        {logs.map((log) => {
-          const isExpanded = expandedLogs.has(log.id);
-          const actions = log.actions_executed ?? [];
-          const actionSummary = summarizeActions(actions);
-          const collapsed = collapseActions(actions);
-          return (
-            <div key={log.id} className={styles.alItem}>
-              <button
-                className={styles.alEntry}
-                onClick={() => toggleLogExpand(log.id)}
-                type="button"
-              >
-                <span className={styles.alExpandIcon} data-expanded={isExpanded}><IconChevronRight size={14} stroke={1.75} aria-hidden /></span>
-                <Chip
-                  tone={AL_STATUS_TINT[log.status] ? "toned" : "default"}
-                  tint={AL_STATUS_TINT[log.status]}
-                >
-                  {log.status}
-                </Chip>
-                <span className={styles.alTime}>{formatDate(log.executed_at, "Never")}</span>
-                {log.rule_name && <span className={styles.alRuleName}>{log.rule_name}</span>}
-                <span className={styles.alTrigger}>{log.trigger_type}</span>
-                {actionSummary && <span className={styles.alSummary}>{actionSummary}</span>}
-                {log.error_message && <span className={styles.alError}>{log.error_message}</span>}
-              </button>
-              {isExpanded && (
-                <div className={styles.alDetails}>
-                  {actions.length === 0 && <span className={styles.muted}>No actions recorded.</span>}
-                  {collapsed.map((group, i) => (
-                    <div key={i} className={styles.alAction}>
-                      <div className={styles.alActionHeader}>
-                        <span className={styles.alActionType}>{formatActionType(group.action.type as string)}</span>
-                        <Chip
-                          size="sm"
-                          tone={AL_STATUS_TINT[group.action.status as string] ? "toned" : "default"}
-                          tint={AL_STATUS_TINT[group.action.status as string]}
-                        >
-                          {group.action.status as string}
-                        </Chip>
-                        {group.count > 1 && <span className={styles.alActionCount}>x{group.count}</span>}
-                      </div>
-                      <AutomationActionDetails action={group.action} count={group.count} />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function LogsSection() {
   const [files, setFiles] = useState<LogFileMeta[]>([]);
   const [activeTab, setActiveTab] = useState<string>("automation");
@@ -1880,9 +1676,7 @@ function LogsSection() {
   const activeFileMeta = files.find((f) => f.name === activeFile);
 
   const allTabs = useMemo(() => {
-    const tabs: { key: string; label: string; title: string }[] = [
-      { key: "automation", label: "Automation", title: "Automation execution logs" },
-    ];
+    const tabs: { key: string; label: string; title: string }[] = [];
     for (const f of files) {
       const info = LOG_FILE_LABELS[f.name] || { label: f.name, description: "" };
       tabs.push({ key: f.name, label: info.label, title: `${info.description} (${formatBytes(f.size)})` });
@@ -1909,7 +1703,6 @@ function LogsSection() {
         </div>
       </div>
 
-      {activeTab === "automation" && <AutomationLogsPanel />}
 
       {activeFile && (
         <div className={styles.logPanel}>
