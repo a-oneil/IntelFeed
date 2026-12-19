@@ -196,6 +196,7 @@ from app.tools import (  # noqa: E402
     feeds_automation,  # noqa: F401
     landscape,  # noqa: F401
     observables,  # noqa: F401
+    outbound_actions,  # noqa: F401
     read,  # noqa: F401
     reader_ops,  # noqa: F401
     search,  # noqa: F401

@@ -4691,6 +4691,28 @@
   "mutating": true
  },
  {
+  "name": "remove_tag",
+  "description": "Remove a tag from an entry, by tag name. Removes what the caller sees: their own assignment, or the shared one for a global tag. Removing a tag that is not on the entry returns not_tagged instead of an error.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entry_id": {
+     "type": "string",
+     "description": "Entry UUID"
+    },
+    "tag_name": {
+     "type": "string",
+     "description": "The tag's name"
+    }
+   },
+   "required": [
+    "entry_id",
+    "tag_name"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "report_false_positive",
   "description": "Report an entity the autolinker linked by mistake. Always writes a FalsePositiveRecord audit row. With source_entry_id set, unlinks the entity from that entry. scope='entry' does only that. scope='alias' also removes entity_value from the entity's aliases and unlinks every entry that matched only on it. The entity is kept and still matches on its other names. scope='global' instead blocks the matched name from matching any entity type and queues a vocabulary rebuild. Existing links on other entries are not removed.",
   "input_schema": {
@@ -5045,6 +5067,82 @@
   "mutating": false
  },
  {
+  "name": "send_email",
+  "description": "Send an email through the SMTP settings in Settings > System. body_format markdown renders to HTML; text sends plain text; html sends the body as-is. attachment_file_id attaches a stored automation file (within the mailer's size limit). Pass idempotency_key to make retries safe.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "to": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Recipient addresses"
+    },
+    "subject": {
+     "type": "string"
+    },
+    "body": {
+     "type": "string"
+    },
+    "body_format": {
+     "type": "string",
+     "enum": [
+      "text",
+      "markdown",
+      "html"
+     ],
+     "default": "markdown"
+    },
+    "attachment_file_id": {
+     "type": "string",
+     "description": "An automation file's id (optional)"
+    },
+    "idempotency_key": {
+     "type": "string",
+     "description": "Dedup key for retries (optional)"
+    }
+   },
+   "required": [
+    "to",
+    "subject",
+    "body"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "send_webhook",
+  "description": "POST a JSON body to a URL, through IntelFeed's outbound guard (private addresses are refused unless the operator allows them). Pass idempotency_key to make retries safe: a repeat within 24 hours returns the first result instead of posting again.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string",
+     "description": "The destination URL (http or https)"
+    },
+    "body": {
+     "type": "object",
+     "description": "The JSON body to send",
+     "default": {}
+    },
+    "headers": {
+     "type": "object",
+     "description": "Extra request headers, e.g. an Authorization value",
+     "default": {}
+    },
+    "idempotency_key": {
+     "type": "string",
+     "description": "Dedup key for retries (optional)"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "set_detection_rule_status",
   "description": "Set a detection rule's status to 'draft' or 'published'. This sets the API's is_draft flag. Detection rules have no other states.",
   "input_schema": {
@@ -5184,6 +5282,23 @@
    },
    "required": [
     "rule_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "track_entry_on_threat_board",
+  "description": "Pin the entry's linked threat actors and malware onto the Threats board as tracked. Inserts only where no board state exists: a threat someone marked handled or muted keeps that state.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entry_id": {
+     "type": "string",
+     "description": "Entry UUID"
+    }
+   },
+   "required": [
+    "entry_id"
    ]
   },
   "mutating": true

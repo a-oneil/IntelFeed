@@ -50,6 +50,40 @@ async def _emit_outbox_event(event_type: str, payload: dict, audience: str = "al
         await db.commit()
 
 
+@celery_app.task(name="app.workers.maintenance.prune_automation_files", soft_time_limit=300, time_limit=360)
+def prune_automation_files():
+    """Delete expired, unpinned automation files (rows and bytes)."""
+    run_async(_prune_automation_files())
+
+
+async def _prune_automation_files():
+    from app.models.automation_file import AutomationFile
+    from app.services.automation_files import remove_from_disk
+
+    now = datetime.now(UTC)
+    async with _get_worker_session() as db:
+        rows = (
+            (
+                await db.execute(
+                    select(AutomationFile).where(
+                        AutomationFile.pinned.is_(False),
+                        AutomationFile.expires_at.isnot(None),
+                        AutomationFile.expires_at < now,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for row in rows:
+            await db.delete(row)
+        await db.commit()
+    for row in rows:
+        remove_from_disk(row.id)
+    if rows:
+        logger.info("pruned %s expired automation files", len(rows))
+
+
 @celery_app.task(name="app.workers.maintenance.prune_outbox_events", soft_time_limit=300, time_limit=360)
 def prune_outbox_events():
     """Delete outbox events older than outbox_retention_days."""

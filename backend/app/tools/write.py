@@ -844,6 +844,78 @@ async def _add_tag(db: AsyncSession, user_id: uuid.UUID, entry_id: str, tag_name
 
 
 @_tool(
+    name="remove_tag",
+    description=(
+        "Remove a tag from an entry, by tag name. Removes what the caller sees: their own assignment, "
+        "or the shared one for a global tag. Removing a tag that is not on the entry returns "
+        "not_tagged instead of an error."
+    ),
+    input_schema={
+        "properties": {
+            "entry_id": {"type": "string", "description": "Entry UUID"},
+            "tag_name": {"type": "string", "description": "The tag's name"},
+        },
+        "required": ["entry_id", "tag_name"],
+    },
+)
+async def _remove_tag(db: AsyncSession, user_id: uuid.UUID, entry_id: str, tag_name: str) -> dict:
+    from sqlalchemy import delete as sa_delete
+
+    from app.models.tag import EntryTag
+    from app.services.entry_tags import sync_entry_tags_to_search, visible_to
+
+    tag = (await db.execute(select(Tag).where(Tag.name == (tag_name or "").strip()))).scalar_one_or_none()
+    if tag is None:
+        return {"not_tagged": True, "tag_name": tag_name}
+    entry_uuid = uuid.UUID(entry_id)
+    result = await db.execute(
+        sa_delete(EntryTag).where(
+            EntryTag.entry_id == entry_uuid,
+            EntryTag.tag_id == tag.id,
+            visible_to(user_id),
+        )
+    )
+    if not result.rowcount:
+        return {"not_tagged": True, "tag_name": tag_name}
+    await db.flush()
+    await sync_entry_tags_to_search(db, [entry_uuid])
+    return {"removed": True, "tag_name": tag_name}
+
+
+@_tool(
+    name="track_entry_on_threat_board",
+    description=(
+        "Pin the entry's linked threat actors and malware onto the Threats board as tracked. Inserts "
+        "only where no board state exists: a threat someone marked handled or muted keeps that state."
+    ),
+    input_schema={
+        "properties": {
+            "entry_id": {"type": "string", "description": "Entry UUID"},
+        },
+        "required": ["entry_id"],
+    },
+)
+async def _track_entry_on_threat_board(db: AsyncSession, user_id: uuid.UUID, entry_id: str) -> dict:
+    from sqlalchemy import text as sa_text
+
+    result = await db.execute(
+        sa_text(
+            """
+            INSERT INTO threat_board_state (entity_type, entity_key, state, new_count_at_decision)
+            SELECT 'threat_actor', ea.threat_actor_id::text, 'tracked', 0
+            FROM entry_threat_actors ea WHERE ea.entry_id = :eid
+            UNION
+            SELECT 'malware', em.malware_family_id::text, 'tracked', 0
+            FROM entry_malware em WHERE em.entry_id = :eid
+            ON CONFLICT (entity_type, entity_key) DO NOTHING
+            """
+        ),
+        {"eid": uuid.UUID(entry_id)},
+    )
+    return {"tracked": result.rowcount or 0}
+
+
+@_tool(
     name="add_to_campaign",
     description=(
         "Link an entry or entity to a campaign. Linking an entry or entity that is already linked returns "

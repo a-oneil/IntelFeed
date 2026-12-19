@@ -175,17 +175,21 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "remove_entity_aliases",
         "remove_from_campaign",
         "remove_requirement_match",
+        "remove_tag",
         "report_false_positive",
         "revoke_report_share_link",
         "revoke_share_link",
         "rollback_detection_rule",
         "run_ai_task",
         "run_automation_rule",
+        "send_email",
+        "send_webhook",
         "set_detection_rule_status",
         "set_target_sector",
         "star_entry",
         "test_automation_rule",
         "toggle_automation_rule",
+        "track_entry_on_threat_board",
         "translate_entry",
         "unlink_entity_from_entry",
         "unwatch_entity",
@@ -3877,6 +3881,23 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "remove_tag": {
+        "description": (
+            "Remove a tag from an entry, by tag name. Removes what the caller sees: their own "
+            "assignment, or the shared one for a global tag. Removing a tag that is not on the entry "
+            "returns not_tagged instead of an error."
+        ),
+        "params": {
+            "entry_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "tag_name": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
     "report_false_positive": {
         "description": (
             "Report an entity the autolinker linked by mistake. Always writes a FalsePositiveRecord "
@@ -4186,6 +4207,66 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "send_email": {
+        "description": (
+            "Send an email through the SMTP settings in Settings > System. body_format markdown "
+            "renders to HTML; text sends plain text; html sends the body as-is. attachment_file_id "
+            "attaches a stored automation file (within the mailer's size limit). Pass idempotency_key "
+            "to make retries safe."
+        ),
+        "params": {
+            "to": {
+                "type": 'list[str]',
+                "required": True,
+            },
+            "subject": {
+                "type": 'str',
+                "required": True,
+            },
+            "body": {
+                "type": 'str',
+                "required": True,
+            },
+            "body_format": {
+                "type": 'str',
+                "default": 'markdown',
+                "enum": ['text', 'markdown', 'html'],
+            },
+            "attachment_file_id": {
+                "type": 'str',
+                "default": None,
+            },
+            "idempotency_key": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
+    "send_webhook": {
+        "description": (
+            "POST a JSON body to a URL, through IntelFeed's outbound guard (private addresses are "
+            "refused unless the operator allows them). Pass idempotency_key to make retries safe: a "
+            "repeat within 24 hours returns the first result instead of posting again."
+        ),
+        "params": {
+            "url": {
+                "type": 'str',
+                "required": True,
+            },
+            "body": {
+                "type": 'dict',
+                "default": {},
+            },
+            "headers": {
+                "type": 'dict',
+                "default": {},
+            },
+            "idempotency_key": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
     "set_detection_rule_status": {
         "description": (
             "Set a detection rule's status to 'draft' or 'published'. This sets the API's is_draft "
@@ -4281,6 +4362,19 @@ TOOLS: dict[str, dict] = {
         "description": 'Switch an automation rule between enabled and disabled, and return the new state.',
         "params": {
             "rule_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
+    "track_entry_on_threat_board": {
+        "description": (
+            "Pin the entry's linked threat actors and malware onto the Threats board as tracked. "
+            "Inserts only where no board state exists: a threat someone marked handled or muted keeps "
+            "that state."
+        ),
+        "params": {
+            "entry_id": {
                 "type": 'str',
                 "required": True,
             },

@@ -142,8 +142,13 @@ async def send_mail(
     text_body: str,
     html_body: str | None = None,
     cc: list[str] | None = None,
+    attachments: list[tuple[str, str, bytes]] | None = None,
 ) -> None:
-    """Send one message. Raises MailError with a readable reason."""
+    """Send one message. Raises MailError with a readable reason.
+
+    ``attachments`` is a list of (filename, content_type, data); each is
+    added after the body parts.
+    """
     if cfg.security not in SECURITY_MODES:
         raise MailError(
             f"Connection Security '{cfg.security}' is not supported. Use starttls or tls (Settings > System > Email)."
@@ -163,6 +168,11 @@ async def send_mail(
     msg.set_content(text_body or "")
     if html_body:
         msg.add_alternative(html_body, subtype="html")
+    for filename, content_type, data in attachments or []:
+        maintype, _, subtype = (content_type or "application/octet-stream").partition("/")
+        msg.add_attachment(
+            data, maintype=maintype or "application", subtype=subtype or "octet-stream", filename=filename
+        )
 
     try:
         await aiosmtplib.send(

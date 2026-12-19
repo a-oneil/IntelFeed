@@ -4,7 +4,11 @@ Exposes endpoints to execute any registered tool by name and list
 available tools. Used by the IntelFeed CLI to interact with the platform.
 """
 
-from fastapi import APIRouter, Depends
+import json
+import time
+import uuid
+
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,6 +45,11 @@ class ToolExecuteResponse(BaseModel):
 @router.post("/execute", response_model=ToolExecuteResponse)
 async def execute_tool_endpoint(
     request: ToolExecuteRequest,
+    strict: bool = Query(
+        False, description="Return tool failures as HTTP 4xx with a structured body instead of 200 + {'error': …}"
+    ),
+    flow_id: str | None = Header(None, alias="X-IntelFeed-Flow"),
+    node_id: str | None = Header(None, alias="X-IntelFeed-Node"),
     caller: ToolCaller = Depends(get_tool_caller),
     db: AsyncSession = Depends(get_db),
 ):
@@ -112,7 +121,9 @@ async def execute_tool_endpoint(
             message=f"Tool '{name}' changes data; the token is missing the {SCOPE_API_WRITE} scope",
             status_code=403,
         )
+    started = time.monotonic()
     result = await execute_isolated(db, name, request.args, user.id)
+    failed = result.startswith('{"error"')
     if name in MUTATING_TOOLS:
         # Mutating calls only: reads would flood the audit stream.
         await emit_event(
@@ -124,6 +135,38 @@ async def execute_tool_endpoint(
             payload={"user": str(user.id), "agent": caller.is_agent},
         )
         await db.commit()
+    if flow_id:
+        from app.services.automation_activity import record_activity
+
+        kind = {"send_webhook": "webhook", "send_email": "email"}.get(name, "tool")
+        error_text = None
+        if failed:
+            try:
+                error_text = json.loads(result).get("error")
+            except ValueError:
+                error_text = result[:500]
+        entry_arg = request.args.get("entry_id")
+        try:
+            entry_uuid = uuid.UUID(str(entry_arg)) if entry_arg else None
+        except ValueError:
+            entry_uuid = None
+        await record_activity(
+            flow_id=flow_id,
+            node_id=node_id,
+            owner_user_id=user.id,
+            kind=kind,
+            name=name,
+            status="error" if failed else "success",
+            error=error_text,
+            duration_ms=int((time.monotonic() - started) * 1000),
+            entry_id=entry_uuid,
+        )
+    if strict and failed:
+        try:
+            detail = json.loads(result).get("error", "tool failed")
+        except ValueError:
+            detail = "tool failed"
+        raise AppError(code="tool_failed", message=str(detail)[:500], status_code=422)
     return ToolExecuteResponse(result=result)
 
 

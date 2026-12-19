@@ -461,6 +461,17 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
             "hour": "4",
         },
     },
+    "prune-automation-files": {
+        "task": "app.workers.maintenance.prune_automation_files",
+        "description": "Delete expired files produced by automation flows",
+        "category": "maintenance",
+        "settings_keys": ["automation_file_retention_days"],
+        "default_schedule": {
+            "type": "crontab",
+            "minute": "50",
+            "hour": "4",
+        },
+    },
     "prune-outbox-events": {
         "task": "app.workers.maintenance.prune_outbox_events",
         "description": "Delete event-stream rows older than the outbox retention window",

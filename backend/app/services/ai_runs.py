@@ -223,3 +223,20 @@ async def execute_run(db: AsyncSession, run: AIRun) -> None:
         payload={"task_name": run.task_name, "status": run.status, "flow_id": run.flow_id},
     )
     await db.commit()
+
+    if run.flow_id:
+        from app.services.automation_activity import record_activity
+
+        duration = None
+        if run.started_at and run.completed_at:
+            duration = int((run.completed_at - run.started_at).total_seconds() * 1000)
+        await record_activity(
+            flow_id=run.flow_id,
+            owner_user_id=run.user_id,
+            kind="ai_run",
+            name=run.task_name,
+            status="error" if run.status == "failed" else "success",
+            error=run.error,
+            duration_ms=duration,
+            entry_id=run.entry_id,
+        )

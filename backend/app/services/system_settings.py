@@ -115,6 +115,8 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     # Retention / eviction sweeps
     "engine_run_retention_days": int,
     "outbox_retention_days": int,
+    "automation_file_max_mb": int,
+    "automation_file_retention_days": int,
     "tts_cache_ttl_days": int,
     "tts_cache_max_bytes": int,
     "telegram_media_ttl_days": int,
@@ -1300,6 +1302,16 @@ SETTING_METADATA: dict[str, dict] = {
             "Days of events kept for the resumable stream (/api/events/stream). A consumer that reconnects "
             "with an older cursor gets a stream.reset event and starts over."
         ),
+        "group": "retention",
+    },
+    "automation_file_max_mb": {
+        "label": "Automation File Size Limit",
+        "description": "Largest file an automation flow may store, in MB",
+        "group": "retention",
+    },
+    "automation_file_retention_days": {
+        "label": "Automation File Retention",
+        "description": "Days a flow-produced file is kept before the nightly prune deletes it. Pinned files stay.",
         "group": "retention",
     },
     "tts_cache_ttl_days": {
