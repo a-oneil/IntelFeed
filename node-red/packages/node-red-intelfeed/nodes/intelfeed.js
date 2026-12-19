@@ -485,6 +485,9 @@ module.exports = function (RED) {
                 if (!name) throw new Error("No tool name");
                 let args = {};
                 if (config.args) args = JSON.parse(render(config.args, msg));
+                // The per-parameter form (saved as {name: {t, v}}): msg
+                // paths, literals and JSON, resolved per message.
+                if (config.params) args = { ...args, ...resolveParams(config.params, msg) };
                 if (msg.args && typeof msg.args === "object") args = { ...args, ...msg.args };
                 msg.payload = await client.tool(name, args);
                 node.status({ fill: "green", shape: "dot", text: name });

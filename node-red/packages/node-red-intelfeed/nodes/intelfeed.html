@@ -62,6 +62,203 @@
             else tip.hide();
         }
 
+        // Fetch one options list (ai-tasks, tools, feeds, campaigns,
+        // api-ops) from the runtime plugin.
+        function fetchOptions(kind) {
+            return $.getJSON("intelfeed-options/" + kind);
+        }
+
+        // Parameters that almost always come from the message: default
+        // them to msg paths so "in → tool" works with no typing at all.
+        var MSG_PARAM_DEFAULTS = {
+            entry_id: "entry_id",
+            entry_ids: "entry_ids",
+        };
+
+        // One form row per schema parameter, each a typedInput that takes
+        // a msg path, a literal or JSON. Returns nothing; rows carry their
+        // own state and collectParamRows() reads them back on save.
+        function buildParamRows(container, schema, saved, legacy) {
+            container.empty();
+            var props = (schema && schema.properties) || {};
+            var required = (schema && schema.required) || [];
+            Object.keys(props).forEach(function (name) {
+                var p = props[name] || {};
+                var row = $('<div class="form-row intelfeed-param-row">').appendTo(container);
+                $("<label>").text(name + (required.indexOf(name) !== -1 ? " *" : "")).appendTo(row);
+                var input = $('<input type="text" style="width: 70%">').appendTo(row);
+                var t = "str";
+                var v = "";
+                if (saved && saved[name] && typeof saved[name] === "object") {
+                    t = saved[name].t || "str";
+                    v = saved[name].v === undefined || saved[name].v === null ? "" : saved[name].v;
+                } else if (legacy && Object.prototype.hasOwnProperty.call(legacy, name) && legacy[name] !== "") {
+                    var lv = legacy[name];
+                    if (typeof lv === "number") { t = "num"; v = String(lv); }
+                    else if (typeof lv === "boolean") { t = "bool"; v = String(lv); }
+                    else if (typeof lv === "object") { t = "json"; v = JSON.stringify(lv); }
+                    else { t = "str"; v = String(lv); }
+                } else if (MSG_PARAM_DEFAULTS[name]) {
+                    t = "msg";
+                    v = MSG_PARAM_DEFAULTS[name];
+                } else if (p.type === "number" || p.type === "integer") {
+                    t = "num";
+                } else if (p.type === "boolean") {
+                    t = "bool";
+                } else if (p.type === "array" || p.type === "object") {
+                    t = "json";
+                }
+                input.typedInput({ types: ["msg", "str", "num", "bool", "json"], default: t });
+                input.typedInput("type", t);
+                input.typedInput("value", String(v));
+                var descBits = [];
+                if (p.description) descBits.push(p.description);
+                if (p.enum) descBits.push("One of: " + p.enum.join(", "));
+                if (descBits.length) {
+                    $('<div class="intelfeed-param-desc" style="margin: -8px 0 10px 104px; font-size: 11px; color: var(--red-ui-tertiary-text-color);">')
+                        .text(descBits.join("  "))
+                        .appendTo(container);
+                }
+                row.data("param", name);
+                row.data("input", input);
+            });
+            if (!Object.keys(props).length) {
+                $('<div class="form-tips">').text("This tool takes no parameters.").appendTo(container);
+            }
+        }
+
+        function collectParamRows(container) {
+            var params = {};
+            container.find(".intelfeed-param-row").each(function () {
+                var name = $(this).data("param");
+                var input = $(this).data("input");
+                if (!name || !input) return;
+                var t = input.typedInput("type");
+                var v = input.typedInput("value");
+                if (v === "" && t !== "bool") return; // untouched optional
+                params[name] = { t: t, v: v };
+            });
+            return params;
+        }
+
+        // The filter node's 14 conditions as forms. Field kinds: text,
+        // list (comma-separated), num, check. "pick" names an options
+        // list whose choice is appended to the field.
+        var FILTER_SPECS = {
+            feed_matches: { label: "From feeds", fields: [
+                { key: "feed_ids", label: "Feeds", kind: "list", pick: "feeds", placeholder: "feed ids; pick below to add" },
+                { key: "category_ids", label: "Categories", kind: "list", placeholder: "category ids (optional)" },
+            ] },
+            content_contains: { label: "Content contains", fields: [
+                { key: "pattern", label: "Pattern", kind: "text", placeholder: "text or regex over title and body" },
+                { key: "is_regex", label: "Regex", kind: "check", default: false },
+            ] },
+            severity_above: { label: "CVE severity at least", fields: [
+                { key: "min_cvss", label: "Min CVSS", kind: "num", default: 7 },
+            ] },
+            author_matches: { label: "Author matches", fields: [
+                { key: "authors", label: "Authors", kind: "list", placeholder: "names, comma-separated" },
+            ] },
+            tag_matches: { label: "Has tag", fields: [
+                { key: "tags", label: "Tags", kind: "list", placeholder: "tag names, comma-separated" },
+            ] },
+            feed_type_matches: { label: "Feed type", fields: [
+                { key: "types", label: "Types", kind: "list", placeholder: "rss, youtube, reddit, github, …" },
+            ] },
+            is_read: { label: "Read state", fields: [{ key: "value", label: "Is read", kind: "check", default: true }] },
+            is_starred: { label: "Star state", fields: [{ key: "value", label: "Is starred", kind: "check", default: true }] },
+            is_bookmarked: { label: "Bookmark state", fields: [{ key: "value", label: "Is bookmarked", kind: "check", default: true }] },
+            has_note: { label: "Has a note", fields: [] },
+            priority_score_above: { label: "Priority score at least", fields: [
+                { key: "min", label: "Min score", kind: "num", default: 1.0 },
+            ] },
+            has_signal: { label: "Has a signal", fields: [
+                { key: "types", label: "Signal types", kind: "list", placeholder: "empty = any signal" },
+            ] },
+            entity_watchlisted: { label: "Mentions a watched entity", fields: [] },
+            has_observable: { label: "Has an observable", fields: [
+                { key: "kinds", label: "Kinds", kind: "list", placeholder: "ip, domain, hash, … (empty = any)" },
+                { key: "roles", label: "Roles", kind: "list", placeholder: "empty = any" },
+                { key: "sources", label: "Sources", kind: "list", placeholder: "empty = any" },
+                { key: "min_confidence", label: "Min confidence", kind: "num" },
+                { key: "exclude_infra_tagged", label: "Skip infrastructure", kind: "check", default: true },
+            ] },
+        };
+
+        function filterRow(container, cond, pickLists) {
+            var spec = FILTER_SPECS[cond.type];
+            if (!spec) return;
+            var box = $('<div class="intelfeed-cond" style="border: 1px solid var(--red-ui-secondary-border-color); border-radius: 4px; padding: 8px 10px 2px; margin-bottom: 10px;">').appendTo(container);
+            var head = $('<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">').appendTo(box);
+            $("<strong>").text(spec.label).appendTo(head);
+            $('<button type="button" class="red-ui-button red-ui-button-small">').text("remove").on("click", function () { box.remove(); }).appendTo(head);
+            box.data("ctype", cond.type);
+            var inputs = {};
+            spec.fields.forEach(function (f) {
+                var row = $('<div class="form-row" style="margin-bottom: 8px;">').appendTo(box);
+                $('<label style="width: 110px;">').text(f.label).appendTo(row);
+                var val = (cond.config || {})[f.key];
+                if (f.kind === "check") {
+                    var cb = $('<input type="checkbox" style="width: auto;">').appendTo(row);
+                    var on = val === undefined ? Boolean(f.default) : !(val === false || String(val) === "false");
+                    cb.prop("checked", on);
+                    inputs[f.key] = { kind: "check", el: cb };
+                } else if (f.kind === "num") {
+                    var ni = $('<input type="number" step="any" style="width: 120px;">').appendTo(row);
+                    if (val !== undefined && val !== null && val !== "") ni.val(val);
+                    else if (f.default !== undefined) ni.val(f.default);
+                    inputs[f.key] = { kind: "num", el: ni };
+                } else {
+                    var ti = $('<input type="text" style="width: 62%;">').attr("placeholder", f.placeholder || "").appendTo(row);
+                    if (val !== undefined && val !== null) ti.val(Array.isArray(val) ? val.join(", ") : String(val));
+                    inputs[f.key] = { kind: f.kind, el: ti };
+                    var picks = f.pick && pickLists && pickLists[f.pick];
+                    if (picks && picks.length) {
+                        var pickRow = $('<div class="form-row" style="margin-bottom: 8px;">').appendTo(box);
+                        $('<label style="width: 110px;">').text("").appendTo(pickRow);
+                        var sel = $('<select style="width: 62%;">').appendTo(pickRow);
+                        sel.append($("<option>").val("").text("add a feed…"));
+                        picks.forEach(function (o) { sel.append($("<option>").val(o.value).text(o.label)); });
+                        sel.on("change", function () {
+                            var v = sel.val();
+                            if (!v) return;
+                            var list = String(ti.val() || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+                            if (list.indexOf(v) === -1) list.push(v);
+                            ti.val(list.join(", "));
+                            sel.val("");
+                        });
+                    }
+                }
+            });
+            box.data("inputs", inputs);
+        }
+
+        function collectFilterRows(container) {
+            var conds = [];
+            container.find(".intelfeed-cond").each(function () {
+                var type = $(this).data("ctype");
+                var inputs = $(this).data("inputs");
+                var config = {};
+                Object.keys(inputs).forEach(function (k) {
+                    var it = inputs[k];
+                    if (it.kind === "check") {
+                        config[k] = it.el.prop("checked");
+                    } else if (it.kind === "num") {
+                        var nv = it.el.val();
+                        if (nv !== "") config[k] = Number(nv);
+                    } else if (it.kind === "list") {
+                        var lv = String(it.el.val() || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+                        if (lv.length) config[k] = lv;
+                    } else {
+                        var tv = String(it.el.val() || "").trim();
+                        if (tv) config[k] = tv;
+                    }
+                });
+                conds.push({ type: type, config: config });
+            });
+            return conds;
+        }
+
         function reg(type, def) {
             def.category = def.category || CAT;
             def.color = GREY;
@@ -138,6 +335,80 @@
             inputs: 1,
             outputs: 2,
             outputLabels: ["match", "no match"],
+            oneditprepare: function () {
+                var node = this;
+                var rows = $("#intelfeed-filter-rows");
+                var rawRow = $("#intelfeed-filter-raw");
+                var builderRows = $(".intelfeed-filter-builder");
+
+                var parsed = {};
+                var parseFailed = false;
+                try {
+                    parsed = node.conditions && node.conditions !== "{}" ? JSON.parse(node.conditions) : {};
+                } catch (e) {
+                    parseFailed = true;
+                }
+                // The builder handles one flat AND/OR group of known
+                // conditions — what the form itself produces. Anything
+                // deeper (nested groups, hand-written JSON) stays raw.
+                var flat = null;
+                if (!parseFailed) {
+                    if (!parsed || Object.keys(parsed).length === 0) {
+                        flat = { operator: "AND", conditions: [] };
+                    } else if (parsed.type && FILTER_SPECS[parsed.type]) {
+                        flat = { operator: "AND", conditions: [parsed] };
+                    } else if (
+                        Array.isArray(parsed.conditions) &&
+                        parsed.conditions.every(function (c) { return c && c.type && FILTER_SPECS[c.type]; })
+                    ) {
+                        flat = { operator: (parsed.operator || "AND").toUpperCase(), conditions: parsed.conditions };
+                    }
+                }
+                if (!flat) {
+                    builderRows.hide();
+                    rows.hide();
+                    rawRow.show();
+                    return;
+                }
+                rawRow.hide();
+                $("#intelfeed-filter-logic").val(flat.operator === "OR" ? "OR" : "AND");
+
+                var addSel = $("#intelfeed-filter-add");
+                addSel.append($("<option>").val("").text("add a condition…"));
+                Object.keys(FILTER_SPECS).forEach(function (t) {
+                    addSel.append($("<option>").val(t).text(FILTER_SPECS[t].label));
+                });
+
+                // The feed picker list loads first so every row can offer
+                // it; an unreachable list just means no picker.
+                var pickLists = {};
+                var renderAll = function () {
+                    rows.empty();
+                    flat.conditions.forEach(function (c) { filterRow(rows, c, pickLists); });
+                };
+                fetchOptions("feeds")
+                    .done(function (feeds) { pickLists.feeds = feeds; renderAll(); })
+                    .fail(renderAll);
+
+                addSel.on("change", function () {
+                    var t = addSel.val();
+                    if (!t) return;
+                    filterRow(rows, { type: t, config: {} }, pickLists);
+                    addSel.val("");
+                });
+            },
+            oneditsave: function () {
+                if (!$("#intelfeed-filter-raw").is(":visible")) {
+                    var conds = collectFilterRows($("#intelfeed-filter-rows"));
+                    // Written into the mapped input: the editor reads the
+                    // property from there after this hook runs.
+                    $("#node-input-conditions").val(
+                        conds.length
+                            ? JSON.stringify({ operator: $("#intelfeed-filter-logic").val(), conditions: conds })
+                            : "{}"
+                    );
+                }
+            },
         });
 
         reg("intelfeed-entry", {
@@ -190,6 +461,17 @@
             inputs: 1,
             outputs: 1,
             label: function () { return this.name || "collect: " + this.action; },
+            oneditprepare: function () {
+                liveSelect("#node-input-campaignId", "campaigns", this.campaignId);
+                // Only the chosen action's own field shows.
+                var toggle = function () {
+                    var action = $("#node-input-action").val();
+                    $("#intelfeed-collect-campaign").toggle(action === "campaign");
+                    $("#intelfeed-collect-title").toggle(action === "intel_report");
+                };
+                $("#node-input-action").on("change", toggle);
+                toggle();
+            },
         });
 
         reg("intelfeed-format", {
@@ -242,37 +524,39 @@
         });
 
         reg("intelfeed-tool", {
-            defaults: { name: { value: "" }, tool: { value: "" }, args: { value: "{}" } },
+            defaults: { name: { value: "" }, tool: { value: "" }, args: { value: "" }, params: { value: null } },
             inputs: 1,
             outputs: 1,
             label: function () { return this.name || (this.tool ? "tool: " + this.tool : "intelfeed tool"); },
             oneditprepare: function () {
-                liveSelect("#node-input-tool", "tools", this.tool, function (opts) {
-                    var update = function (prefill) {
+                var node = this;
+                // Flows saved before the per-parameter form kept one JSON
+                // blob; its values pre-fill the matching rows once.
+                var legacy = null;
+                try {
+                    legacy = node.args ? JSON.parse(node.args) : null;
+                } catch (e) {
+                    legacy = null;
+                }
+                liveSelect("#node-input-tool", "tools", node.tool, function (opts) {
+                    var update = function (isChange) {
                         var chosen = opts.find(function (o) { return o.value === $("#node-input-tool").val(); });
-                        if (!chosen) { showTip("#intelfeed-tool-tip", ""); return; }
-                        var props = (chosen.schema && chosen.schema.properties) || {};
-                        var required = (chosen.schema && chosen.schema.required) || [];
-                        var names = Object.keys(props).map(function (k) {
-                            return required.indexOf(k) !== -1 ? k + "*" : k;
-                        });
-                        showTip("#intelfeed-tool-tip", chosen.description + (names.length ? "  Args (* required): " + names.join(", ") : "  No args."));
-                        // An empty args field gets the required-parameter
-                        // skeleton, so nobody types field names from memory.
-                        var args = $("#node-input-args");
-                        var cur = String(args.val() || "").trim();
-                        if (prefill && (cur === "" || cur === "{}")) {
-                            var skeleton = {};
-                            required.forEach(function (k) {
-                                var t = (props[k] || {}).type;
-                                skeleton[k] = t === "integer" || t === "number" ? 0 : t === "boolean" ? false : t === "array" ? [] : "";
-                            });
-                            args.val(JSON.stringify(skeleton));
-                        }
+                        showTip("#intelfeed-tool-tip", chosen ? chosen.description : "");
+                        buildParamRows(
+                            $("#intelfeed-tool-params"),
+                            chosen ? chosen.schema : null,
+                            isChange ? null : node.params,
+                            isChange ? null : legacy
+                        );
                     };
                     $("#node-input-tool").on("change", function () { update(true); });
                     update(false);
                 });
+            },
+            oneditsave: function () {
+                var params = collectParamRows($("#intelfeed-tool-params"));
+                this.params = Object.keys(params).length ? params : null;
+                if (this.params) this.args = ""; // the rows replace the blob
             },
         });
 
@@ -286,6 +570,30 @@
             inputs: 1,
             outputs: 1,
             label: function () { return this.name || this.method + " " + (this.path || "/api/…"); },
+            oneditprepare: function () {
+                // The operation picker, grouped by API tag; picking one
+                // fills method and path, which stay editable (ids become
+                // {{…}} templates by hand).
+                var picker = $("#intelfeed-api-op");
+                picker.append($("<option>").val("").text("find an operation…"));
+                fetchOptions("api-ops").done(function (opts) {
+                    var groups = {};
+                    opts.forEach(function (o) { (groups[o.category] = groups[o.category] || []).push(o); });
+                    Object.keys(groups).sort().forEach(function (g) {
+                        var og = $("<optgroup>").attr("label", g).appendTo(picker);
+                        groups[g].forEach(function (o) { og.append($("<option>").val(o.value).text(o.label)); });
+                    });
+                    picker.on("change", function () {
+                        var v = picker.val();
+                        if (!v) return;
+                        var ix = v.indexOf(" ");
+                        $("#node-input-method").val(v.slice(0, ix));
+                        $("#node-input-path").val(v.slice(ix + 1));
+                        var chosen = opts.find(function (o) { return o.value === v; });
+                        showTip("#intelfeed-api-tip", chosen && chosen.description ? chosen.description : "");
+                    });
+                });
+            },
         });
     })();
 </script>
@@ -321,7 +629,8 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-facts">
-    <p>Loads the facts for <code>msg.entry_id</code> into <code>msg.entry</code>, or for <code>msg.entry_ids</code> (up to 200) into <code>msg.entries</code>: feed, score, signals, CVEs, observables, entities, and the owner's tags and read state.</p>
+    <p>Loads everything IntelFeed knows about an entry into <code>msg.entry</code> (or <code>msg.entries</code> for <code>msg.entry_ids</code>, up to 200): feed, score, signals, CVEs, observables, entities, and the owner's tags and read state. The filter, format and ai nodes all work over these facts.</p>
+    <p>Most flows don't need it: the in node already attaches <code>msg.entry</code> when "Attach facts" is on. Add this node when facts are missing — an event read with "Attach facts" off, entry ids that came out of a tool or api call, or an event type that only carries an id.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-entries">
@@ -339,14 +648,19 @@
 </script>
 
 <script type="text/html" data-template-name="intelfeed-filter">
-    <div class="form-row"><label for="node-input-conditions">Conditions</label><input type="text" id="node-input-conditions" placeholder='{"operator":"AND","conditions":[…]}'></div>
+    <div class="form-row intelfeed-filter-builder"><label for="intelfeed-filter-logic">Match</label>
+        <select id="intelfeed-filter-logic"><option value="AND">every condition</option><option value="OR">any condition</option></select>
+    </div>
+    <div id="intelfeed-filter-rows"></div>
+    <div class="form-row intelfeed-filter-builder"><label for="intelfeed-filter-add">Condition</label><select id="intelfeed-filter-add"></select></div>
+    <div class="form-row" id="intelfeed-filter-raw" style="display:none"><label for="node-input-conditions">Conditions</label><input type="text" id="node-input-conditions"></div>
     <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-filter">
-    <p>The old rule engine's conditions over <code>msg.entry</code>, as JSON. Output 1 is a match, output 2 is not. Types: feed_matches, content_contains, severity_above, author_matches, tag_matches, feed_type_matches, is_read, is_starred, is_bookmarked, has_note, priority_score_above, has_signal, entity_watchlisted, has_observable. Groups nest as <code>{"operator":"AND"|"OR","conditions":[…]}</code>.</p>
-    <p>Example: <code>{"operator":"AND","conditions":[{"type":"severity_above","config":{"min_cvss":7}},{"type":"content_contains","config":{"pattern":"ransomware"}}]}</code></p>
-    <p>Unlike the old engine, a broken condition is an error on this node, never a silent "no match". The status shows which condition decided.</p>
+    <p>Tests <code>msg.entry</code> (the facts the in or facts node attached) against the conditions built in the form. Output 1 is a match, output 2 is not, and the node's status names the condition that decided.</p>
+    <p>Pick "every condition" or "any condition" and add rows: feeds, content pattern, CVE severity, author, tags, feed type, read/star/bookmark state, note, priority score, signals, watched entities, observables. Nested AND-inside-OR logic is two filter nodes in a row, or a hand-written <code>{"operator":…,"conditions":[…]}</code> tree, which the form leaves as is.</p>
+    <p>A broken condition is an error on this node, never a silent "no match".</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-entry">
@@ -384,6 +698,7 @@
 <script type="text/html" data-template-name="intelfeed-ai">
     <div class="form-row"><label for="node-input-task">Prompt</label><select id="node-input-task"></select></div>
     <div class="form-tips" id="intelfeed-ai-tip" style="display:none"></div>
+    <div class="form-row"><label></label><a href="/settings?section=ai" target="_blank" rel="noreferrer">New prompt (Settings &gt; AI Configuration)</a></div>
     <div class="form-row"><label for="node-input-foldThreads">Fold stories</label><input type="checkbox" id="node-input-foldThreads" style="width:auto"></div>
     <div class="form-row"><label for="node-input-timeoutSeconds">Timeout (s)</label><input type="number" id="node-input-timeoutSeconds"></div>
     <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
@@ -402,8 +717,8 @@
             <option value="intel_report">create intel report</option>
         </select>
     </div>
-    <div class="form-row"><label for="node-input-campaignId">Campaign id</label><input type="text" id="node-input-campaignId"></div>
-    <div class="form-row"><label for="node-input-title">Report title</label><input type="text" id="node-input-title"></div>
+    <div class="form-row" id="intelfeed-collect-campaign"><label for="node-input-campaignId">Campaign</label><select id="node-input-campaignId"></select></div>
+    <div class="form-row" id="intelfeed-collect-title"><label for="node-input-title">Report title</label><input type="text" id="node-input-title"></div>
     <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
@@ -417,7 +732,7 @@
     </div>
     <div class="form-row"><label for="node-input-title">Title</label><input type="text" id="node-input-title" placeholder="{{entry.title}}"></div>
     <div class="form-row"><label for="node-input-link">Link</label><input type="text" id="node-input-link" placeholder="{{entry.url}}"></div>
-    <div class="form-row"><label for="node-input-message">Message</label><input type="text" id="node-input-message" placeholder="markdown; empty uses msg.payload"></div>
+    <div class="form-row"><label for="node-input-message" style="vertical-align: top">Message</label><textarea id="node-input-message" rows="5" style="width: 70%" placeholder="markdown; {{…}} over msg; empty uses msg.payload"></textarea></div>
     <div class="form-row"><label for="node-input-username">Username</label><input type="text" id="node-input-username"></div>
     <div class="form-row"><label for="node-input-channel">Channel</label><input type="text" id="node-input-channel" placeholder="Slack only"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
@@ -440,7 +755,7 @@
 <script type="text/html" data-template-name="intelfeed-email">
     <div class="form-row"><label for="node-input-to">To</label><input type="text" id="node-input-to" placeholder="comma-separated addresses"></div>
     <div class="form-row"><label for="node-input-subject">Subject</label><input type="text" id="node-input-subject"></div>
-    <div class="form-row"><label for="node-input-body">Body</label><input type="text" id="node-input-body" placeholder="markdown; empty uses msg.payload"></div>
+    <div class="form-row"><label for="node-input-body" style="vertical-align: top">Body</label><textarea id="node-input-body" rows="6" style="width: 70%" placeholder="markdown; {{…}} over msg; empty uses msg.payload"></textarea></div>
     <div class="form-row"><label for="node-input-bodyFormat">Format</label>
         <select id="node-input-bodyFormat"><option value="markdown">markdown</option><option value="text">text</option><option value="html">html</option></select>
     </div>
@@ -466,16 +781,19 @@
 
 <script type="text/html" data-template-name="intelfeed-tool">
     <div class="form-row"><label for="node-input-tool">Tool</label><select id="node-input-tool"></select></div>
-    <div class="form-row"><label for="node-input-args">Args</label><input type="text" id="node-input-args" placeholder='JSON, {{…}} over msg'></div>
     <div class="form-tips" id="intelfeed-tool-tip" style="display:none"></div>
+    <div id="intelfeed-tool-params"></div>
     <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-tool">
-    <p>Runs any of the ~215 registry tools (GET <code>/api/tools/tools</code> lists them) and puts the parsed result in <code>msg.payload</code>. <code>msg.args</code> merges over the configured args. Tool failures are node errors (strict mode). Admin tools stay admin-only, and tools that delete are logged and audited by IntelFeed.</p>
+    <p>Runs any registry tool (about 207) and puts the parsed result in <code>msg.payload</code>. Pick the tool and the form shows its parameters: each takes a message property (<code>msg.</code>), a literal or JSON. Parameters like <code>entry_id</code> default to the message, so a flow that starts from the event stream needs no typing. <code>msg.args</code> still merges over everything for dynamic calls.</p>
+    <p>Tool failures are node errors (strict mode). Admin tools stay admin-only, and tools that delete are logged and audited by IntelFeed.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-api">
+    <div class="form-row"><label for="intelfeed-api-op">Operation</label><select id="intelfeed-api-op"></select></div>
+    <div class="form-tips" id="intelfeed-api-tip" style="display:none"></div>
     <div class="form-row"><label for="node-input-method">Method</label>
         <select id="node-input-method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
     </div>

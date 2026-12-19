@@ -88,52 +88,89 @@ module.exports = function (RED) {
         setTimeout(importPendingFlows, 2000);
     });
 
-    // Live instance configuration for the node edit forms: the AI prompt
-    // names and the tool registry, read with the service token so the
-    // dropdowns always match what this IntelFeed actually has. Served on
-    // the admin API, so the editor's own auth applies.
+    // Live instance configuration for the node edit forms: AI prompts,
+    // registry tools, feeds, campaigns and the REST operations, read with
+    // the service token so the forms always match what this IntelFeed
+    // actually has. Served on the admin API, so the editor's own auth
+    // applies.
     const OPTION_SOURCES = {
-        "ai-tasks": "/api/ai/tasks",
-        tools: "/api/tools/tools",
+        "ai-tasks": {
+            path: "/api/ai/tasks",
+            map: (body) =>
+                body
+                    .filter((t) => !t.is_deprecated)
+                    .map((t) => ({
+                        value: t.name,
+                        label: t.display_name || t.name,
+                        description: t.description || "",
+                        category: t.category || "",
+                    })),
+        },
+        tools: {
+            path: "/api/tools/tools",
+            map: (body) =>
+                body.map((t) => ({
+                    value: t.name,
+                    label: t.name,
+                    description: t.description || "",
+                    schema: t.input_schema || null,
+                    mutating: Boolean(t.mutating),
+                })),
+        },
+        feeds: {
+            path: "/api/feeds?limit=1000",
+            map: (body) =>
+                (body.items || []).map((f) => ({
+                    value: String(f.id),
+                    label: f.title || String(f.id),
+                    category: f.feed_type || "",
+                })),
+        },
+        campaigns: {
+            path: "/api/campaigns?limit=500",
+            map: (body) =>
+                (body.items || []).map((c) => ({
+                    value: String(c.id),
+                    label: c.name || String(c.id),
+                    category: c.status || "",
+                })),
+        },
+        "api-ops": {
+            path: "/openapi.json",
+            map: (body) => {
+                const out = [];
+                for (const [path, ops] of Object.entries(body.paths || {})) {
+                    for (const [method, op] of Object.entries(ops)) {
+                        if (!["get", "post", "put", "patch", "delete"].includes(method)) continue;
+                        out.push({
+                            value: `${method.toUpperCase()} ${path}`,
+                            label: `${method.toUpperCase()} ${path}`,
+                            description: op.summary || "",
+                            category: (op.tags && op.tags[0]) || "other",
+                        });
+                    }
+                }
+                return out;
+            },
+        },
     };
 
     RED.httpAdmin.get(
         "/intelfeed-options/:kind",
         RED.auth.needsPermission("flows.read"),
         function (req, res) {
-            const apiPath = OPTION_SOURCES[req.params.kind];
-            if (!apiPath) {
+            const source = OPTION_SOURCES[req.params.kind];
+            if (!source) {
                 res.status(404).json([]);
                 return;
             }
-            fetch(`${API}${apiPath}`, {
+            fetch(`${API}${source.path}`, {
                 headers: { Authorization: `Bearer ${TOKEN}` },
                 signal: AbortSignal.timeout(10000),
             })
                 .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
                 .then((body) => {
-                    if (req.params.kind === "ai-tasks") {
-                        res.json(
-                            body
-                                .filter((t) => !t.is_deprecated)
-                                .map((t) => ({
-                                    value: t.name,
-                                    label: t.display_name || t.name,
-                                    description: t.description || "",
-                                    category: t.category || "",
-                                }))
-                        );
-                    } else {
-                        res.json(
-                            body.map((t) => ({
-                                value: t.name,
-                                label: t.name,
-                                description: t.description || "",
-                                schema: t.input_schema || null,
-                                mutating: Boolean(t.mutating),
-                            }))
-                        );
-                    }
+                    res.json(source.map(body));
                 })
                 .catch((err) => {
                     res.status(502).json({ error: String(err.message || err) });
