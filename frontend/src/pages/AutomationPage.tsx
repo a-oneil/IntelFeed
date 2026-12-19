@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import api from "@/api/client";
 import { IconActivity, IconExternalLink, IconFolder, IconList, IconSitemap, IconTemplate } from "@tabler/icons-react";
 import { toast } from "sonner";
 import { Chip, Hint, MobileNavSheet, RailToggle } from "@/components/primitives";
@@ -53,6 +54,22 @@ const THEME_TOKENS = [
   "accent-hover",
   "accent-text",
 ] as const;
+
+/** The JWT lives in the client, not a cookie, so a plain link to the
+ * download route gets a 401: fetch with auth and save the blob. */
+async function downloadFile(f: AutomationFileRow) {
+  try {
+    const res = await api.get(`/automation/files/${f.id}`, { responseType: "blob" });
+    const url = URL.createObjectURL(res.data as Blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = f.filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch {
+    toast.error("Download failed");
+  }
+}
 
 function pushThemeIntoEditor(frame: HTMLIFrameElement) {
   // Same origin (the dev proxy / prod nginx serve /automation/ on the
@@ -336,7 +353,7 @@ function TemplatesTab() {
       {
         key: "name",
         label: "Template",
-        width: 240,
+        width: 180,
         minWidth: 160,
         textValue: (t) => t.name,
         sortValue: (t) => t.name.toLowerCase(),
@@ -359,7 +376,7 @@ function TemplatesTab() {
       {
         key: "info",
         label: "What it does",
-        width: 320,
+        width: 180,
         minWidth: 180,
         flex: true,
         textValue: (t) => t.info,
@@ -381,6 +398,7 @@ function TemplatesTab() {
         label: "",
         width: 80,
         hideable: false,
+        sticky: "right",
         render: (t) => (
           <ActionsCell>
             <RowActionButton
@@ -431,7 +449,7 @@ function FlowsTab() {
       {
         key: "label",
         label: "Flow",
-        width: 280,
+        width: 160,
         minWidth: 160,
         flex: true,
         textValue: (f) => f.label,
@@ -489,14 +507,14 @@ function ActivityTab() {
       {
         key: "when",
         label: "When",
-        width: 140,
+        width: 110,
         sortValue: (a) => a.created_at ?? "",
         render: (a) => <MetaCell value={a.created_at ? formatRelative(a.created_at) : "—"} />,
       },
       {
         key: "name",
         label: "Action",
-        width: 240,
+        width: 160,
         minWidth: 140,
         flex: true,
         textValue: (a) => a.name,
@@ -516,7 +534,7 @@ function ActivityTab() {
       {
         key: "flow",
         label: "Flow",
-        width: 140,
+        width: 120,
         textValue: (a) => a.flow_id,
         render: (a) => <MetaCell value={a.flow_id} />,
       },
@@ -575,7 +593,7 @@ function FilesTab() {
       {
         key: "filename",
         label: "File",
-        width: 260,
+        width: 160,
         minWidth: 160,
         flex: true,
         textValue: (f) => f.filename,
@@ -584,20 +602,20 @@ function FilesTab() {
       {
         key: "flow",
         label: "Flow",
-        width: 130,
+        width: 100,
         render: (f) => <MetaCell value={f.flow_id ?? "—"} />,
       },
       {
         key: "size",
         label: "Size",
-        width: 90,
+        width: 70,
         sortValue: (f) => f.size,
         render: (f) => <MetaCell value={compactCount(f.size)} />,
       },
       {
         key: "visibility",
         label: "Shared",
-        width: 100,
+        width: 90,
         render: (f) => (f.visibility === "all" ? <Chip tone="quiet">all users</Chip> : <MetaCell value="owner" />),
       },
       {
@@ -610,20 +628,19 @@ function FilesTab() {
       {
         key: "expires",
         label: "Expires",
-        width: 130,
+        width: 100,
         sortValue: (f) => f.expires_at ?? "",
         render: (f) => <MetaCell value={f.pinned ? "kept" : f.expires_at ? formatRelative(f.expires_at) : "—"} />,
       },
       {
         key: "actions",
         label: "",
-        width: 190,
+        width: 220,
         hideable: false,
+        sticky: "right",
         render: (f) => (
           <ActionsCell>
-            <RowActionButton onClick={() => window.open(`/api/automation/files/${f.id}`, "_blank")}>
-              Download
-            </RowActionButton>
+            <RowActionButton onClick={() => downloadFile(f)}>Download</RowActionButton>
             {f.visibility !== "all" && (
               <RowActionButton onClick={() => shareFile.mutate({ fileId: f.id, visibility: "all" })}>
                 Share
