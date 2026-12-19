@@ -65,7 +65,7 @@ your data.
 - Research bundles: per-entry markdown, IOC CSV, and an ATT&CK layer in one ZIP
 
 **Automation & AI**
-- Automation rules (triggers → conditions → actions) for tagging, filtering, notifications, AI tasks,
+- Automation flows (Node-RED, embedded) for tagging, filtering, notifications, AI tasks,
   and Priority Intelligence Requirement matching
 - Watchlists, scheduled briefings, and Slack / Discord / Teams / webhook delivery
 - A model-agnostic AI provider layer (Ollama, the Claude API, the Claude Code CLI, the Antigravity CLI, or any
