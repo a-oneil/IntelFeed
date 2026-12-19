@@ -14,7 +14,7 @@ This is the technical reference for three parts of the backend: the Celery worke
 
 ## Worker Architecture
 
-IntelFeed runs background work with **Celery** (a Python task queue) and **Redis** (which holds the queue). This covers feed polling, enrichment, intelligence extraction, AI analysis, automation rules, reports and housekeeping.
+IntelFeed runs background work with **Celery** (a Python task queue) and **Redis** (which holds the queue). This covers feed polling, enrichment, intelligence extraction, AI analysis, gateway AI runs, reports and housekeeping.
 
 ### Celery App Configuration
 
@@ -179,7 +179,6 @@ When `sync_cybergeist_feeds` creates new entities, it queues `refresh_autolinker
 
 | Task | Default schedule | What it does |
 |------|------------------|--------------|
-| `run_scheduled_automations` | Every 60 s | Run `on_schedule` automation rules |
 | `refresh_saved_search_counts` | Every 15 min | Refresh each user's saved-search match and unread counts |
 | `sync_campaign_saved_searches` | Every 5 min | Add entries matching a campaign's saved searches to the campaign |
 | `sync_campaign_sources` | Every 15 min | Pull in articles for the entities, stories and queries each campaign follows |
@@ -193,7 +192,7 @@ When `sync_cybergeist_feeds` creates new entities, it queues `refresh_autolinker
 
 ### Beat Schedule and Runtime Overrides
 
-`build_beat_schedule()` (`backend/app/workers/job_registry.py:685`) builds the schedule when beat starts:
+`build_beat_schedule()` (`backend/app/workers/job_registry.py:704`) builds the schedule when beat starts:
 
 1. Read overrides from the Redis key `intelfeed:job_schedule_overrides`.
 2. For each job, skip it if the override disables it, or if it has `enabled_by_default: False` and no override turns it on.
@@ -211,21 +210,19 @@ Tasks set these on the decorator:
 - `time_limit`: the worker kills the task.
 - `max_retries` and `bind=True`: the task can retry itself.
 
-Example from `backend/app/workers/automation_tasks.py`:
+Example shape (most ingest tasks follow it):
 
 ```python
 @celery_app.task(
-    name="app.workers.automation_tasks.run_entry_automations",
+    name="app.workers.intel_feed_tasks.autolink_entry_task",
     bind=True,
     max_retries=2,
     soft_time_limit=120,
     time_limit=180,
 )
-@pipeline_stage("automate")
-def run_entry_automations(self, entry_id: str, feed_id: str):
+@pipeline_stage("autolink")
+def autolink_entry_task(self, entry_id: str):
     ...
-    except Exception as exc:
-        raise self.retry(exc=exc, countdown=min(300, 2**self.request.retries * 10 + random.uniform(0, 10)))
 ```
 
 The retry delay doubles each time, with some randomness, and never exceeds 5 minutes. A task that runs out of retries fails; there is no dead-letter queue.
@@ -241,9 +238,9 @@ The retry delay doubles each time, with some randomness, and never exceeds 5 min
 
 The stages come from the pipeline registry. See [Pipeline Engine](#pipeline-engine).
 
-#### Automation Execution
+#### Automation
 
-`run_scheduled_automations` runs every 60 seconds and evaluates every `on_schedule` automation rule. Per-entry rules run through `run_entry_automations` as part of ingest. See [automation-ai-enrichment.md](automation-ai-enrichment.md) for triggers, conditions and actions.
+Automation runs in Node-RED, not Celery: flows consume `GET /api/events/stream` and schedule with Node-RED's inject node. The workers' part is emitting outbox events at each state change and serving the gateway's `execute_ai_run` task on the `ai` queue. See [automation.md](automation.md).
 
 #### Enrichment Pipeline
 
@@ -619,7 +616,7 @@ Built from the `JOB_REGISTRY` defaults. Admins can change any of these in Engine
 
 Recurring:
   Every 30 s      dispatch_enrichment_jobs
-  Every 60 s      poll_due_feeds, run_scheduled_automations, sync_enrichment_pause
+  Every 60 s      poll_due_feeds, sync_enrichment_pause
   Every 5 min     refresh_saved_search_counts, sync_campaign_saved_searches, retry_failed_indexing
   Every 10 min    poll_analysis_batches
   Every 15 min    embed_pending_entries, sync_campaign_sources
@@ -657,7 +654,7 @@ poll_due_feeds (every 60 s)
         detect_correlation_events
         match_requirements_task
       → score_entry_task
-  side tasks: run_entry_automations; new entities queue enrichment_jobs rows,
+  side effects: outbox events for the stream; new entities queue enrichment_jobs rows,
               run by dispatch_enrichment_jobs (enrichment queue)
   later, after AI analysis: adjudicate_entry_task (ai queue)
 ```

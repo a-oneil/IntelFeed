@@ -490,23 +490,39 @@ Table `telemetry_sources`: log sources the analyst says they collect. Coverage c
 
 ### 5. Automation & Execution
 
-**Tables:** `automation_rules`, `automation_logs`, `ai_tasks`, `ai_prompt_templates`, `ai_task_assignments`, `user_ai_routes`, `user_ai_preferences`, `ai_results`, `ai_conversations`, `ai_analysis_requests`, `ai_batch_jobs`
+**Tables:** `automation_flows`, `automation_activity`, `automation_files`, `pending_flow_imports`, `api_tokens`, `outbox_events`, `ai_runs`, `ai_tasks`, `ai_prompt_templates`, `ai_task_assignments`, `user_ai_routes`, `user_ai_preferences`, `ai_results`, `ai_conversations`, `ai_analysis_requests`, `ai_batch_jobs`
 
-Automation rules, their run logs, and AI task routing: which provider answers a task for the whole instance, which answers it for one person, and who each result belongs to. The lookup across these tables is explained in [automation-ai-enrichment.md](automation-ai-enrichment.md#personal-keys--the-lookup).
+Automation flow ownership, activity and files, the event outbox, API tokens, AI runs, and AI task routing: which provider answers a task for the whole instance, which answers it for one person, and who each result belongs to. The lookup across these tables is explained in [automation-ai-enrichment.md](automation-ai-enrichment.md#personal-keys--the-lookup).
 
-#### AutomationRule
-Table `automation_rules`.
-- `name`, `description`, `is_enabled` (default true), `created_by`
-- `trigger_type` — for example `on_new_entry`, `on_schedule`; see [entries.md](entries.md) for the full list
-- `trigger_config`, `conditions` (JSONB objects); `actions`, `labels` (JSONB arrays)
-- `last_triggered_at`, `run_count`
+#### AutomationFlow
+Table `automation_flows`: one Node-RED tab.
+- `flow_id` (the tab's Node-RED id, unique), `label`, `owner_user_id` (the last deployer), `disabled`
+- `updated_at` — the last deploy that touched it
 
-Has many `automation_logs` (CASCADE).
+#### AutomationActivity
+Table `automation_activity`: one IntelFeed call a flow made.
+- `flow_id`, `node_id`, `owner_user_id`, `kind` (webhook, email, tool, api, ai_run, file), `name`, `status`, `error`, `duration_ms`, `entry_id` (FK, SET NULL), `created_at`
 
-#### AutomationLog
-Table `automation_logs`: one rule run.
-- `rule_id` (FK, CASCADE), `entry_id` (FK, SET NULL)
-- `trigger_type`, `status`, `actions_executed` (JSONB), `error_message`, `executed_at`
+#### AutomationFile
+Table `automation_files`: a file a flow stored.
+- `filename`, `content_type`, `size`, `sha`, `flow_id`, `node_id`, `owner_user_id`, `visibility`, `pinned`, `created_at`, `expires_at`
+
+#### PendingFlowImport
+Table `pending_flow_imports`: legacy rules converted at the cut-over, posted as disabled tabs by the container on first start.
+- `owner_user_id`, `label`, `flow_json` (JSONB), `source_rule` (JSONB, the original rule for rollback), `imported_at`
+
+#### ApiToken
+Table `api_tokens`: personal access tokens.
+- `user_id` (FK, CASCADE), `name`, `token_prefix`, `token_hash` (SHA-256, unique), `scopes` (JSONB array), `last_used_at`, `created_at`
+
+#### OutboxEvent
+Table `outbox_events`: the event stream's storage.
+- `id` (bigserial, the stream cursor), `event_type`, `entry_id`, `feed_id`, `subject_type`, `subject_id`, `owner_user_id`, `audience` (feed / owner / admin / all), `payload` (JSONB), `caused_by_flow`, `depth`, `created_at`
+- Pruned nightly to `outbox_retention_days` (default 14)
+
+#### AIRun
+Table `ai_runs`: one model-gateway run.
+- `user_id` (FK), `task_name` (the prompt), `variables` (JSONB), `entry_id` / `entry_ids`, `fold_threads`, `force`, `flow_id`, `status`, `result`, `error`, `created_at`, `started_at`, `completed_at`
 
 #### AITask
 Table `ai_tasks`: one kind of AI job, for example `entry_analysis`, `entry_adjudication`, `daily_summary` or `copilot`.
@@ -824,7 +840,7 @@ Table `tags`. The tag list is shared: one row per name, with a color, a chip fla
 #### EntryTag
 Table `entry_tags`: one tag on one entry.
 - `entry_id`, `tag_id` (FK, CASCADE)
-- `user_id` (FK, CASCADE, nullable) — who applied a personal tag, by hand, in bulk, through the copilot or through their automation rule. Only they see it. A global tag has one row per entry with `user_id` NULL.
+- `user_id` (FK, CASCADE, nullable) — who applied a personal tag, by hand, in bulk, through the copilot or through an automation flow. Only they see it. A global tag has one row per entry with `user_id` NULL.
 
 Unique on `(entry_id, tag_id, user_id)` with NULLs not distinct.
 
@@ -858,7 +874,7 @@ Table `notes`: a free-form note, optionally on an entry or a story thread.
 
 ### 9. System & Configuration
 
-**Tables:** `system_settings`, `themes`, `categories`, `intelligence_requirements`, `requirement_matches`, `glossary_terms`, `ai_providers`, `webhook_presets`, `shared_entries`, `shared_reports`, `shared_notes`, `shared_threads`, `telegram_channel_mentions`, `telegram_link_mentions`, `false_positive_records`, `tts_audio`
+**Tables:** `system_settings`, `themes`, `categories`, `intelligence_requirements`, `requirement_matches`, `glossary_terms`, `ai_providers`, `shared_entries`, `shared_reports`, `shared_notes`, `shared_threads`, `telegram_channel_mentions`, `telegram_link_mentions`, `false_positive_records`, `tts_audio`
 
 #### SystemSettings (Singleton)
 Table `system_settings`: one row only (`id = 1`, enforced by the `singleton_row` CHECK constraint).
@@ -911,10 +927,6 @@ Table `ai_providers`: one AI endpoint and its credentials.
 - `last_tested_at`, `last_test_error` — the last connection test; a NULL error means it passed
 
 Assignments and user routes are deleted with the provider. `ai_results` rows keep their `provider_name` and have `provider_id` set to NULL.
-
-#### WebhookPreset
-Table `webhook_presets`: saved webhook targets for automation actions.
-- `name`, `preset_type` (default `webhook`), `url`, `payload` (a template), `headers`, `config` (JSONB), `created_by`
 
 #### SharedEntry
 Table `shared_entries`: a public share link for one entry.

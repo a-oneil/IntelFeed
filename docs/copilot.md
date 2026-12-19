@@ -142,7 +142,7 @@ A provider with tool calling turned off streams plain text. The dock's header sa
 
 A CLI provider (Claude Code, agy) runs only in **`celery-worker-ai`**. It is the only container with the CLI programs and their sign-ins (the `claude_cli` and `agy_cli` volumes), and the only process that refreshes the tokens; a second container refreshing them at the same time would corrupt them. That container sets `INTELFEED_CLI_HOST=1`.
 
-Everywhere else, `_get_provider_instance` (`backend/app/ai/engine.py`) returns a `RemoteCliProvider` (`backend/app/ai/providers/remote_cli.py`) for a CLI provider. It has the same calls as every provider and runs them on the AI worker, so every caller works the same way: the copilot, the reader's AI actions, **Try it**, and automation rules on the default worker.
+Everywhere else, `_get_provider_instance` (`backend/app/ai/engine.py`) returns a `RemoteCliProvider` (`backend/app/ai/providers/remote_cli.py`) for a CLI provider. It has the same calls as every provider and runs them on the AI worker, so every caller works the same way: the copilot, the reader's AI actions, **Try it**, and gateway runs from automation flows.
 
 - `complete()` sends `run_cli_complete` and waits for its result.
 - `stream_agent()` (the copilot) sends `run_cli_stream` with a new run id, then reads events from a Redis list while the worker runs the CLI.
@@ -215,7 +215,7 @@ A staged write is stored in Redis at `copilot:action:{action_id}` for **900 seco
 - The stored call must belong to the caller (404 otherwise, and 404 once it has expired).
 - `edited_params` may replace the arguments, except on a destructive call: that one is confirmed as shown or canceled.
 - A claim key (`copilot:action:{id}:claim`, 900 s, as long as the staged call can live) lets only one approval run at a time, so a double click, two tabs or a slow tool cannot run it twice; a second approval gets 409. After claiming, the call must still exist: a click that arrives after another approval finished gets 404, not a second run.
-- `run_confirmed` runs the tool as the user who clicked, re-checking `ADMIN_TOOLS` against their role at that moment. A tool with a two-step token flow (the seven deletes: `delete_entity`, `delete_feed`, `delete_campaign`, `delete_automation_rule`, `delete_detection_rule`, `delete_intel_report`, `delete_requirement`; `confirmation_token_tools` finds them by their schema) gets its token here, server-side: the click is the confirmation.
+- `run_confirmed` runs the tool as the user who clicked, re-checking `ADMIN_TOOLS` against their role at that moment. A tool with a two-step token flow (the six deletes: `delete_entity`, `delete_feed`, `delete_campaign`, `delete_detection_rule`, `delete_intel_report`, `delete_requirement`; `confirmation_token_tools` finds them by their schema) gets its token here, server-side: the click is the confirmation.
 - On success, a `✓ Done: <summary>. Result: …` message is appended to the conversation. If the tool returns an error, the staged call is kept so the user can retry.
 
 ---

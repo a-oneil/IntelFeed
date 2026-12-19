@@ -34,7 +34,7 @@ A database value that equals the default does nothing useful, and it stops you g
 |---|---|---|
 | `CONFIGURABLE_KEYS` | `backend/app/services/system_settings.py:27` | Which keys the UI can edit, and each value's type |
 | `SETTING_METADATA` | `backend/app/services/system_settings.py:237` | Label, description and group shown in the UI |
-| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1599` | Moves engine keys into the group of the Engine panel that owns them |
+| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1630` | Moves engine keys into the group of the Engine panel that owns them |
 | `SECRET_KEYS` | `backend/app/services/system_settings.py:14` | Encrypted in the database, hidden on read |
 | `GROUP_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:23` | Which Engine screen shows each group; drives the Engine settings search |
 | `KEY_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:63` | Single keys that live somewhere other than their group's screen |
@@ -464,7 +464,7 @@ These are editable in the UI too, but live on other Settings pages.
 
 | Setting | Type / default | What it does |
 |---|---|---|
-| `smtp_host` | str, empty | Mail server the `send_email` automation action sends through. Empty turns email off, and the action reports an error. |
+| `smtp_host` | str, empty | Mail server the `send_email` tool (the intelfeed email node) sends through. Empty turns email off, and the tool reports an error. |
 | `smtp_port` | int, `587` | Usually 587 for STARTTLS, 465 for TLS. |
 | `smtp_security` | `starttls` / `tls`, `starttls` | `starttls` connects plain, then upgrades. `tls` is encrypted from the start. There is no unencrypted option; any other value makes every send fail. |
 | `smtp_username` | str, empty | Login for the mail server. Empty sends without logging in. |
@@ -600,10 +600,10 @@ These 49 are not in `CONFIGURABLE_KEYS`. They come from the environment or `.env
 Three networking keys need explanation:
 
 - `outbound_allow_private_networks` (default `false`): lets feeds, article fetches, uploads by URL and the image proxy reach private network addresses. Turn it on only if you read feeds from your own LAN. Loopback and cloud-metadata addresses are always refused.
-- `webhook_allow_private_networks` (default `true`): the same rule for automation webhooks.
+- `webhook_allow_private_networks` (default `true`): the same rule for the `send_webhook` tool (automation webhooks).
 - `trusted_client_ip_header` (default empty): the header your edge proxy uses for the visitor's real IP, such as `CF-Connecting-IP` behind Cloudflare. Set it only when the server accepts traffic from that proxy alone. Empty uses the first `X-Forwarded-For` address.
 
-`postgres_password`, `meili_master_key`, `secret_key` and `encryption_key` are checked at startup. The value `changeme` gives a warning in development and **stops startup** in production (`_reject_insecure_defaults`, `backend/app/config.py:517`). `encryption_key` must also be a valid Fernet key (32 bytes, URL-safe base64).
+`postgres_password`, `meili_master_key`, `secret_key` and `encryption_key` are checked at startup. The value `changeme` gives a warning in development and **stops startup** in production (`_reject_insecure_defaults`, `backend/app/config.py:533`). `encryption_key` must also be a valid Fernet key (32 bytes, URL-safe base64).
 
 ---
 

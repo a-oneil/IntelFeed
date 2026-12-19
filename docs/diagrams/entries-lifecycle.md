@@ -82,7 +82,6 @@ flowchart TD
         CORR_TASK --> SCORE_TASK
         REQ_TASK --> SCORE_TASK
 
-        TASK_FAN -.->|"dispatched directly,<br/>not part of chord"| RULE_TASK["run_entry_automations(eid, fid)"]
     end
 
     subgraph AUTOLINK["⑦ Autolinking (Aho-Corasick Entity Recognition)"]
@@ -136,16 +135,16 @@ flowchart TD
         CORR_DETECT --> EV_MED["🟡 MEDIUM<br/>trending_entity · campaign_match ·<br/>requirement_match · feed_error ·<br/>new_ttp_for_known_actor ·<br/>new_ttp_for_known_malware ·<br/>new_malware_for_known_actor"]
         CORR_DETECT --> EV_LOW["🟢 LOW<br/>feed_stale ·<br/>actor_malware_cooccurrence ·<br/>new_intel_for_rule"]
 
-        EV_HIGH --> CORR_AUTO["run_correlation_automations()"]
+        EV_HIGH --> CORR_AUTO["correlation.&lt;type&gt; outbox event"]
         EV_MED --> CORR_AUTO
         EV_LOW --> CORR_AUTO
     end
 
-    subgraph AUTOMATION["⑪ Automation Engine"]
-        RULE_TASK --> AUTO_ENGINE["Triggers: on_new_entry ·<br/>on_keyword_match · on_cve_detected ·<br/>on_correlation_event · on_entry_scored ·<br/>on_observable_captured · on_schedule · on_manual"]
-        AUTO_ENGINE --> EVAL_CONDITIONS["Conditions: feed/feed_type/author/tag<br/>matches · content_contains ·<br/>severity_above · priority_score_above ·<br/>has_signal · entity_watchlisted ·<br/>read/starred/bookmarked/note state"]
-        EVAL_CONDITIONS -- "Match" --> ACTIONS["Actions: run_ai_task · add/remove tags ·<br/>send_notification (Slack + in-app) ·<br/>run_webhook · mark/star/bookmark/hide ·<br/>create_note · extract_* · generate rules ·<br/>add_to_campaign · create_intel_report ·<br/>branch (conditional sub-chains)"]
-        CORR_AUTO --> AUTO_ENGINE
+    subgraph AUTOMATION["⑪ Automation (Node-RED)"]
+        OUTBOX["Outbox events: entry.created · entry.analyzed ·<br/>entry.scored · entry.pipeline_completed ·<br/>observable.captured · signal.fired ·<br/>correlation.&lt;type&gt; · watch.entity_mentioned …"]
+        OUTBOX --> STREAM["GET /api/events/stream (SSE)"]
+        STREAM --> FLOWS["Node-RED flows: intelfeed in →<br/>intelfeed filter → action nodes<br/>(tag · extract · AI run · webhook ·<br/>email · file · campaign · board)"]
+        CORR_AUTO --> OUTBOX
     end
 
     subgraph REQUIREMENTS["⑫ Intelligence Requirements"]

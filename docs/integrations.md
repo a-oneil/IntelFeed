@@ -70,28 +70,13 @@ Response:
 
 ## Outbound Integrations: IntelFeed → External Systems
 
-**Automation rules** (sidebar → **Automation**: trigger, optional conditions, actions) send data out with three actions:
+**Automation flows** (sidebar → **Automation**: the Node-RED editor; see [automation.md](automation.md)) send data out with three nodes:
 
-- **Send Notification** posts a formatted message (`slack`, `discord`, `custom`).
-- **Run Webhook** POSTs JSON to any URL, optionally with headers and a custom payload.
-- **Send Email** emails through the instance mail server (recipe 5).
+- **intelfeed format** then **intelfeed webhook** posts a formatted message (`slack`, `discord`, or plain JSON) to any URL, with an optional secret header.
+- **intelfeed email** emails through the instance mail server (recipe 5).
+- **intelfeed file** stores output (CSV, JSON, PDF, …) in IntelFeed for download or email attachment.
 
-URLs can be saved as presets in the rule builder.
-
-**Template variables** (single braces, in message templates and custom payloads):
-
-| Variable | Value |
-|----------|-------|
-| `{title}`, `{url}`, `{author}`, `{feed_name}` | Article title, link, author, feed name |
-| `{app_url}` | Link to the article in IntelFeed (absolute when `PUBLIC_BASE_URL` is set) |
-| `{summary}` | Earlier AI summary, else article summary (up to 500 characters) |
-| `{ai_summary}` | Output of an earlier **Run AI Task** or **Use Daily Summary** |
-| `{published_at}` | Publication time |
-| `{observables_count}`, `{observables}` | Captured indicators (notification templates only) |
-
-Custom payload values are JSON-escaped; other fields (such as article ID) are only in the default payload. **Run AI Task** prompts use `{{ entry.* }}` variables; the rule builder lists both (`GET /api/automation/variable-contexts`).
-
-**Per-entry and batch mode.** Actions run once per article, except that a **Schedule (Cron)** rule can use **Batch** mode: AI tasks see all matched articles at once, a notification sends one digest, and templates fill from the first article.
+**Templates** (double braces, in the email node and anywhere `{{…}}` renders): `{{entry.title}}`, `{{entry.url}}`, `{{entry.app_url}}`, `{{entry.summary}}`, `{{payload.*}}` — any path on the message. The format node builds Slack blocks or Discord embeds from markdown and splits at platform limits.
 
 **Network safety.** Webhook URLs are checked and the connection pinned to the checked address, so DNS changes can't redirect it; redirects aren't followed.
 
@@ -102,7 +87,7 @@ Custom payload values are JSON-escaped; other fields (such as article ID) are on
 ### 1. Slack Notifications
 
 1. At api.slack.com/apps, open an app, turn on **Incoming Webhooks**, **Add New Webhook to Workspace**, pick the channel, copy the URL.
-2. In IntelFeed, **Automation → + New Rule** with a trigger (such as **CVE Detected**) and optional condition (such as **Severity Above**).
+2. In IntelFeed, **Automation → Editor**: an **intelfeed in** node (event `entry.pipeline_completed`, minimum CVE severity as needed) wired to **intelfeed format** (Slack) and **intelfeed webhook** (paste the URL on the node).
 3. Add **Send Notification**:
    - Platform: `slack`
    - Webhook URL: from step 1
@@ -413,7 +398,7 @@ GET /api/detection-rules/export?format=zip&rule_ids=ID1,ID2    # only these rule
 
 ZIP files are named by rule title, extension by type (`.yml` Sigma, `.spl` Splunk, `.kql` KQL, `.eql` Elastic, `.cql` CrowdStrike, `.rules` Snort/Suricata, `.yar` YARA).
 
-**To generate rules automatically**, use an automation rule with **Extract TTPs** then **Generate Detection Rules** (types such as `sigma`); articles without techniques are skipped.
+**To generate rules automatically**, use an automation flow with the **intelfeed extract** node (TTPs, then detection rules, types such as `sigma`); articles without techniques are skipped.
 
 **GitHub Actions** (`.github/workflows/sync-intelfeed-rules.yml` in your rules repo), with `INTELFEED_URL`, `INTELFEED_USERNAME` and `INTELFEED_PASSWORD` as repository secrets:
 
@@ -873,20 +858,15 @@ Markdown exports and the public RSS feed restore the original image URLs.
 
 ## Authoring Complex Automation Patterns
 
-Conditions are fixed types (**Content Contains**, **Severity Above**, **Has Signal Type**, **Watched Entity Mentioned**, …) joined with AND or OR, not the query language. Automation **Templates** creates editable ready-made rules.
+The filter node's conditions are fixed types (**Content Contains**, **Severity Above**, **Has Signal Type**, **Watched Entity Mentioned**, …) joined with AND or OR, not the query language. **Import → Examples → node-red-intelfeed** has ready-made flows to start from.
 
 ### 20. Multi-Step Automation: Extract → Rules → Slack
 
 **Goal:** when an article mentions a CVE, extract techniques, generate Sigma rules, and tell a Slack review channel.
 
-- **Trigger:** **CVE Detected**.
-- **Actions:**
-  1. **Extract TTPs**: links ATT&CK techniques.
-  2. **Branch** on **Severity Above** (minimum CVSS 8.0):
-     - **Then:**
-       - **Generate Detection Rules**, types `sigma` (skipped with no techniques).
-       - **Send Notification**: platform `slack`, template `Rules drafted from {title}: {url}`.
-     - **Else:** nothing.
+- **intelfeed in**: event `entry.pipeline_completed`, minimum CVE severity 8.0.
+- **intelfeed extract**: TTPs, then detection rules (`sigma`; skipped with no techniques).
+- **intelfeed format** (Slack) → **intelfeed webhook**: `Rules drafted from {{entry.title}}: {{entry.app_url}}`.
 
 [Recipe 8](#8-detection-rule-export-to-github--gitlab) moves the rules to Git.
 
@@ -896,25 +876,12 @@ Conditions are fixed types (**Content Contains**, **Severity Above**, **Has Sign
 
 **Goal:** an AI briefing of the last 24 hours, posted to Slack at 08:00 UTC each weekday.
 
-- **Trigger:** **Schedule (Cron)**
-  - Cron: `0 8 * * 1-5` (UTC)
-  - Entry filter: **Last 24 hours** (optionally some feeds or categories)
-  - Execution mode: **Batch**
-- **Actions:**
-  1. **Run AI Task** `intelligence_briefing` writes one briefing into `{ai_summary}` (or **Use Daily Summary** reuses the existing daily summary).
-  2. **Send Notification**: platform `slack`, channel `#daily-briefing`, template `{ai_summary}`.
+- **inject** (Node-RED's own): cron `0 8 * * 1-5` (UTC).
+- **intelfeed entries**: last 24 hours (optionally a search query to narrow it).
+- **intelfeed ai**: the `intelligence_briefing` prompt, batch over the gathered articles (folded to one article per story).
+- **intelfeed format** (Slack) → **intelfeed webhook** to `#daily-briefing`.
 
-Trigger **Max entries** caps articles per run (1–500).
-
-For email, add a **Send Email** action, or a **Run Webhook** to an email relay (recipe 5):
-
-```json
-{
-  "to": "security-team@example.com",
-  "subject": "Morning Threat Brief",
-  "body": "{ai_summary}"
-}
-```
+For email, swap the last two nodes for **intelfeed email**; to keep a copy, add **intelfeed file**.
 
 ---
 
@@ -923,12 +890,8 @@ For email, add a **Send Email** action, or a **Run Webhook** to an email relay (
 **Goal:** a message as soon as an article mentions a watched entity.
 
 1. Watch the entities from their profiles.
-2. In Automation **Templates**, pick **Alert on Watched Entities** (creates a disabled rule):
-   - Trigger: **New Entry**
-   - Condition: **Watched Entity Mentioned**
-   - Action: **Send Notification**, platform `custom`
-3. Set platform (such as `discord`) and webhook URL; optionally **Add Tags** `watchlist-hit` to find hits with `tag:watchlist-hit`.
-4. Enable the rule.
+2. **intelfeed in**: event `watch.entity_mentioned` (fires only for your own watches).
+3. **intelfeed format** → **intelfeed webhook** (platform `discord` or `slack`); optionally **intelfeed entry** adds the tag `watchlist-hit` so hits are searchable with `tag:watchlist-hit`.
 
 ---
 
@@ -984,5 +947,6 @@ For email, add a **Send Email** action, or a **Run Webhook** to an email relay (
 - [api-reference.md](api-reference.md): all endpoints.
 - [query-language.md](query-language.md): search syntax for `search_entries` and `/api/search/unified`.
 - [observables.md](observables.md): the observables list behind published feeds.
-- [guide/automation-and-ai.md](guide/automation-and-ai.md): building automation rules.
+- [guide/automation-and-ai.md](guide/automation-and-ai.md): building automation flows.
+- [automation.md](automation.md): the automation platform in depth.
 - [guide/searching.md](guide/searching.md): searching.

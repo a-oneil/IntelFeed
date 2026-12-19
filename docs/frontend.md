@@ -21,8 +21,8 @@ frontend/
 │   ├── utils/               # 44 helper modules
 │   ├── pages/               # Route-level pages
 │   ├── components/          # One .tsx + one .module.css per component;
-│   │                        # subfolders for larger areas (automation/,
-│   │                        # coverageWorkspace/, engine/, entityProfile/,
+│   │                        # subfolders for larger areas (coverageWorkspace/,
+│   │                        # engine/, entityProfile/,
 │   │                        # feedModal/, onboarding/, primitives/, ransomware/,
 │   │                        # ruleBench/, search/, table/, triage/, widgets/)
 │   └── test/setup.ts        # Vitest setup
@@ -380,11 +380,7 @@ Full query syntax: [query-language.md](query-language.md).
 
 ### Automation Components
 
-In `components/automation/`:
-- **FlowBuilder:** the no-code rule editor (trigger, filter, action and fork nodes).
-- **TemplateGallery:** ready-made rule templates.
-- **ImportExportDialog:** import and export rules as YAML or JSON.
-- **flowSerializer.ts:** converts between the node graph and JSON.
+The Automation page (`pages/AutomationPage.tsx`) embeds the Node-RED editor in an iframe (`/automation/`, same origin; the page mints and refreshes the editor session) and carries three DataTable tabs — Flows, Activity, Files — backed by `hooks/useAutomationPlatform.ts`. The flow editor itself is Node-RED; nothing of it is built here.
 
 ### Widget System
 
@@ -443,7 +439,7 @@ In `frontend/src/pages/`:
 - **ExposureBuilderPage.tsx:** `/workbench/report/exposure`.
 - **SearchPage.tsx:** `/search`.
 - **DocumentationPage.tsx:** in-app docs (`useDocumentation.ts`, with `MermaidDiagram` for diagrams).
-- **AutomationPage.tsx:** automation rules.
+- **AutomationPage.tsx:** the Automation page: embedded Node-RED editor, flows, activity and files.
 - **DetectionWorkbenchPage.tsx**, **GlossaryPage.tsx:** shown inside the Workbench.
 - **RuleDetailPage.tsx:** one rule, its versions and tests.
 - **SettingsPage.tsx:** settings sections in three groups. You: Account, Appearance, My AI, Reading, Tags. Connect: Claude Code Skill, Feeds & Export and Telegram (the last two admins only). Administration (admins only): AI Configuration, Engine, Logs, System, Users.

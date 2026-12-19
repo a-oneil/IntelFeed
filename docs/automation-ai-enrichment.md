@@ -1,21 +1,10 @@
-# Automation, AI Providers, and Enrichment
+# AI Providers and Enrichment
 
-For contributors and operators. After reading this you will know how automation rules fire and what they can do, how IntelFeed decides which AI model answers a task, and how entities get extra data from outside sources.
+For contributors and operators. After reading this you will know how IntelFeed decides which AI model answers a task, and how entities get extra data from outside sources. Automation — the Node-RED flows that react to events and act through the API — has its own page: [automation.md](automation.md).
 
 **Contents**
 
 - [Overview](#overview)
-- [Part 1: Automation Engine](#part-1-automation-engine)
-  - [Data Model](#data-model)
-  - [Trigger Types](#trigger-types)
-  - [Condition Language](#condition-language)
-  - [Actions](#actions)
-  - [Template Variables](#template-variables)
-  - [Branch Actions](#branch-actions)
-  - [Execution Flow](#execution-flow)
-  - [One article per story](#one-article-per-story)
-  - [Logging & Audit](#logging--audit)
-  - [Webhook Presets](#webhook-presets)
 - [Part 2: AI Provider System](#part-2-ai-provider-system)
   - [Provider Abstraction](#provider-abstraction)
   - [Model Configuration](#model-configuration)
@@ -49,238 +38,12 @@ For contributors and operators. After reading this you will know how automation 
 
 ## Overview
 
-Three backend subsystems act on intelligence without a person clicking:
+Two backend subsystems feed intelligence without a person clicking:
 
-1. **Automation engine** (`backend/app/automation/`): rules you write. When an entry matches, the rule runs a list of actions (tag it, notify Slack, run an AI task, and so on).
-2. **AI provider system** (`backend/app/ai/`): one interface over several model backends. A *task* (for example "summarize an article") is assigned to a *provider* (for example your Ollama server). A provider does nothing until a task is assigned to it.
-3. **Enrichment pipeline** (`backend/app/enrichment/`): pulls extra facts about entities (CVEs, actors, malware, IP addresses) from 32 outside sources and stores the results.
+1. **AI provider system** (`backend/app/ai/`): one interface over several model backends. A *task* (for example "summarize an article") is assigned to a *provider* (for example your Ollama server). A provider does nothing until a task is assigned to it.
+2. **Enrichment pipeline** (`backend/app/enrichment/`): pulls extra facts about entities (CVEs, actors, malware, IP addresses) from 32 outside sources and stores the results.
 
----
-
-## Part 1: Automation Engine
-
-### Data Model
-
-A rule is one row in `automation_rules` (`backend/app/models/automation_rule.py`):
-
-| Field | What it holds |
-|---|---|
-| `created_by` | The rule's owner. A rule with no owner never fires. |
-| `name`, `description`, `labels` | Display and grouping |
-| `is_enabled` | On/off switch |
-| `trigger_type`, `trigger_config` | When the rule fires (see below) |
-| `conditions` | Optional AND/OR filter tree (JSONB) |
-| `actions` | Ordered list of actions (JSONB) |
-| `last_triggered_at`, `run_count` | Run stats |
-
-Conditions and actions are plain JSON, so adding a new condition or action type needs no migration.
-
-Rules run as their owner. Per-user state (read, starred, watchlist, personal tags) is the owner's.
-
-### Trigger Types
-
-The API accepts eight trigger types (`backend/app/schemas/automation.py`):
-
-| Trigger | Fires when | `trigger_config` |
-|---|---|---|
-| `on_new_entry` | An entry is ingested | — |
-| `on_keyword_match` | Title, content or summary matches a pattern | `pattern`, `is_regex` (default `true`, case-insensitive) |
-| `on_cve_detected` | The entry has linked CVEs | `min_severity`: `low` / `medium` / `high` / `critical` (CVSS ≥ 0.1 / 4.0 / 7.0 / 9.0). Empty = any linked CVE |
-| `on_entry_scored` | The signal engine has scored the entry | — |
-| `on_observable_captured` | AI analysis, a TTP observable, a publisher's IOC table or an analyst promoting an indicator wrote observables for the entry. An indicator-list feed never fires it | Same shape as the `has_observable` condition: `kinds`, `roles`, `min_confidence`, `exclude_infra_tagged`, `sources` |
-| `on_correlation_event` | The correlation engine records an event | `event_types`, `entity_filters` (`threat_actor_names`, `malware_names`) |
-| `on_schedule` | A cron time arrives | `cron` (5 fields, UTC), `entry_filter`, `max_entries` (default 200), `execution_mode` |
-| `on_manual` | Only when someone presses **Run now** | Same as `on_schedule`, minus `cron` |
-
-How each one is dispatched:
-
-- **`on_new_entry`, `on_keyword_match`, `on_cve_detected`**: the fetch loop queues `run_entry_automations` for each new entry. That calls `run_automations_for_entry` (`backend/app/automation/engine.py:242`). This runs alongside the rest of the pipeline, so CVE links and the priority score may not exist yet.
-- **`on_entry_scored`**: `score_entry_task` queues `run_scored_entry_automations` after it saves the score, so `priority_score_above` and `has_signal` see real values. It fires on the first scoring only, never on rescores or backfills.
-- **`on_observable_captured`**: the path that captured the observables queues `dispatch_observable_capture_automations` after its commit. It fires **once per rule per entry**: a rule that already has a non-skipped log for the entry is skipped (`run_automations_for_observable_capture`, `backend/app/automation/engine.py:322`). The replay backfill script never fires it.
-- **`on_correlation_event`**: runs from `run_correlation_automations` (`run_automations_for_correlation_event`, `backend/app/automation/engine.py:412`). An event with no entry is logged as `skipped`.
-- **`on_schedule`**: the `run-scheduled-automations` beat job checks every 60 seconds. A rule fires once for the latest cron slot it has not run yet, looking back up to 48 hours, so a late worker catches up once instead of skipping. A brand-new rule fires only if its slot is within the last 10 minutes. The slot is claimed before the actions run, so two workers never fire the same slot, and a failed run does not retry.
-
-### Condition Language
-
-Conditions filter entries after the trigger matches (`evaluate_conditions`, `backend/app/automation/conditions.py:23`). A condition is either one check, `{"type": ..., "config": {...}}`, or a group, `{"operator": "AND" | "OR", "conditions": [...]}`. Groups nest. An empty block always passes.
-
-| Condition | Config | True when |
-|---|---|---|
-| `feed_matches` | `feed_ids[]`, `category_ids[]` | The entry's feed is listed, or is in a listed category |
-| `content_contains` | `pattern`, `is_regex` (default `false`) | Title, content or summary contains the text (case-insensitive) |
-| `severity_above` | `min_cvss` | A linked CVE has CVSS ≥ `min_cvss` |
-| `author_matches` | `authors[]` | The author contains one of the names |
-| `tag_matches` | `tags[]` | The entry has one of the tags (as the owner sees them) |
-| `feed_type_matches` | `types[]` | The feed type is listed (`rss`, `youtube`, `nvd`, ...) |
-| `is_read`, `is_starred`, `is_bookmarked`, `has_note` | — | The owner has read / starred / bookmarked / noted the entry |
-| `priority_score_above` | `min` (default 1.0) | The 0–10 priority score is ≥ `min` |
-| `has_signal` | `types[]` (empty = any) | The entry carries one of these signals (`kev_added`, `novel_entity`, `under_reported`, ...) |
-| `entity_watchlisted` | — | The entry links an entity the owner watches |
-| `has_observable` | `kinds`, `roles`, `min_confidence`, `exclude_infra_tagged` (default `true`), `sources` | The entry has a matching captured observable. `sources` defaults to every capture path except an indicator-list feed, so a "new C2" rule fires on reporting, not on a blocklist mirror |
-
-An unknown condition type, or one that raises an error, evaluates to `false`.
-
-```json
-{
-  "operator": "AND",
-  "conditions": [
-    { "type": "feed_type_matches", "config": { "types": ["rss"] } },
-    {
-      "operator": "OR",
-      "conditions": [
-        { "type": "content_contains", "config": { "pattern": "ransomware" } },
-        { "type": "severity_above", "config": { "min_cvss": 8.0 } }
-      ]
-    }
-  ]
-}
-```
-
-### Actions
-
-Actions run in order (`execute_action`, `backend/app/automation/actions.py:221`). They share a `context` dict, so a later action can use what an earlier one produced. A failed action records `status: "error"` and the next action still runs.
-
-| Action | Config | What it does |
-|---|---|---|
-| `run_ai_task` | `task_id` (a task name), `fold_threads` (batch only, default `true`) | Runs an AI task and stores the parsed result in `context["ai_results"][task]` |
-| `use_daily_summary` | `day`: `yesterday` (default) / `today`; `on_missing`: `generate` (default) / `skip`; `links`: `original` (default) / `app` | Reuses the shared day-divider briefing as `{ai_summary}` instead of paying for a second one. Batch mode only. `links: original` rewrites in-app links to the articles' own URLs |
-| `add_tags` | `tags`: names, or `{name, color, description, chip, global}` objects | Adds tags. The object form styles a tag only when it is created. The assignment belongs to the rule owner unless the tag is global. A rule with no owner skips personal tags |
-| `remove_tags` | `tags[]` | Removes the owner's assignment (or the shared one for a global tag) |
-| `mark_priority` | `level` (default `medium`) | Adds the tag `priority-{level}` through `add_tags` |
-| `mark_read`, `star_entry`, `bookmark_entry`, `hide_entry` | — | Sets that state for the owner |
-| `create_note` | `title` (default `Auto-note: {title}`), `content` (default `{summary}`) | Writes a note. Both fields take template variables |
-| `send_notification` | `platform` (`discord` default, `slack`, `custom`), `webhook_url`, `channel`, `username`, `message_template`, `include_embeds` | Posts to a chat webhook |
-| `send_email` | `to`, `cc` (comma-separated, 20 addresses at most), `subject_template`, `body_template`, `body_format` (`markdown` default, `html`, `text`) | Emails through the instance mail server (`smtp_*`, **Settings → System**). Markdown is sent as HTML with a plain-text copy. In an `html` body, entry values are HTML-escaped and an AI summary is rendered to HTML. At most `smtp_max_per_hour` emails go out per clock hour across the instance; more fail with an error in the run log |
-| `run_webhook` | `url`, `headers`, `payload` (JSON string with template variables) | Posts JSON to any URL |
-| `extract_ttps` | `use_ai` (default `true`) | Extracts ATT&CK techniques; stores them in `context["extraction_results"]["ttps"]` |
-| `extract_cves` | — | Extracts CVE IDs and links them |
-| `extract_threat_actors`, `extract_malware` | — | AI extraction, routed through the one-pass `entry_analysis` task |
-| `generate_detection_rules` | `rule_types` (default `["sigma"]`) | Builds rules from the TTPs in context, or the entry's stored TTPs |
-| `add_to_campaign` | `campaign_id`, `notes`, `link_observables`, `observable_kinds`, `observable_roles` | Links the entry to a campaign. With `link_observables`, also attaches the entry's reported observables (not ones from an indicator-list feed; dual-use infrastructure excluded) |
-| `create_intel_report` | `title`, `template_type` (default `flash_alert`), `tlp_marking` (default `TLP:GREEN`), `summary` | Creates a report from the entry and the context |
-| `track_on_threat_board` | — | Pins the entry's linked actors and malware onto the Threats board as tracked. It never overrides a threat a person already handled or muted |
-| `chain_rule` | `rule_id` | Runs another rule on the same entry. The other rule must have the same owner (or the owner is an admin). Loops are refused and chains stop at 5 deep (`MAX_CHAIN_DEPTH`, `backend/app/automation/actions.py:1560`) |
-| `branch` | `condition`, `then_actions`, `else_actions` | See [Branch Actions](#branch-actions) |
-
-AI-calling actions always run as an `automation` caller, so they never spend the owner's personal AI key ([Callers](#callers-who-is-asking)).
-
-**What `{ai_summary}` holds.** `run_ai_task` fills it with the result's main text (the first non-empty of `summary`, `text`, `briefing`, `report`, `raw`, `markdown`, `content`, `output`, `body`), in both per-entry and batch mode. The full result is also in `ai_results`.
-
-```json
-[
-  { "type": "use_daily_summary", "config": { "day": "yesterday" } },
-  {
-    "type": "send_notification",
-    "config": {
-      "platform": "slack",
-      "webhook_url": "https://hooks.slack.com/services/...",
-      "message_template": "Daily briefing\n{ai_summary}"
-    }
-  }
-]
-```
-
-### Template Variables
-
-There are two separate variable systems. `backend/app/automation/variables.py` defines both, and the rule builder reads them from `GET /api/automation/variable-contexts`.
-
-**Message templates** use single braces: `{title}`. They work in `send_notification`, `send_email`, `run_webhook`, `create_note` and `create_intel_report`:
-
-`{title}`, `{url}`, `{app_url}` (the article's IntelFeed link), `{author}`, `{summary}` (the AI summary if one exists, else the first 500 characters of the entry summary), `{published_at}`, `{ai_summary}`, `{feed_name}`, `{observables_count}`, `{observables}` (the entry's reported observables, not ones from an indicator-list feed, defanged, one per line as `kind value (role)`), `{entry_count}` (entries in a batch run; `1` per entry).
-
-**AI prompt templates** use Jinja2 double braces: `{{ entry.title }}`. They are used by `run_ai_task`:
-
-- Per-entry mode: `entry.id`, `entry.title`, `entry.content_text`, `entry.content_html`, `entry.summary`, `entry.author`, `entry.url`, `entry.app_url`, `entry.published_at`.
-- Batch mode: `entries` (a list with the fields above plus `feed_title`, `thread_title`, `outlet_count`, `also_reported_by`), `entry_count` (after folding), `article_count` (before folding), and `entry` (the first item).
-
-### Branch Actions
-
-A `branch` action checks a condition and runs one of two action lists (`_execute_action_chain`, `backend/app/automation/engine.py:27`). The condition uses the same language as the rule's conditions. Both lists share the rule's context.
-
-```json
-{
-  "type": "branch",
-  "config": {
-    "condition": { "type": "severity_above", "config": { "min_cvss": 9.0 } },
-    "then_actions": [{ "type": "add_tags", "config": { "tags": ["critical"] } }],
-    "else_actions": [{ "type": "add_tags", "config": { "tags": ["medium"] } }]
-  }
-}
-```
-
-In a dry run, both branches are listed and neither runs.
-
-### Execution Flow
-
-**One entry** (event triggers):
-
-1. The trigger check passes (keyword, CVE severity, observable filter, ...).
-2. `execute_automation` skips the rule if it has no owner.
-3. The conditions are evaluated. If they fail, an `AutomationLog` with `status: "skipped"` is written.
-4. The context is seeded with `observables_count` / `observables`, then the actions run in order.
-5. The log is written with `status: "success"` and the per-action results; `last_triggered_at` and `run_count` are updated. An unexpected exception writes `status: "error"`.
-
-**Many entries** (`on_schedule`, `on_manual`, and Run now): the rule picks entries first.
-
-- **Scheduled runs** select entries with `trigger_config.entry_filter`: `since` (for example `"-24h"`), `since_field` (`fetched_at` default, or `published_at`), `feed_ids`, `category_ids`, capped by `max_entries`. Scheduled runs do **not** evaluate the rule's conditions; the entry filter is the only filter. With no `entry_filter`, only `send_notification` and `run_webhook` run, with no entry.
-- **Run now** (`POST /api/automation/rules/{id}/run?hours=24&limit=50`) looks back over recent entries (the rule's `entry_filter.since` and `max_entries` apply when the query parameters are left at their defaults), applies the trigger check and the conditions, then runs the actions.
-
-`execution_mode` in `trigger_config` decides how the actions run over those entries:
-
-- `per_entry` (default): every entry runs the whole action list.
-- `batch` (`execute_actions_batch`, `backend/app/automation/actions.py:347`): `send_notification`, `send_email`, `run_webhook`, `run_ai_task` and `use_daily_summary` run **once** over all entries (one digest message or email, one AI prompt). Every other action still runs on each entry.
-
-**Dry run**: `POST /api/automation/rules/{id}/test?entry_id=...` runs the rule against one entry without saving anything. Conditions are evaluated; actions are listed as `dry_run` and not executed.
-
-### One article per story
-
-A morning briefing over 30 articles where 8 cover the same story would spend most of its space on that one story. Both briefing paths therefore reduce their input to one article per story using [story threads](story-threads.md) (`fold_by_thread`, `backend/app/intelligence/story_threads.py:1472`), keeping the **strongest** article and dropping the rest.
-
-- **`run_ai_task` in batch mode** reduces the matched entries this way. Set `fold_threads: false` in the action config to send every article.
-- **The daily briefing** (`_fetch_day_entries`, `backend/app/api/entries.py:2504`) reduces the day's articles the same way. This is what `use_daily_summary` and the in-app day-divider summaries read.
-
-Each kept item records what is grouped under it:
-
-| Field | Meaning |
-|---|---|
-| `entry.thread_title` | The story's name (empty when no thread holds the article) |
-| `entry.outlet_count` | Independent outlets covering the story |
-| `entry.also_reported_by` | Articles in this batch grouped under this one |
-| `article_count` | How many articles the batch had before grouping (next to `entry_count`, the count after) |
-
-The daily-briefing prompt shows `outlet_count` as a **Corroboration** line. The action result reports `stories` and `folded` next to `entries_processed`, so the automation log shows how many articles were grouped.
-
-Grouping only reaches articles the thread sweeper can place. An article shorter than `thread_min_body_chars` (default 400), such as a Reddit link post or an NVD stub, is never threaded, so it is never grouped.
-
-### Logging & Audit
-
-Every run writes an `AutomationLog` (`backend/app/models/automation_log.py`): `rule_id`, `entry_id` (null when there is no entry), `trigger_type`, `status` (`success` / `error` / `skipped`), `actions_executed` (one result dict per action), `error_message`, `executed_at`.
-
-```json
-{ "type": "run_ai_task", "status": "success", "task": "article_summary" }
-```
-
-Read logs with `GET /api/automation/rules/{id}/logs` or `GET /api/automation/logs`.
-
-### Webhook Presets
-
-Saved destinations live in the `webhook_presets` table, managed at `/api/webhook-presets`. `preset_type` says which action a preset fills in: `webhook` (URL, payload, headers), `notification` (URL plus platform, channel, bot name and message template in `config`) or `email` (`to`, `cc`, `subject_template`, `body_template` and `body_format` in `config`; no URL). Only the owner or an admin may edit or delete one. The rule builder uses them to fill in an action.
-
-A preset's URL, headers and email recipients show as `<REDACTED>` to anyone who isn't its owner or an admin, so the rule builder only offers your own presets (all of them to an admin). Email recipients in a rule, like webhook URLs and headers, are hidden the same way from anyone who isn't the rule's owner or an admin. An exported rule without secrets imports with a warning for each redacted field, and those actions fail until the fields are filled in.
-
-`send_notification` formats for three platforms:
-
-- **Slack**: Block Kit blocks, `mrkdwn` text, optional `#channel`.
-- **Discord**: embeds (long text is split across several), `username` override.
-- **Custom**: flat JSON with the entry's fields.
-
-Every webhook URL is checked before the call, including from scheduled rules (`_validate_webhook_url` in `backend/app/automation/actions.py`, built on `backend/app/core/outbound.py`). The hostname is resolved and every address it maps to is checked:
-
-- Only `http` and `https` are allowed.
-- Private and shared ranges (10/8, 172.16/12, 192.168/16, 100.64/10 and other non-public ranges) are allowed only while `webhook_allow_private_networks` is `true`, which is the default.
-- Loopback, `localhost`, `0.0.0.0`, link-local (169.254/16, where cloud metadata lives; `fe80::/10`) and `fd00:ec2::254` are always blocked.
-
-The HTTP client enforces the same rule on the connection itself and does not follow redirects, so a hostname that changes after the check cannot redirect the request.
+Flows built on the Automation page call into both: the gateway `POST /api/ai/runs` runs any saved prompt on the `ai` queue, and enrichment events ride the outbox stream. See [automation.md](automation.md).
 
 ---
 
@@ -428,10 +191,10 @@ Every AI call runs for a `Caller` (`backend/app/ai/caller.py:41`): a *kind* plus
 |---|---|---|---|---|
 | `user` | An API route a signed-in person called | That person | Yes | Yes, when the site's provider answers |
 | `system` | Pipeline stages, maintenance jobs, shared output (daily summary, thread timelines, briefs) | The `system` account, or nothing | No | No |
-| `automation` | The automation engine | The rule's owner | No | No |
+| `automation` | The model gateway, called from a flow (`X-IntelFeed-Flow`) | The flow's owner | No | No |
 | `share` | The public share routes | The person who shared | No | No (the link has its own limit) |
 
-When `run_task` gets no `caller=`, it uses the one set by `caller_scope()` (`backend/app/ai/caller.py:97`), or derives one from `user_id` (`derive_caller`, `backend/app/ai/engine.py:413`): a real person is a `user`; the `system` account, the all-zero id some workers pass, and a deleted account are `system`. The automation engine wraps every action in `caller_scope(Caller.automation(owner))`, so a new action cannot spend its owner's key by mistake.
+When `run_task` gets no `caller=`, it uses the one set by `caller_scope()` (`backend/app/ai/caller.py:97`), or derives one from `user_id` (`derive_caller`, `backend/app/ai/engine.py:413`): a real person is a `user`; the `system` account, the all-zero id some workers pass, and a deleted account are `system`. The model gateway runs flow-started work under `Caller.automation(owner)`, so a flow cannot spend anyone's personal key.
 
 The kind is saved in `ai_results.caller_kind`. The cost dashboard's By-user table groups on it.
 
@@ -1172,24 +935,12 @@ abuse.ch's terms (https://abuse.ch/terms-of-use/) allow not-for-profit use withi
 2. Assign it to an instance provider at Settings → AI Configuration. Until then `run_task` returns `None`.
 3. If a Celery task calls it, route that Celery task to the `ai` queue ([The `ai` queue](#the-ai-queue)).
 4. To let personal keys answer it, add it to `USER_PROVIDER_ELIGIBLE_TASKS` and set `allows_user_provider`.
-5. Use it from automation:
-
-   ```json
-   { "type": "run_ai_task", "config": { "task_id": "my_analysis" } }
-   ```
-
-### Adding a New Automation Action
-
-1. Write the handler in `backend/app/automation/actions.py` and add a `case` to `_execute_action`.
-2. Add the type to `PER_ENTRY_ACTIONS` (changes one entry) or `BATCH_ACTIONS` (runs once over many entries).
-3. Add it to the rule builder in the frontend.
+5. Use it from automation: the intelfeed ai node (or `POST /api/ai/runs`) runs it by name.
 
 ---
 
 ## Testing & Debugging
 
-- **Dry-run a rule**: `POST /api/automation/rules/{id}/test?entry_id=<uuid>`. Nothing is saved or sent.
-- **Run a rule now**: `POST /api/automation/rules/{id}/run?hours=24&limit=50`.
 - **See AI spend**: `AIResult.cost_estimate` per result, the Cost Dashboard (`GET /api/ai/cost-breakdown`), or the Prometheus counter `AI_COST_TOTAL{provider=...}`.
 - **See enrichment budgets**: the source detail (`GET /api/enrichment/sources/{source_type}/detail`), or in code `await source_gateway(source, api_key).used_today()` (`backend/app/enrichment/registry.py`).
 - **Enrichment tests**: `backend/tests/test_enrichment_gateway.py` (the window, the cap on requests at once, auth failures, and the scan that fails on a direct HTTP call), `test_enrichment_queue.py`, `test_enrichment_manifests.py`, `test_entity_updater_field_map.py`, `test_enrichment_jobs.py`.

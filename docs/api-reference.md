@@ -27,7 +27,7 @@ For developers who want to script IntelFeed or build on its REST API. After read
    - [Observables (IOC Ledger)](#observables-ioc-ledger)
    - [Entity Management](#entity-management)
    - [Intelligence Requirements (PIRs)](#intelligence-requirements-pirs)
-   - [Automation & Rules](#automation--rules)
+   - [Automation](#automation)
    - [Dashboards & Widgets](#dashboards--widgets)
    - [Detection Rules & Tools](#detection-rules--tools)
    - [AI & Enrichment](#ai--enrichment)
@@ -49,7 +49,7 @@ IntelFeed signs you in with JWTs (JSON Web Tokens, signed with HS256). You get t
 - **Access token:** sent on every request as `Authorization: Bearer <token>`. Lasts 120 minutes by default (`ACCESS_TOKEN_EXPIRE_MINUTES`).
 - **Refresh token:** trades in for a new pair at `POST /api/auth/refresh`. Lasts 7 days by default (`REFRESH_TOKEN_EXPIRE_DAYS`).
 
-Logging out, or refreshing, revokes the old token: its ID (`jti`) goes on a Redis blacklist until the token would have expired anyway. Every protected route checks that list. Tokens are made by `create_access_token()` (`backend/app/core/security.py:68`) and revoked by `blacklist_token()` (`backend/app/core/security.py:155`).
+Logging out, or refreshing, revokes the old token: its ID (`jti`) goes on a Redis blacklist until the token would have expired anyway. Every protected route checks that list. Tokens are made by `create_access_token()` (`backend/app/core/security.py:76`) and revoked by `blacklist_token()` (`backend/app/core/security.py:163`).
 
 Sign in from the host:
 
@@ -82,9 +82,9 @@ Each endpoint below lists one of these access levels:
 | Level | Who may call it | Dependency |
 | --- | --- | --- |
 | **Public** | Anyone, no token. Some of these check their own token instead (share links, publish feeds, RSS). | none |
-| **Visitor** | A signed-in user. With [public read-only mode](public-read-only-mode.md) on, also an anonymous visitor (read only, with some fields removed). | `get_viewer()` (`backend/app/core/security.py:239`), or `get_entry_viewer()` (`backend/app/core/security.py:275`) for one-article routes |
-| **User** | Any signed-in user. | `get_current_user()` (`backend/app/core/security.py:173`) |
-| **Admin** | Users with the `admin` role. Everyone else gets 403. | `get_admin_user()` (`backend/app/core/security.py:395`) |
+| **Visitor** | A signed-in user. With [public read-only mode](public-read-only-mode.md) on, also an anonymous visitor (read only, with some fields removed). | `get_viewer()` (`backend/app/core/security.py:272`), or `get_entry_viewer()` (`backend/app/core/security.py:313`) for one-article routes |
+| **User** | Any signed-in user. | `get_current_user()` (`backend/app/core/security.py:181`) |
+| **Admin** | Users with the `admin` role. Everyone else gets 403. | `get_admin_user()` (`backend/app/core/security.py:443`) |
 | **Owner** | A signed-in user, but only the row's creator or an admin may change or delete it (403 otherwise). | checked inside the route |
 
 "User (admin for …)" means the route is open to users, but some fields or options are admin-only.
@@ -902,63 +902,51 @@ Priority Intelligence Requirements are standing questions. New articles are matc
 
 ---
 
-### Automation & Rules
+### Automation
 
-#### Automation Rules
+Automation is Node-RED flows acting through the API. See [automation.md](automation.md).
 
-A rule runs actions (tag, alert, run AI, call a webhook) when its trigger fires. See [automation-ai-enrichment.md](automation-ai-enrichment.md).
-
-| Method | Path | Access | What it does |
-| --- | --- | --- | --- |
-| GET | `/api/automation/rules` | User | List rules, newest first (`label` filter) |
-| POST | `/api/automation/rules` | User | Create a rule |
-| GET | `/api/automation/rules/{rule_id}` | User | One rule. Webhook URLs and headers are hidden unless you own it or are admin |
-| PUT | `/api/automation/rules/{rule_id}` | Owner | Change the fields you send |
-| DELETE | `/api/automation/rules/{rule_id}` | Owner | Delete a rule |
-| POST | `/api/automation/rules/{rule_id}/toggle` | Owner | Turn it on or off |
-| POST | `/api/automation/rules/{rule_id}/test` | Owner | Dry run against one article (`?entry_id=`). Saves nothing |
-| POST | `/api/automation/rules/{rule_id}/run` | Owner | Run it now against recent articles |
-| GET | `/api/automation/rules/{rule_id}/logs` | User | That rule's run history |
-| GET | `/api/automation/logs` | User | All run history |
-| DELETE | `/api/automation/logs` | Admin | Clear all run history |
-| GET | `/api/automation/rules/export` | User | All rules as portable JSON |
-| GET | `/api/automation/rules/export/{rule_id}` | User | One rule as portable JSON |
-| POST | `/api/automation/rules/import` | User | Import exported rules. A rule with the same name is overwritten only if it is yours (an admin overwrites any) |
-| GET | `/api/automation/templates` | User | Ready-made rule templates |
-| GET | `/api/automation/variable-contexts` | User | Template variables each action provides |
-
-Create request:
-
-```json
-{
-  "name": "Flag LockBit coverage",
-  "trigger_type": "on_keyword_match",
-  "trigger_config": { "pattern": "LockBit", "is_regex": false },
-  "conditions": {},
-  "actions": [
-    { "type": "add_tags", "config": { "tags": ["ransomware"] } },
-    { "type": "mark_priority", "config": {} }
-  ],
-  "labels": ["ransomware"],
-  "is_enabled": true
-}
-```
-
-`on_keyword_match` matches `pattern` against the title, content and summary, ignoring case; `is_regex` (default true) treats it as a regular expression.
-
-`trigger_type` is one of `on_new_entry`, `on_schedule`, `on_keyword_match`, `on_cve_detected`, `on_manual`, `on_correlation_event`, `on_entry_scored`, `on_observable_captured`.
-
-#### Webhook Presets
-
-A preset is a saved URL, payload and headers that rule actions can reuse.
+#### Events
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
-| GET | `/api/webhook-presets` | User | List presets (optional type filter) |
-| POST | `/api/webhook-presets` | User | Create one |
-| GET | `/api/webhook-presets/{preset_id}` | User | One preset |
-| PUT | `/api/webhook-presets/{preset_id}` | Owner | Change it |
-| DELETE | `/api/webhook-presets/{preset_id}` | Owner | Delete it |
+| GET | `/api/events/stream` | User / PAT `events:read` | SSE stream of outbox events. `?after=<id>` or `Last-Event-ID` resumes; `?types=a,b` filters; no cursor starts from now. Audience-filtered (feed visibility, owner, admin) |
+
+#### API tokens
+
+Personal access tokens (`ift_…`, shown once, stored hashed). Managing tokens always needs a signed-in session, never a token.
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/api/tokens` | User | Your tokens (prefix, scopes, last used) |
+| POST | `/api/tokens` | User | Mint one (`name`, `scopes` from `events:read`, `api:read`, `api:write`, `ai:run`, `tools:execute`) |
+| DELETE | `/api/tokens/{token_id}` | Owner | Revoke it |
+
+#### AI runs
+
+The model gateway: queue a saved prompt on the `ai` queue and poll for the result.
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| POST | `/api/ai/runs` | User / PAT `ai:run` | Start a run: `{"prompt": "<name>", "entry_id"\|"entry_ids": …, "variables": {…}}`. Batches fold to one article per story unless `fold_stories: false` |
+| GET | `/api/ai/runs/{run_id}` | Owner | Status and result |
+
+#### Editor plumbing
+
+What the embedded editor and the Node-RED container use; listed for completeness.
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| POST | `/api/automation/editor/session` | User* | Mint the editor cookie (`automation_editor_access` decides who) |
+| POST | `/api/automation/editor/introspect` | Internal | Node-RED's `adminAuth` check of the cookie/token header |
+| GET | `/api/automation/editor/runtime-config` | Internal | The mode the container boots with |
+| POST | `/api/automation/editor/audit` | Service | Deploy audit: records tab owners |
+| GET | `/api/automation/editor/flows` | User | Every flow with owner, state and last change |
+| GET | `/api/automation/editor/pending-imports` | Service | Converted legacy rules waiting to be imported |
+| GET | `/api/automation/entries/{entry_id}/facts` | User | The facts object the filter node evaluates |
+| POST | `/api/automation/entries/facts` | User | Facts for a batch of ids |
+| GET | `/api/automation/activity` | User | Every IntelFeed call flows made |
+| GET/POST | `/api/automation/files` | User | Stored flow output; `GET /api/automation/files/{id}/download` is always an attachment |
 
 #### Job Schedules
 
@@ -1619,15 +1607,12 @@ curl -s -X POST "http://localhost:8000/api/entries/<entry uuid>/extract-cves" -H
 curl -s -X POST "http://localhost:8000/api/entries/<entry uuid>/extract-threat-actors" -H "Authorization: Bearer $TOKEN"
 ```
 
-### Trigger Automation Rule
+### Follow the Event Stream
 
 ```bash
-# Dry run against one article
-curl -s -X POST "http://localhost:8000/api/automation/rules/<rule uuid>/test?entry_id=<entry uuid>" \
+# Everything from now on; resume later with ?after=<last id>
+curl -sN "http://localhost:8000/api/events/stream?types=entry.pipeline_completed,cve.risk_tier_changed" \
   -H "Authorization: Bearer $TOKEN"
-
-# Run it for real
-curl -s -X POST "http://localhost:8000/api/automation/rules/<rule uuid>/run" -H "Authorization: Bearer $TOKEN"
 ```
 
 ---

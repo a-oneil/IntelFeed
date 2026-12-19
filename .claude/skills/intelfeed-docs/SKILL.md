@@ -71,7 +71,7 @@ came from.
 | The Threats board                                                                                   | `guide/threats-board.md`                                 |
 | Detection rules, the editor, the rule library                                                       | `guide/detection-rules.md`                               |
 | Campaigns and reports                                                                               | `guide/campaigns-and-reports.md`                         |
-| Automation rules, the copilot                                                                       | `guide/automation-and-ai.md`                             |
+| Automation flows, the copilot                                                                        | `guide/automation-and-ai.md`                             |
 | Notes, comments, share links, exports                                                               | `guide/notes-and-sharing.md`                             |
 | Themes, reading preferences, tags, where a setting lives                                            | `guide/settings.md`                                      |
 | Registration, invites, roles, accounts, public read-only mode                                       | `guide/users-and-access.md`                              |
@@ -109,7 +109,8 @@ came from.
 | The autolinker, correlation, relationships, ATT&CK/CVE pipelines     | `intelligence-engine.md`                                         |
 | Pipeline stages and plans, priority scoring, the Engine console      | `engine.md`                                                      |
 | Detection rule extraction and validation                             | `detection-engineering.md`                                       |
-| Automation engine, AI task assignments, prompts, enrichment pipeline | `automation-ai-enrichment.md`                                    |
+| Automation platform (Node-RED, events, nodes, tokens) | `automation.md`                                                                  |
+| AI task assignments, prompts, enrichment pipeline     | `automation-ai-enrichment.md`                                    |
 | Observables / IOCs                                                   | `observables.md`                                                 |
 | Embeddings and story-thread clustering                               | `story-threads.md`                                               |
 | Entity profile pages and their data                                  | `entity-profiles.md`                                             |

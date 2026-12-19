@@ -44,18 +44,18 @@ re-creating the wrong version.
 If you delete an entity, tick **Don't re-create it** in the delete dialog.
 Without it, the AI or the autolinker may bring the entity back.
 
-## An automation rule stopped firing
+## An automation flow stopped firing
 
-Admins: **Settings → Logs**, **Automation** tab, shows every run. Two things to
-check:
+The **Activity** tab on the Automation page shows every call flows made. Two
+things to check:
 
-- Look at each **action's** status, not only the run's overall result. A run
-  can succeed while one of its actions fails.
-- Check that the conditions still match. A rule that names a feed breaks when
-  the feed is renamed.
+- Look for failed rows: a flow can keep running while one node errors. The
+  editor's debug sidebar shows each node's last error.
+- Check the filter still matches. A flow that names a feed breaks when the
+  feed is renamed.
 
-Before you turn an edited notification rule back on, make sure it will not
-send one message per article. That can flood a channel.
+Before you redeploy an edited notification flow, make sure it will not send
+one message per article. That can flood a channel.
 
 ## The copilot isn't answering
 

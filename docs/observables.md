@@ -26,7 +26,7 @@ Related: summary in [intelligence-engine.md](intelligence-engine.md#observables-
 
 Defanged values (`evil[.]com`, `hxxps://`) get +0.1. No `created_via` value means "regex".
 
-Every path's input must pass `validate_kind_value()` (`backend/app/intelligence/observables.py:1460`). New entries are then **sighted**: `sight_known_values()` (`backend/app/intelligence/observables.py:1176`) records exact matches of known observable values.
+Every path's input must pass `validate_kind_value()` (`backend/app/intelligence/observables.py:1475`). New entries are then **sighted**: `sight_known_values()` (`backend/app/intelligence/observables.py:1189`) records exact matches of known observable values.
 
 ## What becomes a candidate
 
@@ -188,7 +188,7 @@ Shodan, GreyNoise, VirusTotal and the abuse.ch lookups send the indicator to a t
 
 ## Lifecycle and jobs
 
-Confidence = `base × 0.5^(days since last sighting / half-life)`. `status_for()` (`backend/app/intelligence/observables.py:930`) derives status: `active`, `aging` below 0.5, `expired` below 0.15. `retro_sight_observable()` (`backend/app/intelligence/observables.py:2212`) searches recent entries when a row is created, so promoted candidates keep their history.
+Confidence = `base × 0.5^(days since last sighting / half-life)`. `status_for()` (`backend/app/intelligence/observables.py:930`) derives status: `active`, `aging` below 0.5, `expired` below 0.15. `retro_sight_observable()` (`backend/app/intelligence/observables.py:2227`) searches recent entries when a row is created, so promoted candidates keep their history.
 
 | Job | When (UTC) | Does |
 |---|---|---|

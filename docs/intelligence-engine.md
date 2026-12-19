@@ -127,7 +127,7 @@ How each ID type is handled:
 Other stages add more intelligence after (or beside) the autolinker:
 
 - **Observables stage** — stages IOC candidates and records sightings of known observable values. See [observables.md](observables.md).
-- **Extract stage** (`_extract_entry_intel`, `backend/app/workers/intel_feed_tasks.py:532`) — a standalone regex pass for CVEs (new ones are queued for NVD lookups), TTPs and mitigation IDs, plus detection-rule extraction and GitHub rule import.
+- **Extract stage** (`_extract_entry_intel`, `backend/app/workers/intel_feed_tasks.py:590`) — a standalone regex pass for CVEs (new ones are queued for NVD lookups), TTPs and mitigation IDs, plus detection-rule extraction and GitHub rule import.
 - **One-pass AI analysis** (`entry_analysis` task) — reads the article once and returns entities, relationships, IOCs and a summary. It confirms or rejects held autolinks.
 - **Adjudicate stage** — a second AI call that reviews what the analysis wrote. See [Entity Hygiene Console](#entity-hygiene-console).
 
@@ -320,8 +320,8 @@ Correlation runs after extraction. It finds second-order facts from which entiti
 Other code raises the remaining event types: `campaign_match`, `requirement_match` (medium), `trending_entity` (medium), `feed_stale` (low), `feed_error` (medium), `exploit_status_change`, `cve_score_change`, `new_exploit_discovered` and `kev_addition` (high). The full map is `EVENT_SEVERITY` (`backend/app/intelligence/correlation_events.py:18`).
 
 - **Dedup.** An event with the same type and source entity inside 24 hours is not stored again; the existing row's `occurrence_count` goes up instead (`_deduplicate_event`, `backend/app/intelligence/correlation_events.py:88`). Article-sourced events (`campaign_match`, `requirement_match`) also key on the campaign or requirement, so one article matching two requirements stores both.
-- **Delivery.** Stored events go to `correlation_event_records` and are pushed to open browsers over SSE (`publish_event("broadcast", "correlation_event", …)`). Automation rules with the `on_correlation_event` trigger can notify, call a webhook or take other actions.
-- **Retention.** The `archive-correlation-events` job (04:45 daily) deletes events that are read and older than 90 days (`archive_old_events`, `backend/app/intelligence/correlation_events.py:553`). The 24-hour window and 90 days are code defaults, not settings.
+- **Delivery.** Stored events go to `correlation_event_records` and are pushed to open browsers over SSE (`publish_event("broadcast", "correlation_event", …)`). Automation flows triggered on `correlation.<type>` outbox events can notify, call a webhook or take other actions.
+- **Retention.** The `archive-correlation-events` job (04:45 daily) deletes events that are read and older than 90 days (`archive_old_events`, `backend/app/intelligence/correlation_events.py:531`). The 24-hour window and 90 days are code defaults, not settings.
 
 ### Pivot queries and relationship strength
 
@@ -621,13 +621,13 @@ Each feed has switches that decide what the pipeline does with its articles. Edi
 
 The observables stage has no switch of its own, but `_scan_entry_observables` skips feeds set to `none`. Its tuning is in the global `observables_*` settings.
 
-**The AI pass has its own gates.** `enqueue_entry_analysis()` (`backend/app/services/entry_analysis.py:472`) queues an entry only when `ai_one_pass_enabled` is on, the feed's mode is not `none`, and `ai_analysis_enabled` is true. Use `ai_analysis_enabled = false` to keep matching a noisy source against your catalog without letting the AI create entities from it. Apart from `none`, the mode has no effect on the AI.
+**The AI pass has its own gates.** `enqueue_entry_analysis()` (`backend/app/services/entry_analysis.py:489`) queues an entry only when `ai_one_pass_enabled` is on, the feed's mode is not `none`, and `ai_analysis_enabled` is true. Use `ai_analysis_enabled = false` to keep matching a noisy source against your catalog without letting the AI create entities from it. Apart from `none`, the mode has no effect on the AI.
 
 ### The two pipelines
 
 **Pipeline A — the autolinker.** Entry point `_autolink_entry` (`backend/app/workers/intel_feed_tasks.py:267`). Runs for `full` and `selective` (if the entry passes the relevance filter). It links actors, malware, countries, vendors, products, tools and mitigations, plus CVE, CWE and technique IDs. See [Step 2](#step-2-autolinker-scan-layer-0).
 
-**Pipeline B — the extract stage.** Entry point `_extract_entry_intel` (`backend/app/workers/intel_feed_tasks.py:532`):
+**Pipeline B — the extract stage.** Entry point `_extract_entry_intel` (`backend/app/workers/intel_feed_tasks.py:590`):
 
 - CVE extraction with NVD enrichment
 - Technique-ID regex pass
@@ -679,7 +679,7 @@ Use for feeds you read for awareness but don't want in the entity graph.
 
 No autolinking, AI analysis, observables scan, regex enrichment, rule extraction or GitHub import, whatever the other switches say. `_extract_entry_intel`, `_autolink_entry` and `_scan_entry_observables` each check this themselves, so no pipeline plan can turn them back on, and bulk rescans skip these feeds.
 
-Entries are still stored, sanitized, indexed and translated. They still get a priority score, are embedded and grouped into story threads, are matched against intelligence requirements and run through automation rules.
+Entries are still stored, sanitized, indexed and translated. They still get a priority score, are embedded and grouped into story threads, are matched against intelligence requirements and emit the outbox events automation flows consume.
 
 Use for personal or non-security feeds, test feeds, or to quiet a feed while you fix the entity catalog.
 

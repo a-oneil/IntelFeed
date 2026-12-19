@@ -32,7 +32,7 @@ default, and see this month's spend against your cap. Each key shows its last
 test result.
 
 Tasks you start yourself (copilot, rule drafts, summaries, reports) use your
-key. The background pipeline, automation rules and share links never do. If
+key. The background pipeline, automation flows and share links never do. If
 personal keys are off, the page says so. See
 [Automation and AI](automation-and-ai.md#your-own-key).
 

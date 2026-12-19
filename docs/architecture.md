@@ -15,7 +15,7 @@ This is an overview of how IntelFeed works, from fetching a feed to linking enti
 7. [Correlation Engine](#7-correlation-engine)
 8. [Detection Engineering](#8-detection-engineering)
 9. [Campaigns](#9-campaigns)
-10. [Automation Engine](#10-automation-engine)
+10. [Automation](#10-automation)
 11. [Frontend Architecture](#11-frontend-architecture)
 12. [Dashboard and Priority sort](#12-dashboard-and-priority-sort)
 13. [Widgets and Dashboards](#13-widgets-and-dashboards)
@@ -455,27 +455,9 @@ A campaign opens at `/workbench/campaign/:id` on the same profile page as entiti
 
 ---
 
-## 10. Automation Engine
+## 10. Automation
 
-Automation rules (`AutomationRule`) run actions when something happens. See [automation-ai-enrichment.md](automation-ai-enrichment.md).
-
-### Entry Automation
-
-The fetch task calls `run_entry_automations(entry_id, feed_id)` for each new entry. It evaluates rules with trigger `on_new_entry` (and the keyword and CVE triggers) against the feed, keywords, entities and other conditions.
-
-All triggers (`VALID_TRIGGER_TYPES`, `backend/app/schemas/automation.py`): `on_new_entry`, `on_schedule`, `on_keyword_match`, `on_cve_detected`, `on_manual`, `on_correlation_event`, `on_entry_scored`, `on_observable_captured`.
-
-Actions (`VALID_ACTION_TYPES`):
-- Add or remove tags; star, bookmark, hide, mark read or mark priority.
-- Create a note.
-- Call a webhook (saved presets live at `/api/webhook-presets`) or send a notification.
-- Run an AI task, or use the daily summary.
-- Extract TTPs, CVEs, actors or malware; generate detection rules.
-- Add to a campaign, create a report, export, chain another rule, or branch.
-
-### Correlation Automation
-
-When correlation events are created, `run_automations_for_correlation_event()` runs rules with the `on_correlation_event` trigger.
+Automation is Node-RED, running as the `automation` compose profile and acting through the API. IntelFeed's side is the event outbox (`backend/app/services/outbox.py` + `GET /api/events/stream`), the model gateway (`POST /api/ai/runs`), personal access tokens, the editor auth endpoints (`backend/app/api/automation_editor.py`), the facts endpoint the filter node evaluates (`backend/app/api/automation_facts.py`), the activity log and stored files. The node package and container live in `node-red/`. See [automation.md](automation.md) for the whole platform.
 
 ### Intelligence Requirements
 

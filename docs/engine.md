@@ -7,7 +7,7 @@ For contributors and operators. After reading this you will know which stages pr
 "The engine" covers three connected parts:
 
 1. **Pipeline** (`backend/app/pipeline/`): the list of processing stages each new entry goes through. The stages are defined in code (the *stage registry*). Optional *pipeline plans* switch stages on or off per feed, category or globally.
-2. **Signal engine** (`backend/app/intelligence/signals.py`, `backend/app/workers/signal_tasks.py`): small, explainable facts about each entry (*signals*, such as "a CVE in this article was just added to CISA KEV") and a priority score built from them. The score drives the Radar, the Priority sort, the chips on entry lists, and automation rules.
+2. **Signal engine** (`backend/app/intelligence/signals.py`, `backend/app/workers/signal_tasks.py`): small, explainable facts about each entry (*signals*, such as "a CVE in this article was just added to CISA KEV") and a priority score built from them. The score drives the Radar, the Priority sort, the chips on entry lists, and automation flows.
 3. **Engine console** (`backend/app/api/engine.py` and Settings → Engine): where an admin configures the pipeline, reviews what the AI proposes, and sees per-entry and per-job run history.
 
 The switches live in the `system_settings` database table (editable at Settings → Engine, admin only), with defaults in `backend/app/config.py`. Every engine setting is listed in [engine-settings.md](engine-settings.md). Because they are stored in the database, a change in one environment (say, dev) does not carry over to another.
@@ -21,7 +21,7 @@ The switches live in the `system_settings` database table (editable at Settings 
 | `pipeline_engine_enabled` | `false` | Use pipeline plans instead of each feed's own extraction switches (`backend/app/config.py:117`) |
 | `adjudication_mode` | `apply` | The `adjudicate` stage: `off`, `shadow` (file verdicts as proposals) or `apply` (apply confident verdicts, file the rest) |
 
-Setting metadata is in `backend/app/services/system_settings.py`: `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:27`) says which keys may be overridden and their type, `SETTING_METADATA` (`backend/app/services/system_settings.py:237`) holds labels and help text, and `_ENGINE_SECTION_GROUPS` (`backend/app/services/system_settings.py:1599`) places engine keys on console sections.
+Setting metadata is in `backend/app/services/system_settings.py`: `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:27`) says which keys may be overridden and their type, `SETTING_METADATA` (`backend/app/services/system_settings.py:237`) holds labels and help text, and `_ENGINE_SECTION_GROUPS` (`backend/app/services/system_settings.py:1630`) places engine keys on console sections.
 
 Related docs: [entries.md](entries.md) (the full entry lifecycle), [intelligence-engine.md](intelligence-engine.md) (the autolinker and correlation code the stages call), [data-model.md](data-model.md) (table schemas), [workers-search-dashboards.md](workers-search-dashboards.md) (Celery and beat schedules).
 
@@ -61,14 +61,13 @@ From `PIPELINE_STAGES` (`backend/app/pipeline/registry.py:38`):
 | `telegram_links` | parallel | `telegram_link_tasks.scan_telegram_links_task` | on |
 | `extract` | parallel | `intel_feed_tasks.extract_entry_intel_task`. Pattern extraction of TTP, CVE and mitigation IDs and detection rules. AI analysis runs separately | off (on for feeds with `auto_extract_on_ingest` or `extract_detection_rules`) |
 | `cooccurrence` | post | `intel_feed_tasks.create_cooccurrence_relationships_task` | on |
-| `correlation` | post | `automation_tasks.detect_correlation_events` | on |
+| `correlation` | post | `correlation_tasks.detect_correlation_events` | on |
 | `requirements` | post | `intel_feed_tasks.match_requirements_task` | on |
 | `score` | final | `signal_tasks.score_entry_task`. Scores the entry and queues the one-pass AI analysis | on |
 | `adjudicate` | post_analysis | `adjudication_tasks.adjudicate_entry_task`. An AI review of everything the analysis wrote to the entry (links, new entities, relationships, observables). Verdicts are filed or applied per `adjudication_mode`; see [engine-settings.md](engine-settings.md#adjudicate-stage-post-analysis-ai-review) | on |
 | `enrich` | side | `enrichment_dispatch_tasks.dispatch_enrichment_jobs`. New entities queue `enrichment_jobs` rows; this beat task runs the due ones every 30 seconds on the `enrichment` queue. See [automation-ai-enrichment.md](automation-ai-enrichment.md#enrichment-job-queue) | on |
-| `automate` | side | `automation_tasks.run_entry_automations` | on |
 
-`stages_of_kind(kind)` (`backend/app/pipeline/registry.py:166`) is how the chord builders and the API read the registry, so no task name is hard-coded elsewhere. `backend/tests/test_pipeline_registry.py` checks that the chord built from the registry has the expected shape.
+`stages_of_kind(kind)` (`backend/app/pipeline/registry.py:161`) is how the chord builders and the API read the registry, so no task name is hard-coded elsewhere. `backend/tests/test_pipeline_registry.py` checks that the chord built from the registry has the expected shape.
 
 ---
 
@@ -116,11 +115,11 @@ Result: `autolink` ∥ `observables` ∥ `extract` (full mode, with detection ru
 
 Diagram: [diagrams/engine-pipeline-execution.md](diagrams/engine-pipeline-execution.md)
 
-`dispatch_entry_pipeline()` (`backend/app/workers/feed_tasks.py:337`) builds each entry's Celery work from the registry:
+`dispatch_entry_pipeline()` (`backend/app/workers/feed_tasks.py:366`) builds each entry's Celery work from the registry:
 
 1. **Parallel header.** One task per enabled `parallel` stage. With a plan, the plan decides; without one, everything runs except `extract`, which follows `run_extraction`. If a plan turns off every parallel stage, `autolink` is added back so the chord still has a header and the later stages still run.
 2. **Translate first.** For feeds with `auto_translate` in `adapter_config`, `translate_entry_task` is chained before the chord, so every later stage sees the translated text. It never raises; it returns a status string.
-3. **Post stages.** When the header finishes, `entry_post_processing` (`backend/app/workers/feed_tasks.py:295`) starts a second chord: `cooccurrence`, `correlation` and `requirements`, with `score` as its callback. Plans only affect the parallel header; post and final stages always run.
+3. **Post stages.** When the header finishes, `entry_post_processing` (`backend/app/workers/feed_tasks.py:324`) starts a second chord: `cooccurrence`, `correlation` and `requirements`, with `score` as its callback. Plans only affect the parallel header; post and final stages always run.
 4. **Score.** `score_entry_task` runs once the co-occurrence edges, correlation events and requirement matches exist, because those are signal inputs.
 5. **Side stages.** `automate` is queued from the fetch loop for each new entry. `enrich` is queued when an entity is created.
 6. **AI analysis.** `score_entry_task` ends by calling `enqueue_entry_analysis` (`backend/app/services/entry_analysis.py`). It checks, in order: the global `ai_one_pass_enabled` switch, an existing request, a task assignment, the feed's AI policy, the junk gate, and echo reuse. It then writes the entry's `ai_analysis_requests` row. Feed-policy skips are recorded (`skipped_feed_ai`, `skipped_feed_none`) and re-checked by the 30-minute sweep once the feed allows AI. The analysis itself runs on the `ai` queue and writes no pipeline run, so the console's **analyze** column is drawn from that row. See [automation-ai-enrichment.md](automation-ai-enrichment.md#one-pass-entry-analysis).
@@ -202,7 +201,7 @@ These anchors are `SCALE_ANCHORS` (`backend/app/intelligence/signals.py:173`). B
 
 `score_entry()` (`backend/app/workers/signal_tasks.py:99`) computes the signals, deletes ones that no longer fire, upserts the rest on `(entry_id, signal_type)` (`uq_entry_signals_entry_type`), and writes `priority_raw`, `priority_score` and `scored_at`. A rescore overwrites; it never appends. `entry_signals` rows are deleted with their entry.
 
-`score_entry_task` (`backend/app/workers/signal_tasks.py:39`) does nothing unless `signal_engine_shadow` or `signal_engine_surface` is on (`_engine_enabled`, `backend/app/workers/signal_tasks.py:24`); that includes not queuing the AI analysis. When it runs, it also queues the one-pass AI analysis, queues `on_entry_scored` automation rules if any are enabled, and (surface only) broadcasts an `entry_scored` SSE event.
+`score_entry_task` (`backend/app/workers/signal_tasks.py:39`) does nothing unless `signal_engine_shadow` or `signal_engine_surface` is on (`_engine_enabled`, `backend/app/workers/signal_tasks.py:24`); that includes not queuing the AI analysis. When it runs, it also queues the one-pass AI analysis, emits `entry.scored` (and later `entry.pipeline_completed`) outbox events, and (surface only) broadcasts an `entry_scored` SSE event.
 
 ### Feedback loop and self-tuning (beat jobs)
 
@@ -214,9 +213,9 @@ Tasks in `backend/app/workers/signal_tasks.py`, scheduled through `backend/app/w
 | `signal-rescore-recent` | `rescore_recent_entries` | Every 6 hours at :35 | Rescores recent entries (default 72 hours, 500 entries) so late KEV adds and EPSS jumps reach stored scores. Never-scored entries in the window go first, so a scoring failure is corrected on the next run |
 | `signal-personal-weight-fit` | `fit_user_signal_weights` | Daily 04:35 | Fits each analyst's family weights from their own votes into `user_signal_weights`; drops rows whose votes aged out or fell below the minimum |
 | `signal-rescore-all` | `rescore_all_entries` | Off by default; run from the Jobs view | Rescores every scored entry |
-| — | `rescore_entries_for_cve` | On event | Rescores entries linked to one CVE (default 14 days, 200 entries) when its KEV, EPSS or exploit facts change (`dispatch_cve_rescore`, `backend/app/workers/signal_tasks.py:485`) |
-| — | `rescore_entries_for_threads` | On event | Rescores the members of threads whose membership changed (`dispatch_thread_rescore`, `backend/app/workers/signal_tasks.py:474`) |
-| — | `backfill_entry_scores` | Never scheduled | Scores entries with `scored_at IS NULL` from the last 14 days, 500 at a time (`backfill_entry_scores`, `backend/app/workers/signal_tasks.py:525`) |
+| — | `rescore_entries_for_cve` | On event | Rescores entries linked to one CVE (default 14 days, 200 entries) when its KEV, EPSS or exploit facts change (`dispatch_cve_rescore`, `backend/app/workers/signal_tasks.py:519`) |
+| — | `rescore_entries_for_threads` | On event | Rescores the members of threads whose membership changed (`dispatch_thread_rescore`, `backend/app/workers/signal_tasks.py:508`) |
+| — | `backfill_entry_scores` | Never scheduled | Scores entries with `scored_at IS NULL` from the last 14 days, 500 at a time (`backfill_entry_scores`, `backend/app/workers/signal_tasks.py:559`) |
 
 **Radar feedback.** Analysts vote on Radar items (`RadarFeedbackButtons.tsx` → `PUT /api/engine/radar-feedback`; 1 = useful, −1 = noise, 0 clears), one vote per user per entry in `entry_signal_feedback`. Each vote is credited to the one family that contributed most to that entry's score. The nightly job averages votes per family and writes a nudge of `1.0 + 0.1 × mean(vote)`, read back clamped to 0.9–1.1 (`get_feedback_nudges`, `backend/app/intelligence/signals.py:419`). A family with fewer than `signal_feedback_min_samples` votes (default 20) stays at 1.0, and the nudge is rewritten every night, so a family that drops below the floor resets. Nudges multiply the admin family multipliers at score time, so votes shift the ranking by at most ±10%.
 
@@ -282,7 +281,7 @@ The client only flattens the response into rows (`queueItems`, `frontend/src/uti
 
 ### Automation integration
 
-Automation rules can use signal results through three conditions in `backend/app/automation/conditions.py`: `priority_score_above` (`_eval_priority_score_above`, `backend/app/automation/conditions.py:258`; 0–10 score ≥ `config.min`), `has_signal` (`_eval_has_signal`, `backend/app/automation/conditions.py:274`) and `entity_watchlisted` (`_eval_entity_watchlisted`, `backend/app/automation/conditions.py:328`). Scoring is the last chord step, while `automate` is dispatched separately, so an `on_new_entry` rule usually sees no score yet. To react to scores, use the **`on_entry_scored`** trigger, which fires after the score is saved, on first scoring only. See [automation-ai-enrichment.md](automation-ai-enrichment.md).
+Automation flows read signal results through the filter node's conditions: `priority_score_above`, `has_signal` and `entity_watchlisted` (evaluated server-side by the facts endpoint, `backend/app/api/automation_facts.py`). Scoring is the last chord step, so a flow triggered on `entry.created` usually sees no score yet. To react to scores, trigger on **`entry.scored`** or **`entry.pipeline_completed`**, which fire after the score is saved. See [automation.md](automation.md).
 
 ### Entity "what's new" developments
 
@@ -359,7 +358,7 @@ Celery signal handlers in `backend/app/workers/task_tracking.py` (`task_prerun`,
 
 ### Retention: `prune_engine_tables`
 
-`prune_engine_tables` (`backend/app/workers/maintenance.py:794`; job `prune-engine-tables`, daily 02:40 UTC) deletes rows older than `engine_run_retention_days` (default 30) from `entry_pipeline_runs`, `job_runs`, non-pending `ai_analysis_requests` and `ai_batch_jobs`, and deletes resolved `pending_autolink_matches`. Unresolved held matches expire after 14 days (their article never got an analysis). It also deletes pending link proposals older than 30 days that the adjudicator did not file, since nothing re-judges them (`expire_legacy_link_proposals`, `backend/app/services/proposal_dismissals.py`), and pending proposals about entities that are gone. `entry_signals` is never pruned; signals are kept as long as their entry.
+`prune_engine_tables` (`backend/app/workers/maintenance.py:855`; job `prune-engine-tables`, daily 02:40 UTC) deletes rows older than `engine_run_retention_days` (default 30) from `entry_pipeline_runs`, `job_runs`, non-pending `ai_analysis_requests` and `ai_batch_jobs`, and deletes resolved `pending_autolink_matches`. Unresolved held matches expire after 14 days (their article never got an analysis). It also deletes pending link proposals older than 30 days that the adjudicator did not file, since nothing re-judges them (`expire_legacy_link_proposals`, `backend/app/services/proposal_dismissals.py`), and pending proposals about entities that are gone. `entry_signals` is never pruned; signals are kept as long as their entry.
 
 ---
 

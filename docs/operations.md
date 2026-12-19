@@ -37,9 +37,10 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 | Memory limits | None | Per service (below) |
 | Restart policy | `unless-stopped` | Same |
 
-- **The AI worker** (`celery-worker-ai`) runs one task at a time (`CLAUDE_CODE_CONCURRENCY`, default 1) so AI calls never overlap. It reads `ai_interactive` (work someone is waiting on: CLI calls from other processes, the provider Test, sign-in), `ai` (background AI tasks). It takes turns between them, so an interactive call waits for the call already running, not for the article backlog. Only it holds the CLI logins (`claude_cli` and `agy_cli` volumes), and only for the CLIs `AI_CLI_PROVIDERS` lists. It sets `INTELFEED_CLI_HOST=1`; any other process that calls a CLI provider (the api for the copilot, a reader click or a Try it run; the default worker for an automation rule) gets `RemoteCliProvider` (`backend/app/ai/providers/remote_cli.py`), which runs the call on this worker. See [copilot.md](copilot.md#where-a-cli-runs).
+- **The AI worker** (`celery-worker-ai`) runs one task at a time (`CLAUDE_CODE_CONCURRENCY`, default 1) so AI calls never overlap. It reads `ai_interactive` (work someone is waiting on: CLI calls from other processes, the provider Test, sign-in), `ai` (background AI tasks). It takes turns between them, so an interactive call waits for the call already running, not for the article backlog. Only it holds the CLI logins (`claude_cli` and `agy_cli` volumes), and only for the CLIs `AI_CLI_PROVIDERS` lists. It sets `INTELFEED_CLI_HOST=1`; any other process that calls a CLI provider (the api for the copilot, a reader click or a Try it run; the AI-runs gateway for automation flows) gets `RemoteCliProvider` (`backend/app/ai/providers/remote_cli.py`), which runs the call on this worker. See [copilot.md](copilot.md#where-a-cli-runs).
 - **The enrichment worker** (`celery-worker-enrichment`) drains the `enrichment` queue, one task at a time: the enrichment dispatcher, which beat queues every 30 seconds to run due lookups from `enrichment_jobs`. If it is down, lookups wait in that table and nothing is lost; ticks queued meanwhile expire after 30 seconds.
 - **LibreTranslate** is off by default, behind the `translate` profile, since its models hold about 740 MB. Start: `docker compose -f docker-compose.prod.yml --profile translate up -d libretranslate`. While off, auto-translate skips; `retry-untranslated-entries` (every 30 minutes) catches up later.
+- **Node-RED** is off by default, behind the `automation` profile. Enable: `scripts/ops/nodered_token.sh`, set `NODE_RED_CREDENTIAL_SECRET` and `COMPOSE_PROFILES=automation` in `.env`, bring the stack up (`update.sh` passes no profile flags, so the profile must come from the environment). Backups include the `nodered_data` volume whenever the service runs; the automation files volume is opt-in via `BACKUP_AUTOMATION_FILES=true`. See [automation.md](automation.md#operations).
 - **Startup seeders** (AI tasks, enrichment sources) take a Postgres advisory lock so the three API workers don't collide.
 - **OOM order.** `oom_score_adj` sets what the kernel kills first: workers (+600); db (−900), redis (−800), api (−700) and caddy (−500) are protected. Add host swap so a memory spike slows the host instead of killing a container.
 - **Container logs**: `json-file` driver, 3 × 20 MB per container.
@@ -85,10 +86,11 @@ See [diagrams/operations-service-topology.md](./diagrams/operations-service-topo
 | `celery-worker-enrichment` | — | — | backend | Enrichment dispatcher (`enrichment` queue), serially |
 | `celery-beat` | — | — | backend | Scheduler |
 | `telegram-listener` | — | — | backend | Telegram channel watcher |
+| `node-red` (5.0.12) | dev 1880 (loopback) | internal 1880, `automation` profile | automation | Automation flows; reached through the frontend nginx at `/automation/` |
 | `frontend` | 3001 | internal 80 | frontend | Web app (Vite in dev; nginx in prod, forwarding `/api/*` to `api`) |
 | `caddy` | — | 80, 443 | frontend | Reverse proxy, TLS (prod only) |
 
-Only Caddy is public in prod. The `backend` network holds data services and workers; `frontend` holds the frontend and Caddy; the API is on both.
+Only Caddy is public in prod. The `backend` network holds data services and workers; `frontend` holds the frontend and Caddy; the API is on both. `automation` holds only node-red and the frontend nginx, so flows reach the API through nginx and never touch Postgres or Redis.
 
 ### Caddy Reverse Proxy & TLS
 
@@ -147,7 +149,7 @@ Also:
 - `TRUSTED_CLIENT_IP_HEADER` — [Cloudflare Origin Lockdown](#cloudflare-origin-lockdown).
 - `ENCRYPTION_KEY_PREVIOUS` — the old key after rotation, so stored secrets stay readable.
 - `SENTRY_DSN` — error reporting (also in **Settings → System**).
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, `SMTP_MAX_PER_HOUR` — the mail server for the `send_email` automation action (also in **Settings → System**).
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, `SMTP_MAX_PER_HOUR` — the mail server for the `send_email` tool, which automation flows use (also in **Settings → System**).
 - `PUBLIC_BASE_URL` — builds full article links in notifications and reports.
 
 ### System Settings (Database)
@@ -339,7 +341,6 @@ Metrics (`backend/app/core/metrics.py`):
 | `intelfeed_ai_request_duration_seconds` | Histogram | provider, task |
 | `intelfeed_signal_probe_failures_total` | Counter | probe |
 | `intelfeed_entry_signals_fired_total` | Counter | signal_type |
-| `intelfeed_automation_runs_total` | Counter | trigger_type, status |
 | `intelfeed_correlation_events_total` | Counter | event_type |
 | `intelfeed_search_queries_total` | Counter | — |
 | `intelfeed_celery_tasks_total` | Counter | task_name, status |
@@ -622,7 +623,7 @@ $D/rederive_content_text.py --apply --rerun    # --rerun re-queues the link stag
 - `recount_article_counts.py` counts each entity's linked articles and writes that number where the stored one differs. It re-indexes the changed entities in search and clears the cached graphs. Observables are left to the nightly counter job.
 - `sweep_cooccurrence_edges.py` checks each article behind a `co_occurrence` edge: both names in one body paragraph, not boilerplate, fewer than five entities in it, with a recorded position. Articles that fail are dropped from the edge's evidence. An edge with none left is rejected, the same as the Reject button. A trimmed `probable` edge that falls below the promotion rule goes back to `possible`. Articles the adjudicate stage kept the edge on always stay. No other edge source is touched.
 - `audit_auto_removals.py` lists applied removals that are sector links, legitimate or defensive tools, TTPs from a detection rule's ATT&CK tags or an article's ATT&CK table, hashes from an indicator table, and removals whose reason calls the entity legitimate, a victim or the publisher. `--restore` puts back the rows marked `y` through the same Restore the Review queue uses.
-- `rederive_content_text.py` rebuilds each article's text from its stored HTML and keeps the Transcript or Image OCR text added after it. It writes only rows where the change is whitespace alone and updates search. `content_hash` stays as it is, so duplicate detection does not shift. `--rerun` queues autolink, observables, extract and co-occurrence for the changed articles (no AI, no automation rules).
+- `rederive_content_text.py` rebuilds each article's text from its stored HTML and keeps the Transcript or Image OCR text added after it. It writes only rows where the change is whitespace alone and updates search. `content_hash` stays as it is, so duplicate detection does not shift. `--rerun` queues autolink, observables, extract and co-occurrence for the changed articles (no AI, no automation flows).
 - Run `rederive_content_text.py --rerun` first, then `sweep_cooccurrence_edges.py` and `recount_article_counts.py`, so they see the new links.
 
 ### Useful Commands
