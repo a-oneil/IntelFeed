@@ -1654,6 +1654,62 @@
   "mutating": true
  },
  {
+  "name": "extract_detection_rules_from_text",
+  "description": "Run the detection-rule extractors (Sigma, YARA, Snort/Suricata, Elastic TOML, and the code-block query formats: SPL, KQL, EQL, ES|QL) over supplied text and return every rule that passes syntax validation, with type, title, severity, tags and MITRE tactics. Nothing is stored: pass html when the source is a web page so code blocks survive, and a title so extracted queries are named after it.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "Plain text of the material (up to ~400k characters)"
+    },
+    "html": {
+     "type": "string",
+     "description": "Sanitized HTML of the same material, when there is one (code blocks are read from it)"
+    },
+    "title": {
+     "type": "string",
+     "description": "Names extracted queries, e.g. \"<title> — KQL query 2\""
+    },
+    "source_url": {
+     "type": "string",
+     "description": "Recorded on each rule as its source"
+    }
+   },
+   "required": [
+    "text"
+   ]
+  },
+  "mutating": false
+ },
+ {
+  "name": "extract_iocs_from_text",
+  "description": "Run the IOC pattern scanner over supplied text and return the indicator candidates it nominates (hashes and public IPs, plus defanged domains, URLs and emails), each marked known=true when IntelFeed's observables ledger already tracks that exact value. Nothing is stored: by design a pattern match never creates an observable. To persist indicators, ingest the source material or promote values by hand.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "The text to scan (up to ~400k characters)"
+    },
+    "plain_hashes": {
+     "type": "boolean",
+     "default": true,
+     "description": "Also nominate un-defanged hashes (turn off for advisories full of package checksums)"
+    },
+    "plain_ips": {
+     "type": "boolean",
+     "default": true,
+     "description": "Also nominate un-defanged public IPs"
+    }
+   },
+   "required": [
+    "text"
+   ]
+  },
+  "mutating": false
+ },
+ {
   "name": "extract_malware",
   "description": "Identify malware families in an entry with the entry_analysis AI task. May return the cached analysis from ingest instead of making a new AI call. Creates or links malware entities.",
   "input_schema": {
@@ -4937,6 +4993,23 @@
    ]
   },
   "mutating": true
+ },
+ {
+  "name": "scan_text_for_entities",
+  "description": "Run the autolinker's dictionary (every tracked actor, malware, CVE, TTP, vendor, product, country and alias) over supplied text and return the known entities it mentions, with canonical names, ids and confidence. Nothing is stored and no entry is needed: use it to check outside material against what IntelFeed tracks.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "The text to scan (plain text; up to ~400k characters)"
+    }
+   },
+   "required": [
+    "text"
+   ]
+  },
+  "mutating": false
  },
  {
   "name": "search_documentation",

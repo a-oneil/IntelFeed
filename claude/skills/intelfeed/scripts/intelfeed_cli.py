@@ -1471,6 +1471,56 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "extract_detection_rules_from_text": {
+        "description": (
+            "Run the detection-rule extractors (Sigma, YARA, Snort/Suricata, Elastic TOML, and the "
+            "code-block query formats: SPL, KQL, EQL, ES|QL) over supplied text and return every rule "
+            "that passes syntax validation, with type, title, severity, tags and MITRE tactics. "
+            "Nothing is stored: pass html when the source is a web page so code blocks survive, and a "
+            "title so extracted queries are named after it."
+        ),
+        "params": {
+            "text": {
+                "type": 'str',
+                "required": True,
+            },
+            "html": {
+                "type": 'str',
+                "default": None,
+            },
+            "title": {
+                "type": 'str',
+                "default": None,
+            },
+            "source_url": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
+    "extract_iocs_from_text": {
+        "description": (
+            "Run the IOC pattern scanner over supplied text and return the indicator candidates it "
+            "nominates (hashes and public IPs, plus defanged domains, URLs and emails), each marked "
+            "known=true when IntelFeed's observables ledger already tracks that exact value. Nothing "
+            "is stored: by design a pattern match never creates an observable. To persist indicators, "
+            "ingest the source material or promote values by hand."
+        ),
+        "params": {
+            "text": {
+                "type": 'str',
+                "required": True,
+            },
+            "plain_hashes": {
+                "type": 'bool',
+                "default": True,
+            },
+            "plain_ips": {
+                "type": 'bool',
+                "default": True,
+            },
+        },
+    },
     "extract_malware": {
         "description": (
             "Identify malware families in an entry with the entry_analysis AI task. May return the "
@@ -4057,6 +4107,20 @@ TOOLS: dict[str, dict] = {
             "force": {
                 "type": 'bool',
                 "default": False,
+            },
+        },
+    },
+    "scan_text_for_entities": {
+        "description": (
+            "Run the autolinker's dictionary (every tracked actor, malware, CVE, TTP, vendor, "
+            "product, country and alias) over supplied text and return the known entities it "
+            "mentions, with canonical names, ids and confidence. Nothing is stored and no entry is "
+            "needed: use it to check outside material against what IntelFeed tracks."
+        ),
+        "params": {
+            "text": {
+                "type": 'str',
+                "required": True,
             },
         },
     },

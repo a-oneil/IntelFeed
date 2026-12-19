@@ -197,6 +197,7 @@ from app.tools import (  # noqa: E402
     reader_ops,  # noqa: F401
     search,  # noqa: F401
     sector,  # noqa: F401
+    text_analysis,  # noqa: F401
     threads,  # noqa: F401
     workspace,  # noqa: F401
     write,  # noqa: F401

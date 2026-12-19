@@ -794,7 +794,7 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-tool">
-    <p>Runs any registry tool (about 207) and puts the parsed result in <code>msg.payload</code>. Pick the tool and the form shows its parameters: each takes a message property (<code>msg.</code>), a literal or JSON. Parameters like <code>entry_id</code> default to the message, so a flow that starts from the event stream needs no typing. <code>msg.args</code> still merges over everything for dynamic calls.</p>
+    <p>Runs any registry tool (about 210) and puts the parsed result in <code>msg.payload</code>. Pick the tool and the form shows its parameters: each takes a message property (<code>msg.</code>), a literal or JSON. Parameters like <code>entry_id</code> default to the message, so a flow that starts from the event stream needs no typing. <code>msg.args</code> still merges over everything for dynamic calls.</p>
     <p>Tool failures are node errors (strict mode). Admin tools stay admin-only, and tools that delete are logged and audited by IntelFeed.</p>
 </script>
 

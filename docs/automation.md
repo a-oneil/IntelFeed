@@ -91,10 +91,12 @@ The package `node-red-intelfeed` (built into the image) ships 15 nodes; each has
 | intelfeed webhook | POSTs `msg.payloads` through IntelFeed (outbound guard, activity log, retry dedup); URL and secret header are node credentials |
 | intelfeed email | The SMTP settings in Settings > System; `{{…}}` templates; attaches a stored file |
 | intelfeed file | Saves `msg.payload` as a file in IntelFeed |
-| intelfeed tool | Any registry tool (about 207), strict errors |
+| intelfeed tool | Any registry tool (about 210), strict errors |
 | intelfeed api | Any REST operation; the auth, token and editor-session routes are refused |
 
 The edit forms read this instance's configuration instead of asking anyone to remember names or type JSON: the ai node's Prompt field is a dropdown of the prompts under AI Configuration > Prompts (with each one's description), the tool node renders one typed field per parameter from the tool's schema — each takes a message property, a literal or JSON, and parameters like `entry_id` default to `msg.entry_id` so a flow fed by the event stream needs no typing — the filter node is a condition builder (the 14 conditions as rows with their own fields, every/any logic), the api node has an operation picker grouped by API tag, the collect node lists campaigns, and the in node's type picker carries the event list above. The lists come from `/automation/intelfeed-options/…`, served by the runtime plugin with the service token, so a prompt added in Settings shows up in the editor on the next form open.
+
+Flows are not limited to what IntelFeed tracks. A flow can pull outside material in with Node-RED's own nodes (http request, inject, a webhook) and run IntelFeed's judgment over it with nothing stored: the ai node runs any prompt over arbitrary message content (the gateway needs no entry), and the stateless analysis tools — `scan_text_for_entities` (the autolinker's dictionary), `extract_iocs_from_text` (the IOC pattern scanner, with known values marked) and `extract_detection_rules_from_text` (the rule extractors, validated) — answer from supplied text alone. Anything that should persist still goes through ingest, where the full pipeline owns it.
 
 Import > Examples lists the 44 converted starter flows, grouped by category.
 

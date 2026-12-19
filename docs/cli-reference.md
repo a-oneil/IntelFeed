@@ -482,6 +482,16 @@ These call the AI provider and save what they find. Source: `backend/app/tools/e
 | `extract_malware` | Find malware families in an article. | **`entry_id`** | write |
 | `run_ai_task` | Run a named AI task on an article. Returns the saved result unless `force` is true. | **`task_name`**, **`entry_id`**, `force` | write |
 
+### Stateless text analysis
+
+Engine pieces over supplied text — nothing needs to exist in IntelFeed first, and nothing is stored. Source: `backend/app/tools/text_analysis.py`.
+
+| Tool | What it does | Arguments | Kind |
+|---|---|---|---|
+| `scan_text_for_entities` | The autolinker's dictionary over any text: which tracked entities it mentions. | **`text`** | read |
+| `extract_iocs_from_text` | The IOC pattern scanner's candidates from any text, each marked `known` when the ledger already tracks it. | **`text`**, `plain_hashes`, `plain_ips` | read |
+| `extract_detection_rules_from_text` | The rule extractors (Sigma, YARA, Snort/Suricata, Elastic TOML, query formats) over any text, validation included. | **`text`**, `html`, `title`, `source_url` | read |
+
 ### Detection rule generation and checks
 
 Source: `backend/app/tools/detection.py`.
