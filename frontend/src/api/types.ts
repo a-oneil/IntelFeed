@@ -280,6 +280,12 @@ export interface TokenResponse {
   token_type: string;
 }
 
+/** POST /admin/users/{id}/impersonate: the user's own token pair, carrying the admin's id. */
+export interface ImpersonationResponse extends TokenResponse {
+  expires_at: string;
+  user: User;
+}
+
 // Phase 3: Search, Notes, Tags, Export
 
 export interface SearchHit {

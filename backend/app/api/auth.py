@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppError
 from app.core.security import (
+    Impersonation,
     blacklist_token,
     create_access_token,
     create_refresh_token,
@@ -19,6 +20,7 @@ from app.core.security import (
     get_current_user,
     hash_password,
     is_token_blacklisted,
+    refuse_while_impersonating,
     verify_password,
 )
 from app.database import get_db
@@ -195,14 +197,22 @@ async def refresh(request: RefreshRequest, db: AsyncSession = Depends(get_db)):
     if not user or not user.is_active:
         raise AppError(code="unauthorized", message="User not found or inactive", status_code=401)
 
+    # An impersonation session keeps its claims and its end time across
+    # refreshes, and ends when the admin behind it is no longer an admin.
+    impersonation = Impersonation.from_payload(payload)
+    if impersonation is not None:
+        admin = (await db.execute(select(User).where(User.id == impersonation.admin_id))).scalar_one_or_none()
+        if not admin or not admin.is_active or admin.role != "admin" or user.role != "user":
+            raise AppError(code="unauthorized", message="Impersonation has ended", status_code=401)
+
     # Rotate: blacklist the old refresh token, issue new pair
     if jti:
         exp = datetime.fromtimestamp(payload["exp"], tz=UTC)
         await blacklist_token(jti, exp)
 
     return TokenResponse(
-        access_token=create_access_token(user.id, user.role, user.username),
-        refresh_token=create_refresh_token(user.id),
+        access_token=create_access_token(user.id, user.role, user.username, impersonation),
+        refresh_token=create_refresh_token(user.id, impersonation),
     )
 
 
@@ -275,6 +285,7 @@ async def patch_my_settings(
 @router.put("/me/password")
 async def change_password(
     request: PasswordChangeRequest,
+    _not_impersonating: None = Depends(refuse_while_impersonating),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

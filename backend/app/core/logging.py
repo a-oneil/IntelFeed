@@ -265,6 +265,10 @@ class AuditLoggingMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
 
         user_info = self._extract_user(request)
+        fields = {}
+        # The admin acting as this user (Settings → Users → Act as), if any.
+        if user_info.get("imp"):
+            fields["impersonator"] = user_info.get("imp_name") or user_info.get("imp")
         logger = structlog.get_logger("app.audit")
         logger.info(
             "audit",
@@ -273,6 +277,7 @@ class AuditLoggingMiddleware(BaseHTTPMiddleware):
             status=response.status_code,
             user=user_info.get("username") or user_info.get("sub"),
             client=client_ip(request),
+            **fields,
         )
 
         return response

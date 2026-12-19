@@ -21,7 +21,7 @@ import { FONT_DEFAULTS, ROLE_FONTS, fontLabel, fontStack, type FontRole } from "
 import { useSaveOnboardingProgress } from "@/hooks/useOnboarding";
 import { useExternalLinkSettings } from "@/hooks/useExternalLinkSettings";
 import { BUILT_IN_TRUSTED_DOMAINS, type ExternalLinkMode } from "@/utils/externalLinks";
-import { useUsers, useUpdateUser, useDeleteUser } from "@/hooks/useUsers";
+import { useUsers, useUpdateUser, useDeleteUser, useImpersonateUser } from "@/hooks/useUsers";
 import { useAutomationLogs, useClearAutomationLogs } from "@/hooks/useAutomation";
 import { formatDate } from "@/utils/formatDate";
 import { toast } from "sonner";
@@ -1878,6 +1878,7 @@ function UsersSection() {
   const { data: users, isLoading } = useUsers();
   const updateUser = useUpdateUser();
   const deleteUser = useDeleteUser();
+  const impersonateUser = useImpersonateUser();
   const currentUser = useAuthStore((s) => s.user);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -1928,6 +1929,21 @@ function UsersSection() {
     try {
       await updateUser.mutateAsync({ userId: editingId, data });
       setEditingId(null);
+    } catch (err: unknown) {
+      setError(extractErrorMsg(err));
+    }
+  };
+
+  const handleImpersonate = async (u: { id: string; username: string }) => {
+    setError(null);
+    const ok = await confirmDialog({
+      title: `Act as ${u.username}?`,
+      message: `You will use IntelFeed as ${u.username} for up to an hour. Changes you make are saved to their account, and the audit log records that you made them. Their password and AI keys can't be changed meanwhile.`,
+      confirmLabel: "Act as user",
+    });
+    if (!ok) return;
+    try {
+      await impersonateUser.mutateAsync(u.id);
     } catch (err: unknown) {
       setError(extractErrorMsg(err));
     }
@@ -2087,6 +2103,15 @@ function UsersSection() {
                   <td>
                     <span className={styles.actionButtons}>
                       <button className={styles.btnSmall} onClick={() => startEdit(u)}>Edit</button>
+                      {u.id !== currentUser?.id && u.role === "user" && u.is_active && (
+                        <button
+                          className={styles.btnSmall}
+                          onClick={() => handleImpersonate(u)}
+                          disabled={impersonateUser.isPending}
+                        >
+                          Act as
+                        </button>
+                      )}
                       {u.id !== currentUser?.id && (
                         deletingId === u.id ? (
                           <>

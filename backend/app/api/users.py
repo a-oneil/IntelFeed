@@ -1,16 +1,27 @@
+import logging
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Path, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppError
-from app.core.security import get_admin_user, hash_password
+from app.core.security import (
+    IMPERSONATION_MINUTES,
+    Impersonation,
+    create_access_token,
+    create_refresh_token,
+    get_admin_user,
+    hash_password,
+)
 from app.database import get_db
 from app.models.user import User
-from app.schemas.auth import AdminUserUpdateRequest, UserResponse
+from app.schemas.auth import AdminUserUpdateRequest, ImpersonationResponse, UserResponse
+from app.services.acting_user import current_impersonator
 
 router = APIRouter()
+audit_log = logging.getLogger("app.audit")
 
 
 @router.get("", response_model=list[UserResponse])
@@ -149,3 +160,52 @@ async def delete_user(
 
     await db.delete(user)
     await db.flush()
+
+
+@router.post("/{user_id}/impersonate", response_model=ImpersonationResponse)
+async def impersonate_user(
+    user_id: uuid.UUID = Path(..., description="UUID of the user account to act as"),
+    admin: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Start acting as another account, to tidy its feeds and settings. Admin only.
+
+    Returns that account's own token pair with the admin's id in it. Every
+    request made with it is the user's, and the audit log names the admin on
+    each one. The session lasts an hour and cannot be renewed past that. While
+    it lasts the user's password and AI credentials can't be changed. Only
+    active, non-admin accounts can be impersonated.
+    """
+    if current_impersonator() is not None:
+        raise AppError(code="forbidden", message="Already acting as another user", status_code=403)
+    if user_id == admin.id:
+        raise AppError(code="validation_error", message="Cannot act as your own account", status_code=400)
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise AppError(code="not_found", message="User not found", status_code=404)
+    if user.role != "user":
+        raise AppError(code="forbidden", message="Only regular user accounts can be impersonated", status_code=403)
+    if not user.is_active:
+        raise AppError(code="validation_error", message="Cannot act as an inactive account", status_code=400)
+
+    impersonation = Impersonation(
+        admin_id=admin.id,
+        admin_username=admin.username,
+        expires_at=datetime.now(UTC).replace(microsecond=0) + timedelta(minutes=IMPERSONATION_MINUTES),
+    )
+    audit_log.info(
+        "impersonation started: admin=%s (%s) user=%s (%s) until=%s",
+        admin.username,
+        admin.id,
+        user.username,
+        user.id,
+        impersonation.expires_at.isoformat(),
+    )
+    return ImpersonationResponse(
+        access_token=create_access_token(user.id, user.role, user.username, impersonation),
+        refresh_token=create_refresh_token(user.id, impersonation),
+        expires_at=impersonation.expires_at,
+        user=UserResponse.model_validate(user),
+    )

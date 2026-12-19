@@ -29,7 +29,7 @@ from app.ai.providers.base import AIProvider as AIProviderInterface
 from app.ai.provisioning import model_choice_problem, route_tasks_to_provider
 from app.core.encryption import encrypt_value
 from app.core.exceptions import AppError
-from app.core.security import get_admin_user, get_current_user
+from app.core.security import get_admin_user, get_current_user, refuse_while_impersonating
 from app.database import get_db
 from app.models.ai_provider import AIProvider
 from app.models.user import User
@@ -200,7 +200,7 @@ async def list_user_keys(
     return out
 
 
-@router.post("", response_model=AIProviderResponse, status_code=201)
+@router.post("", response_model=AIProviderResponse, status_code=201, dependencies=[Depends(refuse_while_impersonating)])
 async def create_provider(
     body: AIProviderCreate,
     test: bool = Query(False, description="Connect to the provider first and save only if it answers"),
@@ -264,7 +264,7 @@ async def create_provider(
     return provider
 
 
-@router.put("/{provider_id}", response_model=AIProviderResponse)
+@router.put("/{provider_id}", response_model=AIProviderResponse, dependencies=[Depends(refuse_while_impersonating)])
 async def update_provider(
     provider_id: uuid.UUID = Path(..., description="ID of the AI provider to update"),
     body: AIProviderUpdate = ...,
@@ -324,7 +324,7 @@ async def resume_provider(
     return provider
 
 
-@router.delete("/{provider_id}", status_code=204)
+@router.delete("/{provider_id}", status_code=204, dependencies=[Depends(refuse_while_impersonating)])
 async def delete_provider(
     provider_id: uuid.UUID = Path(..., description="ID of the AI provider to delete"),
     user: User = Depends(get_current_user),
