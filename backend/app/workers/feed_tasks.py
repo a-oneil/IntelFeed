@@ -2088,6 +2088,17 @@ async def _attempt_feed_url_autodiscovery(db: AsyncSession, feed: Feed, headers:
                 feed.last_modified = None
                 _note_fetch_success(feed, db)
                 db.add(feed)
+                from app.services.outbox import emit_event
+
+                await emit_event(
+                    db,
+                    "feed.url_auto_updated",
+                    feed_id=feed.id,
+                    subject_type="feed",
+                    subject_id=feed.id,
+                    audience="admin",
+                    payload={"title": (feed.title or "")[:200], "from": old_url, "to": candidate},
+                )
                 await db.commit()
                 logger.info(
                     "Feed %s (%s): URL auto-updated after persistent 404s: %s -> %s",

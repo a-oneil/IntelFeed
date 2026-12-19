@@ -79,6 +79,15 @@ async def _write_flag(paused: bool) -> bool:
 async def set_paused(db: AsyncSession, paused: bool) -> None:
     """Store the setting and commit, then copy the stored setting onto the flag."""
     await update_settings(db, {SETTING: paused})
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "enrichment.paused" if paused else "enrichment.resumed",
+        subject_type="enrichment",
+        subject_id="enrichment",
+        audience="admin",
+    )
     await db.commit()
     await sync_pause(db)
 

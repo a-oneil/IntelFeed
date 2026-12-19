@@ -385,6 +385,19 @@ async def fulfill_requirement(
     requirement.fulfilled_by_report_id = body.report_id
     db.add(requirement)
     await db.flush()
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "requirement.fulfilled",
+        subject_type="requirement",
+        subject_id=requirement.id,
+        audience="all",
+        payload={
+            "title": (requirement.title or "")[:200],
+            "report_id": str(body.report_id) if body.report_id else None,
+        },
+    )
     await db.refresh(requirement)
     return RequirementResponse.model_validate(requirement)
 

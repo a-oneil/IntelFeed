@@ -304,7 +304,28 @@ def refresh_sign_in_status(cli: str | None = None) -> dict:
     r = _redis()
     try:
         for name, status in statuses.items():
+            # A sign-in that just went invalid pages the admin once per flip:
+            # the previous snapshot is the dedup.
+            try:
+                prior_raw = r.get(sign_in_status_key(name))
+                prior = json.loads(prior_raw) if prior_raw else None
+            except Exception:
+                prior = None
             r.set(sign_in_status_key(name), json.dumps(status))
+            was_valid = bool(prior and prior.get("logged_in") and prior.get("valid", True))
+            now_valid = bool(status.get("logged_in") and status.get("valid", True))
+            if was_valid and not now_valid:
+                from app.services.outbox import emit_event_standalone
+                from app.workers.db import run_async
+
+                run_async(
+                    emit_event_standalone(
+                        "cli_signin.expired",
+                        subject_type="cli",
+                        subject_id=name,
+                        audience="admin",
+                    )
+                )
     finally:
         try:
             r.close()

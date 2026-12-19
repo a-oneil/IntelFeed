@@ -339,6 +339,16 @@ async def add_campaign_entry(
     )
     db.add(entry)
     await db.flush()
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "campaign.entry_added",
+        entry_id=body.entry_id,
+        subject_type="campaign",
+        subject_id=campaign_id,
+        audience="all",
+    )
     return {"status": "added"}
 
 

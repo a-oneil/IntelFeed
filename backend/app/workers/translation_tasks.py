@@ -156,6 +156,18 @@ async def _translate_one(entry_id: str, target_lang: str, requeue_autolink: bool
         if effective_source and not entry.language:
             entry.language = effective_source
         db.add(entry)
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "entry.translated",
+            entry_id=entry.id,
+            feed_id=entry.feed_id,
+            subject_type="entry",
+            subject_id=entry.id,
+            audience="feed",
+            payload={"from": effective_source or "auto", "to": target_lang},
+        )
         await db.commit()
 
     # Re-run autolink on the translated text so entity mentions in non-Latin

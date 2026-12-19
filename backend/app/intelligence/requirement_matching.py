@@ -259,8 +259,18 @@ async def check_requirement_expiry(db: AsyncSession) -> int:
         )
     )
     expired_reqs = result.scalars().all()
+    from app.services.outbox import emit_event
+
     for req in expired_reqs:
         req.status = "expired"
+        await emit_event(
+            db,
+            "requirement.expired",
+            subject_type="requirement",
+            subject_id=req.id,
+            audience="all",
+            payload={"title": (req.title or "")[:200]},
+        )
 
     if expired_reqs:
         await db.flush()

@@ -97,6 +97,16 @@ async def _scan_one(entry_id: str) -> dict:
                 db.add(channel)
                 await db.flush()
                 new_channels += 1
+                from app.services.outbox import emit_event
+
+                await emit_event(
+                    db,
+                    "telegram.channel_discovered",
+                    subject_type="telegram_channel",
+                    subject_id=handle[:200],
+                    audience="all",
+                    payload={"handle": handle[:200], "url": repr_link.url},
+                )
 
             # If we now know the channel exists (e.g. previously only invite-known, now seen
             # by handle), upgrade primary_link_type and canonical_url
