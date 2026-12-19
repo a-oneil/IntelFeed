@@ -818,7 +818,7 @@ The links between articles and entities that the autolinker and extraction creat
 | GET | `/api/intelligence/watchlist` | User | Your watched, muted and stack entities |
 | PUT | `/api/intelligence/watchlist` | User | Add or change a watch |
 | DELETE | `/api/intelligence/watchlist/{entity_type}/{entity_id}` | User | Remove a watch |
-| GET | `/api/intelligence/feed` | User or `X-API-Key` | Paginated feed of CVEs, TTPs, actors and malware for outside tools |
+| GET | `/api/intelligence/feed` | User (JWT or API token) | Paginated feed of CVEs, TTPs, actors and malware for outside tools |
 
 A watch on a sector or entity boosts its articles under the Priority sort.
 

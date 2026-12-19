@@ -8,6 +8,7 @@ from app.models.ai_provider import AIProvider
 from app.models.ai_result import AIResult
 from app.models.ai_task import AITask
 from app.models.ai_task_assignment import AITaskAssignment
+from app.models.api_token import ApiToken
 from app.models.automation_log import AutomationLog
 
 # Phase 5: Automation
@@ -195,6 +196,7 @@ __all__ = [
     # Phase 5
     "AutomationRule",
     "AutomationLog",
+    "ApiToken",
     "WebhookPreset",
     # Phase 6
     "Theme",

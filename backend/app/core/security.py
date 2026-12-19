@@ -14,6 +14,14 @@ from app.core.public_access import set_viewer_anonymous
 from app.database import get_db
 from app.models.user import User
 from app.services.acting_user import current_impersonator, set_acting_user, set_impersonator
+from app.services.api_tokens import (
+    SCOPE_TOOLS_EXECUTE,
+    check_request_scope,
+    current_token_scopes,
+    is_pat,
+    set_token_scopes,
+    user_from_pat,
+)
 
 security_scheme = HTTPBearer()
 
@@ -171,14 +179,29 @@ async def is_token_blacklisted(jti: str) -> bool:
 
 
 async def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
+    if is_pat(credentials.credentials):
+        user = await _user_from_pat_request(credentials.credentials, db)
+        check_request_scope(request.method)
+        return user
+    set_token_scopes(None)
     payload = decode_token(credentials.credentials)
     if payload.get("type") != "access":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type")
     set_viewer_anonymous(False)
     user = await _user_from_payload(payload, db)
+    set_acting_user(user.id)
+    return user
+
+
+async def _user_from_pat_request(raw_token: str, db: AsyncSession) -> User:
+    """Resolve a personal access token exactly as a signed-in user, scopes aside."""
+    user, _row = await user_from_pat(raw_token, db)
+    set_viewer_anonymous(False)
+    set_impersonator(None)
     set_acting_user(user.id)
     return user
 
@@ -256,6 +279,11 @@ async def get_viewer(
             headers={"WWW-Authenticate": "Bearer"},
         )
     if credentials is not None:
+        if is_pat(credentials.credentials):
+            user = await _user_from_pat_request(credentials.credentials, db)
+            check_request_scope(request.method)
+            return user
+        set_token_scopes(None)
         payload = decode_token(credentials.credentials)
         if payload.get("type") != "access":
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type")
@@ -316,7 +344,17 @@ async def get_tool_caller(
     credentials: HTTPAuthorizationCredentials = Depends(security_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> ToolCaller:
-    """get_current_user for /api/tools: also accepts an agent token."""
+    """get_current_user for /api/tools: also accepts an agent token or a PAT."""
+    if is_pat(credentials.credentials):
+        user = await _user_from_pat_request(credentials.credentials, db)
+        scopes = current_token_scopes() or frozenset()
+        if SCOPE_TOOLS_EXECUTE not in scopes:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Token is missing the {SCOPE_TOOLS_EXECUTE} scope",
+            )
+        return ToolCaller(user=user)
+    set_token_scopes(None)
     payload = decode_token(credentials.credentials)
     token_type = payload.get("type")
     if token_type not in ("access", AGENT_TOKEN_TYPE):

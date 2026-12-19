@@ -859,6 +859,7 @@ from app.api.telemetry_sources import router as telemetry_sources_router
 from app.api.themes import router as themes_router
 from app.api.threads import router as threads_router
 from app.api.threat_board import router as threat_board_router
+from app.api.tokens import router as tokens_router
 from app.api.tools import router as tools_router
 from app.api.tts import router as tts_router
 from app.api.user_ai import router as user_ai_router
@@ -876,6 +877,7 @@ from app.api.widgets_triage import router as widgets_triage_router
 app.include_router(health_router, tags=["health"])
 app.include_router(metrics_router, tags=["metrics"])
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
+app.include_router(tokens_router, prefix="/api/tokens", tags=["tokens"])
 app.include_router(users_router, prefix="/api/admin/users", tags=["admin"])
 app.include_router(feeds_router, prefix="/api/feeds", tags=["feeds"])
 app.include_router(entries_router, prefix="/api/entries", tags=["entries"])

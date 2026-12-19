@@ -30,6 +30,7 @@ class User(Base):
     )
     # Per-user data (cascade delete)
     entry_states = relationship("UserEntryState", back_populates="user", cascade="all, delete-orphan")
+    api_tokens = relationship("ApiToken", back_populates="user", cascade="all, delete-orphan")
     playback_progress = relationship("PlaybackProgress", back_populates="user", cascade="all, delete-orphan")
     # Author attribution (keep user_id, no cascade delete)
     comments = relationship("Comment", back_populates="user")

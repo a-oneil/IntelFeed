@@ -286,6 +286,23 @@ export interface ImpersonationResponse extends TokenResponse {
   user: User;
 }
 
+/** A personal access token (Settings > Account). The secret is only in the create response. */
+export interface ApiToken {
+  id: string;
+  user_id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  expires_at: string | null;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface ApiTokenCreated extends ApiToken {
+  token: string;
+}
+
 // Phase 3: Search, Notes, Tags, Export
 
 export interface SearchHit {

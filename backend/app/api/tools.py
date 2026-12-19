@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import AppError
 from app.core.security import AGENT_SCOPE_PROPOSE, ToolCaller, get_tool_caller
 from app.database import get_db
+from app.services.api_tokens import SCOPE_API_WRITE, current_token_scopes
 from app.tools import ADMIN_TOOLS, MUTATING_TOOLS, TOOL_DEFINITIONS
 from app.tools.gate import (
     auto_approve_tools,
@@ -83,6 +84,15 @@ async def execute_tool_endpoint(
         raise AppError(
             code="forbidden",
             message=f"Tool '{name}' requires admin access",
+            status_code=403,
+        )
+    # A personal access token needs tools:execute to get here at all (the
+    # dependency checks that); a mutating tool also needs api:write.
+    scopes = current_token_scopes()
+    if scopes is not None and name in MUTATING_TOOLS and SCOPE_API_WRITE not in scopes:
+        raise AppError(
+            code="forbidden",
+            message=f"Tool '{name}' changes data; the token is missing the {SCOPE_API_WRITE} scope",
             status_code=403,
         )
     result = await execute_isolated(db, name, request.args, user.id)

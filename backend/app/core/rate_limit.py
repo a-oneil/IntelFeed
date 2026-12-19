@@ -141,6 +141,13 @@ def _get_identity(request: Request) -> str:
 
     token = bearer_credential(request.headers.get("authorization"))
     if token:
+        from app.services.api_tokens import PAT_PREFIX, hash_token
+
+        if token.startswith(PAT_PREFIX):
+            # A personal access token: authenticated traffic, one bucket per
+            # token. The route still verifies it against the database; a
+            # made-up token only rate-limits itself.
+            return f"pat:{hash_token(token)[:16]}"
         import jwt
 
         from app.config import settings

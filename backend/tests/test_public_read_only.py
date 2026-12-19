@@ -186,7 +186,6 @@ OWN_AUTH_ROUTES = frozenset(
         "GET /api/health",
         "GET /api/version",
         "GET /api/ingest-files/{file_id}",
-        "GET /api/intelligence/feed",
         "GET /metrics",
         "GET /api/public/rss/{token}.xml",
         "GET /api/public/rss/{token}/categories",

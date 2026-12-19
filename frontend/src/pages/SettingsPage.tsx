@@ -22,6 +22,7 @@ import { useSaveOnboardingProgress } from "@/hooks/useOnboarding";
 import { useExternalLinkSettings } from "@/hooks/useExternalLinkSettings";
 import { BUILT_IN_TRUSTED_DOMAINS, type ExternalLinkMode } from "@/utils/externalLinks";
 import { useUsers, useUpdateUser, useDeleteUser, useImpersonateUser } from "@/hooks/useUsers";
+import { useApiTokens, useCreateApiToken, useRevokeApiToken } from "@/hooks/useApiTokens";
 import { useAutomationLogs, useClearAutomationLogs } from "@/hooks/useAutomation";
 import { formatDate } from "@/utils/formatDate";
 import { toast } from "sonner";
@@ -38,6 +39,7 @@ import { FeedsImportPanel } from "@/components/FeedsImportPanel";
 import { MyRadarCard } from "@/components/MyRadarCard";
 import { MyAISection } from "@/components/MyAISection";
 import type { JobRunRow } from "@/hooks/useEngine";
+import type { ApiToken } from "@/api/types";
 import styles from "./SettingsPage.module.css";
 import { Chip, MobileNavSheet, RailToggle, Select } from "@/components/primitives";
 import { ResizeHandle } from "@/components/ResizeHandle";
@@ -471,6 +473,157 @@ function AccountSection() {
             </span>
           )}
         </div>
+      </div>
+
+      <ApiTokensCard />
+    </div>
+  );
+}
+
+/* ─── API tokens ──────────────────────────────────────── */
+
+const TOKEN_SCOPES: { key: string; label: string; hint: string }[] = [
+  { key: "api:read", label: "Read the API", hint: "GET requests on every route your account can read." },
+  { key: "api:write", label: "Write to the API", hint: "Requests that create, change or delete data." },
+  { key: "events:read", label: "Read the event stream", hint: "The resumable stream at /api/events/stream." },
+  { key: "ai:run", label: "Run AI prompts", hint: "Queue prompt runs through /api/ai/runs." },
+  {
+    key: "tools:execute",
+    label: "Run registry tools",
+    hint: "Tools at /api/tools/execute. Tools that change data also need the write scope.",
+  },
+];
+
+function ApiTokensCard() {
+  const { data: tokens, isLoading } = useApiTokens();
+  const createToken = useCreateApiToken();
+  const revokeToken = useRevokeApiToken();
+  const [name, setName] = useState("");
+  const [scopes, setScopes] = useState<string[]>(["api:read"]);
+  const [minted, setMinted] = useState<{ name: string; token: string } | null>(null);
+
+  const toggleScope = (key: string) =>
+    setScopes((prev) => (prev.includes(key) ? prev.filter((s) => s !== key) : [...prev, key]));
+
+  const handleCreate = async () => {
+    try {
+      const created = await createToken.mutateAsync({ name: name.trim(), scopes });
+      setMinted({ name: created.name, token: created.token });
+      setName("");
+    } catch (err) {
+      toast.error(extractErrorMsg(err));
+    }
+  };
+
+  const handleRevoke = async (token: ApiToken) => {
+    const ok = await confirmDialog({
+      title: "Revoke token",
+      message: `Revoke "${token.name}"? Anything still using it stops working at once.`,
+      confirmLabel: "Revoke",
+    });
+    if (!ok) return;
+    try {
+      await revokeToken.mutateAsync(token.id);
+    } catch (err) {
+      toast.error(extractErrorMsg(err));
+    }
+  };
+
+  const active = (tokens ?? []).filter((t) => !t.revoked_at);
+
+  return (
+    <div className={styles.card}>
+      <h3 className={styles.cardTitle}>API tokens</h3>
+      <p className={styles.sectionDesc}>
+        Long-lived keys for scripts and services. A token signs in as your account, limited to the scopes you pick.
+      </p>
+
+      {minted && (
+        <div className={styles.settingRow}>
+          <div className={styles.settingInfo}>
+            <span className={styles.settingLabel}>{minted.name}</span>
+            <span className={styles.settingHint}>Copy this token now. It is not shown again.</span>
+            <div className={styles.codeBlock}>
+              <code>{minted.token}</code>
+            </div>
+          </div>
+          <div className={styles.cardActions}>
+            <button
+              className={styles.btnSecondary}
+              onClick={() => {
+                navigator.clipboard.writeText(minted.token);
+                toast.success("Token copied");
+              }}
+            >
+              Copy
+            </button>
+            <button className={styles.btnSecondary} onClick={() => setMinted(null)}>
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isLoading && active.length > 0 && (
+        <div>
+          {active.map((t) => (
+            <div key={t.id} className={styles.settingRow}>
+              <div className={styles.settingInfo}>
+                <span className={styles.settingLabel}>
+                  {t.name}{" "}
+                  {t.scopes.map((s) => (
+                    <Chip key={s} size="sm" tone="quiet">
+                      {s}
+                    </Chip>
+                  ))}
+                </span>
+                <span className={styles.settingHint}>
+                  <code>{t.prefix}…</code> · created {formatDate(t.created_at)} · last used{" "}
+                  {t.last_used_at ? formatDate(t.last_used_at) : "never"}
+                  {t.expires_at ? ` · expires ${formatDate(t.expires_at)}` : ""}
+                </span>
+              </div>
+              <button className={styles.btnDanger} onClick={() => handleRevoke(t)} disabled={revokeToken.isPending}>
+                Revoke
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className={styles.fieldGroup}>
+        <div className={styles.field}>
+          <label className={styles.label}>Token name</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className={styles.input}
+            placeholder="What will use this token?"
+            maxLength={100}
+          />
+        </div>
+      </div>
+      {TOKEN_SCOPES.map((s) => (
+        <div key={s.key} className={styles.settingRow}>
+          <div className={styles.settingInfo}>
+            <span className={styles.settingLabel}>{s.label}</span>
+            <span className={styles.settingHint}>{s.hint}</span>
+          </div>
+          <label className={styles.toggle}>
+            <input type="checkbox" checked={scopes.includes(s.key)} onChange={() => toggleScope(s.key)} />
+            <span className={styles.toggleSlider} />
+          </label>
+        </div>
+      ))}
+      <div className={styles.cardActions}>
+        <button
+          className={styles.btnPrimary}
+          onClick={handleCreate}
+          disabled={createToken.isPending || !name.trim() || scopes.length === 0}
+        >
+          {createToken.isPending ? "Creating…" : "Create token"}
+        </button>
       </div>
     </div>
   );
