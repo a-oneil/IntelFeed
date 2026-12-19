@@ -334,24 +334,6 @@ async def correlate_new_entities(db: AsyncSession, entry_id: uuid.UUID) -> list[
 # --- Standalone event creators for use outside of correlate_new_entities ---
 
 
-async def create_campaign_match_event(
-    db: AsyncSession, entry_id: uuid.UUID, campaign_id: uuid.UUID, campaign_name: str, overlap_count: int
-) -> CorrelationEvent | None:
-    """Create event when an entry shares 3+ entities with an active campaign."""
-    event = CorrelationEvent(
-        event_type="campaign_match",
-        entry_id=entry_id,
-        source_entity_type="entry",
-        source_entity_id=entry_id,
-        source_entity_label="entry",
-        related_entity_type="campaign",
-        related_entity_id=campaign_id,
-        related_entity_label=campaign_name,
-        context=f"Entry shares {overlap_count} entities with campaign '{campaign_name}'",
-    )
-    return await _persist_single_event(db, event)
-
-
 async def create_requirement_match_event(
     db: AsyncSession, entry_id: uuid.UUID, requirement_id: uuid.UUID, requirement_title: str, matched_on: str
 ) -> CorrelationEvent | None:
@@ -424,28 +406,6 @@ async def create_exploit_status_change_event(
     return await _persist_single_event(db, event)
 
 
-async def create_trending_entity_event(
-    db: AsyncSession,
-    entity_type: str,
-    entity_id: uuid.UUID,
-    entity_label: str,
-    entry_id: uuid.UUID,
-    current_count: int,
-    average_count: float,
-) -> CorrelationEvent | None:
-    """Create event when entity mentions spike above 2x 7-day average."""
-    event = CorrelationEvent(
-        event_type="trending_entity",
-        entry_id=entry_id,
-        source_entity_type=entity_type,
-        source_entity_id=entity_id,
-        source_entity_label=entity_label,
-        related_entity_type=entity_type,
-        related_entity_id=entity_id,
-        related_entity_label=entity_label,
-        context=f"{entity_label} mentions spiked to {current_count} (7-day avg: {average_count:.1f})",
-    )
-    return await _persist_single_event(db, event)
 
 
 async def create_cve_score_change_event(
@@ -544,6 +504,23 @@ async def _persist_single_event(db: AsyncSession, event: CorrelationEvent) -> Co
     await db.flush()
 
     from app.api.events import publish_event
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        f"correlation.{event.event_type}",
+        entry_id=event.entry_id,
+        subject_type=event.source_entity_type,
+        subject_id=event.source_entity_id,
+        payload={
+            "source_label": event.source_entity_label,
+            "related_type": event.related_entity_type,
+            "related_id": str(event.related_entity_id) if event.related_entity_id else None,
+            "related_label": event.related_entity_label,
+            "context": event.context,
+            "severity": event.severity,
+        },
+    )
 
     publish_event("broadcast", "correlation_event", event.to_dict())
 

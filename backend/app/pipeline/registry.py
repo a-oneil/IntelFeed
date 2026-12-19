@@ -117,7 +117,7 @@ PIPELINE_STAGES: dict[str, StageDef] = {
     "correlation": StageDef(
         name="correlation",
         kind="post",
-        task_path="app.workers.automation_tasks.detect_correlation_events",
+        task_path="app.workers.correlation_tasks.detect_correlation_events",
         description="Correlation event detection",
     ),
     "requirements": StageDef(

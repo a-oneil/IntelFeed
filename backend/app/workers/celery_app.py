@@ -20,6 +20,7 @@ celery_app = Celery(
         "app.workers.feed_tasks",
         "app.workers.maintenance",
         "app.workers.automation_tasks",
+        "app.workers.correlation_tasks",
         "app.workers.intel_feed_tasks",
         "app.workers.saved_search_tasks",
         "app.workers.enrichment_tasks",

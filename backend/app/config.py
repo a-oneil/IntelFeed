@@ -423,6 +423,8 @@ class Settings(BaseSettings):
     threat_brief_limit: int = 30
     # Engine bookkeeping retention (job_runs, pipeline runs, AI request rows).
     engine_run_retention_days: int = 30
+    # Event outbox retention (outbox_events, the /api/events/stream backlog).
+    outbox_retention_days: int = 14
     # Daily Reddit digest thresholds.
     reddit_digest_min_entries: int = 3  # below this, the digest is skipped
     reddit_digest_max_entries: int = 20  # cap on posts fed to the digest prompt

@@ -11,7 +11,6 @@ from app.core.metrics import (
     AUTOMATION_RUNS_TOTAL,
     CELERY_TASK_DURATION_SECONDS,
     CELERY_TASKS_TOTAL,
-    CORRELATION_EVENTS_TOTAL,
 )
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
@@ -191,46 +190,6 @@ async def _run_observable_capture_automations(entry_id: str):
         executed = [lg for lg in logs if lg.status != "skipped"]
         if executed:
             logger.info(f"Observable capture on entry {entry_id}: {len(executed)} automation(s) executed")
-
-
-@celery_app.task(
-    name="app.workers.automation_tasks.detect_correlation_events",
-    bind=True,
-    max_retries=2,
-    soft_time_limit=120,
-    time_limit=180,
-)
-@pipeline_stage("correlation")
-def detect_correlation_events(self, entry_id: str):
-    """Detect correlation events for an entry after autolink/extraction have completed."""
-    start = _time.monotonic()
-    try:
-        run_async(_detect_correlation_events(entry_id))
-        CELERY_TASKS_TOTAL.labels(task_name="detect_correlation_events", status="success").inc()
-    except Exception as exc:
-        CELERY_TASKS_TOTAL.labels(task_name="detect_correlation_events", status="retry").inc()
-        logger.error(f"Error detecting correlation events for entry {entry_id}: {exc}")
-        raise self.retry(exc=exc, countdown=min(300, 2**self.request.retries * 10 + random.uniform(0, 10)))
-    finally:
-        CELERY_TASK_DURATION_SECONDS.labels(task_name="detect_correlation_events").observe(_time.monotonic() - start)
-
-
-async def _detect_correlation_events(entry_id: str):
-    import uuid
-
-    from app.intelligence.correlation_events import correlate_new_entities
-
-    async with _get_worker_session() as db:
-        events = await correlate_new_entities(db, uuid.UUID(entry_id))
-        await db.commit()
-
-        for event in events:
-            CORRELATION_EVENTS_TOTAL.labels(event_type=event.event_type).inc()
-            run_correlation_automations.delay(event.to_dict())
-            logger.info(f"Correlation event: {event.event_type} for entry {entry_id}")
-
-        if not events:
-            logger.debug(f"No correlation events for entry {entry_id}")
 
 
 @celery_app.task(

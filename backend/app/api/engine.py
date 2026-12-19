@@ -416,7 +416,7 @@ RETRYABLE_STAGE_TASKS: dict[str, str] = {
     "telegram_links": "app.workers.telegram_link_tasks.scan_telegram_links_task",
     "extract": "app.workers.intel_feed_tasks.extract_entry_intel_task",
     "cooccurrence": "app.workers.intel_feed_tasks.create_cooccurrence_relationships_task",
-    "correlation": "app.workers.automation_tasks.detect_correlation_events",
+    "correlation": "app.workers.correlation_tasks.detect_correlation_events",
     "requirements": "app.workers.intel_feed_tasks.match_requirements_task",
     "score": "app.workers.signal_tasks.score_entry_task",
     # A manual retry is a deliberate bypass of the enqueue gates — the task

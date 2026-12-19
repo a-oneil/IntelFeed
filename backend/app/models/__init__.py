@@ -78,6 +78,7 @@ from app.models.mitigation import EntryMitigation, Mitigation, TTPMitigation
 from app.models.narrative_theme import NarrativeBriefing, NarrativeThemeMember
 from app.models.note import Note
 from app.models.observable import EntryObservable, Observable
+from app.models.outbox_event import OutboxEvent
 from app.models.pending_autolink import PendingAutolinkMatch
 from app.models.pipeline_plan import PipelinePlan
 from app.models.playback_progress import PlaybackProgress
@@ -197,6 +198,7 @@ __all__ = [
     "AutomationRule",
     "AutomationLog",
     "ApiToken",
+    "OutboxEvent",
     "WebhookPreset",
     # Phase 6
     "Theme",

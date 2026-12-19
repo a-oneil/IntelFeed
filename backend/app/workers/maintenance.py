@@ -41,6 +41,24 @@ async def _setting(key: str, default: int) -> int:
         return default
 
 
+@celery_app.task(name="app.workers.maintenance.prune_outbox_events", soft_time_limit=300, time_limit=360)
+def prune_outbox_events():
+    """Delete outbox events older than outbox_retention_days."""
+    run_async(_prune_outbox_events())
+
+
+async def _prune_outbox_events():
+    from app.models.outbox_event import OutboxEvent
+
+    days = int(settings.get("outbox_retention_days") or 14)
+    cutoff = datetime.now(UTC) - timedelta(days=days)
+    async with _get_worker_session() as db:
+        result = await db.execute(delete(OutboxEvent).where(OutboxEvent.occurred_at < cutoff))
+        await db.commit()
+        if result.rowcount:
+            logger.info("pruned %s outbox events older than %s days", result.rowcount, days)
+
+
 @celery_app.task(name="app.workers.maintenance.cleanup_expired_entries", soft_time_limit=300, time_limit=360)
 def cleanup_expired_entries():
     """Delete entries older than their retention policy."""

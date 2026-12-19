@@ -114,6 +114,7 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "graph_max_claim_edges": int,
     # Retention / eviction sweeps
     "engine_run_retention_days": int,
+    "outbox_retention_days": int,
     "tts_cache_ttl_days": int,
     "tts_cache_max_bytes": int,
     "telegram_media_ttl_days": int,
@@ -1291,6 +1292,14 @@ SETTING_METADATA: dict[str, dict] = {
     "engine_run_retention_days": {
         "label": "Engine Run Retention",
         "description": "Days of engine bookkeeping kept (job runs, entry pipeline runs, AI request/batch rows)",
+        "group": "retention",
+    },
+    "outbox_retention_days": {
+        "label": "Event Stream Retention",
+        "description": (
+            "Days of events kept for the resumable stream (/api/events/stream). A consumer that reconnects "
+            "with an older cursor gets a stream.reset event and starts over."
+        ),
         "group": "retention",
     },
     "tts_cache_ttl_days": {
