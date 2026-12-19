@@ -1549,7 +1549,7 @@ function highlightText(text: string, query: string): React.ReactNode {
 
 function LogsSection() {
   const [files, setFiles] = useState<LogFileMeta[]>([]);
-  const [activeTab, setActiveTab] = useState<string>("automation");
+  const [activeTab, setActiveTab] = useState<string>("");
   const [content, setContent] = useState("");
   const [jobRunLines, setJobRunLines] = useState<ParsedLogLine[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1560,8 +1560,7 @@ function LogsSection() {
   const rowsRef = useRef<HTMLDivElement>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const isFileTab = activeTab !== "automation";
-  const activeFile = isFileTab ? activeTab : null;
+  const activeFile = activeTab || null;
 
   const fetchFiles = useCallback(async () => {
     try {
@@ -1602,6 +1601,14 @@ function LogsSection() {
   useEffect(() => {
     if (activeFile) fetchContent(activeFile);
   }, [activeFile, lineCount, fetchContent]);
+
+  // Open on the first log file once the list arrives.
+  useEffect(() => {
+    if (!activeTab && files.length > 0) {
+      const sorted = [...files].sort((a, b) => a.name.localeCompare(b.name));
+      setActiveTab(sorted[0].name);
+    }
+  }, [files, activeTab]);
 
   useEffect(() => {
     if (autoRefresh && activeFile) {
