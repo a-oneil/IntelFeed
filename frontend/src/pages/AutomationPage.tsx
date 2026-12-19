@@ -70,13 +70,13 @@ function pushThemeIntoEditor(frame: HTMLIFrameElement) {
     if (value) doc.documentElement.style.setProperty(`--if-${name}`, value);
   }
   // The IntelFeed node icon is a white SVG drawn as an <image>, so CSS
-  // can't fill it. --accent-text is black or white per theme (WCAG
-  // contrast), so a brightness filter turns the white mark into the
-  // on-accent color.
-  const onAccent = tokens.getPropertyValue("--accent-text").trim();
+  // can't fill it. The nodes sit on a quiet accent tint over the theme
+  // surface, so the icon follows the theme's text darkness: a
+  // brightness filter turns the white mark black on light themes.
+  const textColor = tokens.getPropertyValue("--text-primary").trim();
   doc.documentElement.style.setProperty(
-    "--if-on-accent-filter",
-    isDarkColor(onAccent) ? "brightness(0)" : "none"
+    "--if-node-icon-filter",
+    isDarkColor(textColor) ? "brightness(0)" : "none"
   );
 }
 

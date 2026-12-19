@@ -129,28 +129,31 @@ body,
     stroke: var(--if-border, #30363d);
 }
 
-/* ── IntelFeed's own nodes carry the theme accent ─────────────────────
-   The palette sets its color inline (hence !important); the canvas rect
-   gets its color as a fill attribute, which any CSS rule beats. The
-   node <g> has no type class, so the intelfeed icon inside identifies
-   it. The icon is a white SVG <image>: --if-on-accent-filter (pushed by
-   the SPA alongside the other tokens) turns it black on themes whose
-   on-accent text is dark. */
+/* ── IntelFeed's own nodes: theme surface, accent border ─────────────
+   The fill is the theme's own panel surface, so the nodes look like
+   the app; the accent sits only in the border, like a toned chip. The palette sets its color inline
+   (hence !important); the canvas rect gets its color as a fill
+   attribute, which any CSS rule beats. The node <g> has no type class,
+   so the intelfeed icon inside identifies it. The icon is a white SVG
+   <image>: --if-node-icon-filter (pushed by the SPA alongside the
+   other tokens) turns it black on light themes. */
 .red-ui-palette-node[data-palette-type^="intelfeed"] {
-    background-color: var(--if-accent, #f78166) !important;
+    background-color: var(--if-bg-tertiary, #21262d) !important;
+    border-color: color-mix(in srgb, var(--if-accent, #f78166) 45%, var(--if-border, #30363d)) !important;
 }
 .red-ui-palette-node[data-palette-type^="intelfeed"] .red-ui-palette-label {
-    color: var(--if-accent-text, #000000);
+    color: var(--if-text-primary, #e6edf3);
 }
 .red-ui-palette-node[data-palette-type^="intelfeed"] .red-ui-palette-icon {
-    filter: var(--if-on-accent-filter, none);
+    filter: var(--if-node-icon-filter, none);
 }
 g.red-ui-flow-node-group:has(image[*|href*="node-red-intelfeed"]) rect.red-ui-flow-node {
-    fill: var(--if-accent, #f78166);
+    fill: var(--if-bg-tertiary, #21262d);
+    stroke: color-mix(in srgb, var(--if-accent, #f78166) 45%, var(--if-border, #30363d));
 }
 g.red-ui-flow-node-group:has(image[*|href*="node-red-intelfeed"]) .red-ui-flow-node-label-text {
-    fill: var(--if-accent-text, #000000);
+    fill: var(--if-text-primary, #e6edf3);
 }
 g.red-ui-flow-node-group:has(image[*|href*="node-red-intelfeed"]) image.red-ui-flow-node-icon {
-    filter: var(--if-on-accent-filter, none);
+    filter: var(--if-node-icon-filter, none);
 }
