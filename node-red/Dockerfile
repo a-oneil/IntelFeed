@@ -4,6 +4,7 @@
 FROM nodered/node-red:5.0.12-24
 
 COPY --chown=node-red:node-red settings.js /usr/src/node-red/intelfeed-settings.js
+COPY --chown=node-red:node-red theme/intelfeed.css /usr/src/node-red/intelfeed-theme.css
 COPY --chown=node-red:node-red start.sh /usr/src/node-red/intelfeed-start.sh
 
 COPY --chown=node-red:node-red packages/node-red-intelfeed /usr/src/node-red/node-red-intelfeed

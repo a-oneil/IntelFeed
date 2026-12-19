@@ -68,3 +68,4 @@ scripts/out/
 .claude/skills/*
 !.claude/skills/intelfeed-docs/
 !.claude/skills/new-install/
+backend/automation_files/

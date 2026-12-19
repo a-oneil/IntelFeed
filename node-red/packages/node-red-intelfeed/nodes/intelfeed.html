@@ -1,0 +1,377 @@
+<!-- IntelFeed node editor forms. One muted grey for every node: the label
+     and icon say what it is; colour stays reserved for selection and errors
+     (the IntelFeed editor theme). -->
+
+<script type="text/javascript">
+    (function () {
+        var GREY = "#6b7280";
+        var CAT = "intelfeed";
+
+        function reg(type, def) {
+            def.category = def.category || CAT;
+            def.color = GREY;
+            def.icon = def.icon || "font-awesome/fa-shield";
+            def.labelStyle = function () { return this.name ? "node_label_italic" : ""; };
+            if (!def.label) {
+                def.label = function () { return this.name || type.replace("intelfeed-", "intelfeed "); };
+            }
+            if (def.defaults && !def.defaults.server && type !== "intelfeed-config") {
+                def.defaults.server = { type: "intelfeed-config", required: false };
+            }
+            RED.nodes.registerType(type, def);
+        }
+
+        RED.nodes.registerType("intelfeed-config", {
+            category: "config",
+            defaults: {
+                name: { value: "" },
+                baseUrl: { value: "" },
+            },
+            label: function () { return this.name || this.baseUrl || "intelfeed"; },
+        });
+
+        reg("intelfeed-in", {
+            defaults: {
+                name: { value: "" },
+                types: { value: "entry.pipeline_completed" },
+                keyword: { value: "" },
+                keywordIsRegex: { value: true },
+                severity: { value: "" },
+                attachFacts: { value: true },
+            },
+            inputs: 0,
+            outputs: 1,
+            label: function () { return this.name || this.types || "intelfeed in"; },
+        });
+
+        reg("intelfeed-facts", {
+            defaults: { name: { value: "" }, includeContent: { value: false } },
+            inputs: 1,
+            outputs: 1,
+        });
+
+        reg("intelfeed-entries", {
+            defaults: {
+                name: { value: "" },
+                query: { value: "" },
+                sinceHours: { value: 24 },
+                limit: { value: 50 },
+                sort: { value: "date_desc" },
+            },
+            inputs: 1,
+            outputs: 1,
+        });
+
+        reg("intelfeed-filter", {
+            defaults: { name: { value: "" }, conditions: { value: "{}" } },
+            inputs: 1,
+            outputs: 2,
+            outputLabels: ["match", "no match"],
+        });
+
+        reg("intelfeed-entry", {
+            defaults: {
+                name: { value: "" },
+                action: { value: "tag" },
+                value: { value: "" },
+            },
+            inputs: 1,
+            outputs: 1,
+            label: function () { return this.name || "entry: " + this.action; },
+        });
+
+        reg("intelfeed-extract", {
+            defaults: { name: { value: "" }, kind: { value: "ttps" } },
+            inputs: 1,
+            outputs: 1,
+            label: function () { return this.name || "extract " + this.kind; },
+        });
+
+        reg("intelfeed-ai", {
+            defaults: {
+                name: { value: "" },
+                task: { value: "" },
+                foldThreads: { value: true },
+                timeoutSeconds: { value: 300 },
+            },
+            inputs: 1,
+            outputs: 1,
+            label: function () { return this.name || (this.task ? "ai: " + this.task : "intelfeed ai"); },
+        });
+
+        reg("intelfeed-collect", {
+            defaults: {
+                name: { value: "" },
+                action: { value: "threat_board" },
+                campaignId: { value: "" },
+                title: { value: "" },
+            },
+            inputs: 1,
+            outputs: 1,
+            label: function () { return this.name || "collect: " + this.action; },
+        });
+
+        reg("intelfeed-format", {
+            defaults: {
+                name: { value: "" },
+                platform: { value: "slack" },
+                title: { value: "" },
+                link: { value: "" },
+                message: { value: "" },
+                username: { value: "IntelFeed" },
+                channel: { value: "" },
+            },
+            inputs: 1,
+            outputs: 1,
+            label: function () { return this.name || "format: " + this.platform; },
+        });
+
+        reg("intelfeed-webhook", {
+            defaults: { name: { value: "" } },
+            credentials: {
+                url: { type: "text" },
+                headerName: { type: "text" },
+                headerValue: { type: "password" },
+            },
+            inputs: 1,
+            outputs: 1,
+        });
+
+        reg("intelfeed-email", {
+            defaults: {
+                name: { value: "" },
+                to: { value: "" },
+                subject: { value: "" },
+                body: { value: "" },
+                bodyFormat: { value: "markdown" },
+            },
+            inputs: 1,
+            outputs: 1,
+        });
+
+        reg("intelfeed-file", {
+            defaults: {
+                name: { value: "" },
+                filename: { value: "report-{{event.id}}.csv" },
+                visibility: { value: "owner" },
+                pinned: { value: false },
+            },
+            inputs: 1,
+            outputs: 1,
+        });
+
+        reg("intelfeed-tool", {
+            defaults: { name: { value: "" }, tool: { value: "" }, args: { value: "{}" } },
+            inputs: 1,
+            outputs: 1,
+            label: function () { return this.name || (this.tool ? "tool: " + this.tool : "intelfeed tool"); },
+        });
+
+        reg("intelfeed-api", {
+            defaults: {
+                name: { value: "" },
+                method: { value: "GET" },
+                path: { value: "" },
+                body: { value: "" },
+            },
+            inputs: 1,
+            outputs: 1,
+            label: function () { return this.name || this.method + " " + (this.path || "/api/…"); },
+        });
+    })();
+</script>
+
+<script type="text/html" data-template-name="intelfeed-config">
+    <div class="form-row"><label for="node-config-input-name">Name</label><input type="text" id="node-config-input-name"></div>
+    <div class="form-row"><label for="node-config-input-baseUrl">Base URL</label><input type="text" id="node-config-input-baseUrl" placeholder="uses INTELFEED_API_URL when empty"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-config">
+    <p>Where IntelFeed's API is. The service token always comes from the container's <code>INTELFEED_TOKEN</code>; it is never stored in a flow.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-in">
+    <div class="form-row"><label for="node-input-types">Event types</label><input type="text" id="node-input-types" placeholder="entry.pipeline_completed, cve.kev_added"></div>
+    <div class="form-row"><label for="node-input-keyword">Keyword</label><input type="text" id="node-input-keyword" placeholder="optional filter over title and text"></div>
+    <div class="form-row"><label for="node-input-keywordIsRegex">Regex</label><input type="checkbox" id="node-input-keywordIsRegex" style="width:auto"></div>
+    <div class="form-row"><label for="node-input-severity">Min CVE severity</label>
+        <select id="node-input-severity"><option value="">(off)</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="critical">critical</option></select>
+    </div>
+    <div class="form-row"><label for="node-input-attachFacts">Attach facts</label><input type="checkbox" id="node-input-attachFacts" style="width:auto"></div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-in">
+    <p>Reads IntelFeed's event stream and sends one message per event: <code>msg.event</code> (the event), <code>msg.entry</code> (the entry's facts, when attached) and <code>msg.entry_id</code>.</p>
+    <p>The cursor lives in the file context store, so a restart resumes where it left off. Leave the types field empty for every event the token may see. The keyword and severity filters need an entry, so they fetch facts even with Attach facts off. Events caused by this flow's own calls are skipped.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-facts">
+    <div class="form-row"><label for="node-input-includeContent">Include text</label><input type="checkbox" id="node-input-includeContent" style="width:auto"></div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-facts">
+    <p>Loads the facts for <code>msg.entry_id</code> into <code>msg.entry</code>, or for <code>msg.entry_ids</code> (up to 200) into <code>msg.entries</code>: feed, score, signals, CVEs, observables, entities, and the owner's tags and read state.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-entries">
+    <div class="form-row"><label for="node-input-query">Query</label><input type="text" id="node-input-query" placeholder="search query language, e.g. malware:&quot;Akira&quot;"></div>
+    <div class="form-row"><label for="node-input-sinceHours">Last N hours</label><input type="number" id="node-input-sinceHours"></div>
+    <div class="form-row"><label for="node-input-limit">Limit</label><input type="number" id="node-input-limit"></div>
+    <div class="form-row"><label for="node-input-sort">Sort</label>
+        <select id="node-input-sort"><option value="date_desc">newest first</option><option value="relevance">relevance</option><option value="priority">priority</option></select>
+    </div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-entries">
+    <p>A window query for scheduled digests: wire an inject node in, get <code>msg.entries</code> and <code>msg.entry_ids</code> out. The query uses IntelFeed's search language; the hours field adds <code>date:&gt;Nh</code>.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-filter">
+    <div class="form-row"><label for="node-input-conditions">Conditions</label><input type="text" id="node-input-conditions" placeholder='{"operator":"AND","conditions":[…]}'></div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-filter">
+    <p>The old rule engine's conditions over <code>msg.entry</code>, as JSON. Output 1 is a match, output 2 is not. Types: feed_matches, content_contains, severity_above, author_matches, tag_matches, feed_type_matches, is_read, is_starred, is_bookmarked, has_note, priority_score_above, has_signal, entity_watchlisted, has_observable. Groups nest as <code>{"operator":"AND"|"OR","conditions":[…]}</code>.</p>
+    <p>Example: <code>{"operator":"AND","conditions":[{"type":"severity_above","config":{"min_cvss":7}},{"type":"content_contains","config":{"pattern":"ransomware"}}]}</code></p>
+    <p>Unlike the old engine, a broken condition is an error on this node, never a silent "no match". The status shows which condition decided.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-entry">
+    <div class="form-row"><label for="node-input-action">Action</label>
+        <select id="node-input-action">
+            <option value="tag">add tag</option><option value="untag">remove tag</option>
+            <option value="priority">set priority tag</option><option value="read">mark read</option>
+            <option value="star">star</option><option value="bookmark">bookmark</option>
+            <option value="hide">hide</option><option value="note">add note</option>
+        </select>
+    </div>
+    <div class="form-row"><label for="node-input-value">Value</label><input type="text" id="node-input-value" placeholder="tag name, priority level, or note text ({{…}} over msg)"></div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-entry">
+    <p>One action on <code>msg.entry_id</code>: tag, untag, priority tag, read, star, bookmark, hide, or a note. The value field is the tag name, the priority level (low/medium/high/critical) or the note text.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-extract">
+    <div class="form-row"><label for="node-input-kind">Extract</label>
+        <select id="node-input-kind">
+            <option value="ttps">TTPs</option><option value="cves">CVEs</option>
+            <option value="threat_actors">threat actors</option><option value="malware">malware</option>
+            <option value="detection_rules">detection rules</option>
+        </select>
+    </div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-extract">
+    <p>Runs one of IntelFeed's extractors on <code>msg.entry_id</code> and puts the stored results in <code>msg.payload</code>.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-ai">
+    <div class="form-row"><label for="node-input-task">Prompt</label><input type="text" id="node-input-task" placeholder="a Prompts-tab name, e.g. entry_summary"></div>
+    <div class="form-row"><label for="node-input-foldThreads">Fold stories</label><input type="checkbox" id="node-input-foldThreads" style="width:auto"></div>
+    <div class="form-row"><label for="node-input-timeoutSeconds">Timeout (s)</label><input type="number" id="node-input-timeoutSeconds"></div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-ai">
+    <p>Queues a prompt from AI Configuration &gt; Prompts on IntelFeed's AI queue and waits for the result (<code>msg.ai</code> and <code>msg.payload</code>). There are no ad-hoc prompts: make or edit prompts in the Prompts tab, then name one here.</p>
+    <p>With <code>msg.entry_id</code> the prompt gets that entry; with <code>msg.entry_ids</code> it runs in batch, folded to one article per story unless Fold stories is off. <code>msg.variables</code> adds extra prompt variables (text is fenced as untrusted).</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-collect">
+    <div class="form-row"><label for="node-input-action">Action</label>
+        <select id="node-input-action">
+            <option value="threat_board">track on Threats board</option>
+            <option value="campaign">add to campaign</option>
+            <option value="intel_report">create intel report</option>
+        </select>
+    </div>
+    <div class="form-row"><label for="node-input-campaignId">Campaign id</label><input type="text" id="node-input-campaignId"></div>
+    <div class="form-row"><label for="node-input-title">Report title</label><input type="text" id="node-input-title"></div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-collect">
+    <p>Collects <code>msg.entry_id</code> somewhere: pin its actors and malware on the Threats board, add it to a campaign, or start an intel report from it.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-format">
+    <div class="form-row"><label for="node-input-platform">Platform</label>
+        <select id="node-input-platform"><option value="slack">Slack</option><option value="discord">Discord</option><option value="json">plain JSON</option></select>
+    </div>
+    <div class="form-row"><label for="node-input-title">Title</label><input type="text" id="node-input-title" placeholder="{{entry.title}}"></div>
+    <div class="form-row"><label for="node-input-link">Link</label><input type="text" id="node-input-link" placeholder="{{entry.url}}"></div>
+    <div class="form-row"><label for="node-input-message">Message</label><input type="text" id="node-input-message" placeholder="markdown; empty uses msg.payload"></div>
+    <div class="form-row"><label for="node-input-username">Username</label><input type="text" id="node-input-username"></div>
+    <div class="form-row"><label for="node-input-channel">Channel</label><input type="text" id="node-input-channel" placeholder="Slack only"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-format">
+    <p>Turns markdown into Slack blocks (mrkdwn, headers, dividers), Discord embeds, or a plain JSON body — split across messages at each platform's limits, as the old engine did. Pure formatting: <code>msg.payloads</code> holds the message list for the webhook node; nothing is sent.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-webhook">
+    <div class="form-row"><label for="node-input-url">URL</label><input type="text" id="node-input-url"></div>
+    <div class="form-row"><label for="node-input-headerName">Secret header</label><input type="text" id="node-input-headerName" placeholder="e.g. Authorization (optional)"></div>
+    <div class="form-row"><label for="node-input-headerValue">Header value</label><input type="password" id="node-input-headerValue"></div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-webhook">
+    <p>POSTs <code>msg.payloads</code> (from the format node; or a single <code>msg.payload</code>) to the URL, through IntelFeed — so the outbound guard, the activity log and retry dedup all apply. The URL and secret header are node credentials: saved once, not shown again, and in all-users mode any editor can reuse this node and so post to its URL.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-email">
+    <div class="form-row"><label for="node-input-to">To</label><input type="text" id="node-input-to" placeholder="comma-separated addresses"></div>
+    <div class="form-row"><label for="node-input-subject">Subject</label><input type="text" id="node-input-subject"></div>
+    <div class="form-row"><label for="node-input-body">Body</label><input type="text" id="node-input-body" placeholder="markdown; empty uses msg.payload"></div>
+    <div class="form-row"><label for="node-input-bodyFormat">Format</label>
+        <select id="node-input-bodyFormat"><option value="markdown">markdown</option><option value="text">text</option><option value="html">html</option></select>
+    </div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-email">
+    <p>Sends through the SMTP settings in Settings &gt; System. Fields take <code>{{…}}</code> over the message. When <code>msg.file_id</code> is set (from the file node), that stored file is attached.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-file">
+    <div class="form-row"><label for="node-input-filename">Filename</label><input type="text" id="node-input-filename"></div>
+    <div class="form-row"><label for="node-input-visibility">Visibility</label>
+        <select id="node-input-visibility"><option value="owner">owner</option><option value="all">all users</option></select>
+    </div>
+    <div class="form-row"><label for="node-input-pinned">Keep past retention</label><input type="checkbox" id="node-input-pinned" style="width:auto"></div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-file">
+    <p>Saves <code>msg.payload</code> (text, buffer or JSON) as a file in IntelFeed. Allowed types: csv, tsv, json, ndjson, md, txt, html, pdf, xlsx, zip, stix. Returns <code>msg.file_id</code> and <code>msg.download</code>; the file shows on the Automation page's Files tab and the email node can attach it.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-tool">
+    <div class="form-row"><label for="node-input-tool">Tool</label><input type="text" id="node-input-tool" placeholder="a registry tool name, e.g. search_entities"></div>
+    <div class="form-row"><label for="node-input-args">Args</label><input type="text" id="node-input-args" placeholder='JSON, {{…}} over msg'></div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-tool">
+    <p>Runs any of the ~215 registry tools (GET <code>/api/tools/tools</code> lists them) and puts the parsed result in <code>msg.payload</code>. <code>msg.args</code> merges over the configured args. Tool failures are node errors (strict mode). Admin tools stay admin-only, and tools that delete are logged and audited by IntelFeed.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-api">
+    <div class="form-row"><label for="node-input-method">Method</label>
+        <select id="node-input-method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
+    </div>
+    <div class="form-row"><label for="node-input-path">Path</label><input type="text" id="node-input-path" placeholder="/api/…  ({{…}} over msg)"></div>
+    <div class="form-row"><label for="node-input-body">Body</label><input type="text" id="node-input-body" placeholder="JSON; empty uses msg.payload"></div>
+    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-api">
+    <p>Calls any IntelFeed REST operation with the flow's service identity; errors come back as real HTTP statuses. The auth, token and editor-session routes are refused, so a flow can't mint credentials. The full catalogue is <code>/openapi.json</code> (about 614 operations).</p>
+</script>

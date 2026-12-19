@@ -440,8 +440,10 @@ services:
     logging: *default-logging
     environment:
       - INTELFEED_API_URL=http://frontend
-      - INTELFEED_TOKEN=${NODE_RED_INTELFEED_TOKEN:?run scripts/ops/nodered_token.sh to mint the service token}
-      - NODE_RED_CREDENTIAL_SECRET=${NODE_RED_CREDENTIAL_SECRET:?set NODE_RED_CREDENTIAL_SECRET in .env}
+      # Interpolation runs even with the profile off, so these stay soft;
+      # start.sh and the healthcheck fail fast when the token is missing.
+      - INTELFEED_TOKEN=${NODE_RED_INTELFEED_TOKEN:-}
+      - NODE_RED_CREDENTIAL_SECRET=${NODE_RED_CREDENTIAL_SECRET:-}
       - NODE_OPTIONS=--max-old-space-size=384
       - TZ=${TZ:-UTC}
     expose:

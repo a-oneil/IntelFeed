@@ -120,7 +120,10 @@ module.exports = {
 
     editorTheme: {
         projects: { enabled: false },
-        page: { title: "IntelFeed Automation" },
+        page: {
+            title: "IntelFeed Automation",
+            css: "/usr/src/node-red/intelfeed-theme.css",
+        },
         codeEditor: { lib: "monaco", options: { theme: "vs-dark" } },
     },
     diagnostics: { enabled: false },

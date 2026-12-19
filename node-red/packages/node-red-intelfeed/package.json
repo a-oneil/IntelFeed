@@ -7,7 +7,9 @@
     "plugins": {
       "intelfeed-runtime": "plugin.js"
     },
-    "nodes": {}
+    "nodes": {
+      "intelfeed": "nodes/intelfeed.js"
+    }
   },
   "engines": {
     "node": ">=22.9.0"

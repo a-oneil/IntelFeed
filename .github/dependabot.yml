@@ -80,6 +80,7 @@ updates:
       - /backend
       - /frontend
       - /db
+      - /node-red
     schedule:
       interval: weekly
       day: monday
@@ -143,3 +144,20 @@ updates:
       - dependency-name: "redis"
         update-types:
           - "version-update:semver-major"
+
+  # The IntelFeed Node-RED package: no runtime dependencies today, so this
+  # mostly guards whatever gets added later. Majors only, like npm above.
+  - package-ecosystem: npm
+    directory: /node-red/packages/node-red-intelfeed
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"

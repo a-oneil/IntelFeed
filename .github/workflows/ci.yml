@@ -64,6 +64,7 @@ jobs:
       node: ${{ steps.filter.outputs.node }}
       android: ${{ steps.filter.outputs.android }}
       extension: ${{ steps.filter.outputs.extension }}
+      nodered: ${{ steps.filter.outputs.nodered }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,7 +83,7 @@ jobs:
           emit() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
 
           everything() {
-            for key in backend frontend images python node android extension; do emit "$key" true; done
+            for key in backend frontend images python node android extension nodered; do emit "$key" true; done
             echo "### $1" >> "$GITHUB_STEP_SUMMARY"
           }
 
@@ -125,6 +126,7 @@ jobs:
           decide frontend "^(frontend/$self)"
           decide android  "^(android/$self)"
           decide extension "^(extension/$self)"
+          decide nodered "^(node-red/$self)"
 
           # Deliberately narrower than backend/**: editing a Python module
           # changes what an image *contains*, not how it *builds*, and the
@@ -132,6 +134,7 @@ jobs:
           images='^(backend/(Dockerfile|\.dockerignore|pyproject\.toml|requirements(-dev)?\.lock|entrypoint\.sh)'
           images="$images"'|frontend/(Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|nginx[^/]*\.conf)'
           images="$images"'|db/Dockerfile'
+          images="$images"'|node-red/'
           images="$images"'|docker-compose.*\.yml'
           images="$images"'|\.env\.example'
           images="$images$self)"
@@ -652,6 +655,60 @@ jobs:
           echo "### Published $tag." >> "$GITHUB_STEP_SUMMARY"
 
   # The Dockerfiles are the supported install path for a self-hosted deploy, so
+  # The IntelFeed Node-RED package: unit tests on the pure logic (conditions,
+  # formatters, the client's route denylist) with node's own runner, plus a
+  # JSON validation pass over the example flows so a converted template can
+  # never ship unparseable or with an unknown intelfeed node type.
+  nodered:
+    name: node-red
+    needs: changes
+    if: needs.changes.outputs.nodered == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: node-red/packages/node-red-intelfeed
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Unit tests
+        run: node --test test/
+      - name: Validate example flows
+        run: |
+          node - <<'EOF'
+          const fs = require("fs");
+          const path = require("path");
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const known = new Set([
+            "tab", "inject", "switch", "change", "template", "link in", "link out",
+            "join", "split", "delay", "debug", "junction", "comment", "catch", "status",
+          ]);
+          // Every type this package registers.
+          const nodeSrc = fs.readFileSync("nodes/intelfeed.js", "utf8");
+          for (const m of nodeSrc.matchAll(/registerType\("([^"]+)"/g)) known.add(m[1]);
+          const dir = "examples";
+          if (!fs.existsSync(dir)) { console.log("no examples yet"); process.exit(0); }
+          let count = 0;
+          const walk = (d) => {
+            for (const f of fs.readdirSync(d, { withFileTypes: true })) {
+              const p = path.join(d, f.name);
+              if (f.isDirectory()) { walk(p); continue; }
+              if (!f.name.endsWith(".json")) continue;
+              const flow = JSON.parse(fs.readFileSync(p, "utf8"));
+              for (const node of flow) {
+                if (!known.has(node.type)) {
+                  console.error(`${p}: unknown node type "${node.type}"`);
+                  process.exit(1);
+                }
+              }
+              count++;
+            }
+          };
+          walk(dir);
+          console.log(`${count} example flow(s) valid`);
+          EOF
+
   # a PR that breaks one breaks the product. All three builds share one job and
   # one buildx setup; the gha cache is scoped per image.
   images:
@@ -691,6 +748,15 @@ jobs:
           push: false
           cache-from: type=gha,scope=db
           cache-to: type=gha,scope=db,mode=max
+
+      - name: Build node-red image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./node-red
+          file: ./node-red/Dockerfile
+          push: false
+          cache-from: type=gha,scope=nodered
+          cache-to: type=gha,scope=nodered,mode=max
 
       # `compose config` resolves every interpolation, so a typo'd ${VAR} or a
       # malformed service block fails here instead of on someone's server.
@@ -821,7 +887,7 @@ jobs:
   # pending. Mark THIS job required, not the ones above.
   ci:
     name: CI
-    needs: [changes, backend, frontend, android, extension, images, security]
+    needs: [changes, backend, frontend, android, extension, nodered, images, security]
     if: always()
     runs-on: ubuntu-latest
     steps:
