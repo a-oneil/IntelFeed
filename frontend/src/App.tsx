@@ -21,6 +21,7 @@ import { RouteFallback } from "@/components/RouteFallback";
 import { NotAvailable } from "@/components/NotAvailable";
 
 // Eager — always needed for the main feed view
+import { ImpersonationBanner } from "@/components/ImpersonationBanner";
 import { MainLayout } from "@/pages/MainLayout";
 import { SidebarLayout } from "@/pages/SidebarLayout";
 
@@ -183,6 +184,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const publicReadOnly = useAuthStore((s) => s.publicReadOnly);
   const publicReadOnlyKnown = useAuthStore((s) => s.publicReadOnlyKnown);
+  const impersonating = useAuthStore((s) => !!s.impersonation);
   const location = useLocation();
   if (!isAuth) {
     // Public read-only mode: a visitor browses the app as is, no wizard.
@@ -195,8 +197,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const onboarding = user?.settings as
     | { onboarding_completed?: boolean; onboarding_deferred_at?: string | null }
     | undefined;
+  // Not while an admin acts as the user: closing the tour would mark it done on the user's account.
   const showOnboarding =
-    !!user && !onboarding?.onboarding_completed && !onboarding?.onboarding_deferred_at;
+    !!user && !impersonating && !onboarding?.onboarding_completed && !onboarding?.onboarding_deferred_at;
   return (
     <>
       {children}
@@ -246,6 +249,7 @@ export default function App() {
       />
 
       <AudioPlayer />
+      <ImpersonationBanner />
       {/* Reports are signed-in work; their modals (and their queries) aren't mounted for visitors. */}
       {isAuthenticated && <ReportWizardModal />}
       {isAuthenticated && <SendToReportModal />}

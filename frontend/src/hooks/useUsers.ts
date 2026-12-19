@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/api/client";
-import type { User } from "@/api/types";
+import type { ImpersonationResponse, User } from "@/api/types";
+import { useAuthStore } from "@/stores/authStore";
 
 export function useUsers() {
   return useQuery({
@@ -46,6 +47,21 @@ export function useDeleteUser() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "users"] });
+    },
+  });
+}
+
+/** Act as another account: swap to its session and reload into the app as that user. */
+export function useImpersonateUser() {
+  return useMutation({
+    mutationFn: async (userId: string) => {
+      const res = await api.post<ImpersonationResponse>(`/admin/users/${userId}/impersonate`);
+      return res.data;
+    },
+    onSuccess: (data) => {
+      useAuthStore.getState().startImpersonation(data);
+      // A full load, as after logout: in-memory stores still hold the admin's workspace state.
+      window.location.assign("/");
     },
   });
 }

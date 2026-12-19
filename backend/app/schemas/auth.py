@@ -91,6 +91,13 @@ class UserResponse(BaseModel):
         return v if v is not None else {}
 
 
+class ImpersonationResponse(TokenResponse):
+    """A token pair for acting as another account, and when that session ends."""
+
+    expires_at: datetime
+    user: UserResponse
+
+
 class UserUpdateRequest(BaseModel):
     settings: dict | None = None
 
@@ -105,9 +112,7 @@ class UserSettingsPatch(BaseModel):
     settings: dict
 
     model_config = ConfigDict(
-        json_schema_extra={
-            "example": {"settings": {"table_layouts": {"entries": {"columnOrder": ["title", "feed"]}}}}
-        }
+        json_schema_extra={"example": {"settings": {"table_layouts": {"entries": {"columnOrder": ["title", "feed"]}}}}}
     )
 
 

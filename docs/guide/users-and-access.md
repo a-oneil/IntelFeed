@@ -46,6 +46,8 @@ or Inactive), **Feeds** (how many it subscribes to), **Last Login** and
 - **Edit**: change the username, role or active state, or set a new password
   (at least six characters).
 - **Delete**: removes the account for good, after you confirm.
+- **Act as**: use IntelFeed as that user, to clean up their feed list or
+  settings for them. Shown for active accounts with the user role.
 
 An inactive account cannot sign in, and an open session stops working on its
 next request. Make someone **Inactive** when they leave to keep their name on
@@ -53,6 +55,25 @@ their notes.
 
 An admin cannot remove their own admin role, or deactivate or delete their own
 account. Ask another admin.
+
+### Acting as a user
+
+**Act as** swaps your session for the user's after you confirm. The app reloads
+as them: their feeds, subscriptions, tags, settings and layouts. A frame around
+the window and a bar at the bottom show whose account you are in and how many
+minutes are left, with a button to return to your own account.
+
+- Everything you change is saved to the user's account, as if they had done it.
+  `audit.log` records each request under the user's name with your username
+  as `impersonator`, and logs when the session started.
+- The session lasts an hour and can't be extended. When it ends, or if you
+  lose the admin role meanwhile, the app returns you to your own account.
+- You have the user's rights, not an admin's: admin pages and settings are
+  closed until you return.
+- The user's password and their AI provider keys can't be changed while you
+  act as them. The onboarding tour doesn't open.
+- Only active accounts with the user role can be impersonated, never another
+  admin. Signing out while acting as a user signs you out of both accounts.
 
 ## Letting people browse without an account
 

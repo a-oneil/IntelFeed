@@ -13,7 +13,7 @@ from app.config import settings
 from app.core.public_access import set_viewer_anonymous
 from app.database import get_db
 from app.models.user import User
-from app.services.acting_user import set_acting_user
+from app.services.acting_user import current_impersonator, set_acting_user, set_impersonator
 
 security_scheme = HTTPBearer()
 
@@ -29,8 +29,48 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
 
 
-def create_access_token(user_id: uuid.UUID, role: str, username: str | None = None) -> str:
+# ── Impersonation ─────────────────────────────────────────────────────
+#
+# An admin can act as another (non-admin) account to tidy its feeds and
+# settings. The token pair is the user's own, plus two claims: ``imp`` (the
+# admin's id) and ``imp_name`` (their username, for the audit log), and the
+# session ends ``IMPERSONATION_MINUTES`` after it started however often it is
+# refreshed (``imp_exp``). Routes see the user; current_impersonator() says
+# who is really there, and refuse_while_impersonating guards the few things
+# that stay the user's alone (their password, their AI credentials).
+
+IMPERSONATION_MINUTES = 60
+
+
+@dataclass(frozen=True, slots=True)
+class Impersonation:
+    admin_id: uuid.UUID
+    admin_username: str
+    expires_at: datetime
+
+    @classmethod
+    def from_payload(cls, payload: dict) -> "Impersonation | None":
+        if not payload.get("imp"):
+            return None
+        try:
+            return cls(
+                admin_id=uuid.UUID(str(payload["imp"])),
+                admin_username=str(payload.get("imp_name") or ""),
+                expires_at=datetime.fromtimestamp(int(payload["imp_exp"]), tz=UTC),
+            )
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+
+    def claims(self) -> dict:
+        return {"imp": str(self.admin_id), "imp_name": self.admin_username, "imp_exp": int(self.expires_at.timestamp())}
+
+
+def create_access_token(
+    user_id: uuid.UUID, role: str, username: str | None = None, impersonation: Impersonation | None = None
+) -> str:
     expire = datetime.now(UTC) + timedelta(minutes=settings.access_token_expire_minutes)
+    if impersonation:
+        expire = min(expire, impersonation.expires_at)
     payload = {
         "sub": str(user_id),
         "role": role,
@@ -41,11 +81,15 @@ def create_access_token(user_id: uuid.UUID, role: str, username: str | None = No
     }
     if username:
         payload["username"] = username
+    if impersonation:
+        payload.update(impersonation.claims())
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
-def create_refresh_token(user_id: uuid.UUID) -> str:
+def create_refresh_token(user_id: uuid.UUID, impersonation: Impersonation | None = None) -> str:
     expire = datetime.now(UTC) + timedelta(days=settings.refresh_token_expire_days)
+    if impersonation:
+        expire = min(expire, impersonation.expires_at)
     payload = {
         "sub": str(user_id),
         "exp": expire,
@@ -53,6 +97,8 @@ def create_refresh_token(user_id: uuid.UUID) -> str:
         "type": "refresh",
         "jti": str(uuid.uuid4()),
     }
+    if impersonation:
+        payload.update(impersonation.claims())
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
@@ -137,6 +183,16 @@ async def get_current_user(
     return user
 
 
+async def refuse_while_impersonating(_user: User = Depends(get_current_user)) -> None:
+    """A dependency for routes that stay the account owner's alone: an admin
+    acting as the user gets a 403 (their password, their AI credentials)."""
+    if current_impersonator() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not available while acting as another user",
+        )
+
+
 # ── Public read-only mode ─────────────────────────────────────────────
 #
 # With the admin switch on, a request with no token is a *visitor*: it may
@@ -207,6 +263,7 @@ async def get_viewer(
         user = await _user_from_payload(payload, db)
         set_acting_user(user.id)
         return user
+    set_impersonator(None)
     if public_read_only_enabled():
         set_viewer_anonymous(True)
         return AnonymousViewer()
@@ -283,6 +340,15 @@ async def _user_from_payload(payload: dict, db: AsyncSession) -> User:
     if jti and await is_token_blacklisted(jti):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has been revoked")
 
+    impersonation = Impersonation.from_payload(payload)
+    if impersonation is not None:
+        # The session ends with the admin's rights: a demoted or disabled
+        # admin's impersonation tokens stop working at once.
+        admin = (await db.execute(select(User).where(User.id == impersonation.admin_id))).scalar_one_or_none()
+        if not admin or not admin.is_active or admin.role != "admin":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Impersonation has ended")
+    set_impersonator(impersonation.admin_id if impersonation else None)
+
     user_id = payload.get("sub")
     if not user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
@@ -297,6 +363,9 @@ async def _user_from_payload(payload: dict, db: AsyncSession) -> User:
 
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
+    if impersonation is not None and user.role != "user":
+        # Promoted while being impersonated: an admin may not act as an admin.
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Impersonation has ended")
 
     return user
 

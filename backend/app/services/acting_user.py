@@ -17,3 +17,17 @@ def set_acting_user(user_id: uuid.UUID | None) -> None:
 
 def current_acting_user() -> uuid.UUID | None:
     return _acting_user_id.get()
+
+
+# The admin behind an impersonation session (Settings → Users → Act as), or
+# None for an ordinary login. Set by the same auth dependencies, from the
+# token's ``imp`` claim: the request is the user's in every other respect.
+_impersonator_id: ContextVar[uuid.UUID | None] = ContextVar("impersonator_id", default=None)
+
+
+def set_impersonator(admin_id: uuid.UUID | None) -> None:
+    _impersonator_id.set(admin_id)
+
+
+def current_impersonator() -> uuid.UUID | None:
+    return _impersonator_id.get()

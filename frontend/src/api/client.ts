@@ -92,6 +92,12 @@ async function refreshAccessToken(): Promise<string | null> {
     // Only hard-logout on an explicit 401 or 403 rejection (revoked/expired refresh token). Transient network errors should not wipe the session.
     const status = (err as { response?: { status?: number } })?.response?.status;
     if (status === 401 || status === 403) {
+      if (useAuthStore.getState().impersonation) {
+        // An impersonation session that ran out (or whose admin lost the role) drops back to the admin's own session, not to the login page.
+        useAuthStore.getState().endImpersonation();
+        window.location.assign("/");
+        return null;
+      }
       const publicReadOnly = await publicModeNow();
       useAuthStore.getState().logout();
       if (publicReadOnly) {

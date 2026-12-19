@@ -303,7 +303,7 @@ Back up `ENCRYPTION_KEY`: without it these are unreadable, even from a good back
 | `error.log` | ERROR and above |
 | `http.log` | One line per request: method, path, status, `duration_ms`, client |
 | `jobs.log` | Celery worker and beat |
-| `audit.log` | Create, update and delete actions via the API |
+| `audit.log` | Every API request with its user, and `impersonator` when an admin is acting as that user ([Acting as a user](guide/users-and-access.md#acting-as-a-user)) |
 | `update.log` | `update.sh` output |
 
 Admins read them in **Settings → Logs** or via the API:
