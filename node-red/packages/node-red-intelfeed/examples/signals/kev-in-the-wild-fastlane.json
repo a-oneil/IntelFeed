@@ -1,0 +1,101 @@
+[
+ {
+  "id": "if-kev-in-the-wi",
+  "type": "tab",
+  "label": "KEV / In-the-Wild Fast-Lane",
+  "info": "The moment the signal engine flags an entry with a KEV-added or weaponized-PoC signal, escalate it: mark high priority, star it, and fire a notification. Wire the webhook to your alert channel."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-kev-in-the-wi-n1",
+  "z": "if-kev-in-the-wi",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"kev_added\", \"weaponized_poc\"]}}]}",
+  "outputs": 2,
+  "id": "if-kev-in-the-wi-n2",
+  "z": "if-kev-in-the-wi",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-kev-in-the-wi-n3",
+  "z": "if-kev-in-the-wi",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "star",
+  "value": "",
+  "id": "if-kev-in-the-wi-n4",
+  "z": "if-kev-in-the-wi",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Active exploitation / KEV: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-kev-in-the-wi-n5",
+  "z": "if-kev-in-the-wi",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-kev-in-the-wi-n6",
+  "z": "if-kev-in-the-wi",
+  "x": 1120,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

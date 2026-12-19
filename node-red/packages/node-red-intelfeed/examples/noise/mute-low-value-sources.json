@@ -1,0 +1,69 @@
+[
+ {
+  "id": "if-mute-low-valu",
+  "type": "tab",
+  "label": "Mute Low-Value Sources",
+  "info": "Auto-read and tag entries from noisy or low-signal feeds so they stay out of your unread view without unsubscribing. Edit feed_ids to target your marketing/vendor-blog feeds. The placeholder ID matches nothing until you set it."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-mute-low-valu-n1",
+  "z": "if-mute-low-valu",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-mute-low-valu-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"feed_matches\", \"config\": {\"feed_ids\": [\"00000000-0000-0000-0000-000000000000\"]}}]}",
+  "outputs": 2,
+  "id": "if-mute-low-valu-n2",
+  "z": "if-mute-low-valu",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-mute-low-valu-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "muted",
+  "id": "if-mute-low-valu-n3",
+  "z": "if-mute-low-valu",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-mute-low-valu-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "read",
+  "value": "",
+  "id": "if-mute-low-valu-n4",
+  "z": "if-mute-low-valu",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

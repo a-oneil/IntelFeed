@@ -1,0 +1,69 @@
+[
+ {
+  "id": "if-detection-con",
+  "type": "tab",
+  "label": "Detection Content Harvester",
+  "info": "Bookmark and tag entries that already contain detection logic (Sigma, YARA, queries) so detection engineers can mine them fast. Fires on the detection-content signal."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-detection-con-n1",
+  "z": "if-detection-con",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-detection-con-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"detection_content\"]}}]}",
+  "outputs": 2,
+  "id": "if-detection-con-n2",
+  "z": "if-detection-con",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-detection-con-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "has-detection",
+  "id": "if-detection-con-n3",
+  "z": "if-detection-con",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-detection-con-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "bookmark",
+  "value": "",
+  "id": "if-detection-con-n4",
+  "z": "if-detection-con",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

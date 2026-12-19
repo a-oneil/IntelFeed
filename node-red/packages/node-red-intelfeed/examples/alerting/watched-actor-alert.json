@@ -1,0 +1,100 @@
+[
+ {
+  "id": "if-watched-actor",
+  "type": "tab",
+  "label": "Alert on Watched Threat Actors",
+  "info": "Tag and notify when entries mention threat actors you follow. Edit the keyword pattern with your watched actor names."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "(APT28|APT29|Lazarus|Sandworm|Volt Typhoon|Scattered Spider|LockBit|BlackCat|ALPHV)",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-watched-actor-n1",
+  "z": "if-watched-actor",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-actor-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "threat_actors",
+  "id": "if-watched-actor-n2",
+  "z": "if-watched-actor",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-actor-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "watched-actor",
+  "id": "if-watched-actor-n3",
+  "z": "if-watched-actor",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-actor-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-watched-actor-n4",
+  "z": "if-watched-actor",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-actor-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Watched actor mention: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-watched-actor-n5",
+  "z": "if-watched-actor",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-actor-n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-watched-actor-n6",
+  "z": "if-watched-actor",
+  "x": 1120,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

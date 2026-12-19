@@ -1,0 +1,71 @@
+[
+ {
+  "id": "if-new-c2-infras",
+  "type": "tab",
+  "label": "Notify on New C2 Infrastructure",
+  "info": "Notify when a reporting source (research write-up, publisher IOC file, analyst promote) captures command-and-control infrastructure. Blocklist mirrors and dual-use VPN or proxy exits never trigger it."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "observable.captured",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-new-c2-infras-n1",
+  "z": "if-new-c2-infras",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-new-c2-infras-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "observable filters",
+  "conditions": "{\"type\": \"has_observable\", \"config\": {\"roles\": [\"c2\"], \"exclude_infra_tagged\": true}}",
+  "outputs": 2,
+  "id": "if-new-c2-infras-n2",
+  "z": "if-new-c2-infras",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-new-c2-infras-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "New C2 ({{event.payload.observables}}): {{entry.title}}\n{observables}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-new-c2-infras-n3",
+  "z": "if-new-c2-infras",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-new-c2-infras-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-new-c2-infras-n4",
+  "z": "if-new-c2-infras",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

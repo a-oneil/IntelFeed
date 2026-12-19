@@ -1,0 +1,54 @@
+[
+ {
+  "id": "if-suppress-pres",
+  "type": "tab",
+  "label": "Suppress Press-Release Noise",
+  "info": "Hide press releases, webinar invites, and product announcements from your feed. Tune the keyword pattern to your sources."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-suppress-pres-n1",
+  "z": "if-suppress-pres",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-suppress-pres-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"content_contains\", \"config\": {\"pattern\": \"(press release|is pleased to announce|register (for|now)|webinar|are excited to|now available|product launch)\", \"is_regex\": true}}]}",
+  "outputs": 2,
+  "id": "if-suppress-pres-n2",
+  "z": "if-suppress-pres",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-suppress-pres-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "hide",
+  "value": "",
+  "id": "if-suppress-pres-n3",
+  "z": "if-suppress-pres",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

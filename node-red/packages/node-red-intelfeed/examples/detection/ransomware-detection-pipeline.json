@@ -1,0 +1,82 @@
+[
+ {
+  "id": "if-ransomware-de",
+  "type": "tab",
+  "label": "Ransomware Detection Pipeline",
+  "info": "End-to-end response to ransomware coverage: extract TTPs and malware, auto-generate detection rules, and compile an intel report, all from one keyword match."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "(ransomware|ransom|leak site|double extortion|data encryption|encryptor)",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-ransomware-de-n1",
+  "z": "if-ransomware-de",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "ttps",
+  "id": "if-ransomware-de-n2",
+  "z": "if-ransomware-de",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "malware",
+  "id": "if-ransomware-de-n3",
+  "z": "if-ransomware-de",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "detection_rules",
+  "id": "if-ransomware-de-n4",
+  "z": "if-ransomware-de",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-collect",
+  "name": "",
+  "action": "intel_report",
+  "campaignId": "",
+  "title": "Automation report: {{entry.title}}",
+  "id": "if-ransomware-de-n5",
+  "z": "if-ransomware-de",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

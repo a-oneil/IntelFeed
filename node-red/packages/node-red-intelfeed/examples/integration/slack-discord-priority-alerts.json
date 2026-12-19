@@ -1,0 +1,71 @@
+[
+ {
+  "id": "if-slack-discord",
+  "type": "tab",
+  "label": "Slack / Discord Priority Alerts",
+  "info": "Push high-priority entries straight to a Slack or Discord channel with native formatting. Set platform to 'slack' or 'discord', paste your webhook URL, and tune the score threshold."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-slack-discord-n1",
+  "z": "if-slack-discord",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-slack-discord-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"priority_score_above\", \"config\": {\"min\": 9.0}}]}",
+  "outputs": 2,
+  "id": "if-slack-discord-n2",
+  "z": "if-slack-discord",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-slack-discord-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "slack",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Priority entry: {{entry.title}}\n{{entry.url}}",
+  "username": "IntelFeed",
+  "channel": "#threat-intel",
+  "id": "if-slack-discord-n3",
+  "z": "if-slack-discord",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-slack-discord-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-slack-discord-n4",
+  "z": "if-slack-discord",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

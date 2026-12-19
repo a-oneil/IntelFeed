@@ -1,0 +1,86 @@
+[
+ {
+  "id": "if-breaking-stor",
+  "type": "tab",
+  "label": "Breaking Story Detector",
+  "info": "Fire when independent sources report the same story, a strong sign that something major is breaking. Prioritizes and notifies."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-breaking-stor-n1",
+  "z": "if-breaking-stor",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-breaking-stor-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"source_convergence\"]}}]}",
+  "outputs": 2,
+  "id": "if-breaking-stor-n2",
+  "z": "if-breaking-stor",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-breaking-stor-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-breaking-stor-n3",
+  "z": "if-breaking-stor",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-breaking-stor-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Breaking, several sources reporting: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-breaking-stor-n4",
+  "z": "if-breaking-stor",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-breaking-stor-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-breaking-stor-n5",
+  "z": "if-breaking-stor",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

@@ -1,0 +1,101 @@
+[
+ {
+  "id": "if-high-severity",
+  "type": "tab",
+  "label": "High Severity Entry Alert",
+  "info": "Notify immediately when entries arrive with high severity (e.g., critical advisories, zero-days)."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-high-severity-n1",
+  "z": "if-high-severity",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-high-severity-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"severity_above\", \"config\": {\"min_cvss\": 7}}]}",
+  "outputs": 2,
+  "id": "if-high-severity-n2",
+  "z": "if-high-severity",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-high-severity-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-high-severity-n3",
+  "z": "if-high-severity",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-high-severity-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "star",
+  "value": "",
+  "id": "if-high-severity-n4",
+  "z": "if-high-severity",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-high-severity-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "High severity: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-high-severity-n5",
+  "z": "if-high-severity",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   [
+    "if-high-severity-n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-high-severity-n6",
+  "z": "if-high-severity",
+  "x": 1120,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

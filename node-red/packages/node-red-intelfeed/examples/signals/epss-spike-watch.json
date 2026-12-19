@@ -1,0 +1,86 @@
+[
+ {
+  "id": "if-epss-spike-wa",
+  "type": "tab",
+  "label": "EPSS Spike Watch",
+  "info": "Catch CVEs whose exploit probability (EPSS) has risen sharply, an early sign that a vulnerability is being exploited more. Tags the entry and notifies."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-epss-spike-wa-n1",
+  "z": "if-epss-spike-wa",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-epss-spike-wa-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"epss_jump\"]}}]}",
+  "outputs": 2,
+  "id": "if-epss-spike-wa-n2",
+  "z": "if-epss-spike-wa",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-epss-spike-wa-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "epss-spike",
+  "id": "if-epss-spike-wa-n3",
+  "z": "if-epss-spike-wa",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-epss-spike-wa-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "EPSS spike: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-epss-spike-wa-n4",
+  "z": "if-epss-spike-wa",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-epss-spike-wa-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-epss-spike-wa-n5",
+  "z": "if-epss-spike-wa",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

@@ -1,0 +1,53 @@
+[
+ {
+  "id": "if-detection-fro",
+  "type": "tab",
+  "label": "Detection Rules from CVE Entries",
+  "info": "Generate detection rules when a CVE is detected, then tag the entry as detection-ready."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "low",
+  "attachFacts": true,
+  "id": "if-detection-fro-n1",
+  "z": "if-detection-fro",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-detection-fro-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "detection_rules",
+  "id": "if-detection-fro-n2",
+  "z": "if-detection-fro",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-detection-fro-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "detection-generated",
+  "id": "if-detection-fro-n3",
+  "z": "if-detection-fro",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

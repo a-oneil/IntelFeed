@@ -1,0 +1,101 @@
+[
+ {
+  "id": "if-critical-cvss",
+  "type": "tab",
+  "label": "Critical CVSS War Room",
+  "info": "Escalate entries carrying a critical-CVSS or high-EPSS signal, the vulnerabilities that need attention first. Prioritizes, stars, and notifies."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-critical-cvss-n1",
+  "z": "if-critical-cvss",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-critical-cvss-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"critical_cvss\", \"epss_high\"]}}]}",
+  "outputs": 2,
+  "id": "if-critical-cvss-n2",
+  "z": "if-critical-cvss",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-critical-cvss-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-critical-cvss-n3",
+  "z": "if-critical-cvss",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-critical-cvss-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "star",
+  "value": "",
+  "id": "if-critical-cvss-n4",
+  "z": "if-critical-cvss",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-critical-cvss-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Critical vuln war room: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-critical-cvss-n5",
+  "z": "if-critical-cvss",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   [
+    "if-critical-cvss-n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-critical-cvss-n6",
+  "z": "if-critical-cvss",
+  "x": 1120,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

@@ -1,0 +1,72 @@
+[
+ {
+  "id": "if-correlation-i",
+  "type": "tab",
+  "label": "Intel Report on Correlation Events",
+  "info": "When entities correlate (e.g., same actor appears across feeds), generate an intelligence report automatically."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "every correlation event",
+  "types": "",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-correlation-i-n1",
+  "z": "if-correlation-i",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-correlation-i-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-collect",
+  "name": "",
+  "action": "intel_report",
+  "campaignId": "",
+  "title": "Automation report: {{entry.title}}",
+  "id": "if-correlation-i-n2",
+  "z": "if-correlation-i",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-correlation-i-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Correlation detected, intel report generated: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-correlation-i-n3",
+  "z": "if-correlation-i",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-correlation-i-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-correlation-i-n4",
+  "z": "if-correlation-i",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

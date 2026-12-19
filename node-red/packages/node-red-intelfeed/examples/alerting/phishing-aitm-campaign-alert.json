@@ -1,0 +1,85 @@
+[
+ {
+  "id": "if-phishing-aitm",
+  "type": "tab",
+  "label": "Phishing / AiTM Campaign Alert",
+  "info": "Flag phishing, adversary-in-the-middle, and BEC reports: credential-harvesting kits, MFA-bypass and session-hijack techniques, and phishing-as-a-service toolkits. Extracts the actors behind them and notifies."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "(phishing|spear.?phish|credential harvest|adversary.?in.?the.?middle|AiTM|business email compromise|\\bBEC\\b|MFA (bypass|fatigue)|session (hijack|token) theft|phishing.?as.?a.?service|PhaaS|reverse proxy phish)",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-phishing-aitm-n1",
+  "z": "if-phishing-aitm",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-phishing-aitm-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "phishing",
+  "id": "if-phishing-aitm-n2",
+  "z": "if-phishing-aitm",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-phishing-aitm-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "threat_actors",
+  "id": "if-phishing-aitm-n3",
+  "z": "if-phishing-aitm",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-phishing-aitm-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Phishing / AiTM campaign: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-phishing-aitm-n4",
+  "z": "if-phishing-aitm",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-phishing-aitm-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-phishing-aitm-n5",
+  "z": "if-phishing-aitm",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

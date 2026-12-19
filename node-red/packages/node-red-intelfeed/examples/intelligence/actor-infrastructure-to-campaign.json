@@ -1,0 +1,70 @@
+[
+ {
+  "id": "if-actor-infrast",
+  "type": "tab",
+  "label": "Add an Actor's New Infrastructure to Its Campaign",
+  "info": "When an article naming a tracked actor captures observables, link the article to the actor's campaign and attach the captured infrastructure as campaign entities. Set campaign_id and the name of the group you track before enabling."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "observable.captured",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-actor-infrast-n1",
+  "z": "if-actor-infrast",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-actor-infrast-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "observable filters",
+  "conditions": "{\"type\": \"has_observable\", \"config\": {\"exclude_infra_tagged\": true}}",
+  "outputs": 2,
+  "id": "if-actor-infrast-n2",
+  "z": "if-actor-infrast",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-actor-infrast-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"type\": \"content_contains\", \"config\": {\"pattern\": \"ACTOR NAME\"}}",
+  "outputs": 2,
+  "id": "if-actor-infrast-n3",
+  "z": "if-actor-infrast",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-actor-infrast-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-collect",
+  "name": "campaign (set the id)",
+  "action": "campaign",
+  "campaignId": "",
+  "title": "",
+  "id": "if-actor-infrast-n4",
+  "z": "if-actor-infrast",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

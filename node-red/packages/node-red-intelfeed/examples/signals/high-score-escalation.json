@@ -1,0 +1,101 @@
+[
+ {
+  "id": "if-high-score-es",
+  "type": "tab",
+  "label": "High-Score Auto-Escalation",
+  "info": "When the signal engine scores an entry above your priority threshold, escalate it: mark it high priority, add an analyst note, and notify. Tune `min`: priority_score runs 0\u201310, ranked against the last 30 days, so 9 is about the top 5% and 10 the top 1%."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-high-score-es-n1",
+  "z": "if-high-score-es",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-high-score-es-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"priority_score_above\", \"config\": {\"min\": 9.0}}]}",
+  "outputs": 2,
+  "id": "if-high-score-es-n2",
+  "z": "if-high-score-es",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-high-score-es-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-high-score-es-n3",
+  "z": "if-high-score-es",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-high-score-es-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "note",
+  "value": "The signal engine flagged this entry as high priority.\n\n{{entry.summary}}",
+  "id": "if-high-score-es-n4",
+  "z": "if-high-score-es",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-high-score-es-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "High-score entry: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-high-score-es-n5",
+  "z": "if-high-score-es",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   [
+    "if-high-score-es-n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-high-score-es-n6",
+  "z": "if-high-score-es",
+  "x": 1120,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

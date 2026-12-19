@@ -1,0 +1,116 @@
+[
+ {
+  "id": "if-severity-rout",
+  "type": "tab",
+  "label": "Severity-Routed Triage",
+  "info": "Route each new entry down one of two paths: CVE/critical/zero-day items get prioritized, enriched, and alerted; everything else is tagged for later. A worked example of conditional (branch) automation. Edit either path as needed."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-severity-rout-n1",
+  "z": "if-severity-rout",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-severity-rout-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "branch",
+  "conditions": "{\"type\": \"content_contains\", \"config\": {\"pattern\": \"(CVE-\\\\d{4}|critical|zero.?day|actively exploited|in the wild)\", \"is_regex\": true}}",
+  "outputs": 2,
+  "id": "if-severity-rout-n2",
+  "z": "if-severity-rout",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-severity-rout-n3"
+   ],
+   [
+    "if-severity-rout-n7"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-severity-rout-n3",
+  "z": "if-severity-rout",
+  "x": 520,
+  "y": 80,
+  "wires": [
+   [
+    "if-severity-rout-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "cves",
+  "id": "if-severity-rout-n4",
+  "z": "if-severity-rout",
+  "x": 720,
+  "y": 80,
+  "wires": [
+   [
+    "if-severity-rout-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "High-severity item routed: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-severity-rout-n5",
+  "z": "if-severity-rout",
+  "x": 920,
+  "y": 80,
+  "wires": [
+   [
+    "if-severity-rout-n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-severity-rout-n6",
+  "z": "if-severity-rout",
+  "x": 1120,
+  "y": 80,
+  "wires": [
+   []
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "fyi",
+  "id": "if-severity-rout-n7",
+  "z": "if-severity-rout",
+  "x": 1320,
+  "y": 160,
+  "wires": [
+   []
+  ]
+ }
+]

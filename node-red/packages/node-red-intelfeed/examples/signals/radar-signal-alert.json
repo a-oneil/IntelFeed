@@ -1,0 +1,71 @@
+[
+ {
+  "id": "if-radar-signal-",
+  "type": "tab",
+  "label": "High-Priority Radar Alert",
+  "info": "Notify on entries carrying rare high-value signals (KEV adds, novel entities, under-reported severity)"
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-radar-signal--n1",
+  "z": "if-radar-signal-",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-radar-signal--n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"kev_added\", \"novel_entity\", \"under_reported\", \"weaponized_poc\"]}}]}",
+  "outputs": 2,
+  "id": "if-radar-signal--n2",
+  "z": "if-radar-signal-",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-radar-signal--n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Radar: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-radar-signal--n3",
+  "z": "if-radar-signal-",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-radar-signal--n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-radar-signal--n4",
+  "z": "if-radar-signal-",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

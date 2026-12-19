@@ -1,0 +1,94 @@
+[
+ {
+  "id": "if-weekly-threat",
+  "type": "tab",
+  "label": "Weekly Threat Landscape Report",
+  "info": "Every Monday morning, run an AI summary across the last 7 days of entries and push a single landscape digest to your channel, written by the Intelligence Briefing task. Set the webhook.\n\nScheduled runs fire at the cron time only; missed slots are not caught up."
+ },
+ {
+  "type": "inject",
+  "name": "0 8 * * 1",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "0 8 * * 1",
+  "once": false,
+  "id": "if-weekly-threat-n1",
+  "z": "if-weekly-threat",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-weekly-threat-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entries",
+  "name": "",
+  "query": "",
+  "sinceHours": 168,
+  "limit": 200,
+  "sort": "date_desc",
+  "id": "if-weekly-threat-n2",
+  "z": "if-weekly-threat",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-weekly-threat-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-ai",
+  "name": "",
+  "task": "intelligence_briefing",
+  "foldThreads": true,
+  "timeoutSeconds": 300,
+  "id": "if-weekly-threat-n3",
+  "z": "if-weekly-threat",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-weekly-threat-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Weekly threat landscape:\n\n{{ai.summary}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-weekly-threat-n4",
+  "z": "if-weekly-threat",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-weekly-threat-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-weekly-threat-n5",
+  "z": "if-weekly-threat",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

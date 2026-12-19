@@ -1,0 +1,86 @@
+[
+ {
+  "id": "if-novel-entity-",
+  "type": "tab",
+  "label": "Novel Entity Emergence",
+  "info": "Flag entries that introduce a brand-new threat actor or malware family the platform has not seen before, for tracking emerging threats. Tags and notifies."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-novel-entity--n1",
+  "z": "if-novel-entity-",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-novel-entity--n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"novel_entity\"]}}]}",
+  "outputs": 2,
+  "id": "if-novel-entity--n2",
+  "z": "if-novel-entity-",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-novel-entity--n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "new-entity",
+  "id": "if-novel-entity--n3",
+  "z": "if-novel-entity-",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-novel-entity--n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Novel entity: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-novel-entity--n4",
+  "z": "if-novel-entity-",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-novel-entity--n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-novel-entity--n5",
+  "z": "if-novel-entity-",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

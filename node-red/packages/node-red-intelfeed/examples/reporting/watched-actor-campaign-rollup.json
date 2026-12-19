@@ -1,0 +1,87 @@
+[
+ {
+  "id": "if-watched-actor",
+  "type": "tab",
+  "label": "Watched-Actor \u2192 Campaign Rollup",
+  "info": "When a correlation event involves a watchlisted entity, link the entry into a campaign and notify, so the campaign builds up a running record. Set campaign_id on the action to your target campaign first."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "every correlation event",
+  "types": "",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-watched-actor-n1",
+  "z": "if-watched-actor",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-actor-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"entity_watchlisted\", \"config\": {}}]}",
+  "outputs": 2,
+  "id": "if-watched-actor-n2",
+  "z": "if-watched-actor",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-actor-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-collect",
+  "name": "campaign (set the id)",
+  "action": "campaign",
+  "campaignId": "",
+  "title": "",
+  "id": "if-watched-actor-n3",
+  "z": "if-watched-actor",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-actor-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Watched entity correlated: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-watched-actor-n4",
+  "z": "if-watched-actor",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-actor-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-watched-actor-n5",
+  "z": "if-watched-actor",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

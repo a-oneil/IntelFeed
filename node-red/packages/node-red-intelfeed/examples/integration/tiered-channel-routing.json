@@ -1,0 +1,104 @@
+[
+ {
+  "id": "if-tiered-channe",
+  "type": "tab",
+  "label": "Tiered Channel Routing",
+  "info": "Split alerts across two Slack/Discord channels by priority: top-scoring entries go to a high-priority channel, everything else goes to a lower-priority channel. A worked example of branch-based fan-out. Set both webhook URLs (or channels) and tune the score threshold."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-tiered-channe-n1",
+  "z": "if-tiered-channe",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-tiered-channe-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "branch",
+  "conditions": "{\"type\": \"priority_score_above\", \"config\": {\"min\": 9.5}}",
+  "outputs": 2,
+  "id": "if-tiered-channe-n2",
+  "z": "if-tiered-channe",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-tiered-channe-n3"
+   ],
+   [
+    "if-tiered-channe-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "slack",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "High priority: {{entry.title}}\n{{entry.url}}",
+  "username": "IntelFeed",
+  "channel": "#threat-war-room",
+  "id": "if-tiered-channe-n3",
+  "z": "if-tiered-channe",
+  "x": 520,
+  "y": 80,
+  "wires": [
+   [
+    "if-tiered-channe-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-tiered-channe-n4",
+  "z": "if-tiered-channe",
+  "x": 720,
+  "y": 80,
+  "wires": [
+   []
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "slack",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "{{entry.title}}\n{{entry.url}}",
+  "username": "IntelFeed",
+  "channel": "#intel-firehose",
+  "id": "if-tiered-channe-n5",
+  "z": "if-tiered-channe",
+  "x": 920,
+  "y": 160,
+  "wires": [
+   [
+    "if-tiered-channe-n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-tiered-channe-n6",
+  "z": "if-tiered-channe",
+  "x": 1120,
+  "y": 160,
+  "wires": [
+   []
+  ]
+ }
+]

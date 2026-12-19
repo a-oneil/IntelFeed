@@ -1,0 +1,80 @@
+[
+ {
+  "id": "if-full-intel-ex",
+  "type": "tab",
+  "label": "Full Intel Extraction Pipeline",
+  "info": "Extract all intelligence entities (TTPs, CVEs, threat actors, malware) from every new entry. The foundational automation for threat intelligence."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-full-intel-ex-n1",
+  "z": "if-full-intel-ex",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-intel-ex-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "ttps",
+  "id": "if-full-intel-ex-n2",
+  "z": "if-full-intel-ex",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-intel-ex-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "cves",
+  "id": "if-full-intel-ex-n3",
+  "z": "if-full-intel-ex",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-intel-ex-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "threat_actors",
+  "id": "if-full-intel-ex-n4",
+  "z": "if-full-intel-ex",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-intel-ex-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "malware",
+  "id": "if-full-intel-ex-n5",
+  "z": "if-full-intel-ex",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

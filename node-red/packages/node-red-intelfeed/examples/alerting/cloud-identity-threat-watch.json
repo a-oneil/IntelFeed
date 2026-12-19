@@ -1,0 +1,99 @@
+[
+ {
+  "id": "if-cloud-identit",
+  "type": "tab",
+  "label": "Cloud & Identity Threat Watch",
+  "info": "Track off-host threats that endpoint-centric feeds bury: cloud and identity-provider abuse, OAuth and token theft, and container and Kubernetes attacks. Extracts entities and notifies. Tune the pattern to your cloud + IdP stack."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "(Azure AD|Entra ID|Okta|Ping Identity|AWS IAM|OAuth|SAML|OpenID|token theft|session token|refresh token|cloud (misconfig|breach|tenant)|S3 bucket|storage account|Kubernetes|container escape|EKS|AKS|GKE|Microsoft 365|SharePoint|federation)",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-cloud-identit-n1",
+  "z": "if-cloud-identit",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-cloud-identit-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "cloud-identity",
+  "id": "if-cloud-identit-n2",
+  "z": "if-cloud-identit",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-cloud-identit-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "threat_actors",
+  "id": "if-cloud-identit-n3",
+  "z": "if-cloud-identit",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-cloud-identit-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "malware",
+  "id": "if-cloud-identit-n4",
+  "z": "if-cloud-identit",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-cloud-identit-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Cloud / identity threat: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-cloud-identit-n5",
+  "z": "if-cloud-identit",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   [
+    "if-cloud-identit-n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-cloud-identit-n6",
+  "z": "if-cloud-identit",
+  "x": 1120,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

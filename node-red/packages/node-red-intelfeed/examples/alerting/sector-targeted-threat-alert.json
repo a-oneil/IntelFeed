@@ -1,0 +1,86 @@
+[
+ {
+  "id": "if-sector-target",
+  "type": "tab",
+  "label": "Sector-Targeted Threat Alert",
+  "info": "Get alerted when coverage targets your industry. The default pattern watches healthcare, finance, energy, manufacturing, and government. Replace it with the sector keywords that describe your organization. Tags, prioritizes, and notifies."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "(healthcare|hospital|health system|financial (services|sector)|bank(ing|s)?|energy|utilit(y|ies)|power grid|manufactur(ing|er)|industrial|government|public sector|critical infrastructure)",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-sector-target-n1",
+  "z": "if-sector-target",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-sector-target-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "my-sector",
+  "id": "if-sector-target-n2",
+  "z": "if-sector-target",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-sector-target-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-sector-target-n3",
+  "z": "if-sector-target",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-sector-target-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Sector-targeted threat: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-sector-target-n4",
+  "z": "if-sector-target",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-sector-target-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-sector-target-n5",
+  "z": "if-sector-target",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

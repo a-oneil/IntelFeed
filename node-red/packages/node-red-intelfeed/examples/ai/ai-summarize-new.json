@@ -1,0 +1,40 @@
+[
+ {
+  "id": "if-ai-summarize-",
+  "type": "tab",
+  "label": "AI Summarize New Entries",
+  "info": "Use AI to summarize every new entry. Great for long-form reports and advisories."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "id": "if-ai-summarize--n1",
+  "z": "if-ai-summarize-",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-ai-summarize--n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-ai",
+  "name": "",
+  "task": "article_summary",
+  "foldThreads": true,
+  "timeoutSeconds": 300,
+  "id": "if-ai-summarize--n2",
+  "z": "if-ai-summarize-",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

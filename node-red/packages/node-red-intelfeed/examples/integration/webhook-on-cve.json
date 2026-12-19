@@ -1,0 +1,71 @@
+[
+ {
+  "id": "if-webhook-on-cv",
+  "type": "tab",
+  "label": "Webhook on Critical CVE",
+  "info": "Fire a webhook when a critical CVE is detected. Integrate with SIEM, ticketing, or SOAR platforms."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "low",
+  "attachFacts": true,
+  "id": "if-webhook-on-cv-n1",
+  "z": "if-webhook-on-cv",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-webhook-on-cv-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"severity_above\", \"config\": {\"min_cvss\": 8}}]}",
+  "outputs": 2,
+  "id": "if-webhook-on-cv-n2",
+  "z": "if-webhook-on-cv",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-webhook-on-cv-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-webhook-on-cv-n3",
+  "z": "if-webhook-on-cv",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-webhook-on-cv-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-webhook-on-cv-n4",
+  "z": "if-webhook-on-cv",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]
