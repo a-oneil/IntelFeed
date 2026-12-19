@@ -144,6 +144,9 @@ PERSISTING_READ_TOOLS = frozenset(
 READ_ONLY_TOOLS = frozenset(
     {
         "check_detection_gaps",
+        "extract_detection_rules_from_text",
+        "extract_iocs_from_text",
+        "scan_text_for_entities",
         "check_requirement_match",
         "check_telemetry_feasibility",
         "detect_glossary_terms",
