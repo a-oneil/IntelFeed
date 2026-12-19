@@ -194,6 +194,7 @@ from app.tools import (  # noqa: E402
     export,  # noqa: F401
     extraction,  # noqa: F401
     feeds_automation,  # noqa: F401
+    flow_ops,  # noqa: F401
     landscape,  # noqa: F401
     observables,  # noqa: F401
     outbound_actions,  # noqa: F401

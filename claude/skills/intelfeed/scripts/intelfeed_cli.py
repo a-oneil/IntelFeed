@@ -107,6 +107,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "add_telemetry_source_note",
         "add_to_campaign",
         "archive_intel_report",
+        "autolink_entry",
         "bookmark_entry",
         "build_detection_summary",
         "bulk_entry_action",
@@ -121,6 +122,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "create_entity_note",
         "create_feed",
         "create_glossary_term",
+        "create_intel_profile",
         "create_intel_report",
         "create_malware",
         "create_note",
@@ -145,9 +147,12 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "delete_saved_search",
         "delete_webhook_preset",
         "deny_observable",
+        "draft_hunt_pack",
+        "enrich_entity_now",
         "export_report",
         "extract_cves",
         "extract_malware",
+        "extract_rules_from_entry",
         "extract_threat_actors",
         "extract_ttps",
         "fulfill_requirement",
@@ -167,6 +172,8 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "merge_threat_actors",
         "merge_tools",
         "merge_vendors",
+        "pause_feed",
+        "post_comment",
         "promote_observable",
         "publish_report",
         "reclassify_entity",
@@ -177,6 +184,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "remove_requirement_match",
         "remove_tag",
         "report_false_positive",
+        "resume_feed",
         "revoke_report_share_link",
         "revoke_share_link",
         "rollback_detection_rule",
@@ -186,6 +194,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "send_webhook",
         "set_detection_rule_status",
         "set_target_sector",
+        "set_threat_board_state",
         "star_entry",
         "test_automation_rule",
         "toggle_automation_rule",
@@ -199,6 +208,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "update_entity_note",
         "update_entity_profile",
         "update_feed",
+        "update_intel_profile",
         "update_intel_report",
         "update_note",
         "update_observable",
@@ -385,6 +395,15 @@ TOOLS: dict[str, dict] = {
         "description": "Archive an intel report. Its status becomes 'archived'. The report is kept, not deleted.",
         "params": {
             "report_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
+    "autolink_entry": {
+        "description": 'Run the entity auto-linker on one entry; returns how many links it stored.',
+        "params": {
+            "entry_id": {
                 "type": 'str',
                 "required": True,
             },
@@ -837,6 +856,34 @@ TOOLS: dict[str, dict] = {
             "search_terms": {
                 "type": 'list[str]',
                 "default": None,
+            },
+        },
+    },
+    "create_intel_profile": {
+        "description": (
+            "Create a named intel profile (a customer's or portfolio's scope: countries, sectors, "
+            "window). 409-style error when the name exists."
+        ),
+        "params": {
+            "name": {
+                "type": 'str',
+                "required": True,
+            },
+            "description": {
+                "type": 'str',
+                "default": None,
+            },
+            "country_ids": {
+                "type": 'list[str]',
+                "default": [],
+            },
+            "sectors": {
+                "type": 'list[str]',
+                "default": [],
+            },
+            "window_days": {
+                "type": 'int',
+                "default": 30,
             },
         },
     },
@@ -1394,6 +1441,53 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "draft_hunt_pack": {
+        "description": (
+            "Queue a draft (or redraft) of an entity's hunt pack on the AI worker. scope is a board "
+            "window (7d/14d/30d) or 'all'. Returns {status: drafting}; read the pack later with "
+            "get_hunt_pack or the API. Errors: entity not found, nothing to hypothesize from, engine "
+            "stopped, no provider."
+        ),
+        "params": {
+            "entity_type": {
+                "type": 'str',
+                "required": True,
+            },
+            "entity_key": {
+                "type": 'str',
+                "required": True,
+            },
+            "scope": {
+                "type": 'str',
+                "default": 'all',
+                "enum": ['7d', '14d', '30d', 'all'],
+            },
+            "more": {
+                "type": 'bool',
+                "default": False,
+            },
+        },
+    },
+    "enrich_entity_now": {
+        "description": (
+            "Queue enrichment lookups for one entity on the enrichment queue (cache first, then each "
+            "source's gateway; refused lookups retry on their own). Returns the queued job ids."
+        ),
+        "params": {
+            "entity_type": {
+                "type": 'str',
+                "required": True,
+            },
+            "entity_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "source_types": {
+                "type": 'list[str]',
+                "default": None,
+            },
+        },
+    },
     "export_attack_layer": {
         "description": (
             "Export MITRE ATT&CK Navigator layer JSON for visualization. With entry_id, uses the "
@@ -1500,6 +1594,19 @@ TOOLS: dict[str, dict] = {
             "Identify malware families in an entry with the entry_analysis AI task. May return the "
             "cached analysis from ingest instead of making a new AI call. Creates or links malware "
             "entities."
+        ),
+        "params": {
+            "entry_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
+    "extract_rules_from_entry": {
+        "description": (
+            "Scan an entry's text for embedded detection rules (Sigma, YARA, Elastic EQL/ES|QL, KQL, "
+            "Snort/Suricata, Splunk) and store what it finds. Returns the stored rules' ids and "
+            "titles."
         ),
         "params": {
             "entry_id": {
@@ -3618,6 +3725,18 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "pause_feed": {
+        "description": (
+            "Pause the caller's own subscription to a feed (no new articles for them; the pool keeps "
+            "fetching). Admin pool-level pause stays on the Feeds UI."
+        ),
+        "params": {
+            "feed_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
     "pivot_entity": {
         "description": (
             "Find the entities related to a given entity because they appear in the same entries (one "
@@ -3669,6 +3788,30 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "default": None,
                 "enum": ['weak', 'moderate', 'strong'],
+            },
+        },
+    },
+    "post_comment": {
+        "description": (
+            "Post a comment (or a reply, via parent_id) on an object: an entry, entity or report. "
+            "@username mentions are recorded and reach the mentioned users."
+        ),
+        "params": {
+            "commentable_type": {
+                "type": 'str',
+                "required": True,
+            },
+            "commentable_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "content": {
+                "type": 'str',
+                "required": True,
+            },
+            "parent_id": {
+                "type": 'str',
+                "default": None,
             },
         },
     },
@@ -3946,6 +4089,15 @@ TOOLS: dict[str, dict] = {
             "reason": {
                 "type": 'str',
                 "default": None,
+            },
+        },
+    },
+    "resume_feed": {
+        "description": "Resume the caller's own subscription to a feed they paused.",
+        "params": {
+            "feed_id": {
+                "type": 'str',
+                "required": True,
             },
         },
     },
@@ -4310,6 +4462,28 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "default": 'add',
                 "enum": ['add', 'remove'],
+            },
+        },
+    },
+    "set_threat_board_state": {
+        "description": (
+            "Set one threat's state on the Threats board: open, handled, muted or tracked. Tracking "
+            "pins an entity the ranking has not surfaced; handled threats reopen on their own when "
+            "new activity arrives."
+        ),
+        "params": {
+            "entity_type": {
+                "type": 'str',
+                "required": True,
+            },
+            "entity_key": {
+                "type": 'str',
+                "required": True,
+            },
+            "state": {
+                "type": 'str',
+                "required": True,
+                "enum": ['open', 'handled', 'muted', 'tracked'],
             },
         },
     },
@@ -4740,6 +4914,35 @@ TOOLS: dict[str, dict] = {
             },
             "adapter_config": {
                 "type": 'dict',
+                "default": None,
+            },
+        },
+    },
+    "update_intel_profile": {
+        "description": "Update an intel profile's scope. Only fields passed change; the author or an admin may edit.",
+        "params": {
+            "profile_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "name": {
+                "type": 'str',
+                "default": None,
+            },
+            "description": {
+                "type": 'str',
+                "default": None,
+            },
+            "country_ids": {
+                "type": 'list[str]',
+                "default": None,
+            },
+            "sectors": {
+                "type": 'list[str]',
+                "default": None,
+            },
+            "window_days": {
+                "type": 'int',
                 "default": None,
             },
         },

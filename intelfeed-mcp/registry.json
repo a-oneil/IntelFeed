@@ -218,6 +218,23 @@
   "mutating": true
  },
  {
+  "name": "autolink_entry",
+  "description": "Run the entity auto-linker on one entry; returns how many links it stored.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entry_id": {
+     "type": "string",
+     "description": "Entry UUID"
+    }
+   },
+   "required": [
+    "entry_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "bookmark_entry",
   "description": "Set an entry's bookmarked flag for the current user (bookmarked=true by default; pass false to remove the bookmark). Syncs the flag to the search index. Returns the new value.",
   "input_schema": {
@@ -849,6 +866,43 @@
     "name",
     "category",
     "description"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "create_intel_profile",
+  "description": "Create a named intel profile (a customer's or portfolio's scope: countries, sectors, window). 409-style error when the name exists.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "country_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "default": []
+    },
+    "sectors": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "default": []
+    },
+    "window_days": {
+     "type": "integer",
+     "default": 30
+    }
+   },
+   "required": [
+    "name"
    ]
   },
   "mutating": true
@@ -1539,6 +1593,71 @@
   "mutating": false
  },
  {
+  "name": "draft_hunt_pack",
+  "description": "Queue a draft (or redraft) of an entity's hunt pack on the AI worker. scope is a board window (7d/14d/30d) or 'all'. Returns {status: drafting}; read the pack later with get_hunt_pack or the API. Errors: entity not found, nothing to hypothesize from, engine stopped, no provider.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entity_type": {
+     "type": "string",
+     "description": "threat_actor or malware"
+    },
+    "entity_key": {
+     "type": "string",
+     "description": "Entity UUID or name"
+    },
+    "scope": {
+     "type": "string",
+     "enum": [
+      "7d",
+      "14d",
+      "30d",
+      "all"
+     ],
+     "default": "all"
+    },
+    "more": {
+     "type": "boolean",
+     "default": false,
+     "description": "Keep existing hypotheses and add more"
+    }
+   },
+   "required": [
+    "entity_type",
+    "entity_key"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "enrich_entity_now",
+  "description": "Queue enrichment lookups for one entity on the enrichment queue (cache first, then each source's gateway; refused lookups retry on their own). Returns the queued job ids.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entity_type": {
+     "type": "string"
+    },
+    "entity_id": {
+     "type": "string",
+     "description": "Entity UUID"
+    },
+    "source_types": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Limit to these sources (optional)"
+    }
+   },
+   "required": [
+    "entity_type",
+    "entity_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "export_attack_layer",
   "description": "Export MITRE ATT&CK Navigator layer JSON for visualization. With entry_id, uses the entry's linked techniques with real tactic and per-link confidence/source text; without it, covers observed techniques (linked to at least one entry, non-deprecated, top 500 by article count).",
   "input_schema": {
@@ -1668,6 +1787,23 @@
  {
   "name": "extract_malware",
   "description": "Identify malware families in an entry with the entry_analysis AI task. May return the cached analysis from ingest instead of making a new AI call. Creates or links malware entities.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entry_id": {
+     "type": "string",
+     "description": "Entry UUID"
+    }
+   },
+   "required": [
+    "entry_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "extract_rules_from_entry",
+  "description": "Scan an entry's text for embedded detection rules (Sigma, YARA, Elastic EQL/ES|QL, KQL, Snort/Suricata, Splunk) and store what it finds. Returns the stored rules' ids and titles.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -4360,6 +4496,23 @@
   "mutating": true
  },
  {
+  "name": "pause_feed",
+  "description": "Pause the caller's own subscription to a feed (no new articles for them; the pool keeps fetching). Admin pool-level pause stays on the Feeds UI.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "feed_id": {
+     "type": "string",
+     "description": "Feed UUID"
+    }
+   },
+   "required": [
+    "feed_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "pivot_entity",
   "description": "Find the entities related to a given entity because they appear in the same entries (one hop). Each related entity has a strength tier (weak, moderate or strong). Lists are ranked and paginated, and can be filtered by tier and by time window. related_counts gives the totals before pagination.",
   "input_schema": {
@@ -4425,6 +4578,36 @@
    ]
   },
   "mutating": false
+ },
+ {
+  "name": "post_comment",
+  "description": "Post a comment (or a reply, via parent_id) on an object: an entry, entity or report. @username mentions are recorded and reach the mentioned users.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "commentable_type": {
+     "type": "string",
+     "description": "e.g. entry, threat_actor, report"
+    },
+    "commentable_id": {
+     "type": "string",
+     "description": "The object's UUID"
+    },
+    "content": {
+     "type": "string"
+    },
+    "parent_id": {
+     "type": "string",
+     "description": "Reply to this comment (optional)"
+    }
+   },
+   "required": [
+    "commentable_type",
+    "commentable_id",
+    "content"
+   ]
+  },
+  "mutating": true
  },
  {
   "name": "promote_observable",
@@ -4767,6 +4950,23 @@
     "entity_id",
     "entity_value",
     "scope"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "resume_feed",
+  "description": "Resume the caller's own subscription to a feed they paused.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "feed_id": {
+     "type": "string",
+     "description": "Feed UUID"
+    }
+   },
+   "required": [
+    "feed_id"
    ]
   },
   "mutating": true
@@ -5201,6 +5401,38 @@
     "entity_type",
     "entity_id",
     "sector"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "set_threat_board_state",
+  "description": "Set one threat's state on the Threats board: open, handled, muted or tracked. Tracking pins an entity the ranking has not surfaced; handled threats reopen on their own when new activity arrives.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entity_type": {
+     "type": "string",
+     "description": "threat_actor, malware, cve or ttp"
+    },
+    "entity_key": {
+     "type": "string",
+     "description": "Entity UUID, CVE id or technique id"
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "open",
+      "handled",
+      "muted",
+      "tracked"
+     ]
+    }
+   },
+   "required": [
+    "entity_type",
+    "entity_key",
+    "state"
    ]
   },
   "mutating": true
@@ -5715,6 +5947,43 @@
    },
    "required": [
     "feed_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "update_intel_profile",
+  "description": "Update an intel profile's scope. Only fields passed change; the author or an admin may edit.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "profile_id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "country_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "sectors": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "window_days": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "profile_id"
    ]
   },
   "mutating": true
