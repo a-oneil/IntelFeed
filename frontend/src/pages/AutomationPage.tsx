@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IconExternalLink } from "@tabler/icons-react";
 import { PageHeader, Segmented, Chip, Hint } from "@/components/primitives";
+import { useIsMobile } from "@/hooks/useMediaQuery";
 import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
 import { NameCell, MetaCell, DateCell, ActionsCell, RowActionButton } from "@/components/table/cells";
 import { AsyncStateLoading, AsyncStateEmpty } from "@/components/AsyncState";
@@ -28,8 +29,15 @@ type Tab = "editor" | "flows" | "activity" | "files";
 const SESSION_REFRESH_MS = 10 * 60 * 1000;
 
 export function AutomationPage() {
-  const [tab, setTab] = useState<Tab>("editor");
+  // The editor needs a desktop-sized canvas; phones get the three tables.
+  const isMobile = useIsMobile();
+  const [tab, setTab] = useState<Tab>(isMobile ? "flows" : "editor");
   const { data: config, isLoading: configLoading } = useEditorRuntimeConfig();
+
+  // A resize below the breakpoint hides the editor option; move off it.
+  useEffect(() => {
+    if (isMobile && tab === "editor") setTab("flows");
+  }, [isMobile, tab]);
 
   return (
     <div className={styles.page}>
@@ -43,7 +51,7 @@ export function AutomationPage() {
             value={tab}
             onChange={(v) => setTab(v as Tab)}
             options={[
-              { value: "editor", label: "Editor" },
+              ...(isMobile ? [] : [{ value: "editor", label: "Editor" }]),
               { value: "flows", label: "Flows" },
               { value: "activity", label: "Activity" },
               { value: "files", label: "Files" },
@@ -51,7 +59,7 @@ export function AutomationPage() {
           />
         }
       />
-      {tab === "editor" &&
+      {tab === "editor" && !isMobile &&
         (configLoading ? (
           <AsyncStateLoading label="Checking editor access" />
         ) : config?.may_open ? (
@@ -80,7 +88,10 @@ function EditorTab() {
     const mint = () =>
       openSession
         .mutateAsync()
-        .then(() => setReady(true))
+        // The session can mint while the Node-RED container is off, so probe
+        // the editor path itself before showing a blank iframe.
+        .then(() => fetch("/automation/", { method: "HEAD" }))
+        .then((res) => (res.ok ? setReady(true) : setFailed(true)))
         .catch(() => setFailed(true));
     if (!mintedOnce.current) {
       mintedOnce.current = true;

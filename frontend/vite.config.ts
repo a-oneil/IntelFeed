@@ -129,7 +129,9 @@ export default defineConfig({
       // Mirrors the prod nginx location: the if_nr cookie becomes the
       // X-IntelFeed-Automation header, and any client-supplied copy is
       // dropped. ws covers the editor's comms socket.
-      "/automation": {
+      // Trailing slash: /automation (no slash) is the SPA's Automation page;
+      // only /automation/... belongs to the embedded Node-RED editor.
+      "/automation/": {
         target: process.env.VITE_NODERED_URL || "http://localhost:1880",
         changeOrigin: true,
         ws: true,
