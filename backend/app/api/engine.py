@@ -1887,6 +1887,18 @@ async def radar_feedback(
             constraint="uq_signal_feedback_entry_user", set_={"verdict": stmt.excluded.verdict}
         )
         await db.execute(stmt)
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "radar.feedback",
+        entry_id=eid,
+        subject_type="entry",
+        subject_id=eid,
+        audience="owner",
+        owner_user_id=user.id,
+        payload={"verdict": body.verdict},
+    )
     await db.commit()
     return {"ok": True}
 

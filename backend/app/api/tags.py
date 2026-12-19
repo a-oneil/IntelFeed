@@ -318,7 +318,21 @@ async def add_tags_to_entry(
 
     Each assignment is the caller's own unless the tag is global.
     """
-    return {"added": await add_tags_by_id(db, entry_id, body.tag_ids, user.id)}
+    added = await add_tags_by_id(db, entry_id, body.tag_ids, user.id)
+    if added:
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "entry.tagged",
+            entry_id=entry_id,
+            subject_type="entry",
+            subject_id=entry_id,
+            audience="owner",
+            owner_user_id=user.id,
+            payload={"added": added},
+        )
+    return {"added": added}
 
 
 @router.delete("/entries/{entry_id}/{tag_id}", status_code=204)

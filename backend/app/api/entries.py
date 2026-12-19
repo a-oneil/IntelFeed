@@ -3908,6 +3908,18 @@ async def toggle_star(
     db.add(state)
     await db.flush()
     meilisearch_client.update_entry_state(entry_id, is_starred=state.is_starred)
+    if state.is_starred:
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "entry.starred",
+            entry_id=entry_id,
+            subject_type="entry",
+            subject_id=entry_id,
+            audience="owner",
+            owner_user_id=user.id,
+        )
     return {"is_starred": state.is_starred}
 
 
