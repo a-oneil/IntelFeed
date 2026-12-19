@@ -425,6 +425,9 @@ class Settings(BaseSettings):
     engine_run_retention_days: int = 30
     # Event outbox retention (outbox_events, the /api/events/stream backlog).
     outbox_retention_days: int = 14
+    # Where the Node-RED runtime answers (the copilot's flow tools post
+    # proposed flows there). The compose service name in both stacks.
+    node_red_url: str = "http://node-red:1880"
     # Who may open the Node-RED flow editor: admins | all_users.
     automation_editor_access: str = "admins"
     # Files automation flows hand over (POST /api/automation/files).

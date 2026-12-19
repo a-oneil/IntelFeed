@@ -171,6 +171,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "pause_feed",
         "post_comment",
         "promote_observable",
+        "propose_automation_flow",
         "publish_report",
         "reclassify_entity",
         "refresh_feed",
@@ -1672,6 +1673,36 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "get_automation_activity": {
+        "description": (
+            "What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, "
+            "files."
+        ),
+        "params": {
+            "flow_id": {
+                "type": 'str',
+                "default": None,
+            },
+            "status": {
+                "type": 'str',
+                "default": None,
+                "enum": ['success', 'error'],
+            },
+            "limit": {
+                "type": 'int',
+                "default": 50,
+            },
+        },
+    },
+    "get_automation_flow": {
+        "description": "One flow's nodes, read from the Node-RED runtime. Needs editor access (the toggle applies).",
+        "params": {
+            "tab_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
     "get_campaign": {
         "description": 'Get campaign details with timeline, linked entries, linked entities, and detection gaps.',
         "params": {
@@ -2926,6 +2957,13 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "list_automation_flows": {
+        "description": (
+            "The Node-RED tabs IntelFeed knows: label, owner (the last editor), enabled state, last "
+            "change."
+        ),
+        "params": {},
+    },
     "list_categories": {
         "description": (
             "List feed categories as a tree (top-level categories with nested children), each with "
@@ -3680,6 +3718,28 @@ TOOLS: dict[str, dict] = {
                 "default": None,
             },
             "label": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
+    "propose_automation_flow": {
+        "description": (
+            "Create a Node-RED automation flow, DISABLED, as a new tab the user can review and enable "
+            "in the editor. nodes is the flow's node list (intelfeed-* nodes plus core nodes like "
+            "inject and switch); wire ids must reference nodes in the list. The caller becomes the "
+            "tab's owner. Refused when the access toggle keeps them out of the editor."
+        ),
+        "params": {
+            "label": {
+                "type": 'str',
+                "required": True,
+            },
+            "nodes": {
+                "type": 'list[dict]',
+                "required": True,
+            },
+            "info": {
                 "type": 'str',
                 "default": None,
             },

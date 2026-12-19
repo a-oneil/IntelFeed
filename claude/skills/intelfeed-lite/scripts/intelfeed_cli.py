@@ -236,6 +236,36 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "get_automation_activity": {
+        "description": (
+            "What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, "
+            "files."
+        ),
+        "params": {
+            "flow_id": {
+                "type": 'str',
+                "default": None,
+            },
+            "status": {
+                "type": 'str',
+                "default": None,
+                "enum": ['success', 'error'],
+            },
+            "limit": {
+                "type": 'int',
+                "default": 50,
+            },
+        },
+    },
+    "get_automation_flow": {
+        "description": "One flow's nodes, read from the Node-RED runtime. Needs editor access (the toggle applies).",
+        "params": {
+            "tab_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
     "get_campaign": {
         "description": 'Get campaign details with timeline, linked entries, linked entities, and detection gaps.',
         "params": {
@@ -1299,6 +1329,13 @@ TOOLS: dict[str, dict] = {
                 "required": True,
             },
         },
+    },
+    "list_automation_flows": {
+        "description": (
+            "The Node-RED tabs IntelFeed knows: label, owner (the last editor), enabled state, last "
+            "change."
+        ),
+        "params": {},
     },
     "list_categories": {
         "description": (

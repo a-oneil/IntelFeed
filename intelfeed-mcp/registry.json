@@ -1934,6 +1934,48 @@
   "mutating": false
  },
  {
+  "name": "get_automation_activity",
+  "description": "What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, files.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "flow_id": {
+     "type": "string",
+     "description": "Limit to one tab (optional)"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "success",
+      "error"
+     ]
+    },
+    "limit": {
+     "type": "integer",
+     "default": 50
+    }
+   }
+  },
+  "mutating": false
+ },
+ {
+  "name": "get_automation_flow",
+  "description": "One flow's nodes, read from the Node-RED runtime. Needs editor access (the toggle applies).",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "tab_id": {
+     "type": "string",
+     "description": "The tab id from list_automation_flows"
+    }
+   },
+   "required": [
+    "tab_id"
+   ]
+  },
+  "mutating": false
+ },
+ {
   "name": "get_campaign",
   "description": "Get campaign details with timeline, linked entries, linked entities, and detection gaps.",
   "input_schema": {
@@ -3512,6 +3554,15 @@
   "mutating": true
  },
  {
+  "name": "list_automation_flows",
+  "description": "The Node-RED tabs IntelFeed knows: label, owner (the last editor), enabled state, last change.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
+  },
+  "mutating": false
+ },
+ {
   "name": "list_categories",
   "description": "List feed categories as a tree (top-level categories with nested children), each with its direct feed count.",
   "input_schema": {
@@ -4448,6 +4499,35 @@
     "entry_id",
     "kind",
     "value"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "propose_automation_flow",
+  "description": "Create a Node-RED automation flow, DISABLED, as a new tab the user can review and enable in the editor. nodes is the flow's node list (intelfeed-* nodes plus core nodes like inject and switch); wire ids must reference nodes in the list. The caller becomes the tab's owner. Refused when the access toggle keeps them out of the editor.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "label": {
+     "type": "string",
+     "description": "The tab's name"
+    },
+    "nodes": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     },
+     "description": "Node objects without a tab node; ids only need to be unique within the list"
+    },
+    "info": {
+     "type": "string",
+     "description": "A note shown on the tab (optional)"
+    }
+   },
+   "required": [
+    "label",
+    "nodes"
    ]
   },
   "mutating": true

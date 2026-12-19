@@ -179,6 +179,7 @@ async def execute_tool(name: str, args: dict, db: AsyncSession, user_id: uuid.UU
 # ---------------------------------------------------------------------------
 
 from app.tools import (  # noqa: E402
+    automation_flows,  # noqa: F401
     boards,  # noqa: F401
     correlation,  # noqa: F401
     curation,  # noqa: F401

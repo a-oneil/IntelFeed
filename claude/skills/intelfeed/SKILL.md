@@ -1,6 +1,6 @@
 ---
 name: intelfeed
-description: "Interact with the running IntelFeed platform through its CLI tool. Use this skill whenever the user wants to query, search, analyze, or manage data in their IntelFeed instance: searching entries, looking up threat actors or malware, extracting TTPs/CVEs, generating detection rules, pivoting across entities, managing campaigns, feeds and automation rules, curating entity links, or working the priority queue, story threads, observables (IOCs), ransomware leak-site victims, My Stack exposure and intel reports. Also trigger on questions IntelFeed could answer, such as 'what's trending', 'show me recent entries about X', 'who is APT29', 'generate a Sigma rule for this article', 'what should I read today', and on how IntelFeed itself works. Even if the user does not mention IntelFeed explicitly, use this skill when the question is about threat intelligence data, feed entries, detection rules, or security entities that live in the platform."
+description: "Interact with the running IntelFeed platform through its CLI tool. Use this skill whenever the user wants to query, search, analyze, or manage data in their IntelFeed instance: searching entries, looking up threat actors or malware, extracting TTPs/CVEs, generating detection rules, pivoting across entities, managing campaigns, feeds and automation flows, curating entity links, or working the priority queue, story threads, observables (IOCs), ransomware leak-site victims, My Stack exposure and intel reports. Also trigger on questions IntelFeed could answer, such as 'what's trending', 'show me recent entries about X', 'who is APT29', 'generate a Sigma rule for this article', 'what should I read today', and on how IntelFeed itself works. Even if the user does not mention IntelFeed explicitly, use this skill when the question is about threat intelligence data, feed entries, detection rules, or security entities that live in the platform."
 ---
 
 # IntelFeed Skill
@@ -267,9 +267,8 @@ Regex never adds a value to the observables list. Every value comes from AI anal
 **Example: "Set up monitoring for ransomware campaigns"**
 
 1. `create_requirement '{"title": "Ransomware Campaigns", "keywords": ["ransomware", "extortion", "double extortion"]}'`
-2. `get_automation_templates` — start from a template rather than a blank rule
-3. `create_automation_rule '{"name": "Tag ransomware articles", "trigger_type": "on_new_entry", "actions": [...]}'` — trigger types carry the `on_` prefix; a rule created with any other spelling never fires
-4. `test_automation_rule '{"rule_id": "<id>", "entry_id": "<id>"}'` — dry-run before enabling it
+2. `propose_automation_flow '{"label": "Tag ransomware articles", "nodes": [...]}'` — the flow lands DISABLED as a new Node-RED tab for the user to review and enable; intelfeed-* nodes plus core nodes (inject, switch). The editor's Import > Examples holds 44 starting points
+3. `list_automation_flows` / `get_automation_activity '{"flow_id": "<tab id>"}'` — what exists and what it has been doing
 
 **Example: "This entity is linked to articles it has nothing to do with"**
 
@@ -499,18 +498,10 @@ Adapter types: `rss`, `atom`, `youtube`, `podcast`, `reddit`, `github_repo`, `gi
 
 Trigger types: `on_new_entry`, `on_keyword_match`, `on_cve_detected`, `on_correlation_event`, `on_schedule`, `on_manual`.
 
-- **get_automation_rules** — List rules, optionally by label (label, limit)
-- **get_automation_templates** — Pre-built rule templates with categories
-- **get_automation_logs** — Recent execution logs (rule_id, limit)
-- **create_automation_rule** — Trigger + conditions + actions (name, description, trigger_type, trigger_config, conditions, actions)
-- **update_automation_rule** ⚠ — Partial update of any rule field (rule_id, …)
-- **toggle_automation_rule** ⚠ — Flip enabled state and return the new one (rule_id)
-- **test_automation_rule** ⚠ — Dry-run against one entry; actions are not executed (rule_id, entry_id)
-- **run_automation_rule** ⚠ — Execute now, once per matching recent entry (rule_id, hours)
-- **delete_automation_rule** ⚠🔒 — Delete a rule permanently; to stop it without deleting it, toggle it off (rule_id, confirmation_token)
-- **list_webhook_presets** — Saved webhook presets; URLs and header values come back redacted (preset_type, limit)
-- **create_webhook_preset** — Reusable URL + payload + headers for automation actions (name, url, payload, headers, preset_type, config)
-- **delete_webhook_preset** ⚠ — Delete a preset; rules referencing it by id stop resolving (preset_id)
+- **list_automation_flows** — The Node-RED tabs IntelFeed knows: label, owner, enabled, last change
+- **get_automation_flow** — One flow's nodes from the runtime (tab_id); the editor access toggle applies
+- **get_automation_activity** — What flows did through IntelFeed: tools, AI runs, webhooks, emails, files (flow_id, status, limit)
+- **propose_automation_flow** ⚠ — Create a flow DISABLED as a new tab the user reviews and enables (label, nodes, info)
 
 ### Intelligence Extraction & AI Tasks (5 tools)
 
@@ -559,7 +550,7 @@ Entry→entity autolinks (edges) and entity→entity relationships (claims) are 
 - **merge_entities** ⚠ — Merge duplicates of any one type into a keeper, by name or id; merged names become aliases (entity_type, keeper, merge)
 - **remove_entity_aliases** ⚠ — Drop aliases by entity name or id; entries linked only through them are unlinked and the count recounted (entity_type, entity, aliases)
 - **reclassify_entity** ⚠ — Move an entity to a different type (a "malware" that is really a tool, a product filed as a vendor), by id or name; with no target it merges into the same-named entity of the target type (source_type, source_id, source_name, target_type, target_id, target_name, mode, …)
-- **delete_entity** ⚠🔒 — Delete any record: feed, entry, note, rule, campaign, automation rule, PIR, report, tag or intelligence entity, by id or name (entity_type, entity_id, name, confirmation_token)
+- **delete_entity** ⚠🔒 — Delete any record: feed, entry, note, rule, campaign, PIR, report, tag or intelligence entity, by id or name (entity_type, entity_id, name, confirmation_token)
 
 Always dry-run a merge with `mode='shadow'` first and always pass `reasoning`. It is written to the audit trail.
 
