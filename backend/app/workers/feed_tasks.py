@@ -160,6 +160,17 @@ async def _auto_pause_dead_feeds(db: AsyncSession, pause_days: int) -> int:
         feed.auto_paused_at = datetime.now(UTC)
         record_auto_pause(feed)
         db.add(feed)
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "feed.auto_paused",
+            feed_id=feed.id,
+            subject_type="feed",
+            subject_id=str(feed.id),
+            audience="admin",
+            payload={"title": feed.title, "last_error": (feed.last_error or "")[:200], "failures": feed.error_count},
+        )
         paused += 1
         logger.warning(
             "Feed %s (%s) auto-paused: %s since %s (%d consecutive failures)",

@@ -604,24 +604,45 @@ async def refresh_thread(db: AsyncSession, thread_id: uuid.UUID) -> None:
         ),
         {"thread_id": thread_id},
     )
-    # Peak day: the day the story was loudest, used by the spine.
-    await db.execute(
-        text(
-            """
-            UPDATE story_threads SET peak_at = (
-                SELECT date_trunc('day', e.published_at)
-                FROM story_thread_entries ste
-                JOIN entries e ON e.id = ste.entry_id
-                WHERE ste.thread_id = :thread_id AND e.published_at IS NOT NULL
-                GROUP BY 1
-                ORDER BY COUNT(*) DESC, 1 ASC
-                LIMIT 1
-            )
-            WHERE id = :thread_id
-            """
-        ),
-        {"thread_id": thread_id},
-    )
+    # Peak day: the day the story was loudest, used by the spine. The
+    # RETURNING pair lets a *moved* peak emit thread.peaked — the story got a
+    # new loudest day, which is the "it just blew up" moment flows alert on.
+    peak_row = (
+        await db.execute(
+            text(
+                """
+                UPDATE story_threads t SET peak_at = (
+                    SELECT date_trunc('day', e.published_at)
+                    FROM story_thread_entries ste
+                    JOIN entries e ON e.id = ste.entry_id
+                    WHERE ste.thread_id = :thread_id AND e.published_at IS NOT NULL
+                    GROUP BY 1
+                    ORDER BY COUNT(*) DESC, 1 ASC
+                    LIMIT 1
+                )
+                FROM (SELECT peak_at AS old_peak FROM story_threads WHERE id = :thread_id) prior
+                WHERE t.id = :thread_id
+                RETURNING prior.old_peak, t.peak_at, t.title
+                """
+            ),
+            {"thread_id": thread_id},
+        )
+    ).first()
+    if peak_row is not None and peak_row[1] is not None and peak_row[0] is not None and peak_row[1] > peak_row[0]:
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "thread.peaked",
+            subject_type="story_thread",
+            subject_id=str(thread_id),
+            audience="feed",
+            payload={
+                "title": peak_row[2],
+                "peak_at": peak_row[1].isoformat(),
+                "previous_peak_at": peak_row[0].isoformat(),
+            },
+        )
     await _refresh_key_entities(db, thread_id)
 
 

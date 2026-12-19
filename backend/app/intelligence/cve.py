@@ -589,6 +589,27 @@ def risk_tier_for(cve: CVE, epss_threshold: float | None = None) -> str:
     )
 
 
+async def emit_risk_tier_change(db, cve, before_tier: str) -> str:
+    """Emit cve.risk_tier_changed when exploitation evidence moved the tier.
+
+    Call with the tier computed before the mutation; returns the new tier.
+    The one event to page on: KEV > EPSS > Metasploit > PoC > CVSS.
+    """
+    after = risk_tier_for(cve)
+    if after != before_tier:
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "cve.risk_tier_changed",
+            subject_type="cve",
+            subject_id=cve.cve_id,
+            audience="all",
+            payload={"from": before_tier, "to": after},
+        )
+    return after
+
+
 def risk_tier_rank_expr(epss_threshold: float | None = None):
     """SQL expression ranking CVEs by risk tier (3=critical .. 0=low).
 

@@ -1033,6 +1033,7 @@ async def _resolve_cve_affected() -> dict:
     from app.models.cve_affected import CVEAffected
 
     stats = {"pairs": 0, "vendor_rows": 0, "product_rows": 0}
+    resolved_products: list = []
     async with _get_worker_session() as db:
         index = await build_cpe_index(db)
         pairs = (
@@ -1068,6 +1069,36 @@ async def _resolve_cve_affected() -> dict:
                     .values(product_id=product_id, resolved_at=sa_func.coalesce(CVEAffected.resolved_at, now))
                 )
                 stats["product_rows"] += result.rowcount or 0
+                if result.rowcount:
+                    resolved_products.append(product_id)
+        # A CVE that now provably affects a product someone runs: the one
+        # per-user CVE alert worth paging on (audience owner).
+        if resolved_products:
+            from sqlalchemy import text as sa_text
+
+            from app.services.outbox import emit_event
+
+            rows = await db.execute(
+                sa_text(
+                    "SELECT DISTINCT w.created_by, c.cve_id, p.name, ca.product_id "
+                    "FROM cve_affected ca "
+                    "JOIN cves c ON c.id = ca.cve_id "
+                    "JOIN products p ON p.id = ca.product_id "
+                    "JOIN user_entity_watches w ON w.entity_id = ca.product_id AND w.mode = 'stack' "
+                    "WHERE ca.product_id = ANY(:pids)"
+                ),
+                {"pids": resolved_products},
+            )
+            for owner_id, cve_id_str, product_name, product_id in rows:
+                await emit_event(
+                    db,
+                    "cve.affects_stack",
+                    subject_type="cve",
+                    subject_id=cve_id_str,
+                    audience="owner",
+                    owner_user_id=owner_id,
+                    payload={"product": product_name, "product_id": str(product_id)},
+                )
         await db.commit()
     return stats
 

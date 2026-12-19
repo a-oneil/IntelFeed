@@ -348,6 +348,41 @@ async def _autolink_entry(entry_id: str):
                 audience="feed",
                 payload={"name": link.get("name") or link.get("matched_name"), "tier": link.get("tier", "auto")},
             )
+        # Per-user fan-out: a watched entity mentioned, or a product in
+        # someone's stack. Owner-audience events, one per (user, entity).
+        if stored:
+            import uuid
+
+            from sqlalchemy import select
+
+            from app.models.user_entity_watch import UserEntityWatch
+
+            by_id = {str(link.get("entity_id")): link for link in stored if link.get("entity_id")}
+            if by_id:
+                watches = await db.execute(
+                    select(
+                        UserEntityWatch.created_by,
+                        UserEntityWatch.entity_type,
+                        UserEntityWatch.entity_id,
+                        UserEntityWatch.mode,
+                    ).where(
+                        UserEntityWatch.entity_id.in_([uuid.UUID(k) for k in by_id]),
+                        UserEntityWatch.mode.in_(("watch", "stack")),
+                    )
+                )
+                for owner_id, etype, eid, mode in watches:
+                    link = by_id.get(str(eid), {})
+                    await emit_event(
+                        db,
+                        "stack.product_mentioned" if mode == "stack" else "watch.entity_mentioned",
+                        entry_id=entry.id,
+                        feed_id=entry.feed_id,
+                        subject_type=etype,
+                        subject_id=str(eid),
+                        audience="owner",
+                        owner_user_id=owner_id,
+                        payload={"name": link.get("name") or link.get("matched_name"), "title": entry.title},
+                    )
         await db.commit()
         return stored
 

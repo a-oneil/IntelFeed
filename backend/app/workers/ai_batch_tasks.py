@@ -206,6 +206,14 @@ async def _submit_analysis_batches() -> dict | None:
             est_cost = 0.0  # local inference costs nothing, so the daily budget must not cap the batch
         max_requests = min(int(remaining / est_cost), max_batch) if est_cost > 0 else max_batch
         if max_requests <= 0:
+            from app.services.outbox import emit_event
+
+            await emit_event(
+                db,
+                "ai.budget_exhausted",
+                audience="admin",
+                payload={"spent_today": round(spent, 4), "budget": budget},
+            )
             await db.commit()
             return {"submitted": 0, "reason": "budget_exhausted", "spent_today": spent}
 

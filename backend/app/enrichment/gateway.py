@@ -628,6 +628,19 @@ class SourceGateway:
             str(BACKOFF_CAP),
             str(FAILURE_THRESHOLD),
         )
+        if float(opened) > 0:
+            # One event per source per 5 minutes: every further refusal while
+            # the breaker is open trips this path again.
+            if await r.set(self._key("breaker_event"), b"1", nx=True, ex=300):
+                from app.services.outbox import emit_event_standalone
+
+                await emit_event_standalone(
+                    "enrichment.breaker_opened",
+                    subject_type="enrichment_source",
+                    subject_id=self.source_type,
+                    audience="admin",
+                    payload={"mode": mode, "seconds": float(opened)},
+                )
         return float(opened)
 
     async def record(
@@ -706,6 +719,15 @@ class SourceGateway:
         await r.expire(key, AUTH_FAILED_TTL)
         await r.hdel(self._key("breaker"), "forbidden")
         logger.warning("Auth failure recorded: %s", message)
+        from app.services.outbox import emit_event_standalone
+
+        await emit_event_standalone(
+            "enrichment.credential_rejected",
+            subject_type="enrichment_source",
+            subject_id=self.source_type,
+            audience="admin",
+            payload={"status": status, "message": str(message)[:200]},
+        )
 
     async def _auth_message(self) -> str:
         try:

@@ -207,10 +207,24 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
     # Generate correlation events for new KEV additions
     if kev_addition_cves:
         from app.intelligence.correlation_events import create_kev_addition_event
+        from app.intelligence.cve import emit_risk_tier_change
 
         for cve_id, cve_obj in kev_addition_cves:
             try:
                 await create_kev_addition_event(db, cve_id, cve_obj.id)
+                # KEV always means tier critical; "from" is the tier the same
+                # evidence computed without the KEV flag.
+                from app.intelligence.cve import compute_risk_tier
+
+                before = compute_risk_tier(
+                    is_kev=False,
+                    epss_score=cve_obj.epss_score,
+                    metasploit_module=cve_obj.metasploit_module,
+                    github_poc_count=cve_obj.github_poc_count,
+                    cvss_score=float(cve_obj.cvss_score) if cve_obj.cvss_score is not None else None,
+                    severity=cve_obj.severity,
+                )
+                await emit_risk_tier_change(db, cve_obj, before)
                 stats["kev_additions"] += 1
             except Exception:
                 logger.debug("Failed to create KEV addition event for %s", cve_id, exc_info=True)
