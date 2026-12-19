@@ -7,6 +7,61 @@
         var GREY = "#6b7280";
         var CAT = "intelfeed";
 
+        // The event types flows can subscribe to. The canonical list lives
+        // in docs/automation.md; keep the two in step.
+        var EVENT_TYPES = [
+            "entry.created", "entry.analyzed", "entry.scored", "entry.surfaced", "entry.pipeline_completed",
+            "entity_link.created", "watch.entity_mentioned", "stack.product_mentioned",
+            "observable.created", "rule.created", "requirement.matched", "signal.fired",
+            "ransomware.disclosure", "relationship.verdict_changed",
+            "thread.created", "thread.peaked",
+            "cve.risk_tier_changed", "cve.affects_stack",
+            "feed.auto_paused", "enrichment.credential_rejected", "enrichment.breaker_opened",
+            "ai.budget_exhausted", "ai_run.completed", "automation.file_created",
+            "job.failed", "settings.changed", "auth.login_failed",
+        ];
+
+        // Fill a select from the instance's own configuration (served by
+        // the runtime plugin with the service token), keeping the node's
+        // current value selectable even when it no longer exists.
+        function liveSelect(selector, kind, current, onLoaded) {
+            var sel = $(selector);
+            sel.empty().append($("<option>").val(current || "").text(current || "loading…"));
+            $.getJSON("intelfeed-options/" + kind)
+                .done(function (opts) {
+                    sel.empty().append($("<option>").val("").text("— pick one —"));
+                    var seen = false;
+                    var groups = {};
+                    opts.forEach(function (o) {
+                        var g = o.category || "";
+                        (groups[g] = groups[g] || []).push(o);
+                        if (o.value === current) seen = true;
+                    });
+                    Object.keys(groups).sort().forEach(function (g) {
+                        var parent = g ? $("<optgroup>").attr("label", g).appendTo(sel) : sel;
+                        groups[g].forEach(function (o) {
+                            parent.append($("<option>").val(o.value).text(o.label));
+                        });
+                    });
+                    if (current && !seen) {
+                        sel.append($("<option>").val(current).text(current + " (not on this instance)"));
+                    }
+                    sel.val(current || "");
+                    if (onLoaded) onLoaded(opts);
+                })
+                .fail(function () {
+                    // The list is a convenience: without it the saved value
+                    // still shows and deploy still works.
+                    sel.empty().append($("<option>").val(current || "").text(current || "(list unavailable)"));
+                });
+        }
+
+        function showTip(tipSelector, text) {
+            var tip = $(tipSelector);
+            if (text) tip.text(text).show();
+            else tip.hide();
+        }
+
         function reg(type, def) {
             def.category = def.category || CAT;
             def.color = GREY;
@@ -42,6 +97,22 @@
             inputs: 0,
             outputs: 1,
             label: function () { return this.name || this.types || "intelfeed in"; },
+            oneditprepare: function () {
+                // The picker appends to the comma list; the input stays the
+                // value, so hand-typed or future types still work.
+                var picker = $("#intelfeed-in-add-type");
+                picker.append($("<option>").val("").text("add an event type…"));
+                EVENT_TYPES.forEach(function (t) { picker.append($("<option>").val(t).text(t)); });
+                picker.on("change", function () {
+                    var t = picker.val();
+                    if (!t) return;
+                    var input = $("#node-input-types");
+                    var list = String(input.val() || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+                    if (list.indexOf(t) === -1) list.push(t);
+                    input.val(list.join(", "));
+                    picker.val("");
+                });
+            },
         });
 
         reg("intelfeed-facts", {
@@ -97,6 +168,16 @@
             inputs: 1,
             outputs: 1,
             label: function () { return this.name || (this.task ? "ai: " + this.task : "intelfeed ai"); },
+            oneditprepare: function () {
+                liveSelect("#node-input-task", "ai-tasks", this.task, function (opts) {
+                    var update = function () {
+                        var chosen = opts.find(function (o) { return o.value === $("#node-input-task").val(); });
+                        showTip("#intelfeed-ai-tip", chosen ? chosen.description : "");
+                    };
+                    $("#node-input-task").on("change", update);
+                    update();
+                });
+            },
         });
 
         reg("intelfeed-collect", {
@@ -165,6 +246,34 @@
             inputs: 1,
             outputs: 1,
             label: function () { return this.name || (this.tool ? "tool: " + this.tool : "intelfeed tool"); },
+            oneditprepare: function () {
+                liveSelect("#node-input-tool", "tools", this.tool, function (opts) {
+                    var update = function (prefill) {
+                        var chosen = opts.find(function (o) { return o.value === $("#node-input-tool").val(); });
+                        if (!chosen) { showTip("#intelfeed-tool-tip", ""); return; }
+                        var props = (chosen.schema && chosen.schema.properties) || {};
+                        var required = (chosen.schema && chosen.schema.required) || [];
+                        var names = Object.keys(props).map(function (k) {
+                            return required.indexOf(k) !== -1 ? k + "*" : k;
+                        });
+                        showTip("#intelfeed-tool-tip", chosen.description + (names.length ? "  Args (* required): " + names.join(", ") : "  No args."));
+                        // An empty args field gets the required-parameter
+                        // skeleton, so nobody types field names from memory.
+                        var args = $("#node-input-args");
+                        var cur = String(args.val() || "").trim();
+                        if (prefill && (cur === "" || cur === "{}")) {
+                            var skeleton = {};
+                            required.forEach(function (k) {
+                                var t = (props[k] || {}).type;
+                                skeleton[k] = t === "integer" || t === "number" ? 0 : t === "boolean" ? false : t === "array" ? [] : "";
+                            });
+                            args.val(JSON.stringify(skeleton));
+                        }
+                    };
+                    $("#node-input-tool").on("change", function () { update(true); });
+                    update(false);
+                });
+            },
         });
 
         reg("intelfeed-api", {
@@ -190,7 +299,8 @@
 </script>
 
 <script type="text/html" data-template-name="intelfeed-in">
-    <div class="form-row"><label for="node-input-types">Event types</label><input type="text" id="node-input-types" placeholder="entry.pipeline_completed, cve.kev_added"></div>
+    <div class="form-row"><label for="node-input-types">Event types</label><input type="text" id="node-input-types" placeholder="empty = every event"></div>
+    <div class="form-row"><label for="intelfeed-in-add-type">Pick</label><select id="intelfeed-in-add-type"></select></div>
     <div class="form-row"><label for="node-input-keyword">Keyword</label><input type="text" id="node-input-keyword" placeholder="optional filter over title and text"></div>
     <div class="form-row"><label for="node-input-keywordIsRegex">Regex</label><input type="checkbox" id="node-input-keywordIsRegex" style="width:auto"></div>
     <div class="form-row"><label for="node-input-severity">Min CVE severity</label>
@@ -272,14 +382,15 @@
 </script>
 
 <script type="text/html" data-template-name="intelfeed-ai">
-    <div class="form-row"><label for="node-input-task">Prompt</label><input type="text" id="node-input-task" placeholder="a Prompts-tab name, e.g. entry_summary"></div>
+    <div class="form-row"><label for="node-input-task">Prompt</label><select id="node-input-task"></select></div>
+    <div class="form-tips" id="intelfeed-ai-tip" style="display:none"></div>
     <div class="form-row"><label for="node-input-foldThreads">Fold stories</label><input type="checkbox" id="node-input-foldThreads" style="width:auto"></div>
     <div class="form-row"><label for="node-input-timeoutSeconds">Timeout (s)</label><input type="number" id="node-input-timeoutSeconds"></div>
     <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-ai">
-    <p>Queues a prompt from AI Configuration &gt; Prompts on IntelFeed's AI queue and waits for the result (<code>msg.ai</code> and <code>msg.payload</code>). There are no ad-hoc prompts: make or edit prompts in the Prompts tab, then name one here.</p>
+    <p>Queues a prompt from AI Configuration &gt; Prompts on IntelFeed's AI queue and waits for the result (<code>msg.ai</code> and <code>msg.payload</code>). There are no ad-hoc prompts: make or edit prompts in the Prompts tab, then pick it here — the list is read from this instance.</p>
     <p>With <code>msg.entry_id</code> the prompt gets that entry; with <code>msg.entry_ids</code> it runs in batch, folded to one article per story unless Fold stories is off. <code>msg.variables</code> adds extra prompt variables (text is fenced as untrusted).</p>
 </script>
 
@@ -354,8 +465,9 @@
 </script>
 
 <script type="text/html" data-template-name="intelfeed-tool">
-    <div class="form-row"><label for="node-input-tool">Tool</label><input type="text" id="node-input-tool" placeholder="a registry tool name, e.g. search_entities"></div>
+    <div class="form-row"><label for="node-input-tool">Tool</label><select id="node-input-tool"></select></div>
     <div class="form-row"><label for="node-input-args">Args</label><input type="text" id="node-input-args" placeholder='JSON, {{…}} over msg'></div>
+    <div class="form-tips" id="intelfeed-tool-tip" style="display:none"></div>
     <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>

@@ -94,6 +94,8 @@ The package `node-red-intelfeed` (built into the image) ships 15 nodes; each has
 | intelfeed tool | Any registry tool (about 207), strict errors |
 | intelfeed api | Any REST operation; the auth, token and editor-session routes are refused |
 
+The edit forms read this instance's configuration instead of asking anyone to remember names: the ai node's Prompt field is a dropdown of the prompts under AI Configuration > Prompts (with each one's description), the tool node lists every registry tool and pre-fills the required arguments as a JSON skeleton, and the in node's type picker carries the event list above. The lists come from `/automation/intelfeed-options/…`, served by the runtime plugin with the service token, so a prompt added in Settings shows up in the editor on the next form open.
+
 Import > Examples lists the 44 converted starter flows, grouped by category.
 
 ## Filters: the condition language
@@ -116,7 +118,9 @@ Settings > Account > API tokens mints `ift_…` tokens (shown once, stored hashe
 
 ## The Automation page
 
-- **Editor** — the embedded editor (session minted automatically, refreshed while the page is open), with pop out. Users the toggle shuts out see an empty state; phones get the tables only.
+Four sections on a collapsible sidebar, like Settings:
+
+- **Editor** — the embedded editor (session minted automatically, refreshed while the page is open), with pop out. Users the toggle shuts out see an empty state; phones get the tables only. The editor has one theme, driven by the app: the page injects the active theme's tokens into the frame (`--if-*` variables the theme CSS reads), so it follows whichever theme the user runs; the pop-out tab falls back to the IntelFeed default look.
 - **Flows** — every tab with its owner, state and last change.
 - **Activity** — every IntelFeed call flows made: kind, name, status, duration, entry.
 - **Files** — stored flow output: download, share with all, delete.

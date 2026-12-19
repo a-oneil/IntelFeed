@@ -5,7 +5,8 @@
   "license": "MIT",
   "node-red": {
     "plugins": {
-      "intelfeed-runtime": "plugin.js"
+      "intelfeed-runtime": "plugin.js",
+      "intelfeed-theme": "theme.js"
     },
     "nodes": {
       "intelfeed": "nodes/intelfeed.js"

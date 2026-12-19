@@ -1,10 +1,114 @@
-.page {
+/* ─── Layout: section sidebar + content, like Settings ── */
+
+.layout {
     display: flex;
-    flex-direction: column;
     height: 100%;
     min-height: 0;
     overflow: hidden;
 }
+
+.nav {
+    width: 200px;
+    min-width: 200px;
+    padding: var(--sp-4) 0;
+    background: var(--nav-bg);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* The drag handle beside this pane draws the edge line; a border here as
+   well sat 2px from it as a double line. The handle is hidden on phones,
+   so the border stays there. */
+@media (min-width: 768px) {
+    .nav {
+        border-right: none;
+    }
+}
+
+.navCollapsed {
+    display: none;
+}
+
+.navTitle {
+    /* An h1 otherwise picks up the global heading font; the inner navs use the interface font throughout. */
+    font-family: var(--font-ui);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    padding: 6px var(--sp-5);
+    margin: 0 0 var(--sp-2);
+}
+
+.navList {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.navItem {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    width: 100%;
+    padding: 6px var(--sp-5);
+    font-size: var(--fs-md);
+    color: var(--text-secondary);
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+    border-radius: 0;
+    transition: background 0.1s, color 0.1s;
+}
+
+.navItem:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.navItemActive {
+    composes: navItem;
+    background: var(--bg-active);
+    color: var(--accent);
+    font-weight: 500;
+}
+
+.navItemActive:hover {
+    background: var(--bg-active);
+}
+
+.navIcon {
+    flex-shrink: 0;
+    opacity: 0.7;
+}
+
+.navItemActive .navIcon {
+    opacity: 1;
+}
+
+.navFooter {
+    margin-top: auto;
+    padding: var(--sp-4) var(--sp-4) 0;
+    border-top: 1px solid var(--border);
+}
+
+.content {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* ─── Panes ───────────────────────────────────────────── */
 
 .tablePane {
     display: flex;
@@ -19,13 +123,6 @@
     flex-direction: column;
     flex: 1;
     min-height: 0;
-}
-
-.editorBar {
-    display: flex;
-    justify-content: flex-end;
-    padding: var(--sp-2) 20px;
-    border-bottom: 1px solid var(--border);
 }
 
 .popOut {
@@ -55,17 +152,4 @@
 .errorText {
     color: var(--danger);
     font-size: var(--fs-base);
-}
-
-@media (max-width: 767px) {
-    /* Phones get the tables; the editor needs a larger screen. */
-    .editorFrame {
-        display: none;
-    }
-    .editorWrap::after {
-        content: "The flow editor needs a larger screen. Flows, Activity and Files work here.";
-        padding: var(--sp-5) 20px;
-        color: var(--text-secondary);
-        font-size: var(--fs-base);
-    }
 }

@@ -87,4 +87,57 @@ module.exports = function (RED) {
         RED.events.removeListener("flows:started", onStarted);
         setTimeout(importPendingFlows, 2000);
     });
+
+    // Live instance configuration for the node edit forms: the AI prompt
+    // names and the tool registry, read with the service token so the
+    // dropdowns always match what this IntelFeed actually has. Served on
+    // the admin API, so the editor's own auth applies.
+    const OPTION_SOURCES = {
+        "ai-tasks": "/api/ai/tasks",
+        tools: "/api/tools/tools",
+    };
+
+    RED.httpAdmin.get(
+        "/intelfeed-options/:kind",
+        RED.auth.needsPermission("flows.read"),
+        function (req, res) {
+            const apiPath = OPTION_SOURCES[req.params.kind];
+            if (!apiPath) {
+                res.status(404).json([]);
+                return;
+            }
+            fetch(`${API}${apiPath}`, {
+                headers: { Authorization: `Bearer ${TOKEN}` },
+                signal: AbortSignal.timeout(10000),
+            })
+                .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+                .then((body) => {
+                    if (req.params.kind === "ai-tasks") {
+                        res.json(
+                            body
+                                .filter((t) => !t.is_deprecated)
+                                .map((t) => ({
+                                    value: t.name,
+                                    label: t.display_name || t.name,
+                                    description: t.description || "",
+                                    category: t.category || "",
+                                }))
+                        );
+                    } else {
+                        res.json(
+                            body.map((t) => ({
+                                value: t.name,
+                                label: t.name,
+                                description: t.description || "",
+                                schema: t.input_schema || null,
+                                mutating: Boolean(t.mutating),
+                            }))
+                        );
+                    }
+                })
+                .catch((err) => {
+                    res.status(502).json({ error: String(err.message || err) });
+                });
+        }
+    );
 };

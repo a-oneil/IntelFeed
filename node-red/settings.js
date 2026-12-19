@@ -120,9 +120,11 @@ module.exports = {
 
     editorTheme: {
         projects: { enabled: false },
+        // The IntelFeed theme plugin (node-red-intelfeed/theme.js): one
+        // scheme, CSS driven by the app theme's injected tokens.
+        theme: "intelfeed-theme",
         page: {
             title: "IntelFeed Automation",
-            css: "/usr/src/node-red/intelfeed-theme.css",
         },
         codeEditor: { lib: "monaco", options: { theme: "vs-dark" } },
     },

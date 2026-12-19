@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IconExternalLink } from "@tabler/icons-react";
-import { PageHeader, Segmented, Chip, Hint } from "@/components/primitives";
+import { IconActivity, IconExternalLink, IconFolder, IconList, IconSitemap } from "@tabler/icons-react";
+import { Chip, Hint, MobileNavSheet, RailToggle } from "@/components/primitives";
+import { ResizeHandle } from "@/components/ResizeHandle";
 import { useIsMobile } from "@/hooks/useMediaQuery";
+import { useRailWidth } from "@/hooks/useRailWidth";
+import { useCollapsiblePane } from "@/hooks/usePaneMotion";
+import { useUIStore } from "@/stores/uiStore";
 import { DataTable, type DataTableColumn } from "@/components/table/DataTable";
 import { NameCell, MetaCell, DateCell, ActionsCell, RowActionButton } from "@/components/table/cells";
 import { AsyncStateLoading, AsyncStateEmpty } from "@/components/AsyncState";
@@ -28,37 +32,101 @@ type Tab = "editor" | "flows" | "activity" | "files";
 // is open keeps the cookie from expiring under a long editing session.
 const SESSION_REFRESH_MS = 10 * 60 * 1000;
 
+// The app theme tokens pushed into the editor iframe as --if-* variables;
+// the editor theme CSS (node-red/packages/node-red-intelfeed/theme/) reads
+// them, so the embedded editor follows the user's actual theme.
+const THEME_TOKENS = [
+  "bg-primary",
+  "bg-secondary",
+  "bg-tertiary",
+  "bg-hover",
+  "border",
+  "text-primary",
+  "text-secondary",
+  "text-muted",
+  "accent",
+  "accent-hover",
+  "accent-text",
+] as const;
+
+function pushThemeIntoEditor(frame: HTMLIFrameElement) {
+  // Same origin (the dev proxy / prod nginx serve /automation/ on the
+  // site's own origin), so the document is reachable; a cross-origin
+  // frame would just return null and keep the CSS fallbacks.
+  let doc: Document | null = null;
+  try {
+    doc = frame.contentDocument;
+  } catch {
+    return;
+  }
+  if (!doc?.documentElement) return;
+  const tokens = getComputedStyle(document.documentElement);
+  for (const name of THEME_TOKENS) {
+    const value = tokens.getPropertyValue(`--${name}`).trim();
+    if (value) doc.documentElement.style.setProperty(`--if-${name}`, value);
+  }
+}
+
+const NAV: { key: Tab; label: string; icon: typeof IconSitemap }[] = [
+  { key: "editor", label: "Editor", icon: IconSitemap },
+  { key: "flows", label: "Flows", icon: IconList },
+  { key: "activity", label: "Activity", icon: IconActivity },
+  { key: "files", label: "Files", icon: IconFolder },
+];
+
 export function AutomationPage() {
   // The editor needs a desktop-sized canvas; phones get the three tables.
   const isMobile = useIsMobile();
   const [tab, setTab] = useState<Tab>(isMobile ? "flows" : "editor");
   const { data: config, isLoading: configLoading } = useEditorRuntimeConfig();
 
-  // A resize below the breakpoint hides the editor option; move off it.
+  // The same collapse-and-resize rail as the Settings and Documentation
+  // menus: eased by useCollapsiblePane, width persisted by useRailWidth.
+  const navCollapsedState = useUIStore((s) => s.automationNavCollapsed);
+  const toggleAutomationNav = useUIStore((s) => s.toggleAutomationNav);
+  const navRail = useRailWidth("automation-nav", { default: 200, min: 160, max: 360 });
+  const navPane = useCollapsiblePane<HTMLElement>(navCollapsedState, !isMobile);
+  const navCollapsed = navPane.collapsed;
+  const navPx = navPane.nudgeWidth(navRail.width);
+
+  // A resize below the breakpoint hides the editor entry; move off it.
   useEffect(() => {
     if (isMobile && tab === "editor") setTab("flows");
   }, [isMobile, tab]);
 
-  return (
-    <div className={styles.page}>
-      <PageHeader
-        title="Automation"
-        subtitle="Flows run in the embedded editor and act on IntelFeed through its API."
-        controls={
-          <Segmented
-            role="tablist"
-            label="Automation view"
-            value={tab}
-            onChange={(v) => setTab(v as Tab)}
-            options={[
-              ...(isMobile ? [] : [{ value: "editor", label: "Editor" }]),
-              { value: "flows", label: "Flows" },
-              { value: "activity", label: "Activity" },
-              { value: "files", label: "Files" },
-            ]}
-          />
-        }
-      />
+  const items = isMobile ? NAV.filter((n) => n.key !== "editor") : NAV;
+
+  const navContent = (
+    <>
+      <h1 className={styles.navTitle}>Automation</h1>
+      <ul className={styles.navList}>
+        {items.map(({ key, label, icon: Icon }) => (
+          <li key={key}>
+            <button
+              className={tab === key ? styles.navItemActive : styles.navItem}
+              onClick={() => setTab(key)}
+            >
+              <Icon size={14} stroke={1.75} className={styles.navIcon} aria-hidden />
+              <span>{label}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!isMobile && (
+        <div className={styles.navFooter}>
+          <Hint title="Open the editor in a new tab">
+            <a className={styles.popOut} href="/automation/" target="_blank" rel="noreferrer">
+              <IconExternalLink size={14} stroke={1.75} aria-hidden />
+              Pop out
+            </a>
+          </Hint>
+        </div>
+      )}
+    </>
+  );
+
+  const content = (
+    <>
       {tab === "editor" && !isMobile &&
         (configLoading ? (
           <AsyncStateLoading label="Checking editor access" />
@@ -73,6 +141,38 @@ export function AutomationPage() {
       {tab === "flows" && <FlowsTab />}
       {tab === "activity" && <ActivityTab />}
       {tab === "files" && <FilesTab />}
+    </>
+  );
+
+  if (isMobile) {
+    return (
+      <div className={styles.layout}>
+        <MobileNavSheet title="Automation" current={items.find((n) => n.key === tab)?.label ?? ""}>
+          {navContent}
+        </MobileNavSheet>
+        <main className={styles.content}>{content}</main>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.layout}>
+      <nav
+        ref={navPane.ref}
+        className={`${styles.nav} ${navCollapsed ? styles.navCollapsed : ""}`}
+        style={navCollapsed ? undefined : { ...navRail.style, width: navPx, minWidth: navPx }}
+      >
+        {navContent}
+      </nav>
+      {!navCollapsed && <ResizeHandle label="automation menu" {...navRail.handleProps} />}
+      <RailToggle
+        side="left"
+        collapsed={navCollapsed}
+        onToggle={toggleAutomationNav}
+        label="automation menu"
+        {...navPane.railHover}
+      />
+      <main className={styles.content}>{content}</main>
     </div>
   );
 }
@@ -82,6 +182,8 @@ function EditorTab() {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const mintedOnce = useRef(false);
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -104,6 +206,31 @@ function EditorTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Keep the editor on the app theme: push the tokens in when the frame
+  // loads and again whenever applyTheme() rewrites the root variables.
+  useEffect(() => {
+    if (!ready) return;
+    const push = () => frameRef.current && pushThemeIntoEditor(frameRef.current);
+    const observer = new MutationObserver(push);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+    return () => observer.disconnect();
+  }, [ready]);
+
+  // The editor lays itself out on window resize; a pane collapse resizes
+  // only the iframe element, so poke its window when the wrapper changes.
+  useEffect(() => {
+    if (!ready || !wrapRef.current) return;
+    const observer = new ResizeObserver(() => {
+      try {
+        frameRef.current?.contentWindow?.dispatchEvent(new Event("resize"));
+      } catch {
+        // cross-origin frame: nothing to poke
+      }
+    });
+    observer.observe(wrapRef.current);
+    return () => observer.disconnect();
+  }, [ready]);
+
   if (failed) {
     return (
       <AsyncStateEmpty
@@ -114,16 +241,14 @@ function EditorTab() {
   }
   if (!ready) return <AsyncStateLoading label="Opening the editor" />;
   return (
-    <div className={styles.editorWrap}>
-      <div className={styles.editorBar}>
-        <Hint title="Open in a new tab">
-          <a className={styles.popOut} href="/automation/" target="_blank" rel="noreferrer" aria-label="Open the editor in a new tab">
-            <IconExternalLink size={14} stroke={1.75} aria-hidden />
-            Pop out
-          </a>
-        </Hint>
-      </div>
-      <iframe className={styles.editorFrame} src="/automation/" title="Flow editor" />
+    <div ref={wrapRef} className={styles.editorWrap}>
+      <iframe
+        ref={frameRef}
+        className={styles.editorFrame}
+        src="/automation/"
+        title="Flow editor"
+        onLoad={() => frameRef.current && pushThemeIntoEditor(frameRef.current)}
+      />
     </div>
   );
 }

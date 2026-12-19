@@ -1,0 +1,130 @@
+/* The embedded editor in IntelFeed's look. The Automation page injects the
+ * active theme's tokens into this document as --if-* variables, so the
+ * editor follows whichever of the app themes the user runs; the fallbacks
+ * here are the IntelFeed default theme, used when nothing injected them
+ * (the pop-out tab, or the editor opened directly).
+ *
+ * The theme plugin (theme.js) declares a single scheme, which turns off
+ * Node-RED's own light/dark switching; the doubled selector still outranks
+ * its built-in dark palette, so these values always win. Node colours stay
+ * the one grey set in the nodes' own definitions — colour is kept for
+ * selection and errors. */
+
+:root,
+:root.nr-theme-dark {
+    /* Surfaces */
+    --red-ui-primary-background: var(--if-bg-primary, #0d1117);
+    --red-ui-secondary-background: var(--if-bg-secondary, #161b22);
+    --red-ui-secondary-background-hover: var(--if-bg-hover, #1f242c);
+    --red-ui-secondary-background-selected: var(--if-bg-tertiary, #21262d);
+    --red-ui-secondary-background-inactive: var(--if-bg-primary, #0d1117);
+    --red-ui-secondary-background-disabled: var(--if-bg-secondary, #161b22);
+    --red-ui-tertiary-background: var(--if-bg-primary, #0d1117);
+    --red-ui-shadow: rgba(0, 0, 0, 0.5);
+
+    /* Text */
+    --red-ui-primary-text-color: var(--if-text-primary, #e6edf3);
+    --red-ui-secondary-text-color: var(--if-text-secondary, #9ea7b3);
+    --red-ui-secondary-text-color-focus: var(--if-text-primary, #e6edf3);
+    --red-ui-secondary-text-color-hover: var(--if-text-primary, #e6edf3);
+    --red-ui-secondary-text-color-active: var(--if-text-primary, #e6edf3);
+    --red-ui-secondary-text-color-selected: var(--if-text-primary, #e6edf3);
+    --red-ui-secondary-text-color-inactive: var(--if-text-muted, #7d8590);
+    --red-ui-secondary-text-color-disabled: var(--if-text-muted, #7d8590);
+    --red-ui-secondary-text-color-disabled-active: var(--if-text-muted, #7d8590);
+    --red-ui-secondary-text-color-disabled-inactive: var(--if-text-muted, #7d8590);
+    --red-ui-tertiary-text-color: var(--if-text-muted, #7d8590);
+    --red-ui-header-text-color: var(--if-text-primary, #e6edf3);
+    --red-ui-text-color-code: var(--if-text-primary, #e6edf3);
+    --red-ui-text-color-link: var(--if-accent, #f78166);
+
+    /* Borders */
+    --red-ui-primary-border-color: var(--if-border, #30363d);
+    --red-ui-secondary-border-color: var(--if-border, #30363d);
+    --red-ui-tertiary-border-color: var(--if-border, #30363d);
+    --red-ui-scrollbar-handle-background: var(--if-border, #30363d);
+
+    /* Header */
+    --red-ui-header-background: var(--if-bg-secondary, #161b22);
+    --red-ui-header-button-background-active: var(--if-bg-primary, #0d1117);
+    --red-ui-header-menu-color: var(--if-text-primary, #e6edf3);
+    --red-ui-header-menu-background: var(--if-bg-secondary, #161b22);
+
+    /* Workspace */
+    --red-ui-workspace-background: var(--if-bg-primary, #0d1117);
+    --red-ui-view-background: var(--if-bg-primary, #0d1117);
+    --red-ui-view-grid-color: var(--if-bg-secondary, #161b22);
+    --red-ui-node-selected-color: var(--if-accent, #f78166);
+    --red-ui-port-selected-color: var(--if-accent, #f78166);
+    --red-ui-link-color: var(--if-text-muted, #7d8590);
+    --red-ui-link-link-color: var(--if-accent, #f78166);
+
+    /* Lists (explorer, palette entries, menus) */
+    --red-ui-list-item-color: var(--if-text-primary, #e6edf3);
+    --red-ui-list-item-secondary-color: var(--if-text-secondary, #9ea7b3);
+    --red-ui-list-item-background: var(--if-bg-secondary, #161b22);
+    --red-ui-list-item-background-disabled: var(--if-bg-secondary, #161b22);
+    --red-ui-list-item-background-hover: var(--if-bg-hover, #1f242c);
+    --red-ui-list-item-background-selected: var(--if-bg-tertiary, #21262d);
+    --red-ui-list-item-border-selected: var(--if-accent, #f78166);
+
+    /* Forms */
+    --red-ui-form-background: var(--if-bg-secondary, #161b22);
+    --red-ui-form-placeholder-color: var(--if-text-muted, #7d8590);
+    --red-ui-form-text-color: var(--if-text-primary, #e6edf3);
+    --red-ui-form-text-color-disabled: var(--if-text-muted, #7d8590);
+    --red-ui-form-input-focus-color: var(--if-accent, #f78166);
+    --red-ui-form-input-border-color: var(--if-border, #30363d);
+    --red-ui-form-input-border-selected-color: var(--if-accent, #f78166);
+    --red-ui-form-input-background: var(--if-bg-primary, #0d1117);
+    --red-ui-form-input-background-disabled: var(--if-bg-secondary, #161b22);
+    --red-ui-form-button-background: var(--if-bg-tertiary, #21262d);
+    --red-ui-form-tips-background: var(--if-bg-secondary, #161b22);
+
+    /* Popovers and tooltips */
+    --red-ui-popover-background: var(--if-bg-secondary, #161b22);
+    --red-ui-popover-color: var(--if-text-primary, #e6edf3);
+
+    /* Tabs */
+    --red-ui-tab-background: var(--if-bg-primary, #0d1117);
+    --red-ui-tab-background-active: var(--if-bg-secondary, #161b22);
+    --red-ui-tab-background-selected: var(--if-bg-secondary, #161b22);
+    --red-ui-tab-background-inactive: var(--if-bg-primary, #0d1117);
+    --red-ui-tab-background-hover: var(--if-bg-hover, #1f242c);
+    --red-ui-tab-text-color-active: var(--if-text-primary, #e6edf3);
+    --red-ui-tab-text-color-inactive: var(--if-text-secondary, #9ea7b3);
+
+    /* Palette */
+    --red-ui-palette-header-background: var(--if-bg-secondary, #161b22);
+    --red-ui-palette-header-color: var(--if-text-primary, #e6edf3);
+    --red-ui-palette-content-background: var(--if-bg-primary, #0d1117);
+    --red-ui-palette-category-title-background: var(--if-bg-secondary, #161b22);
+
+    /* Text editors (the JSON/JSONata/markdown fields; Monaco themes itself) */
+    --red-ui-text-editor-color: var(--if-text-primary, #e6edf3);
+    --red-ui-text-editor-background: var(--if-bg-primary, #0d1117);
+    --red-ui-text-editor-color-disabled: var(--if-text-muted, #7d8590);
+    --red-ui-text-editor-background-disabled: var(--if-bg-secondary, #161b22);
+    --red-ui-text-editor-gutter-background: var(--if-bg-secondary, #161b22);
+    --red-ui-text-editor-gutter-color: var(--if-text-muted, #7d8590);
+    --red-ui-text-editor-gutter-active-line-background: var(--if-bg-hover, #1f242c);
+    --red-ui-text-editor-active-line-background: var(--if-bg-hover, #1f242c);
+    --red-ui-text-editor-selection-background: color-mix(in srgb, var(--if-accent, #f78166) 30%, transparent);
+
+    /* Deploy and workspace buttons */
+    --red-ui-deploy-button-background: var(--if-accent, #f78166);
+    --red-ui-deploy-button-background-hover: var(--if-accent-hover, #ff9a7f);
+    --red-ui-deploy-button-background-active: var(--if-accent-hover, #ff9a7f);
+    --red-ui-deploy-button-color: var(--if-accent-text, #0d1117);
+    --red-ui-workspace-button-background: var(--if-bg-secondary, #161b22);
+    --red-ui-workspace-button-color: var(--if-text-primary, #e6edf3);
+}
+
+body,
+#red-ui-editor {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+.red-ui-flow-node {
+    stroke: var(--if-border, #30363d);
+}
