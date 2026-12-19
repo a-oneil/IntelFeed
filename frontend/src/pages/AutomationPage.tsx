@@ -69,6 +69,26 @@ function pushThemeIntoEditor(frame: HTMLIFrameElement) {
     const value = tokens.getPropertyValue(`--${name}`).trim();
     if (value) doc.documentElement.style.setProperty(`--if-${name}`, value);
   }
+  // The IntelFeed node icon is a white SVG drawn as an <image>, so CSS
+  // can't fill it. --accent-text is black or white per theme (WCAG
+  // contrast), so a brightness filter turns the white mark into the
+  // on-accent color.
+  const onAccent = tokens.getPropertyValue("--accent-text").trim();
+  doc.documentElement.style.setProperty(
+    "--if-on-accent-filter",
+    isDarkColor(onAccent) ? "brightness(0)" : "none"
+  );
+}
+
+function isDarkColor(color: string): boolean {
+  const probe = document.createElement("span");
+  probe.style.color = color;
+  document.body.appendChild(probe);
+  const rgb = getComputedStyle(probe).color.match(/\d+/g);
+  probe.remove();
+  if (!rgb) return true;
+  const [r, g, b] = rgb.map(Number);
+  return 0.299 * r + 0.587 * g + 0.114 * b < 128;
 }
 
 const NAV: { key: Tab; label: string; icon: typeof IconSitemap }[] = [

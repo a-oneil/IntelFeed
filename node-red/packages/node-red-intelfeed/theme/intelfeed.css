@@ -128,3 +128,29 @@ body,
 .red-ui-flow-node {
     stroke: var(--if-border, #30363d);
 }
+
+/* ── IntelFeed's own nodes carry the theme accent ─────────────────────
+   The palette sets its color inline (hence !important); the canvas rect
+   gets its color as a fill attribute, which any CSS rule beats. The
+   node <g> has no type class, so the intelfeed icon inside identifies
+   it. The icon is a white SVG <image>: --if-on-accent-filter (pushed by
+   the SPA alongside the other tokens) turns it black on themes whose
+   on-accent text is dark. */
+.red-ui-palette-node[data-palette-type^="intelfeed"] {
+    background-color: var(--if-accent, #f78166) !important;
+}
+.red-ui-palette-node[data-palette-type^="intelfeed"] .red-ui-palette-label {
+    color: var(--if-accent-text, #000000);
+}
+.red-ui-palette-node[data-palette-type^="intelfeed"] .red-ui-palette-icon {
+    filter: var(--if-on-accent-filter, none);
+}
+g.red-ui-flow-node-group:has(image[*|href*="node-red-intelfeed"]) rect.red-ui-flow-node {
+    fill: var(--if-accent, #f78166);
+}
+g.red-ui-flow-node-group:has(image[*|href*="node-red-intelfeed"]) .red-ui-flow-node-label-text {
+    fill: var(--if-accent-text, #000000);
+}
+g.red-ui-flow-node-group:has(image[*|href*="node-red-intelfeed"]) image.red-ui-flow-node-icon {
+    filter: var(--if-on-accent-filter, none);
+}
