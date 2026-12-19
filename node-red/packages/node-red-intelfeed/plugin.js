@@ -6,9 +6,6 @@
  *   nodesExcludes, which Node-RED reads only at startup, so when the mode
  *   changes this exits the process and compose restarts it into the new
  *   mode;
- * - pending flow imports: converted rules from the old engine are posted
- *   as disabled tabs on startup (the endpoint appears with the cut-over;
- *   a 404 means nothing is waiting).
  */
 
 "use strict";
@@ -49,44 +46,6 @@ module.exports = function (RED) {
     }, 60 * 1000);
     interval.unref();
 
-    async function importPendingFlows() {
-        try {
-            const resp = await fetch(`${API}/api/automation/editor/pending-imports`, {
-                headers: { Authorization: `Bearer ${TOKEN}` },
-                signal: AbortSignal.timeout(10000),
-            });
-            if (!resp.ok) return; // 404 until the cut-over ships the endpoint
-            const pending = await resp.json();
-            for (const item of pending) {
-                const tab = (item.flow || []).find((n) => n.type === "tab") || { label: item.label, info: "" };
-                const nodes = (item.flow || [])
-                    .filter((n) => n.type !== "tab")
-                    .map(({ z, ...rest }) => rest);
-                const posted = await fetch(`http://127.0.0.1:1880/automation/flow`, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "x-intelfeed-automation": TOKEN,
-                    },
-                    body: JSON.stringify({ label: tab.label, info: tab.info || "", disabled: true, nodes }),
-                });
-                if (posted.ok) {
-                    await fetch(`${API}/api/automation/editor/pending-imports/${item.id}/ack`, {
-                        method: "POST",
-                        headers: { Authorization: `Bearer ${TOKEN}` },
-                    });
-                    RED.log.info(`Imported pending flow "${item.label}" (disabled)`);
-                }
-            }
-        } catch (err) {
-            RED.log.debug("pending flow import skipped: " + err);
-        }
-    }
-
-    RED.events.on("flows:started", function onStarted() {
-        RED.events.removeListener("flows:started", onStarted);
-        setTimeout(importPendingFlows, 2000);
-    });
 
     // Live instance configuration for the node edit forms: AI prompts,
     // registry tools, feeds, campaigns and the REST operations, read with

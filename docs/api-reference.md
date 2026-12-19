@@ -942,7 +942,6 @@ What the embedded editor and the Node-RED container use; listed for completeness
 | GET | `/api/automation/editor/runtime-config` | Internal | The mode the container boots with |
 | POST | `/api/automation/editor/audit` | Service | Deploy audit: records tab owners |
 | GET | `/api/automation/editor/flows` | User | Every flow with owner, state and last change |
-| GET | `/api/automation/editor/pending-imports` | Service | Converted legacy rules waiting to be imported |
 | GET | `/api/automation/entries/{entry_id}/facts` | User | The facts object the filter node evaluates |
 | POST | `/api/automation/entries/facts` | User | Facts for a batch of ids |
 | GET | `/api/automation/activity` | User | Every IntelFeed call flows made |

@@ -490,7 +490,7 @@ Table `telemetry_sources`: log sources the analyst says they collect. Coverage c
 
 ### 5. Automation & Execution
 
-**Tables:** `automation_flows`, `automation_activity`, `automation_files`, `pending_flow_imports`, `api_tokens`, `outbox_events`, `ai_runs`, `ai_tasks`, `ai_prompt_templates`, `ai_task_assignments`, `user_ai_routes`, `user_ai_preferences`, `ai_results`, `ai_conversations`, `ai_analysis_requests`, `ai_batch_jobs`
+**Tables:** `automation_flows`, `automation_activity`, `automation_files`, `api_tokens`, `outbox_events`, `ai_runs`, `ai_tasks`, `ai_prompt_templates`, `ai_task_assignments`, `user_ai_routes`, `user_ai_preferences`, `ai_results`, `ai_conversations`, `ai_analysis_requests`, `ai_batch_jobs`
 
 Automation flow ownership, activity and files, the event outbox, API tokens, AI runs, and AI task routing: which provider answers a task for the whole instance, which answers it for one person, and who each result belongs to. The lookup across these tables is explained in [automation-ai-enrichment.md](automation-ai-enrichment.md#personal-keys--the-lookup).
 
@@ -506,10 +506,6 @@ Table `automation_activity`: one IntelFeed call a flow made.
 #### AutomationFile
 Table `automation_files`: a file a flow stored.
 - `filename`, `content_type`, `size`, `sha`, `flow_id`, `node_id`, `owner_user_id`, `visibility`, `pinned`, `created_at`, `expires_at`
-
-#### PendingFlowImport
-Table `pending_flow_imports`: legacy rules converted at the cut-over, posted as disabled tabs by the container on first start.
-- `owner_user_id`, `label`, `flow_json` (JSONB), `source_rule` (JSONB, the original rule for rollback), `imported_at`
 
 #### ApiToken
 Table `api_tokens`: personal access tokens.

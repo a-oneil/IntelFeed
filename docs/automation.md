@@ -146,5 +146,5 @@ Gather → evaluate → act, the shapes most flows take:
 
 - The service joins only the `automation` network (with the frontend nginx); it never reaches Postgres, Redis or Ollama. `/automation/hooks/` is blocked at nginx, so flow-built HTTP endpoints are never public.
 - `update.sh` rebuilds on `node-red/**` changes. Backups include the Node-RED data volume (flows, credentials, context); the automation files volume is opt-in via `BACKUP_AUTOMATION_FILES=true` (`scripts/ops/backup.sh`).
-- The old rule engine's rules were converted at the cut-over into `pending_flow_imports`; the runtime plugin posts them as disabled tabs on its first start and acknowledges them. Rolling the release back restores `automation_rules` from the kept originals.
+- The old rule engine's tables are dropped at the cut-over; nothing in the repo converts old rules. An operator who wants their rules as flows converts them by hand before upgrading and imports the JSON in the editor. Rolling the release back recreates the tables empty; row data comes from a backup.
 - Dependabot bumps the pinned image (`nodered/node-red`) and the node package weekly; CI tests the package and validates every example flow.

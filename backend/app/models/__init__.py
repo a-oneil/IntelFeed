@@ -81,7 +81,6 @@ from app.models.note import Note
 from app.models.observable import EntryObservable, Observable
 from app.models.outbox_event import OutboxEvent
 from app.models.pending_autolink import PendingAutolinkMatch
-from app.models.pending_flow_import import PendingFlowImport
 from app.models.pipeline_plan import PipelinePlan
 from app.models.playback_progress import PlaybackProgress
 from app.models.podcast import Podcast
@@ -201,7 +200,6 @@ __all__ = [
     "AutomationActivity",
     "AutomationFile",
     "AutomationFlow",
-    "PendingFlowImport",
     "OutboxEvent",
     # Phase 6
     "Theme",
