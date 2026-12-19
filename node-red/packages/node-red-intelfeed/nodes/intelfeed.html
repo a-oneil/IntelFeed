@@ -624,7 +624,11 @@
     <div class="form-row"><label for="node-config-input-baseUrl">Base URL</label><input type="text" id="node-config-input-baseUrl" placeholder="uses INTELFEED_API_URL when empty"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-config">
-    <p>Where IntelFeed's API is. The service token always comes from the container's <code>INTELFEED_TOKEN</code>; it is never stored in a flow.</p>
+    <p>Where IntelFeed's API is. Every IntelFeed node points at one of these.</p>
+    <h3>Details</h3>
+    <p>The only field is the base URL. The service token always comes from the
+    container's <code>INTELFEED_TOKEN</code> environment variable; it is never
+    stored in a flow, so an exported flow carries no credentials.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-in">
@@ -640,8 +644,28 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-in">
-    <p>Reads IntelFeed's event stream and sends one message per event: <code>msg.event</code> (the event), <code>msg.entry</code> (the entry's facts, when attached) and <code>msg.entry_id</code>.</p>
-    <p>The cursor lives in the file context store, so a restart resumes where it left off. Leave the types field empty for every event the token may see. The keyword and severity filters need an entry, so they fetch facts even with Attach facts off. Events caused by this flow's own calls are skipped.</p>
+    <p>Reads IntelFeed's event stream and sends one message per event.</p>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>event <span class="property-type">object</span></dt>
+        <dd>the event: <code>id</code>, <code>type</code>, <code>entry_id</code>, <code>subject_type</code>/<code>subject_id</code> and the type's own payload fields.</dd>
+        <dt>topic <span class="property-type">string</span></dt>
+        <dd>the event type, e.g. <code>entry.analyzed</code>.</dd>
+        <dt>entry_id <span class="property-type">string | null</span></dt>
+        <dd>the entry the event is about, when it is about one.</dd>
+        <dt class="optional">entry <span class="property-type">object</span></dt>
+        <dd>the entry's facts, when "Attach facts" is on (or a keyword or severity filter needs them).</dd>
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd><code>msg.entry</code> when facts were fetched, otherwise the event.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>Leave the types field empty for every event the token may see. The keyword
+    and severity filters need an entry, so they fetch facts even with "Attach
+    facts" off, and drop the event when the fetch fails. Events caused by this
+    flow's own calls are skipped, so a flow cannot trigger itself.</p>
+    <p>The cursor lives in the file context store: a restart resumes where it
+    left off. If retention has passed the stored cursor, the node warns and
+    continues from now.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-facts">
@@ -650,8 +674,28 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-facts">
-    <p>Loads everything IntelFeed knows about an entry into <code>msg.entry</code> (or <code>msg.entries</code> for <code>msg.entry_ids</code>, up to 200): feed, score, signals, CVEs, observables, entities, and the owner's tags and read state. The filter, format and ai nodes all work over these facts.</p>
-    <p>Most flows don't need it: the in node already attaches <code>msg.entry</code> when "Attach facts" is on. Add this node when facts are missing — an event read with "Attach facts" off, entry ids that came out of a tool or api call, or an event type that only carries an id.</p>
+    <p>Loads everything IntelFeed knows about an entry into <code>msg.entry</code>.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>entry_id <span class="property-type">string</span></dt>
+        <dd>the entry to load. <code>msg.payload.entry_id</code> or <code>msg.payload.id</code> also works.</dd>
+        <dt class="optional">entry_ids <span class="property-type">array</span></dt>
+        <dd>up to 200 ids for a batch; takes precedence over <code>entry_id</code>.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>entry <span class="property-type">object</span></dt>
+        <dd>the facts: feed, score, signals, CVEs, observables, entities, and the owner's tags and read state. For a batch, <code>msg.entries</code> instead.</dd>
+        <dt>payload <span class="property-type">object | array</span></dt>
+        <dd>the same facts.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>The filter, format and ai nodes all work over these facts. Most flows
+    don't need this node: the in node already attaches <code>msg.entry</code>
+    when "Attach facts" is on. Add it when facts are missing — an event read
+    with "Attach facts" off, entry ids that came out of a tool or api call, or
+    an event type that only carries an id. "Include content" adds the article
+    text, which the filter's content pattern needs.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-entries">
@@ -665,7 +709,26 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-entries">
-    <p>A window query for scheduled digests: wire an inject node in, get <code>msg.entries</code> and <code>msg.entry_ids</code> out. The query uses IntelFeed's search language; the hours field adds <code>date:&gt;Nh</code>.</p>
+    <p>A window query for scheduled digests: wire an inject node in, get the
+    matching entries out.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt class="optional">any <span class="property-type">message</span></dt>
+        <dd>any message triggers the query. <code>{{...}}</code> in the query field reads from the message.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>entries <span class="property-type">array</span></dt>
+        <dd>the matching entries, newest first by default.</dd>
+        <dt>entry_ids <span class="property-type">array</span></dt>
+        <dd>their ids, ready for the facts or ai node.</dd>
+        <dt>payload <span class="property-type">array</span></dt>
+        <dd>the same entries.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>The query uses IntelFeed's search language (the same operators as the
+    reader's search box). The hours field adds <code>date:&gt;Nh</code>; with
+    both fields empty the query is the last 24 hours.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-filter">
@@ -679,9 +742,27 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-filter">
-    <p>Tests <code>msg.entry</code> (the facts the in or facts node attached) against the conditions built in the form. Output 1 is a match, output 2 is not, and the node's status names the condition that decided.</p>
-    <p>Pick "every condition" or "any condition" and add rows: feeds, content pattern, CVE severity, author, tags, feed type, read/star/bookmark state, note, priority score, signals, watched entities, observables. Nested AND-inside-OR logic is two filter nodes in a row, or a hand-written <code>{"operator":…,"conditions":[…]}</code> tree, which the form leaves as is.</p>
-    <p>A broken condition is an error on this node, never a silent "no match".</p>
+    <p>Tests an entry's facts against the conditions built in the form.
+    Output 1 is a match, output 2 is not.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>entry <span class="property-type">object</span></dt>
+        <dd>the facts the in or facts node attached. Missing but <code>msg.entry_id</code> (or the event's) present: the node fetches the facts itself and sets <code>msg.entry</code>.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <ol class="node-ports">
+        <li>Match — the message, unchanged.</li>
+        <li>No match — the message, unchanged.</li>
+    </ol>
+    <h3>Details</h3>
+    <p>Pick "every condition" or "any condition" and add rows: feeds, content
+    pattern, CVE severity, author, tags, feed type, read/star/bookmark state,
+    note, priority score, signals, watched entities, observables. The node's
+    status names the condition that decided.</p>
+    <p>Nested AND-inside-OR logic is two filter nodes in a row, or a
+    hand-written <code>{"operator":…,"conditions":[…]}</code> tree, which the
+    form leaves as is. A broken condition is an error on this node, never a
+    silent "no match".</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-entry">
@@ -698,7 +779,24 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-entry">
-    <p>One action on <code>msg.entry_id</code>: tag, untag, priority tag, read, star, bookmark, hide, or a note. The value field is the tag name, the priority level (low/medium/high/critical) or the note text.</p>
+    <p>One action on an entry: tag, untag, priority tag, mark read, star,
+    bookmark, hide, or a note.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>entry_id <span class="property-type">string</span></dt>
+        <dd>the entry to act on (<code>msg.entry.entry_id</code> also works).</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd>the action's result from IntelFeed.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>The value field is the tag name, the priority level
+    (low/medium/high/critical, saved as a <code>priority-…</code> tag) or the
+    note text. The note takes <code>{{...}}</code> over the message, so it can
+    quote what an earlier node found. Actions act as the flow's owner: the tag,
+    star or note lands in that user's reader.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-extract">
@@ -713,7 +811,23 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-extract">
-    <p>Runs one of IntelFeed's extractors on <code>msg.entry_id</code> and puts the stored results in <code>msg.payload</code>.</p>
+    <p>Runs one of IntelFeed's extractors on an entry.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>entry_id <span class="property-type">string</span></dt>
+        <dd>the entry to extract from (<code>msg.entry.entry_id</code> also works).</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd>what was found, already stored on the entry.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>The kinds: TTPs (ATT&amp;CK techniques), CVEs, threat actors, malware,
+    and detection rules (Sigma, SPL, KQL, EQL/ES|QL, YARA, Snort from the
+    article's code blocks). Extraction writes to the entry like the pipeline's
+    own stages do — the results show on the entry and its entities, and
+    <code>msg.payload</code> carries them for the next node.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-ai">
@@ -726,8 +840,32 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-ai">
-    <p>Queues a prompt from AI Configuration &gt; Prompts on IntelFeed's AI queue and waits for the result (<code>msg.ai</code> and <code>msg.payload</code>). There are no ad-hoc prompts: make or edit prompts in the Prompts tab, then pick it here — the list is read from this instance.</p>
-    <p>With <code>msg.entry_id</code> the prompt gets that entry; with <code>msg.entry_ids</code> it runs in batch, folded to one article per story unless Fold stories is off. <code>msg.variables</code> adds extra prompt variables (text is fenced as untrusted).</p>
+    <p>Queues a prompt from AI Configuration &gt; Prompts on IntelFeed's AI
+    queue and waits for the result.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt class="optional">entry_id <span class="property-type">string</span></dt>
+        <dd>the prompt gets this entry's content.</dd>
+        <dt class="optional">entry_ids <span class="property-type">array</span></dt>
+        <dd>runs in batch over these entries; takes precedence.</dd>
+        <dt class="optional">variables <span class="property-type">object</span></dt>
+        <dd>extra prompt variables (text is fenced as untrusted).</dd>
+        <dt class="optional">task <span class="property-type">string</span></dt>
+        <dd>prompt name, when the node's own field is empty.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>ai <span class="property-type">object | string</span></dt>
+        <dd>the model's result.</dd>
+        <dt>payload <span class="property-type">object | string</span></dt>
+        <dd>the same result.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>There are no ad-hoc prompts: make or edit prompts in the Prompts tab,
+    then pick one here — the list is read from this instance. Batches are
+    folded to one article per story unless "Fold stories" is off. The node
+    polls the run and errors if it fails or outlives the timeout, so the AI
+    queue's pacing applies, not Node-RED's.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-collect">
@@ -744,7 +882,24 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-collect">
-    <p>Collects <code>msg.entry_id</code> somewhere: pin its actors and malware on the Threats board, add it to a campaign, or start an intel report from it.</p>
+    <p>Collects an entry somewhere: the Threats board, a campaign, or a new
+    intel report.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>entry_id <span class="property-type">string</span></dt>
+        <dd>the entry to collect (<code>msg.entry.entry_id</code> also works).</dd>
+        <dt class="optional">campaign_id <span class="property-type">string</span></dt>
+        <dd>for the campaign action, when the node's own picker is empty.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd>the action's result.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>Threat board pins the entry's actors and malware. Campaign adds the
+    entry to the picked campaign. Intel report starts a report from the entry;
+    the title field takes <code>{{...}}</code> over the message.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-format">
@@ -759,7 +914,24 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-format">
-    <p>Turns markdown into Slack blocks (mrkdwn, headers, dividers), Discord embeds, or a plain JSON body — split across messages at each platform's limits, as the old engine did. Pure formatting: <code>msg.payloads</code> holds the message list for the webhook node; nothing is sent.</p>
+    <p>Turns markdown into Slack blocks, Discord embeds, or a plain JSON body —
+    split across messages at each platform's limits.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">string</span></dt>
+        <dd>the markdown to format, when the node's own message field is empty. The field takes <code>{{...}}</code> over the message.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payloads <span class="property-type">array</span></dt>
+        <dd>the message bodies, in order, for the webhook node.</dd>
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd>the first body.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>Slack gets mrkdwn with headers and dividers; Discord gets embeds; JSON
+    is a plain <code>{"text": …}</code> body. Pure formatting: nothing is
+    sent — wire a webhook node after it.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-webhook">
@@ -770,7 +942,25 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-webhook">
-    <p>POSTs <code>msg.payloads</code> (from the format node; or a single <code>msg.payload</code>) to the URL, through IntelFeed — so the outbound guard, the activity log and retry dedup all apply. The URL and secret header are node credentials: saved once, not shown again, and in all-users mode any editor can reuse this node and so post to its URL.</p>
+    <p>POSTs to a webhook URL, through IntelFeed — so the outbound guard, the
+    activity log and retry dedup all apply.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>payloads <span class="property-type">array</span></dt>
+        <dd>bodies from the format node, sent in order.</dd>
+        <dt class="optional">payload <span class="property-type">object</span></dt>
+        <dd>a single body, when <code>msg.payloads</code> is absent.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object | array</span></dt>
+        <dd>the send result, or the list of results.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>The URL and secret header are node credentials: saved once, not shown
+    again, and never exported with the flow. In all-users mode any editor can
+    reuse this node and so post to its URL. Messages triggered by a stream
+    event carry an idempotency key, so a replayed event is not sent twice.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-email">
@@ -784,7 +974,24 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-email">
-    <p>Sends through the SMTP settings in Settings &gt; System. Fields take <code>{{…}}</code> over the message. When <code>msg.file_id</code> is set (from the file node), that stored file is attached.</p>
+    <p>Sends mail through the SMTP settings in Settings &gt; System.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt class="optional">payload <span class="property-type">string</span></dt>
+        <dd>the body, when the node's own body field is empty.</dd>
+        <dt class="optional">file_id <span class="property-type">string</span></dt>
+        <dd>a stored file (from the file node) to attach.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd>the send result.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>To, subject and body all take <code>{{...}}</code> over the message. To
+    takes a comma-separated list. The body is markdown unless the format field
+    says otherwise. Mail triggered by a stream event carries an idempotency
+    key, so a replayed event is not sent twice.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-file">
@@ -797,7 +1004,26 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-file">
-    <p>Saves <code>msg.payload</code> (text, buffer or JSON) as a file in IntelFeed. Allowed types: csv, tsv, json, ndjson, md, txt, html, pdf, xlsx, zip, stix. Returns <code>msg.file_id</code> and <code>msg.download</code>; the file shows on the Automation page's Files tab and the email node can attach it.</p>
+    <p>Saves the payload as a file in IntelFeed.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">string | buffer | object</span></dt>
+        <dd>the file's content; an object is saved as pretty-printed JSON.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>file_id <span class="property-type">string</span></dt>
+        <dd>the stored file's id; the email node attaches it.</dd>
+        <dt>download <span class="property-type">string</span></dt>
+        <dd>the download path.</dd>
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd>the stored file's record.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>Allowed types: csv, tsv, json, ndjson, md, txt, html, pdf, xlsx, zip,
+    stix. The filename takes <code>{{...}}</code> over the message. The file
+    shows on the Automation page's Files tab, visible to its owner or to
+    everyone, and pinned files stay out of retention cleanup.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-tool">
@@ -809,8 +1035,28 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-tool">
-    <p>Runs any registry tool (about 210) and puts the parsed result in <code>msg.payload</code>. Pick the tool and the form shows its parameters: each takes a message property (<code>msg.</code>), a literal or JSON. Parameters like <code>entry_id</code> default to the message, so a flow that starts from the event stream needs no typing. <code>msg.args</code> still merges over everything for dynamic calls.</p>
-    <p>Tool failures are node errors (strict mode). Admin tools stay admin-only, and tools that delete are logged and audited by IntelFeed.</p>
+    <p>Runs any tool from IntelFeed's registry and puts the parsed result in
+    <code>msg.payload</code>.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt class="optional">any <span class="property-type">message</span></dt>
+        <dd>parameters set to <code>msg.</code> in the form are read from the message; <code>entry_id</code>-like parameters default to it.</dd>
+        <dt class="optional">args <span class="property-type">object</span></dt>
+        <dd>merges over the form's parameters, for dynamic calls.</dd>
+        <dt class="optional">tool <span class="property-type">string</span></dt>
+        <dd>tool name, when the node's own field is empty.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd>the tool's result, parsed.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>The tool list and each tool's parameters are read live from this
+    instance, so a tool added to IntelFeed shows up here with its form. Each
+    parameter takes a message property, a literal or JSON. Tool failures are
+    node errors. Admin tools stay admin-only, tools act as the flow's owner,
+    and tools that delete are logged and audited by IntelFeed.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-api">
@@ -825,5 +1071,24 @@
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-api">
-    <p>Calls any IntelFeed REST operation with the flow's service identity; errors come back as real HTTP statuses. The auth, token and editor-session routes are refused, so a flow can't mint credentials. The full catalogue is <code>/openapi.json</code> (about 614 operations).</p>
+    <p>Calls any IntelFeed REST operation with the flow's identity.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt class="optional">payload <span class="property-type">object</span></dt>
+        <dd>the request body for POST/PUT/PATCH, when the node's own body field is empty.</dd>
+        <dt class="optional">path <span class="property-type">string</span></dt>
+        <dd>the path, when the node's own field is empty.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd>the response, parsed.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>The operation picker is read live from this instance's OpenAPI spec, so
+    every route is there, grouped by area. Path and body take
+    <code>{{...}}</code> over the message. Errors come back as real HTTP
+    statuses and fail the node. The auth, token and editor-session routes are
+    refused, so a flow can't mint credentials. Prefer the tool node where a
+    tool exists: its results are shaped for flows.</p>
 </script>
