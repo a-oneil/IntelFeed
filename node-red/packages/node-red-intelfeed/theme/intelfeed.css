@@ -135,8 +135,9 @@ body,
    (hence !important); the canvas rect gets its color as a fill
    attribute, which any CSS rule beats. The node <g> has no type class,
    so the intelfeed icon inside identifies it. The icon is a white SVG
-   <image>: --if-node-icon-filter (pushed by the SPA alongside the
-   other tokens) turns it black on light themes. */
+   <image>: --if-node-icon-filter points at an feColorMatrix filter the
+   SPA injects, which tints the mark to the theme accent, like the
+   app's own logo. */
 .red-ui-palette-node[data-palette-type^="intelfeed"] {
     background-color: var(--if-bg-tertiary, #21262d) !important;
     border-color: color-mix(in srgb, var(--if-accent, #f78166) 45%, var(--if-border, #30363d)) !important;
@@ -156,4 +157,10 @@ g.red-ui-flow-node-group:has(image[*|href*="node-red-intelfeed"]) .red-ui-flow-n
 }
 g.red-ui-flow-node-group:has(image[*|href*="node-red-intelfeed"]) image.red-ui-flow-node-icon {
     filter: var(--if-node-icon-filter, none);
+}
+g.red-ui-flow-node-group:has(image[*|href*="node-red-intelfeed"]) .red-ui-flow-node-icon-shade,
+g.red-ui-flow-node-group:has(image[*|href*="node-red-intelfeed"]) .red-ui-flow-node-icon-shade-border {
+    /* No shade over the brand mark: it must stay exactly the accent. */
+    fill-opacity: 0;
+    stroke-opacity: 0;
 }

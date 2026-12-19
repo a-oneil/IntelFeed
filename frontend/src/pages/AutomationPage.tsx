@@ -3,6 +3,7 @@ import { IconActivity, IconExternalLink, IconFolder, IconList, IconSitemap, Icon
 import { toast } from "sonner";
 import { Chip, Hint, MobileNavSheet, RailToggle } from "@/components/primitives";
 import { ResizeHandle } from "@/components/ResizeHandle";
+import { useAppSidebarAutoCollapse } from "@/hooks/useAppSidebarAutoCollapse";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useRailWidth } from "@/hooks/useRailWidth";
 import { useCollapsiblePane } from "@/hooks/usePaneMotion";
@@ -70,25 +71,48 @@ function pushThemeIntoEditor(frame: HTMLIFrameElement) {
     if (value) doc.documentElement.style.setProperty(`--if-${name}`, value);
   }
   // The IntelFeed node icon is a white SVG drawn as an <image>, so CSS
-  // can't fill it. The nodes sit on a quiet accent tint over the theme
-  // surface, so the icon follows the theme's text darkness: a
-  // brightness filter turns the white mark black on light themes.
-  const textColor = tokens.getPropertyValue("--text-primary").trim();
-  doc.documentElement.style.setProperty(
-    "--if-node-icon-filter",
-    isDarkColor(textColor) ? "brightness(0)" : "none"
-  );
+  // can't fill it. The app's own mark is accent-colored (BrandButton's
+  // brandLogo), so an feColorMatrix filter injected into the editor
+  // document floods the mark's opaque pixels with the accent.
+  const accent = parseColor(tokens.getPropertyValue("--accent").trim());
+  if (accent && doc.body) {
+    const svgNS = "http://www.w3.org/2000/svg";
+    let matrix = doc.querySelector("#if-icon-tint feColorMatrix");
+    if (!matrix) {
+      const svg = doc.createElementNS(svgNS, "svg");
+      svg.setAttribute("width", "0");
+      svg.setAttribute("height", "0");
+      svg.setAttribute("aria-hidden", "true");
+      svg.style.position = "absolute";
+      const filter = doc.createElementNS(svgNS, "filter");
+      filter.id = "if-icon-tint";
+      // Filters default to linearRGB, which gamma-shifts the constants
+      // below off the real accent.
+      filter.setAttribute("color-interpolation-filters", "sRGB");
+      matrix = doc.createElementNS(svgNS, "feColorMatrix");
+      filter.appendChild(matrix);
+      svg.appendChild(filter);
+      doc.body.appendChild(svg);
+    }
+    const [r, g, b] = accent;
+    matrix.setAttribute("type", "matrix");
+    matrix.setAttribute(
+      "values",
+      `0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 1 0`
+    );
+    doc.documentElement.style.setProperty("--if-node-icon-filter", "url(#if-icon-tint)");
+  }
 }
 
-function isDarkColor(color: string): boolean {
+/** Resolve any CSS color to 0-1 rgb via the browser. */
+function parseColor(color: string): [number, number, number] | null {
   const probe = document.createElement("span");
   probe.style.color = color;
   document.body.appendChild(probe);
-  const rgb = getComputedStyle(probe).color.match(/\d+/g);
+  const m = getComputedStyle(probe).color.match(/\d+(\.\d+)?/g);
   probe.remove();
-  if (!rgb) return true;
-  const [r, g, b] = rgb.map(Number);
-  return 0.299 * r + 0.587 * g + 0.114 * b < 128;
+  if (!m || m.length < 3) return null;
+  return [Number(m[0]) / 255, Number(m[1]) / 255, Number(m[2]) / 255];
 }
 
 const NAV: { key: Tab; label: string; icon: typeof IconSitemap }[] = [
@@ -100,6 +124,8 @@ const NAV: { key: Tab; label: string; icon: typeof IconSitemap }[] = [
 ];
 
 export function AutomationPage() {
+  // Like Settings and Documentation: the app sidebar collapses so the automation rail and editor get the width.
+  useAppSidebarAutoCollapse();
   // The editor needs a desktop-sized canvas; phones get the three tables.
   const isMobile = useIsMobile();
   const [tab, setTab] = useState<Tab>(isMobile ? "flows" : "editor");
