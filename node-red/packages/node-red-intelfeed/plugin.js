@@ -155,6 +155,68 @@ module.exports = function (RED) {
         },
     };
 
+    // The 44 starter templates (examples/), served to the Automation
+    // page's Templates section so one click adds a flow — the same files
+    // the editor's Import > Examples menu shows. The import itself is the
+    // user's own POST /automation/flow, so the new tab is owned by them.
+    const path = require("path");
+    const fs = require("fs");
+    const EXAMPLES_DIR = path.join(__dirname, "examples");
+    const EXAMPLE_ID = /^[a-z0-9-]+\/[a-z0-9-]+$/;
+
+    function readExample(id) {
+        if (!EXAMPLE_ID.test(id)) return null;
+        try {
+            const raw = fs.readFileSync(path.join(EXAMPLES_DIR, id + ".json"), "utf8");
+            const nodes = JSON.parse(raw);
+            const tab = nodes.find((n) => n.type === "tab") || {};
+            return {
+                id,
+                name: tab.label || id.split("/")[1],
+                category: id.split("/")[0],
+                info: tab.info || "",
+                nodes: nodes.filter((n) => n.type !== "tab").map(({ z, ...rest }) => rest),
+            };
+        } catch (err) {
+            return null;
+        }
+    }
+
+    RED.httpAdmin.get("/intelfeed-examples", RED.auth.needsPermission("flows.read"), function (_req, res) {
+        const out = [];
+        let categories = [];
+        try {
+            categories = fs.readdirSync(EXAMPLES_DIR);
+        } catch (err) {
+            res.json([]);
+            return;
+        }
+        for (const cat of categories) {
+            let files = [];
+            try {
+                files = fs.readdirSync(path.join(EXAMPLES_DIR, cat));
+            } catch (err) {
+                continue;
+            }
+            for (const file of files) {
+                if (!file.endsWith(".json")) continue;
+                const ex = readExample(`${cat}/${file.slice(0, -5)}`);
+                if (ex) out.push({ id: ex.id, name: ex.name, category: ex.category, info: ex.info, node_count: ex.nodes.length });
+            }
+        }
+        out.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+        res.json(out);
+    });
+
+    RED.httpAdmin.get("/intelfeed-examples/flow", RED.auth.needsPermission("flows.read"), function (req, res) {
+        const ex = readExample(String(req.query.id || ""));
+        if (!ex) {
+            res.status(404).json({ error: "Unknown template" });
+            return;
+        }
+        res.json(ex);
+    });
+
     RED.httpAdmin.get(
         "/intelfeed-options/:kind",
         RED.auth.needsPermission("flows.read"),

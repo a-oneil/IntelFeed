@@ -87,6 +87,51 @@ export function useDeleteAutomationFile() {
   });
 }
 
+export interface AutomationTemplateRow {
+  id: string;
+  name: string;
+  category: string;
+  info: string;
+  node_count: number;
+}
+
+// The templates and the import go straight to the Node-RED admin API on
+// this origin, authenticated by the if_nr editor-session cookie (not the
+// JWT), so these use fetch instead of the axios client. Mint the session
+// first (useOpenEditorSession).
+
+export function useAutomationTemplates(enabled: boolean) {
+  return useQuery({
+    queryKey: ["automation", "templates"],
+    enabled,
+    queryFn: async () => {
+      const res = await fetch("/automation/intelfeed-examples");
+      if (!res.ok) throw new Error(`Templates unavailable (${res.status})`);
+      return (await res.json()) as AutomationTemplateRow[];
+    },
+  });
+}
+
+/** Add a template as a new, disabled flow tab owned by the current user. */
+export function useImportAutomationTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (templateId: string) => {
+      const res = await fetch(`/automation/intelfeed-examples/flow?id=${encodeURIComponent(templateId)}`);
+      if (!res.ok) throw new Error(`Template unavailable (${res.status})`);
+      const tpl = (await res.json()) as { name: string; info: string; nodes: unknown[] };
+      const posted = await fetch("/automation/flow", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Node-RED-API-Version": "v2" },
+        body: JSON.stringify({ label: tpl.name, info: tpl.info, disabled: true, nodes: tpl.nodes }),
+      });
+      if (!posted.ok) throw new Error(`Import failed (${posted.status})`);
+      return tpl.name;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["automation", "flows"] }),
+  });
+}
+
 export function useShareAutomationFile() {
   const qc = useQueryClient();
   return useMutation({

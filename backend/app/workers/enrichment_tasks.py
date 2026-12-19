@@ -289,17 +289,27 @@ async def _run_epss_bulk_sync():
                     stats["score_changes"] += 1
                 except Exception:
                     logger.debug("Failed to create EPSS change event for %s", cve_id_str, exc_info=True)
-                # Crossing the EPSS floor moves the risk tier to high, unless
-                # KEV or a Metasploit module already put it higher.
-                if not is_kev and not msf_module and (old_score or 0) < tier_threshold <= (new_score or 0):
+                # Crossing the EPSS floor is its own event, and moves the
+                # risk tier to high unless KEV or a Metasploit module
+                # already put it higher.
+                if (old_score or 0) < tier_threshold <= (new_score or 0):
                     await emit_event(
                         db,
-                        "cve.risk_tier_changed",
+                        "cve.epss_jumped",
                         subject_type="cve",
                         subject_id=cve_id_str,
                         audience="all",
-                        payload={"to": "high", "reason": "epss", "epss": new_score},
+                        payload={"from": old_score, "to": new_score, "threshold": tier_threshold},
                     )
+                    if not is_kev and not msf_module:
+                        await emit_event(
+                            db,
+                            "cve.risk_tier_changed",
+                            subject_type="cve",
+                            subject_id=cve_id_str,
+                            audience="all",
+                            payload={"to": "high", "reason": "epss", "epss": new_score},
+                        )
                 if new_score > old_score:
                     increased.append(cve_uuid)
 
@@ -1151,6 +1161,16 @@ async def _run_github_poc_scan():
                             await create_exploit_status_change_event(
                                 db, cve.cve_id, cve.id, old_availability, new_availability
                             )
+                            from app.services.outbox import emit_event
+
+                            await emit_event(
+                                db,
+                                "cve.exploit_status_changed",
+                                subject_type="cve",
+                                subject_id=cve.cve_id,
+                                audience="all",
+                                payload={"from": old_availability, "to": new_availability, "source": "github_poc"},
+                            )
                         # Create event when new PoCs are discovered
                         if len(poc_repos) > old_poc_count:
                             from app.intelligence.correlation_events import create_new_exploit_discovered_event
@@ -1161,6 +1181,16 @@ async def _run_github_poc_scan():
                                 )
                             except Exception:
                                 logger.debug("Failed to create exploit event for %s", cve.cve_id, exc_info=True)
+                            from app.services.outbox import emit_event
+
+                            await emit_event(
+                                db,
+                                "cve.poc_published",
+                                subject_type="cve",
+                                subject_id=cve.cve_id,
+                                audience="all",
+                                payload={"count": len(poc_repos), "urls": new_poc_urls[:5]},
+                            )
                         if new_availability != old_availability or len(poc_repos) > old_poc_count:
                             from app.workers.signal_tasks import dispatch_cve_rescore
 
@@ -1549,6 +1579,16 @@ async def _run_metasploit_sync():
                 stats["escalated"] += 1
                 rescored.append(cve.id)
                 await create_exploit_status_change_event(db, cve.cve_id, cve.id, old, cve.exploit_availability)
+                from app.services.outbox import emit_event
+
+                await emit_event(
+                    db,
+                    "cve.exploit_status_changed",
+                    subject_type="cve",
+                    subject_id=cve.cve_id,
+                    audience="all",
+                    payload={"from": old, "to": cve.exploit_availability, "source": "metasploit"},
+                )
 
         await db.commit()
 

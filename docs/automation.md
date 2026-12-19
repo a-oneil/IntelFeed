@@ -71,7 +71,7 @@ The setting is `automation_editor_access` (Settings > Users): `admins` (default)
 - Retention is `outbox_retention_days` (default 14, Settings > System). A cursor older than the kept rows gets a `stream.reset` event first.
 - Payloads carry ids, labels and scores — never article bodies or secret values.
 
-The common types: `entry.pipeline_completed` (the default trigger — entities, observables and score all exist), `entry.created`, `entry.analyzed`, `entry.scored`, `entry.surfaced`, `signal.fired`, `entity_link.created`, `watch.entity_mentioned`, `stack.product_mentioned`, `observable.created` / `.captured` / `.status_changed`, `correlation.<type>`, `cve.risk_tier_changed`, `cve.affects_stack`, `ransomware.disclosure`, `requirement.matched`, `thread.created` / `.peaked`, `rule.created` / `.versioned`, `relationship.verdict_changed`, `ai_run.completed`, `automation.file_created`, plus admin ops and audit events (`job.failed`, `feed.auto_paused`, `auth.login_failed`, `settings.changed`, …). A SIEM can consume the admin audit set directly from the stream.
+The common types: `entry.pipeline_completed` (the default trigger — entities, observables and score all exist), `entry.created`, `entry.analyzed`, `entry.scored`, `entry.surfaced`, `signal.fired`, `entity_link.created`, `watch.entity_mentioned`, `stack.product_mentioned`, `observable.created` / `.captured` / `.status_changed`, `correlation.<type>`, `cve.risk_tier_changed`, `cve.kev_added`, `cve.epss_jumped`, `cve.poc_published`, `cve.exploit_status_changed`, `cve.affects_stack`, `ransomware.disclosure`, `requirement.matched`, `thread.created` / `.peaked`, `rule.created` / `.versioned`, `relationship.verdict_changed`, `ai_run.completed`, `automation.file_created`, plus admin ops and audit events (`job.failed`, `feed.auto_paused`, `auth.login_failed`, `settings.changed`, …). A SIEM can consume the admin audit set directly from the stream.
 
 ## The IntelFeed nodes
 
@@ -118,9 +118,10 @@ Settings > Account > API tokens mints `ift_…` tokens (shown once, stored hashe
 
 ## The Automation page
 
-Four sections on a collapsible sidebar, like Settings:
+Five sections on a collapsible sidebar, like Settings:
 
 - **Editor** — the embedded editor (session minted automatically, refreshed while the page is open), with pop out. Users the toggle shuts out see an empty state; phones get the tables only. The editor has one theme, driven by the app: the page injects the active theme's tokens into the frame (`--if-*` variables the theme CSS reads), so it follows whichever theme the user runs; the pop-out tab falls back to the IntelFeed default look.
+- **Templates** — the 44 starter flows that ship in the node package (the same files as the editor's Import > Examples menu), listed with category and description. Add puts one in as a disabled tab owned by the clicking user; enable it in the editor after filling in anything its nodes need. Needs editor access, since adding a template deploys a flow.
 - **Flows** — every tab with its owner, state and last change.
 - **Activity** — every IntelFeed call flows made: kind, name, status, duration, entry.
 - **Files** — stored flow output: download, share with all, delete.

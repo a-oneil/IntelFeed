@@ -10,14 +10,21 @@
         // The event types flows can subscribe to. The canonical list lives
         // in docs/automation.md; keep the two in step.
         var EVENT_TYPES = [
-            "entry.created", "entry.analyzed", "entry.scored", "entry.surfaced", "entry.pipeline_completed",
-            "entity_link.created", "watch.entity_mentioned", "stack.product_mentioned",
-            "observable.created", "rule.created", "requirement.matched", "signal.fired",
-            "ransomware.disclosure", "relationship.verdict_changed",
+            "entry.pipeline_completed", "entry.created", "entry.analyzed", "entry.scored", "entry.surfaced",
+            "entry.content_changed", "entry.analysis_failed",
+            "entity.created", "entity_link.created", "watch.entity_mentioned", "stack.product_mentioned",
+            "observable.created", "observable.captured", "observable.status_changed",
+            "cve.risk_tier_changed", "cve.kev_added", "cve.epss_jumped", "cve.poc_published",
+            "cve.exploit_status_changed", "cve.affects_stack",
+            "rule.created", "rule.versioned", "requirement.matched", "signal.fired",
+            "ransomware.disclosure", "relationship.verdict_changed", "threat.reopened",
             "thread.created", "thread.peaked",
-            "cve.risk_tier_changed", "cve.affects_stack",
-            "feed.auto_paused", "enrichment.credential_rejected", "enrichment.breaker_opened",
-            "ai.budget_exhausted", "ai_run.completed", "automation.file_created",
+            "threat_brief.generated", "daily_summary.generated", "report.generated",
+            "ai_run.completed", "automation.file_created",
+            "feed.error", "feed.stale", "feed.recovered", "feed.auto_paused",
+            "enrichment.credential_rejected", "enrichment.breaker_opened",
+            "ai.budget_exhausted", "ai_provider.paused", "pipeline.stage_failed",
+            "engine.started", "engine.stopped",
             "job.failed", "settings.changed", "auth.login_failed",
         ];
 

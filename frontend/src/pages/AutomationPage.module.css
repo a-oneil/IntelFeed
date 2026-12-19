@@ -153,3 +153,11 @@
     color: var(--danger);
     font-size: var(--fs-base);
 }
+
+.templateInfo {
+    color: var(--text-secondary);
+    font-size: var(--fs-base);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IconActivity, IconExternalLink, IconFolder, IconList, IconSitemap } from "@tabler/icons-react";
+import { IconActivity, IconExternalLink, IconFolder, IconList, IconSitemap, IconTemplate } from "@tabler/icons-react";
+import { toast } from "sonner";
 import { Chip, Hint, MobileNavSheet, RailToggle } from "@/components/primitives";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useIsMobile } from "@/hooks/useMediaQuery";
@@ -16,17 +17,20 @@ import {
   useAutomationActivity,
   useAutomationFiles,
   useAutomationFlows,
+  useAutomationTemplates,
   useDeleteAutomationFile,
   useEditorRuntimeConfig,
+  useImportAutomationTemplate,
   useOpenEditorSession,
   useShareAutomationFile,
   type AutomationActivityRow,
   type AutomationFileRow,
   type AutomationFlowRow,
+  type AutomationTemplateRow,
 } from "@/hooks/useAutomationPlatform";
 import styles from "./AutomationPage.module.css";
 
-type Tab = "editor" | "flows" | "activity" | "files";
+type Tab = "editor" | "templates" | "flows" | "activity" | "files";
 
 // The editor session outlives the iframe, but refreshing it while the page
 // is open keeps the cookie from expiring under a long editing session.
@@ -69,6 +73,7 @@ function pushThemeIntoEditor(frame: HTMLIFrameElement) {
 
 const NAV: { key: Tab; label: string; icon: typeof IconSitemap }[] = [
   { key: "editor", label: "Editor", icon: IconSitemap },
+  { key: "templates", label: "Templates", icon: IconTemplate },
   { key: "flows", label: "Flows", icon: IconList },
   { key: "activity", label: "Activity", icon: IconActivity },
   { key: "files", label: "Files", icon: IconFolder },
@@ -136,6 +141,17 @@ export function AutomationPage() {
           <AsyncStateEmpty
             title="The flow editor is admin-only on this instance"
             description="An admin can open it to every account under Settings > Users > Flow Editor Access."
+          />
+        ))}
+      {tab === "templates" &&
+        (configLoading ? (
+          <AsyncStateLoading label="Checking editor access" />
+        ) : config?.may_open ? (
+          <TemplatesTab />
+        ) : (
+          <AsyncStateEmpty
+            title="The flow editor is admin-only on this instance"
+            description="Adding a template deploys a flow, so it needs editor access. An admin can open it to every account under Settings > Users > Flow Editor Access."
           />
         ))}
       {tab === "flows" && <FlowsTab />}
@@ -248,6 +264,115 @@ function EditorTab() {
         src="/automation/"
         title="Flow editor"
         onLoad={() => frameRef.current && pushThemeIntoEditor(frameRef.current)}
+      />
+    </div>
+  );
+}
+
+function TemplatesTab() {
+  // Imports post to the Node-RED admin API with the editor-session
+  // cookie, so mint it before listing.
+  const openSession = useOpenEditorSession();
+  const [sessionReady, setSessionReady] = useState(false);
+  const mintedOnce = useRef(false);
+  useEffect(() => {
+    if (mintedOnce.current) return;
+    mintedOnce.current = true;
+    openSession.mutateAsync().then(() => setSessionReady(true)).catch(() => setSessionReady(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const { data, isLoading, isError } = useAutomationTemplates(sessionReady);
+  const importTemplate = useImportAutomationTemplate();
+
+  const columns: DataTableColumn<AutomationTemplateRow>[] = useMemo(
+    () => [
+      {
+        key: "name",
+        label: "Template",
+        width: 240,
+        minWidth: 160,
+        textValue: (t) => t.name,
+        sortValue: (t) => t.name.toLowerCase(),
+        render: (t) => <NameCell value={t.name} />,
+      },
+      {
+        key: "category",
+        label: "Category",
+        width: 110,
+        choices: [
+          { value: "all", label: "Any category" },
+          ...["alerting", "ai", "detection", "integration", "intelligence", "noise", "reporting", "signals", "triage", "workflow"].map(
+            (c) => ({ value: c, label: c })
+          ),
+        ],
+        choiceMatch: (t, v) => t.category === v,
+        sortValue: (t) => t.category,
+        render: (t) => <MetaCell value={t.category} />,
+      },
+      {
+        key: "info",
+        label: "What it does",
+        width: 320,
+        minWidth: 180,
+        flex: true,
+        textValue: (t) => t.info,
+        render: (t) => (
+          <span className={styles.templateInfo} title={t.info}>
+            {t.info || "—"}
+          </span>
+        ),
+      },
+      {
+        key: "nodes",
+        label: "Nodes",
+        width: 70,
+        sortValue: (t) => t.node_count,
+        render: (t) => <MetaCell value={String(t.node_count)} />,
+      },
+      {
+        key: "actions",
+        label: "",
+        width: 80,
+        hideable: false,
+        render: (t) => (
+          <ActionsCell>
+            <RowActionButton
+              onClick={() =>
+                importTemplate.mutate(t.id, {
+                  onSuccess: (name) => toast.success(`Added "${name}" as a disabled flow. Enable it in the editor.`),
+                  onError: (err) => toast.error(err instanceof Error ? err.message : "Import failed"),
+                })
+              }
+            >
+              Add
+            </RowActionButton>
+          </ActionsCell>
+        ),
+      },
+    ],
+    [importTemplate]
+  );
+
+  if (sessionReady && isError) {
+    return (
+      <AsyncStateEmpty
+        title="Templates are not reachable"
+        description="The Node-RED service may be off. It ships as the compose profile named automation; docs/automation.md covers enabling it."
+      />
+    );
+  }
+  return (
+    <div className={styles.tablePane}>
+      <DataTable<AutomationTemplateRow>
+        tableId="automation-templates"
+        columns={columns}
+        rows={data ?? []}
+        getRowId={(t) => t.id}
+        isLoading={!sessionReady || isLoading}
+        noun="template"
+        topBorder
+        emptyMessage="No templates found in this build."
       />
     </div>
   );

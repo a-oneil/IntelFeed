@@ -225,6 +225,18 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
                     severity=cve_obj.severity,
                 )
                 await emit_risk_tier_change(db, cve_obj, before)
+                # Its own event too: a KEV addition on a CVE that was
+                # already critical changes no tier, and flows page on it.
+                from app.services.outbox import emit_event
+
+                await emit_event(
+                    db,
+                    "cve.kev_added",
+                    subject_type="cve",
+                    subject_id=cve_obj.cve_id,
+                    audience="all",
+                    payload={"cvss": float(cve_obj.cvss_score) if cve_obj.cvss_score is not None else None},
+                )
                 stats["kev_additions"] += 1
             except Exception:
                 logger.debug("Failed to create KEV addition event for %s", cve_id, exc_info=True)
