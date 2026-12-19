@@ -1733,6 +1733,43 @@ async def resolve_entity_creation(
     override: bool = False,
     link_only: bool = False,
 ) -> ResolutionDecision:
+    """Resolve an incoming entity name before creation; blocked decisions emit."""
+    decision = await _resolve_entity_creation(
+        db,
+        entity_type,
+        name,
+        incoming_aliases,
+        source=source,
+        entry_id=entry_id,
+        override=override,
+        link_only=link_only,
+    )
+    if decision.action == "blocked":
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "entity.creation_refused",
+            entry_id=entry_id,
+            subject_type=entity_type,
+            subject_id=name[:200],
+            audience="admin",
+            payload={"name": name[:200], "reason": decision.reason, "source": source},
+        )
+    return decision
+
+
+async def _resolve_entity_creation(
+    db: AsyncSession,
+    entity_type: str,
+    name: str,
+    incoming_aliases: list[str] | None = None,
+    *,
+    source: str = "ai",
+    entry_id: uuid.UUID | None = None,
+    override: bool = False,
+    link_only: bool = False,
+) -> ResolutionDecision:
     """Resolve an incoming entity name before creation. See ResolutionDecision.
 
     ``override=True`` is reserved for the manual UI's logged "create anyway" —

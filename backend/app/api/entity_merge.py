@@ -467,6 +467,16 @@ async def _settled(db: AsyncSession, entity_type: str, source_id: uuid.UUID, res
         from app.services.proposal_dismissals import settle_gone_entity
 
         await settle_gone_entity(db, entity_type, source_id, successor=(entity_type, resp.target_id))
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "entity.merged",
+            subject_type=entity_type,
+            subject_id=resp.target_id,
+            audience="all",
+            payload={"merged_away": str(source_id)},
+        )
     return resp
 
 

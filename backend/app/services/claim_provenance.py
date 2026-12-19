@@ -180,6 +180,17 @@ async def record_claim(
             },
         )
         await db.execute(stmt)
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "entity.field_claimed",
+            subject_type=entity_type,
+            subject_id=entity_id,
+            entry_id=entry_id,
+            audience="all",
+            payload={"field": field, "source_kind": source_kind},
+        )
         return True
     except Exception:
         logger.warning("Failed to record field claim %s.%s for %s", entity_type, field, entity_id, exc_info=True)

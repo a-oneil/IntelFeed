@@ -1360,6 +1360,9 @@ async def _remove_entity_aliases(
     )
     ent.aliases = kept
     await db.flush()
+    from app.services.entity_backlink import note_aliases_changed
+
+    await note_aliases_changed(db, entity_type, ent.id, current, kept)
     await invalidate_entity_cache(entity_type, str(ent.id))
     await index_single_entity(entity_type, ent)
     return {

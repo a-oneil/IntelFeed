@@ -67,3 +67,24 @@ def dispatch_backlink_for_added_aliases(
         return False
     logger.info("Aliases added to %s/%s (%s) — queued retro match scan", entity_type, entity_id, sorted(added))
     return True
+
+
+async def note_aliases_changed(db, entity_type: str, entity_id, old_aliases, new_aliases) -> None:
+    """Emit entity.aliases_changed when the alias set actually changed."""
+    old_set = {a.lower() for a in (old_aliases or []) if a}
+    new_set = {a.lower() for a in (new_aliases or []) if a}
+    if old_set == new_set:
+        return
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "entity.aliases_changed",
+        subject_type=entity_types.normalize_entity_type(entity_type),
+        subject_id=entity_id,
+        audience="all",
+        payload={
+            "added": sorted(a for a in (new_aliases or []) if a and a.lower() not in old_set)[:20],
+            "removed": sorted(a for a in (old_aliases or []) if a and a.lower() not in new_set)[:20],
+        },
+    )

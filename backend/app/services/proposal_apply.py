@@ -277,6 +277,16 @@ async def settle_adjudication_outcome(db: AsyncSession, row: EntityMaintenanceLo
             except ValueError:
                 successor = None
         await settle_gone_entity(db, row.entity_type, row.entity_id, successor=successor)
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "proposal.applied",
+        subject_type=row.entity_type,
+        subject_id=row.entity_id,
+        audience="admin",
+        payload={"action": row.action},
+    )
     return "applied"
 
 

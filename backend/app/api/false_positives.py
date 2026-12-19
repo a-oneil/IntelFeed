@@ -182,6 +182,17 @@ async def report_false_positive(
         marked_by=user.id,
     )
     db.add(record)
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "entity_link.false_positive",
+        entry_id=body.source_entry_id,
+        subject_type=body.entity_type,
+        subject_id=body.entity_id,
+        audience="all",
+        payload={"value": body.entity_value[:200], "scope": body.scope},
+    )
     await db.commit()
 
     # Queue the rebuild after the commit so the worker's build sees durable state —

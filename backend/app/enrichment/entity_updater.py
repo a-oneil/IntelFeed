@@ -507,7 +507,19 @@ async def apply_enrichment_results_to_entity(
             source_kind="enrichment",
             source_ref=src,
         )
-    return changed or bool(stamped) or related
+    written = changed or bool(stamped) or related
+    if changed:
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "entity.enriched",
+            subject_type=entity_type,
+            subject_id=entity_id,
+            audience="all",
+            payload={"fields": sorted({path for path, _v, _s in claimed})[:20]},
+        )
+    return written
 
 
 async def _rank(db, entity, outputs, by_source, current, holder: _Holder, write, lost) -> None:

@@ -77,6 +77,16 @@ async def dismiss_reclassify(
         )
         .on_conflict_do_nothing(constraint="uq_proposal_dismissal")
     )
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "proposal.dismissed",
+        subject_type=entity_type,
+        subject_id=entity_id,
+        audience="admin",
+        payload={"kind": KIND_RECLASSIFY},
+    )
     return await clear_reclassify_proposals(db, entity_type, entity_id)
 
 

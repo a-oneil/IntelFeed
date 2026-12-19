@@ -610,6 +610,22 @@ async def create_entity_relationship(
     )
     db.add(rel)
     await db.flush()
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "relationship.created",
+        subject_type=src_type,
+        subject_id=src_id,
+        audience="all",
+        payload={
+            "relationship_id": str(rel.id),
+            "type": body.relationship_type,
+            "target_type": tgt_type,
+            "target_id": str(tgt_id),
+            "origin": "manual",
+        },
+    )
     await db.refresh(rel)
     await _invalidate_rel_caches(rel)
     return EntityRelationshipResponse.model_validate(rel)
@@ -687,6 +703,16 @@ async def confirm_entity_relationship(
     db.add(rel)
     await es.record_review(db, rel.id, reviewer=es.ANALYST, verdict=es.KEEP, counted=True)
     await db.flush()
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "relationship.confirmed",
+        subject_type=rel.source_type,
+        subject_id=rel.source_id,
+        audience="all",
+        payload={"relationship_id": str(rel.id), "type": rel.relationship_type},
+    )
     await db.refresh(rel)
     await _invalidate_rel_caches(rel)
     return EntityRelationshipResponse.model_validate(rel)
@@ -712,6 +738,16 @@ async def reject_entity_relationship(
     db.add(rel)
     await es.record_review(db, rel.id, reviewer=es.ANALYST, verdict=es.DEMOTE, counted=True)
     await db.flush()
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "relationship.rejected",
+        subject_type=rel.source_type,
+        subject_id=rel.source_id,
+        audience="all",
+        payload={"relationship_id": str(rel.id), "type": rel.relationship_type},
+    )
     await db.refresh(rel)
     await _invalidate_rel_caches(rel)
     return EntityRelationshipResponse.model_validate(rel)

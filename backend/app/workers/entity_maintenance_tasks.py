@@ -355,6 +355,16 @@ async def _refresh_actor_async(actor_id: uuid.UUID) -> dict:
 
         if mode == "apply":
             actor.description = new_description
+            from app.services.outbox import emit_event
+
+            await emit_event(
+                db,
+                "entity.description_refreshed",
+                subject_type="threat_actor",
+                subject_id=actor.id,
+                audience="all",
+                payload={"name": actor.name},
+            )
             await db.commit()
             return {"status": "updated", "actor_id": str(actor.id)}
 
