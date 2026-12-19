@@ -61,12 +61,15 @@ async def upload_file(
     db: AsyncSession = Depends(get_db),
 ):
     """Store one file a flow produced. The size cap and type allowlist apply."""
+    from app.services.automation_identity import flow_acting_user
+
+    acting, _ = await flow_acting_user(db, flow_id, user)
     data = await file.read()
     return await store_file(
         db,
         data=data,
         filename=file.filename or "file",
-        owner_user_id=user.id,
+        owner_user_id=acting.id,
         flow_id=flow_id,
         node_id=node_id,
         visibility=visibility,

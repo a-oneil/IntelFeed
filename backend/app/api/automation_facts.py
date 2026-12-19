@@ -10,7 +10,7 @@ nothing here swallows errors as "no match": a missing entry is a 404.
 import uuid
 from collections import defaultdict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -191,11 +191,19 @@ async def _facts(db: AsyncSession, user: User, entry_ids: list[uuid.UUID], *, in
 async def entry_facts(
     entry_id: uuid.UUID,
     include_content: bool = Query(False, description="Include content_text, capped at 20k characters"),
+    flow_id: str | None = Header(None, alias="X-IntelFeed-Flow"),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Everything a flow's filter needs about one entry."""
-    facts = await _facts(db, user, [entry_id], include_content=include_content)
+    """Everything a flow's filter needs about one entry.
+
+    The per-user facts (tags, read state, watches) are the tab owner's
+    when the call carries X-IntelFeed-Flow.
+    """
+    from app.services.automation_identity import flow_acting_user
+
+    acting, _ = await flow_acting_user(db, flow_id, user)
+    facts = await _facts(db, acting, [entry_id], include_content=include_content)
     if not facts:
         raise AppError(code="not_found", message="Entry not found", status_code=404)
     return facts[str(entry_id)]
@@ -204,8 +212,12 @@ async def entry_facts(
 @router.post("/facts/batch")
 async def entry_facts_batch(
     body: FactsBatchRequest,
+    flow_id: str | None = Header(None, alias="X-IntelFeed-Flow"),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Facts for up to 200 entries at once, keyed by entry id. Unknown ids are left out."""
-    return await _facts(db, user, body.entry_ids, include_content=body.include_content)
+    from app.services.automation_identity import flow_acting_user
+
+    acting, _ = await flow_acting_user(db, flow_id, user)
+    return await _facts(db, acting, body.entry_ids, include_content=body.include_content)

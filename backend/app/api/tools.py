@@ -20,6 +20,7 @@ from app.tools import ADMIN_TOOLS, MUTATING_TOOLS, TOOL_DEFINITIONS
 from app.tools.gate import (
     auto_approve_tools,
     check_call,
+    confirmation_token_tools,
     execute_isolated,
     needs_confirmation,
     stage_tool_call,
@@ -67,6 +68,11 @@ async def execute_tool_endpoint(
 
     user = caller.user
     name = request.tool_name
+    # A flow's call acts as its tab's owner, capped at the toggle's
+    # ceiling (docs/automation.md: the owner is the last editor).
+    from app.services.automation_identity import flow_acting_user
+
+    acting, admin_rights = await flow_acting_user(db, flow_id, user)
 
     async def _refused(reason: str):
         # Arguments stay out of the stream: names only.
@@ -104,7 +110,7 @@ async def execute_tool_endpoint(
                     message=f"Tool '{name}' changes data; this credential is read-only",
                     status_code=403,
                 )
-    if name in ADMIN_TOOLS and user.role != "admin":
+    if name in ADMIN_TOOLS and not admin_rights:
         await _refused("admin_tool")
         raise AppError(
             code="forbidden",
@@ -122,7 +128,7 @@ async def execute_tool_endpoint(
             status_code=403,
         )
     started = time.monotonic()
-    result = await execute_isolated(db, name, request.args, user.id)
+    result = await execute_isolated(db, name, request.args, acting.id)
     failed = result.startswith('{"error"')
     if name in MUTATING_TOOLS:
         # Mutating calls only: reads would flood the audit stream.
@@ -137,6 +143,17 @@ async def execute_tool_endpoint(
         await db.commit()
     if flow_id:
         from app.services.automation_activity import record_activity
+
+        # A delete a flow ran is its own admin event, on top of the
+        # activity row (docs/automation.md: deletes are logged and audited).
+        if not failed and name in confirmation_token_tools():
+            await emit_event_standalone(
+                "automation.deleted",
+                subject_type="tool",
+                subject_id=name,
+                audience="admin",
+                payload={"flow_id": flow_id, "node_id": node_id, "tool": name},
+            )
 
         kind = {"send_webhook": "webhook", "send_email": "email"}.get(name, "tool")
         error_text = None
@@ -153,7 +170,7 @@ async def execute_tool_endpoint(
         await record_activity(
             flow_id=flow_id,
             node_id=node_id,
-            owner_user_id=user.id,
+            owner_user_id=acting.id,
             kind=kind,
             name=name,
             status="error" if failed else "success",

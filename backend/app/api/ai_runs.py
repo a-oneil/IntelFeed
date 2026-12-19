@@ -60,10 +60,14 @@ async def create_run(
     """Queue a prompt run on the ai queue; poll GET /api/ai/runs/{id} for the result."""
     if body.entry_id and body.entry_ids:
         raise AppError(code="validation_error", message="Pass entry_id or entry_ids, not both", status_code=400)
+    # A flow's run bills and reports as the tab owner's automation.
+    from app.services.automation_identity import flow_acting_user
+
+    acting, _ = await flow_acting_user(db, (flow_id or "").strip()[:64] or None, user)
     try:
         run = await start_run(
             db,
-            user_id=user.id,
+            user_id=acting.id,
             task_name=body.task,
             variables=body.variables,
             entry_id=body.entry_id,
