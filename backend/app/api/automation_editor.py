@@ -143,7 +143,12 @@ async def introspect_editor_token(
             user = await user_from_access_token(token, db)
         except Exception:
             user = None
-    if user is None or not _may_open(user, editor_mode()):
+    if user is None:
+        raise AppError(code="not_found", message="Unknown editor credential", status_code=404)
+    # The runtime introspecting its own service token (deploy audit,
+    # pending-import posting) is not a human opening the editor: the
+    # admins-only mode gate applies to everyone else.
+    if user.id != _caller.id and not _may_open(user, editor_mode()):
         raise AppError(code="not_found", message="Unknown editor credential", status_code=404)
     return {"username": user.username, "permissions": "*"}
 

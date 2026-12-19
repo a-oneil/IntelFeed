@@ -49,40 +49,63 @@ class StreamConsumer {
         const path = "/api/events/stream" + (params.size ? `?${params}` : "");
 
         this.abort = new AbortController();
-        const resp = await fetch(this.client.baseUrl + path, {
-            headers: this.client.headers({ Accept: "text/event-stream" }),
-            signal: this.abort.signal,
-        });
-        if (!resp.ok) {
-            throw new Error(`stream HTTP ${resp.status}`);
-        }
-        this.onStatus("connected");
-
-        const decoder = new TextDecoder();
-        let buffer = "";
-        for await (const chunk of resp.body) {
-            if (this.stopped) return;
-            buffer += decoder.decode(chunk, { stream: true });
-            let index;
-            while ((index = buffer.indexOf("\n\n")) >= 0) {
-                const frame = buffer.slice(0, index);
-                buffer = buffer.slice(index + 2);
-                await this._handleFrame(frame);
+        // The server pings every 30s. A connection that goes this long with
+        // no bytes at all is dead without a FIN (an api restart behind a
+        // proxy): abort it so run() reconnects, instead of reading forever.
+        const IDLE_MS = 90 * 1000;
+        let idleTimer = null;
+        const armIdle = () => {
+            clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => this.abort.abort(), IDLE_MS);
+            if (idleTimer.unref) idleTimer.unref();
+        };
+        try {
+            armIdle();
+            const resp = await fetch(this.client.baseUrl + path, {
+                headers: this.client.headers({ Accept: "text/event-stream" }),
+                signal: this.abort.signal,
+            });
+            if (!resp.ok) {
+                throw new Error(`stream HTTP ${resp.status}`);
             }
+            this.onStatus("connected");
+
+            const decoder = new TextDecoder();
+            let buffer = "";
+            armIdle();
+            // SSE frames end at a blank line; the server (sse-starlette)
+            // writes \r\n line endings, so match either.
+            const frameEnd = /\r?\n\r?\n/;
+            for await (const chunk of resp.body) {
+                if (this.stopped) return;
+                armIdle();
+                buffer += decoder.decode(chunk, { stream: true });
+                let match;
+                while ((match = frameEnd.exec(buffer)) !== null) {
+                    const frame = buffer.slice(0, match.index);
+                    buffer = buffer.slice(match.index + match[0].length);
+                    await this._handleFrame(frame);
+                }
+            }
+            throw new Error("stream ended");
+        } finally {
+            clearTimeout(idleTimer);
         }
-        throw new Error("stream ended");
     }
 
     async _handleFrame(frame) {
         let id = null;
         let event = "message";
         const dataLines = [];
-        for (const line of frame.split("\n")) {
+        for (const line of frame.split(/\r?\n/)) {
             if (line.startsWith("id:")) id = line.slice(3).trim();
             else if (line.startsWith("event:")) event = line.slice(6).trim();
             else if (line.startsWith("data:")) dataLines.push(line.slice(5).trimStart());
         }
         if (event === "ping") return;
+        // A comment-only frame (the server's ": ping" keepalive) carries no
+        // field at all: it keeps the idle watchdog fed and nothing more.
+        if (id === null && event === "message" && dataLines.length === 0) return;
         if (event === "stream.reset") {
             await this.saveCursor(null);
             this.onReset();

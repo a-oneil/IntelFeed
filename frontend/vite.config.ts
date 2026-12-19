@@ -140,6 +140,11 @@ export default defineConfig({
             const cookies = String(req.headers.cookie || "");
             const match = cookies.match(/(?:^|;\s*)if_nr=([^;]+)/);
             proxyReq.setHeader("x-intelfeed-automation", match ? match[1] : "");
+            // Node-RED only accepts non-GET requests and the comms websocket
+            // when the browser's Origin matches Host or X-Forwarded-Host;
+            // changeOrigin rewrites Host to the target, so forward the real
+            // host like the prod nginx location does.
+            proxyReq.setHeader("x-forwarded-host", String(req.headers.host || ""));
           };
           proxy.on("proxyReq", inject);
           proxy.on("proxyReqWs", inject);
