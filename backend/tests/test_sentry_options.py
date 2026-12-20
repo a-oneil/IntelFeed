@@ -16,6 +16,8 @@ DSN = "https://public@127.0.0.1:9/1"
 
 def test_the_sdk_accepts_our_options_and_keeps_personal_data_out():
     options = main._sentry_options(DSN)
+    assert options["before_send"] is main._sentry_scrub
+    assert options["before_send_span"] is main._sentry_scrub_span
     # The integration's own setup patches logging process-wide; building the
     # options above is enough to check its arguments.
     options["integrations"] = []

@@ -14,6 +14,7 @@ import uuid
 from celery.exceptions import SoftTimeLimitExceeded
 
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
+from app.services.outbox import emit_event
 from app.services.system_settings import warm_settings_cache
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
@@ -53,11 +54,35 @@ def process_ingest_item(self, item_id: str) -> str:
 
 
 async def _process(item_id: str) -> str:
-    from app.services.ingest_batches import process_item
+    from app.models.ingest_batch import IngestBatchItem
+    from app.services.ingest_batches import ACTIVE_ITEM_STATUSES, process_item
 
     async with _get_worker_session() as db:
         await warm_settings_cache(db)
         item = await process_item(db, uuid.UUID(item_id))
+        # A batch has no stored "complete" state: it is complete when no item
+        # is still active. So the item that finishes last emits the event.
+        # Two items that finish at the same moment can each see none active
+        # and both emit; the event is never missed.
+        if item.batch_id and item.status not in ACTIVE_ITEM_STATUSES:
+            from sqlalchemy import func, select
+
+            still_active = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(IngestBatchItem)
+                    .where(IngestBatchItem.batch_id == item.batch_id, IngestBatchItem.status.in_(ACTIVE_ITEM_STATUSES))
+                )
+            ).scalar()
+            if not still_active:
+                await emit_event(
+                    db,
+                    "ingest.batch_completed",
+                    subject_type="ingest_batch",
+                    subject_id=item.batch_id,
+                    audience="admin",
+                )
+                await db.commit()
         return item.status
 
 

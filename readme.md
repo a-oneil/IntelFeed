@@ -65,9 +65,9 @@ your data.
 - Research bundles: per-entry markdown, IOC CSV, and an ATT&CK layer in one ZIP
 
 **Automation & AI**
-- Automation rules (triggers → conditions → actions) for tagging, filtering, notifications, AI tasks,
-  and Priority Intelligence Requirement matching
-- Watchlists, scheduled briefings, and Slack / Discord / Teams / webhook delivery
+- Automation flows (Node-RED, embedded) for tagging, filtering, notifications, AI tasks,
+  and alerts on Priority Intelligence Requirement matches
+- 60 starter flows, watchlists, scheduled briefings, and Slack / Discord / Teams / webhook and email delivery
 - A model-agnostic AI provider layer (Ollama, the Claude API, the Claude Code CLI, the Antigravity CLI, or any
   OpenAI-compatible endpoint: OpenAI, LM Studio, vLLM, llama.cpp, LiteLLM, OpenRouter, Groq)
   with editable prompts, per-task model routing, and cost tracking
@@ -78,7 +78,7 @@ your data.
   VS Code-style `>` commands in the same search box
 - Configurable dashboards and widgets, a three-panel reader, runtime-switchable themes
 - Export to CSV and Markdown; outbound observable feeds (EDL blocklists, SIEM lookups, TAXII 2.1); token-gated public RSS re-publishing; shareable public links to articles and copilot conversations
-- REST API covering every feature, plus a zero-dependency CLI (196 tools) for scripting and agents
+- REST API covering every feature, plus a zero-dependency CLI (221 tools) for scripting and agents
 
 ## What it looks like
 
@@ -152,6 +152,15 @@ Then bring the stack up:
 
 ```bash
 docker compose -f docker-compose.dev.yml up
+```
+
+Once the api container is up, give the automation service (Node-RED) its token, from a second
+terminal. Without this step the Automation editor reports that it is not reachable and the four
+system flows are not installed:
+
+```bash
+scripts/ops/nodered_token.sh                              # writes the token into .env, prints nothing
+docker compose -f docker-compose.dev.yml up -d node-red   # recreate the container so it reads .env
 ```
 
 Open <http://localhost:3001> and register the first account. It becomes the admin. Migrations run
@@ -240,7 +249,7 @@ in your own environment.
 
 ## Tech stack
 
-Python 3.14 · FastAPI · SQLAlchemy (async) · Alembic · Celery + Redis · PostgreSQL 16 · Meilisearch ·
+Python 3.14 · FastAPI · SQLAlchemy (async) · Alembic · Celery + Redis · PostgreSQL 16 · Meilisearch · Node-RED ·
 React 19 · TypeScript · Vite · TanStack Query + Zustand · Docker Compose · Caddy
 
 ## Acknowledgments
@@ -253,6 +262,7 @@ teams below. Articles shown in IntelFeed belong to the sites that published them
 - [Meilisearch](https://github.com/meilisearch/meilisearch) provides search
 - [pgvector](https://github.com/pgvector/pgvector) groups related articles into story threads
 - [LibreTranslate](https://github.com/LibreTranslate/LibreTranslate) translates foreign-language articles
+- [Node-RED](https://github.com/node-red/node-red) runs the automation flows
 - [Ollama](https://github.com/ollama/ollama) runs AI models locally
 - [PostgreSQL](https://www.postgresql.org), [Redis](https://redis.io) and [Caddy](https://caddyserver.com) are the database, task queue and web server
 

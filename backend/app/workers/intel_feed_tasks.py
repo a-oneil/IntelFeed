@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError
 from app.ai.caller import Caller
 from app.config import settings
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
+from app.services.outbox import emit_event
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, source_job, worker_session
 from app.workers.pipeline_logging import pipeline_stage
@@ -268,6 +269,64 @@ def _reliability_to_weight(rating: str | None) -> float:
     return reliability_to_weight(rating)
 
 
+async def emit_mention_events(db, entry, stored: list[dict]) -> None:
+    """Tell each watcher that an entity they watch, or a product in their stack, was mentioned.
+
+    ``stored`` is the links autolinking just made for ``entry``. Emits one
+    event per watching user. Flows run as an admin and see every user's copy,
+    so each carries ``dedupe_key`` (the same for all copies of one mention)
+    and ``first_for_entry`` (true on exactly one copy). A flow that should
+    act once per article filters on ``first_for_entry``.
+    """
+    import uuid
+
+    from sqlalchemy import select
+
+    from app.models.user_entity_watch import UserEntityWatch
+
+    by_id = {str(link.get("entity_id")): link for link in stored if link.get("entity_id")}
+    if not by_id:
+        return
+    watches = await db.execute(
+        select(
+            UserEntityWatch.created_by,
+            UserEntityWatch.entity_type,
+            UserEntityWatch.entity_id,
+            UserEntityWatch.mode,
+        ).where(
+            UserEntityWatch.entity_id.in_([uuid.UUID(k) for k in by_id]),
+            UserEntityWatch.mode.in_(("watch", "stack")),
+        )
+    )
+    seen: set[tuple[str, str]] = set()
+    for owner_id, etype, eid, mode in watches:
+        link = by_id.get(str(eid), {})
+        event_type = "stack.product_mentioned" if mode == "stack" else "watch.entity_mentioned"
+        first = (event_type, str(eid)) not in seen
+        seen.add((event_type, str(eid)))
+        await emit_event(
+            db,
+            event_type,
+            entry_id=entry.id,
+            feed_id=entry.feed_id,
+            subject_type=etype,
+            subject_id=str(eid),
+            audience="owner",
+            owner_user_id=owner_id,
+            payload={
+                "name": link_name(link),
+                "title": entry.title,
+                "dedupe_key": f"{entry.id}:{etype}:{eid}",
+                "first_for_entry": first,
+            },
+        )
+
+
+def link_name(link: dict) -> str | None:
+    """The entity's name as the autolinker reports it (``canonical_name``), else the text it matched."""
+    return link.get("canonical_name") or link.get("name") or link.get("matched_name") or link.get("surface_form")
+
+
 async def _autolink_entry(entry_id: str):
     import uuid
 
@@ -335,6 +394,22 @@ async def _autolink_entry(entry_id: str):
             summary=entry.summary or "",
             source_confidence_weight=source_weight,
         )
+        for link in stored:
+            await emit_event(
+                db,
+                "entity_link.created",
+                entry_id=entry.id,
+                feed_id=entry.feed_id,
+                subject_type=link.get("entity_type"),
+                subject_id=link.get("entity_id"),
+                audience="feed",
+                payload={
+                    "name": link_name(link),
+                    "tier": link.get("tier", "auto"),
+                    "confidence": link.get("confidence"),
+                },
+            )
+        await emit_mention_events(db, entry, stored)
         await db.commit()
         return stored
 
@@ -507,11 +582,30 @@ async def _scan_entry_observables(entry_id: str):
                 except Exception:
                     logger.warning("Publisher IOC door failed for entry %s", entry_id, exc_info=True)
 
+        # One event per article for a list of indicators, never one per
+        # row: a curated list holds up to 5,000 values.
+        if stats.get("publisher_iocs") or stats.get("feed_iocs"):
+            await emit_event(
+                db,
+                "observable.captured",
+                entry_id=uuid.UUID(entry_id),
+                audience="feed",
+                payload={
+                    "door": "ioc_list" if stats.get("feed_iocs") else "publisher",
+                    "publisher_iocs": stats.get("publisher_iocs") or 0,
+                    "feed_iocs": stats.get("feed_iocs") or 0,
+                },
+            )
+        # Indicators already in the ledger that this article mentions.
+        if stats.get("sighted"):
+            await emit_event(
+                db,
+                "observable.sighted",
+                entry_id=uuid.UUID(entry_id),
+                audience="feed",
+                payload={"sighted": stats["sighted"]},
+            )
         await db.commit()
-        if stats.get("publisher_iocs"):
-            from app.workers.automation_tasks import dispatch_observable_capture_automations
-
-            dispatch_observable_capture_automations(entry_id)
         return stats
 
 
@@ -1137,31 +1231,6 @@ async def _match_requirements(entry_id: str):
         matches = await match_entry_against_requirements(db, uuid.UUID(entry_id))
         await db.commit()
         return matches
-
-
-@celery_app.task(name="app.workers.intel_feed_tasks.check_requirement_expiry_task", soft_time_limit=120, time_limit=180)
-def check_requirement_expiry_task():
-    """Daily check for expired intelligence requirements."""
-    start = time.monotonic()
-    try:
-        count = run_async(_check_requirement_expiry())
-        logger.info("Expired %d requirements", count)
-        CELERY_TASKS_TOTAL.labels(task_name="check_requirement_expiry_task", status="success").inc()
-    except Exception:
-        CELERY_TASKS_TOTAL.labels(task_name="check_requirement_expiry_task", status="error").inc()
-        logger.exception("Requirement expiry check failed")
-        raise
-    finally:
-        CELERY_TASK_DURATION_SECONDS.labels(task_name="check_requirement_expiry_task").observe(time.monotonic() - start)
-
-
-async def _check_requirement_expiry():
-    from app.intelligence.requirement_matching import check_requirement_expiry
-
-    async with _get_worker_session() as db:
-        count = await check_requirement_expiry(db)
-        await db.commit()
-        return count
 
 
 # --- Entity Profile Rebuild Tasks ---

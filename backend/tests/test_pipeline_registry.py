@@ -144,7 +144,7 @@ def test_post_processing_chord_structure():
 
     assert _sig_names(captured["header"]) == [
         "app.workers.intel_feed_tasks.create_cooccurrence_relationships_task",
-        "app.workers.automation_tasks.detect_correlation_events",
+        "app.workers.correlation_tasks.detect_correlation_events",
         "app.workers.intel_feed_tasks.match_requirements_task",
     ]
     assert captured["callback"].task == "app.workers.signal_tasks.score_entry_task"

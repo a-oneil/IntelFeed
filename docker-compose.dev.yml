@@ -96,8 +96,10 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      # Includes ./backend/data/tts_media (read-aloud MP3s), shared with the
-      # workers through the same mount and owned by the host user, so appuser can write it.
+      # Includes ./backend/data/tts_media (read-aloud MP3s) and
+      # ./backend/automation_files (files that flows store), shared with the
+      # workers through the same mount and owned by the host user, so appuser
+      # can write them. Prod bind-mounts ./automation_files instead.
       - ./backend:/app
       - ./docs:/app/docs:ro  # in-app documentation (app/api/documentation.py)
       # Same reason as the frontend mount: the image is stamped at build time,
@@ -270,11 +272,48 @@ services:
       - ./.git:/app/.git:ro
     environment:
       - VITE_API_URL=http://api:8000
+      # The Node-RED editor proxy target (vite.config.ts). Without it Vite
+      # tries localhost:1880, which in this container is the container itself.
+      - VITE_NODERED_URL=http://node-red:1880
       # The dev server re-reads VITE_* on start, so the stamp comes in as env
       # rather than a build arg — a baked arg would survive every code change.
       - VITE_APP_VERSION=${APP_VERSION:-dev}
       - VITE_GIT_SHA=${GIT_SHA:-}
       - VITE_BUILD_TIME=${BUILD_TIME:-}
+    depends_on:
+      - api
+
+  # The automation engine (Node-RED): flows run here. Part of every stack.
+  # It holds one IntelFeed service token (scripts/ops/nodered_token.sh) and
+  # calls the api directly. Dev has one network, so this container can also
+  # reach Postgres, Redis and Meilisearch; in prod it cannot.
+  # Port 1880 is published on the host's loopback address for debugging. A
+  # request made there skips the Vite proxy, so endpoints a flow builds
+  # under /automation/hooks answer on the dev machine itself.
+  # NODE_RED_CREDENTIAL_SECRET has a fixed default here on purpose, so a dev
+  # stack starts with no setup; prod has none and node-red exits without it.
+  node-red:
+    build:
+      context: ./node-red
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1880:1880"
+    environment:
+      - INTELFEED_API_URL=http://api:8000
+      - INTELFEED_TOKEN=${NODE_RED_INTELFEED_TOKEN:-}
+      - NODE_RED_CREDENTIAL_SECRET=${NODE_RED_CREDENTIAL_SECRET:-dev-only-credential-secret}
+      - NODE_OPTIONS=--max-old-space-size=384
+      - TZ=${TZ:-UTC}
+    volumes:
+      - nodered_data:/data
+    healthcheck:
+      # 127.0.0.1, not localhost: in this image localhost is ::1 and Node-RED
+      # listens on IPv4 only.
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:1880/automation/hooks/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     depends_on:
       - api
 
@@ -288,3 +327,4 @@ volumes:
   telegram_data:
   telegram_media:
   libretranslate_models:
+  nodered_data:

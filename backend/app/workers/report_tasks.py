@@ -14,6 +14,7 @@ from app.intelligence.reporting import (
     narrative_sections as narrative_sections_of,
 )
 from app.models.intel_report import IntelReport
+from app.services.outbox import emit_event_standalone
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 
@@ -40,10 +41,29 @@ def generate_full_report(self, report_id: str, user_id: str):
     The run belongs to the user who requested it: their personal key may
     answer, and their allowance is spent.
     """
-    run_async(_generate_full_report(self, report_id, user_id))
+    run_async(_run_and_announce(self, report_id, user_id))
 
 
-async def _generate_full_report(task, report_id: str, user_id: str):
+async def _run_and_announce(task, report_id: str, user_id: str) -> None:
+    import uuid
+
+    if await _generate_full_report(task, report_id, user_id):
+        await emit_event_standalone(
+            "report.generated",
+            subject_type="report",
+            subject_id=report_id,
+            audience="owner",
+            owner_user_id=uuid.UUID(user_id),
+        )
+
+
+async def _generate_full_report(task, report_id: str, user_id: str) -> bool:
+    """Write the report's narrative sections. True when the run reached the end.
+
+    False when nothing was generated or the run stopped early: the report
+    is missing, has no narrative sections, was refused by policy, timed out
+    or failed.
+    """
     import uuid
 
     report_uuid = uuid.UUID(report_id)
@@ -59,7 +79,7 @@ async def _generate_full_report(task, report_id: str, user_id: str):
             report = await db.get(IntelReport, report_uuid)
             if not report:
                 logger.error("Report %s not found for full generation", report_id)
-                return
+                return False
 
             # Read focus/audience from metadata
             metadata = (report.content or {}).get("metadata", {})
@@ -86,7 +106,7 @@ async def _generate_full_report(task, report_id: str, user_id: str):
                         "message": "No narrative sections to generate",
                     },
                 )
-                return
+                return False
 
             total = len(narrative_sections)
 
@@ -151,7 +171,7 @@ async def _generate_full_report(task, report_id: str, user_id: str):
                             "report_generation_error",
                             {"report_id": report_id, "error": result["error"]},
                         )
-                        return
+                        return False
                     # A provider error: continue to the next section rather
                     # than failing entirely.
                     continue
@@ -186,6 +206,7 @@ async def _generate_full_report(task, report_id: str, user_id: str):
                     "report_id": report_id,
                 },
             )
+            return True
 
         except SoftTimeLimitExceeded:
             logger.error("Report generation timed out for %s", report_id)
@@ -207,3 +228,4 @@ async def _generate_full_report(task, report_id: str, user_id: str):
                     "error": str(e),
                 },
             )
+    return False

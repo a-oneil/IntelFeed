@@ -8,9 +8,9 @@ endpoint reads — so when any analyst opens Triage in the morning, yesterday's 
 divider already shows its summary. A briefing of what came in yesterday is far
 more useful than one for a day that has barely started.
 
-The generation itself lives in ``app.services.daily_briefing`` because the
-automation ``use_daily_summary`` action shares it: whichever of the two runs
-first pays for the LLM call and the other reads the same cache row.
+The generation itself lives in ``app.services.daily_briefing``, which every
+caller shares: the first one pays for the LLM call and later ones read the
+same cache row.
 
 Idempotent: skips if a fresh shared summary is already cached for that day, and
 skips gracefully when no AI provider is assigned to the ``daily_summary`` task.
@@ -22,6 +22,7 @@ import time
 
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
 from app.services.daily_briefing import ensure_daily_summary, yesterday_key
+from app.services.outbox import emit_event_standalone
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 
@@ -33,12 +34,19 @@ logger = logging.getLogger(__name__)
     soft_time_limit=1800,
     time_limit=1980,
 )
-def generate_daily_summaries():
-    """Pre-generate yesterday's shared Triage daily summary (all users)."""
+def generate_daily_summaries(day_key: str | None = None, force: bool = False):
+    """Pre-generate yesterday's shared Triage daily summary (all users).
+
+    Queued by the generate_daily_summary tool, which the "Daily AI
+    summaries" system flow runs at 06:00.
+    """
     start = time.monotonic()
     try:
-        result = run_async(_generate_daily_summaries())
+        result = run_async(_generate_daily_summaries(day_key, force))
         logger.info("Generate daily summaries result: %s", result)
+        # Cached, skipped and failed runs write no summary and emit nothing.
+        if result.get("generated"):
+            run_async(emit_event_standalone("daily_summary.generated", audience="all", payload=result))
         CELERY_TASKS_TOTAL.labels(task_name="generate_daily_summaries", status="success").inc()
         return result
     except Exception:
@@ -49,12 +57,11 @@ def generate_daily_summaries():
         CELERY_TASK_DURATION_SECONDS.labels(task_name="generate_daily_summaries").observe(time.monotonic() - start)
 
 
-async def _generate_daily_summaries() -> dict:
-    # Yesterday's UTC day — a morning briefing summarizes the day that just
-    # ended, not the one that has barely started. Celery runs with
-    # timezone=UTC/enable_utc.
+async def _generate_daily_summaries(day_key: str | None = None, force: bool = False) -> dict:
+    # Default: yesterday's UTC day — a morning briefing summarizes the day
+    # that just ended, not the one that has barely started.
     async with worker_session() as db:
-        result = await ensure_daily_summary(db, yesterday_key())
+        result = await ensure_daily_summary(db, day_key or yesterday_key(), force=force)
         parsed_days = await _backfill_narrative_themes(db)
 
     # The markdown itself is only useful to callers that push it somewhere; this

@@ -16,7 +16,10 @@ section by keyword, such as "password" or "theme".
 - **Getting started**: the onboarding tour. **Resume the tour** reopens it on
   the step you left. **Replay from the start** runs it again. See
   [Getting started](getting-started.md).
-- **Change Password**: enter your current password and a new one.
+- **Change Password**: enter your current password and a new one. This also
+  closes any open flow editor session.
+- **API tokens**: long-lived keys for scripts and services. See
+  [API tokens](automation-and-ai.md#api-tokens).
 
 ## Appearance
 
@@ -32,7 +35,7 @@ default, and see this month's spend against your cap. Each key shows its last
 test result.
 
 Tasks you start yourself (copilot, rule drafts, summaries, reports) use your
-key. The background pipeline, automation rules and share links never do. If
+key. The background pipeline, automation flows and share links never do. If
 personal keys are off, the page says so. See
 [Automation and AI](automation-and-ai.md#your-own-key).
 
@@ -137,20 +140,21 @@ ranking and more. The buttons along the top open **Jobs**, **Plans**,
 live here next to the step they control, including API keys, rate limits and
 the image proxy. See [the engine reference](../engine.md).
 
-**Logs**: automation run history, plus the server's application, error, HTTP,
-task, audit and update logs.
+**Logs**: the server's application, error, HTTP, task, audit and update logs.
+What automation flows did is under **Automation → Activity**.
 
 **System**: email, error monitoring (Sentry), and maintenance
 buttons: **Rebuild Search Index**, **Sync Entity Indexes** and
 **Revalidate Autolinks**.
 
-**Users**: accounts, roles, registration and public read-only mode. See
+**Users**: accounts, roles, registration, public read-only mode and Flow
+Editor Access (who may open the automation editor). See
 [Users and access](users-and-access.md).
 
 ## What isn't in Settings
 
 - **The glossary** lives at **Workbench → Glossary**.
-- **Webhook URLs** are set on the notification action inside each automation
-  rule.
+- **Webhook URLs** are set on the `intelfeed webhook out` node of each flow, in the
+  automation editor.
 
 Next: [Users and access](users-and-access.md)

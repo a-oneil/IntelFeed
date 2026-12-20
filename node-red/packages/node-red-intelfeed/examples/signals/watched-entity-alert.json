@@ -1,0 +1,103 @@
+[
+ {
+  "id": "if-watched-entit",
+  "type": "tab",
+  "label": "Alert on watched entities",
+  "info": "When a new article mentions a watched entity, tag it watched-entity, mark it high priority and notify. This covers threat actors, malware, CVEs and anything else on the watchlist, so there is no keyword list to maintain. Set the webhook URL."
+ },
+ {
+  "id": "if-watched-entit-n1",
+  "z": "if-watched-entit",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-entit-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-watched-entit-n2",
+  "z": "if-watched-entit",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-entit-n3"
+   ],
+   []
+  ],
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"type\": \"entity_watchlisted\", \"config\": {}}",
+  "outputs": 2
+ },
+ {
+  "id": "if-watched-entit-n3",
+  "z": "if-watched-entit",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-entit-n4"
+   ]
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "watched-entity"
+ },
+ {
+  "id": "if-watched-entit-n4",
+  "z": "if-watched-entit",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-entit-n5"
+   ]
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high"
+ },
+ {
+  "id": "if-watched-entit-n5",
+  "z": "if-watched-entit",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   [
+    "if-watched-entit-n6"
+   ]
+  ],
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Watched entity mentioned: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": ""
+ },
+ {
+  "id": "if-watched-entit-n6",
+  "z": "if-watched-entit",
+  "x": 1120,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)"
+ }
+]

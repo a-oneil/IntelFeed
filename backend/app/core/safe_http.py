@@ -128,6 +128,15 @@ class SafeTransport(httpx.AsyncHTTPTransport):
         try:
             return await super().handle_async_request(request)
         except OutboundBlocked as e:
+            # Audit the SSRF guard's refusals; host only, never the full URL's
+            # path or query.
+            from app.services.outbox import emit_event_standalone
+
+            await emit_event_standalone(
+                "outbound.blocked",
+                audience="admin",
+                payload={"host": request.url.host, "reason": str(e)[:200]},
+            )
             raise OutboundBlocked(str(e), request=request) from None
 
 

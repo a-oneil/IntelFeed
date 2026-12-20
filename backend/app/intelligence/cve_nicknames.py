@@ -25,6 +25,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.intelligence.cve_ids import canonicalize_cve_text
+from app.services.outbox import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -293,6 +294,14 @@ async def learn_cve_nicknames(
         stats["added"].append([cve_id, name, len(feeds)])
         if not dry_run:
             cve.aliases = [*(cve.aliases or []), name]
+            await emit_event(
+                db,
+                "cve.nickname_learned",
+                subject_type="cve",
+                subject_id=cve_id,
+                audience="all",
+                payload={"nickname": name, "feeds": len(feeds)},
+            )
             db.add(cve)
     if stats["promoted"] and not dry_run:
         await db.flush()

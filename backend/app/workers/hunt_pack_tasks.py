@@ -11,6 +11,7 @@ import uuid
 
 from celery.exceptions import SoftTimeLimitExceeded
 
+from app.services.outbox import emit_event_standalone
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 
@@ -58,3 +59,10 @@ async def _draft(user_id: str, entity_type: str, entity_key: str, scope: str, la
         await hp.set_draft_state(target_id, "failed", error=reason)
         return
     await hp.clear_draft_state(target_id)
+    await emit_event_standalone(
+        "hunt_pack.drafted",
+        subject_type=entity_type,
+        subject_id=entity_key,
+        audience="all",
+        payload={"entity_key": entity_key, "scope": scope, "append": append},
+    )

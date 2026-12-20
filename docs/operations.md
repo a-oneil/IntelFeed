@@ -32,14 +32,15 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 | AI worker | `celery-worker-ai`, one task at a time | Same, plus child restart after 20 tasks |
 | Enrichment worker | `celery-worker-enrichment`, one task at a time, child restart after 200 tasks | Same, plus child restart at 250 MB |
 | Redis | 512 MB cap, `allkeys-lru`, no password | 1 GB cap, `volatile-lru`, password, append-only file |
-| Health checks | db, redis, meilisearch, libretranslate | Same, plus api and frontend |
-| Host ports | 8000, 3001, 5433, 6380, 7700, 5050 | 80 and 443 only (Caddy) |
+| Health checks | db, redis, meilisearch, libretranslate, node-red | Same, plus api and frontend |
+| Host ports | 8000, 3001, 5433, 6380, 7700, 5050, and 1880 on loopback | 80 and 443 only (Caddy) |
 | Memory limits | None | Per service (below) |
 | Restart policy | `unless-stopped` | Same |
 
-- **The AI worker** (`celery-worker-ai`) runs one task at a time (`CLAUDE_CODE_CONCURRENCY`, default 1) so AI calls never overlap. It reads `ai_interactive` (work someone is waiting on: CLI calls from other processes, the provider Test, sign-in), `ai` (background AI tasks). It takes turns between them, so an interactive call waits for the call already running, not for the article backlog. Only it holds the CLI logins (`claude_cli` and `agy_cli` volumes), and only for the CLIs `AI_CLI_PROVIDERS` lists. It sets `INTELFEED_CLI_HOST=1`; any other process that calls a CLI provider (the api for the copilot, a reader click or a Try it run; the default worker for an automation rule) gets `RemoteCliProvider` (`backend/app/ai/providers/remote_cli.py`), which runs the call on this worker. See [copilot.md](copilot.md#where-a-cli-runs).
+- **The AI worker** (`celery-worker-ai`) runs one task at a time (`CLAUDE_CODE_CONCURRENCY`, default 1) so AI calls never overlap. It reads `ai_interactive` (work someone is waiting on: CLI calls from other processes, the provider Test, sign-in) and `ai` (background AI tasks). It takes turns between them, so an interactive call waits for the call already running, not for the article backlog. Only it holds the CLI logins (`claude_cli` and `agy_cli` volumes), and only for the CLIs `AI_CLI_PROVIDERS` lists. It sets `INTELFEED_CLI_HOST=1`; any other process that calls a CLI provider (the api for the copilot, a reader click or a Try it run; the AI-runs gateway for automation flows) gets `RemoteCliProvider` (`backend/app/ai/providers/remote_cli.py`), which runs the call on this worker. See [copilot.md](copilot.md#where-a-cli-runs).
 - **The enrichment worker** (`celery-worker-enrichment`) drains the `enrichment` queue, one task at a time: the enrichment dispatcher, which beat queues every 30 seconds to run due lookups from `enrichment_jobs`. If it is down, lookups wait in that table and nothing is lost; ticks queued meanwhile expire after 30 seconds.
 - **LibreTranslate** is off by default, behind the `translate` profile, since its models hold about 740 MB. Start: `docker compose -f docker-compose.prod.yml --profile translate up -d libretranslate`. While off, auto-translate skips; `retry-untranslated-entries` (every 30 minutes) catches up later.
+- **Node-RED** (`node-red`) runs the automation flows and is part of every stack. It needs two values in `.env`: `NODE_RED_CREDENTIAL_SECRET` (required on prod; the container exits without it) and `NODE_RED_INTELFEED_TOKEN`, which `scripts/ops/nodered_token.sh` writes. `update.sh` writes both when they are missing and never replaces an existing token. Apply either by hand with `docker compose -f docker-compose.prod.yml up -d node-red`. Without the token the container reports healthy but flows cannot call IntelFeed and the system flows are not installed. The four system flows listed under Automation → Flows show that it works. See [automation.md](automation.md#setting-it-up).
 - **Startup seeders** (AI tasks, enrichment sources) take a Postgres advisory lock so the three API workers don't collide.
 - **OOM order.** `oom_score_adj` sets what the kernel kills first: workers (+600); db (−900), redis (−800), api (−700) and caddy (−500) are protected. Add host swap so a memory spike slows the host instead of killing a container.
 - **Container logs**: `json-file` driver, 3 × 20 MB per container.
@@ -58,6 +59,7 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 | celery-worker-enrichment | 384M |
 | celery-beat | 256M |
 | telegram-listener | 512M |
+| node-red | 512M |
 | frontend | 128M |
 | caddy | 128M |
 
@@ -79,16 +81,17 @@ See [diagrams/operations-service-topology.md](./diagrams/operations-service-topo
 | `redis` | 6380 | internal 6379 | backend | Celery broker, caches, locks, rate-limit counters |
 | `meilisearch` | 7700 | internal 7700 | backend | Full-text search |
 | `libretranslate` (v1.9.6) | 5050 | internal 5000, `translate` profile | backend | Article translation |
-| `api` | 8000 | internal 8000 | backend, frontend | FastAPI app |
+| `api` | 8000 | internal 8000 | backend, frontend, automation | FastAPI app |
 | `celery-worker` | — | — | backend | Background jobs (`celery` queue) |
-| `celery-worker-ai` | — | — | backend | AI tasks (`ai` queue) and CLI calls from other processes (`ai_interactive`), one at a time |
+| `celery-worker-ai` | — | — | backend, automation | AI tasks (`ai` queue) and CLI calls from other processes (`ai_interactive`), one at a time |
 | `celery-worker-enrichment` | — | — | backend | Enrichment dispatcher (`enrichment` queue), serially |
 | `celery-beat` | — | — | backend | Scheduler |
 | `telegram-listener` | — | — | backend | Telegram channel watcher |
-| `frontend` | 3001 | internal 80 | frontend | Web app (Vite in dev; nginx in prod, forwarding `/api/*` to `api`) |
+| `node-red` | dev 1880 (loopback) | internal 1880 | automation | Automation flows; reached through the frontend nginx at `/automation/` |
+| `frontend` | 3001 | internal 80 | frontend, automation | Web app (Vite in dev; nginx in prod, forwarding `/api/*` to `api`) |
 | `caddy` | — | 80, 443 | frontend | Reverse proxy, TLS (prod only) |
 
-Only Caddy is public in prod. The `backend` network holds data services and workers; `frontend` holds the frontend and Caddy; the API is on both.
+Only Caddy is public in prod. The `backend` network holds data services and workers; `frontend` holds the frontend and Caddy; the API is on both. `automation` is node-red's only network, so it has no route to Postgres, Redis or Meilisearch. The frontend nginx is on it to proxy the editor and carry Node-RED's API calls; the API and the AI worker are on it so the flow tools can reach Node-RED's admin API. The dev stack has one network.
 
 ### Caddy Reverse Proxy & TLS
 
@@ -147,7 +150,7 @@ Also:
 - `TRUSTED_CLIENT_IP_HEADER` — [Cloudflare Origin Lockdown](#cloudflare-origin-lockdown).
 - `ENCRYPTION_KEY_PREVIOUS` — the old key after rotation, so stored secrets stay readable.
 - `SENTRY_DSN` — error reporting (also in **Settings → System**).
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, `SMTP_MAX_PER_HOUR` — the mail server for the `send_email` automation action (also in **Settings → System**).
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`, `SMTP_MAX_PER_HOUR` — the mail server for the `send_email` tool, which automation flows use (also in **Settings → System**).
 - `PUBLIC_BASE_URL` — builds full article links in notifications and reports.
 
 ### System Settings (Database)
@@ -287,7 +290,7 @@ Encrypted with Fernet (AES-128 plus HMAC) using `ENCRYPTION_KEY`:
 - `user_enrichment_overrides.api_key_encrypted`
 - `system_settings.secrets`
 
-Back up `ENCRYPTION_KEY`: without it these are unreadable, even from a good backup. `users.password_hash` is a bcrypt hash, only ever compared.
+Back up `ENCRYPTION_KEY`: without it these are unreadable, even from a good backup. Back up `NODE_RED_CREDENTIAL_SECRET` for the same reason: the webhook URLs and header secrets that flows store are encrypted with it in the `nodered_data` volume, and it must never change once set. `users.password_hash` is a bcrypt hash, only ever compared.
 
 ---
 
@@ -339,7 +342,6 @@ Metrics (`backend/app/core/metrics.py`):
 | `intelfeed_ai_request_duration_seconds` | Histogram | provider, task |
 | `intelfeed_signal_probe_failures_total` | Counter | probe |
 | `intelfeed_entry_signals_fired_total` | Counter | signal_type |
-| `intelfeed_automation_runs_total` | Counter | trigger_type, status |
 | `intelfeed_correlation_events_total` | Counter | event_type |
 | `intelfeed_search_queries_total` | Counter | — |
 | `intelfeed_celery_tasks_total` | Counter | task_name, status |
@@ -347,6 +349,8 @@ Metrics (`backend/app/core/metrics.py`):
 | `intelfeed_entries_cleaned_total` | Counter | — |
 | `intelfeed_images_evicted_total` | Counter | — |
 | `intelfeed_telegram_media_evicted_total` | Counter | — |
+
+The `path` label is the route template (`/api/entries/{entry_id}`), never the requested path. A request that matches no route is counted under `unmatched`.
 
 `/api/health` and `/metrics` aren't counted in HTTP metrics.
 
@@ -389,7 +393,7 @@ Code: `backend/app/api/health.py`.
 
 ## Backups & Recovery
 
-[scripts/ops/backup.sh](../scripts/ops/backup.sh) is the only database backup. It runs on the host, can encrypt, and also requests a Meilisearch snapshot. **Nothing schedules it for you:** add the cron line below, or there are no backups.
+[scripts/ops/backup.sh](../scripts/ops/backup.sh) is the only backup of the database and of the automation flows. It runs on the host, can encrypt, and also requests a Meilisearch snapshot. **Nothing schedules it for you:** add the cron line below, or there are no backups.
 
 Copy backups off the server.
 
@@ -410,18 +414,20 @@ It:
 
 1. **Dumps the database** with `pg_dump --clean --if-exists --no-owner`, streamed through `gzip` (and `gpg` when encrypting), never holding it uncompressed.
 2. **Requests a Meilisearch snapshot** from inside its container (no host port needed), written in the background to `/meili_data/snapshots` in the `meilidata` volume, not the backup folder.
-3. **Deletes backups** past retention.
+3. **Archives the Node-RED volume** (`/data` in the `node-red` container: the flows, their stored credentials and saved context, without the npm cache) to `nodered_<timestamp>.tar.gz`. Nothing else holds a copy of the flows. If `node-red` is not running, the script warns and the flows are not in that backup.
+4. **Archives the files flows stored** (the api container's automation files directory) to `automation_files_<timestamp>.tar.gz`. If `api` is not running, the script warns and skips it.
+5. **Deletes** dumps and archives past retention.
 
 Settings come from the shell environment, not `.env`:
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `RETENTION_DAYS` | 7 | Delete backups older than this; 0 keeps all |
-| `BACKUP_ENCRYPT_KEY` | empty | If set, GPG (AES-256) encrypt to `.sql.gz.gpg` |
+| `BACKUP_ENCRYPT_KEY` | empty | If set, GPG (AES-256) encrypts the dump to `.sql.gz.gpg` and both archives to `.tar.gz.gpg` |
 | `COMPOSE_FILE` | `docker-compose.prod.yml` | `docker-compose.dev.yml` for the dev stack |
 | `POSTGRES_USER` / `POSTGRES_DB` | `intelfeed` | If your `.env` uses other names |
 
-A `pg_dump` failure stops it. A snapshot-only failure keeps the backup, still prunes, and exits 1 for cron or monitoring.
+A `pg_dump` failure stops it. A failed snapshot or a failed archive keeps the database dump, still prunes, and exits 1 for cron or monitoring.
 
 ### Restore Procedure
 
@@ -435,7 +441,22 @@ export BACKUP_ENCRYPT_KEY="<passphrase>"
 ./scripts/ops/restore.sh ./backups/intelfeed_20260503_020000.sql.gz.gpg
 ```
 
+To restore the flows and the stored files too, name their archives:
+
+```bash
+./scripts/ops/restore.sh ./backups/intelfeed_20260503_020000.sql.gz \
+    --nodered ./backups/nodered_20260503_020000.tar.gz \
+    --automation-files ./backups/automation_files_20260503_020000.tar.gz
+```
+
+- `--nodered` stops `node-red`, empties its data volume, unpacks the archive and starts it again. Every current flow is replaced. Node-RED can read the restored credentials only if `NODE_RED_CREDENTIAL_SECRET` in `.env` is the value it had when the backup was taken.
+- `--automation-files` unpacks the archive into the api container's automation files directory.
+
+Both options take `.tar.gz` or `.tar.gz.gpg`. The script checks that every named file exists, and that `BACKUP_ENCRYPT_KEY` is set for a `.gpg` file, before it stops anything.
+
 With no argument it lists `./backups`. It asks for confirmation, stops every service that holds a database connection (`api`, the four Celery services and `telegram-listener`), drops and recreates the database, loads the backup in one transaction, and starts them again. It honours `COMPOSE_FILE`, `POSTGRES_USER` and `POSTGRES_DB`.
+
+A restored database holds the access tokens of the time the backup was taken, so the Node-RED token in `.env` may not be valid afterwards. The script ends by printing the `scripts/ops/nodered_token.sh` command that mints a new one; run it if flows stop running.
 
 **Restoring overwrites the current database.** Keep backups read-only.
 
@@ -468,13 +489,15 @@ Prod named volumes:
 | `agy_cli` | `/home/appuser/agy` | Antigravity CLI: the binary, its Google sign-in and MCP config (AI worker only) | No, you'd have to sign in again; the binary reinstalls itself |
 | `caddy_data` | `/data` (caddy) | TLS certificates | No, re-requesting can hit Let's Encrypt rate limits |
 | `caddy_config` | `/config` (caddy) | Caddy config | Yes |
+| `nodered_data` | `/data` (node-red) | Automation flows, their stored credentials, flow context, the system-flow install record | No. `backup.sh` archives it |
 
 Host folders (relative to the repo):
 
 | Folder | Used by | Notes |
 |---|---|---|
 | `./logs` | api, workers, beat, telegram-listener | Log files |
-| `./backups` | `backup.sh` and `restore.sh`, on the host | Database backups; no container mounts it |
+| `./backups` | `backup.sh` and `restore.sh`, on the host | Database dumps and the Node-RED and automation-files archives; no container mounts it |
+| `./automation_files` | api, celery-worker, celery-worker-ai (at `/app/automation_files`) | Files that flows store. Owned by uid 1000; `update.sh` creates it. `backup.sh` archives it |
 | `./docs` | api (read-only) | In-app documentation (`app/api/documentation.py`); without it the docs page is empty |
 | `./scripts` | api (read-only) | Seed and maintenance scripts |
 | `./intelfeed-mcp` | celery-worker-ai (read-only) | MCP server for the Claude CLI provider |
@@ -622,7 +645,7 @@ $D/rederive_content_text.py --apply --rerun    # --rerun re-queues the link stag
 - `recount_article_counts.py` counts each entity's linked articles and writes that number where the stored one differs. It re-indexes the changed entities in search and clears the cached graphs. Observables are left to the nightly counter job.
 - `sweep_cooccurrence_edges.py` checks each article behind a `co_occurrence` edge: both names in one body paragraph, not boilerplate, fewer than five entities in it, with a recorded position. Articles that fail are dropped from the edge's evidence. An edge with none left is rejected, the same as the Reject button. A trimmed `probable` edge that falls below the promotion rule goes back to `possible`. Articles the adjudicate stage kept the edge on always stay. No other edge source is touched.
 - `audit_auto_removals.py` lists applied removals that are sector links, legitimate or defensive tools, TTPs from a detection rule's ATT&CK tags or an article's ATT&CK table, hashes from an indicator table, and removals whose reason calls the entity legitimate, a victim or the publisher. `--restore` puts back the rows marked `y` through the same Restore the Review queue uses.
-- `rederive_content_text.py` rebuilds each article's text from its stored HTML and keeps the Transcript or Image OCR text added after it. It writes only rows where the change is whitespace alone and updates search. `content_hash` stays as it is, so duplicate detection does not shift. `--rerun` queues autolink, observables, extract and co-occurrence for the changed articles (no AI, no automation rules).
+- `rederive_content_text.py` rebuilds each article's text from its stored HTML and keeps the Transcript or Image OCR text added after it. It writes only rows where the change is whitespace alone and updates search. `content_hash` stays as it is, so duplicate detection does not shift. `--rerun` queues autolink, observables, extract and co-occurrence for the changed articles (no AI, no automation flows).
 - Run `rederive_content_text.py --rerun` first, then `sweep_cooccurrence_edges.py` and `recount_article_counts.py`, so they see the new links.
 
 ### Useful Commands
@@ -696,11 +719,11 @@ Run by hand with `./update.sh`. Each run:
 
 | Changed path | Action |
 |---|---|
-| `backend/**`, `frontend/**`, `db/**`, `docker-compose*.yml` | Build the images, then `up -d` |
+| `backend/**`, `frontend/**`, `db/**`, `node-red/**`, `docker-compose*.yml` | Build the images, then `up -d` |
 | `Caddyfile` | `caddy reload` in place (TLS stays up) |
 | Anything else | Pull only; nothing restarts |
 
-4. Before a build, ensures `./tts_media`, `./ingest_files`, `./telegram_data` and `./telegram_media` exist, owned by uid 1000.
+4. Before a build, ensures `./tts_media`, `./ingest_files`, `./automation_files`, `./telegram_data` and `./telegram_media` exist, owned by uid 1000, and writes the Node-RED credential secret to `.env` when it is missing (`scripts/ops/nodered_token.sh --secret-only`). After `up -d`, once the api is healthy, it mints the Node-RED service token when `.env` has none (`--if-missing`) and recreates node-red with it. An existing token is never rotated, and a failure is logged and retried on the next run.
 5. Logs to `logs/update.log` (JSON lines, also in **Settings → Logs**).
 
 - **Most commits need no rebuild.** Docs, scripts, Android and CI aren't in any image; mounted `./docs` and `./scripts` go live on pull. Rebuilds cost CPU minutes and `up -d` drops in-flight requests.

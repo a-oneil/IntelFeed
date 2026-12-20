@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
+from app.services.outbox import emit_event
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 from app.workers.pipeline_logging import pipeline_stage
@@ -58,34 +59,37 @@ async def _score_entry(entry_id: str) -> float | None:
 
     async with _get_worker_session() as db:
         if not await _engine_enabled(db):
+            # The pipeline still finished; only scoring is switched off.
+            await emit_event(
+                db,
+                "entry.pipeline_completed",
+                entry_id=uuid.UUID(entry_id),
+                audience="feed",
+                payload={"priority_score": None, "scored": False, "analysis": None},
+            )
+            await db.commit()
             return None
-        score = await score_entry(db, uuid.UUID(entry_id))
+        score = await score_entry(db, uuid.UUID(entry_id), announce=True)
+        # Queue the AI analysis first, so the event can say whether one is
+        # coming: what the model finds (entities, indicators, the summary)
+        # arrives later, with entry.analyzed. ``analysis`` is the queue status
+        # written, or null when no analysis will run for this article.
+        analysis = None
         try:
             from app.services.entry_analysis import enqueue_entry_analysis
 
-            await enqueue_entry_analysis(db, uuid.UUID(entry_id))
+            analysis = await enqueue_entry_analysis(db, uuid.UUID(entry_id))
         except Exception:
             logger.warning("entry_analysis enqueue failed for %s", entry_id, exc_info=True)
+        await emit_event(
+            db,
+            "entry.pipeline_completed",
+            entry_id=uuid.UUID(entry_id),
+            audience="feed",
+            payload={"priority_score": score, "scored": score is not None, "analysis": analysis},
+        )
         await db.commit()
         surface = bool(await get_setting("signal_engine_surface", db))
-        has_scored_rules = False
-        if score is not None:
-            from app.models.automation_rule import AutomationRule
-
-            has_scored_rules = (
-                await db.execute(
-                    select(AutomationRule.id)
-                    .where(AutomationRule.is_enabled.is_(True), AutomationRule.trigger_type == "on_entry_scored")
-                    .limit(1)
-                )
-            ).scalar_one_or_none() is not None
-    if has_scored_rules:
-        try:
-            from app.workers.automation_tasks import run_scored_entry_automations
-
-            run_scored_entry_automations.delay(entry_id)
-        except Exception:
-            logger.warning("on_entry_scored dispatch failed for %s", entry_id, exc_info=True)
     if surface and score is not None:
         try:
             from app.api.events import broadcast_event
@@ -96,8 +100,15 @@ async def _score_entry(entry_id: str) -> float | None:
     return score
 
 
-async def score_entry(db: AsyncSession, entry_id: uuid.UUID) -> float | None:
-    """Compute + persist signals and priority score for an entry. Returns the 0–10 score."""
+async def score_entry(db: AsyncSession, entry_id: uuid.UUID, *, announce: bool = False) -> float | None:
+    """Compute + persist signals and priority score for an entry. Returns the 0–10 score.
+
+    ``announce`` emits ``entry.scored``. Only the pipeline's score stage
+    passes it: the rescore jobs go over old articles, and a flow listening
+    for ``entry.scored`` must not run again for each of them.
+    ``signal.fired`` and ``entry.surfaced`` are emitted on every path,
+    because each fires only when its state changes.
+    """
     from sqlalchemy.orm import selectinload
 
     from app.intelligence.signals import (
@@ -119,6 +130,8 @@ async def score_entry(db: AsyncSession, entry_id: uuid.UUID) -> float | None:
         logger.warning("score_entry: entry %s not found", entry_id)
         return None
 
+    prior_score = entry.priority_score
+
     hits = await compute_entry_signals(db, entry)
     rates = await get_signal_rates()
     multipliers = await get_family_multipliers()
@@ -130,6 +143,9 @@ async def score_entry(db: AsyncSession, entry_id: uuid.UUID) -> float | None:
     now = datetime.now(UTC)
 
     fired_types = [h.signal_type for h in hits]
+    previously_fired = set(
+        (await db.execute(select(EntrySignal.signal_type).where(EntrySignal.entry_id == entry_id))).scalars().all()
+    )
     # Remove signals that no longer fire (re-score), then upsert the rest.
     stale = delete(EntrySignal).where(EntrySignal.entry_id == entry_id)
     if fired_types:
@@ -165,6 +181,42 @@ async def score_entry(db: AsyncSession, entry_id: uuid.UUID) -> float | None:
     entry.priority_score = score
     entry.scored_at = now
     db.add(entry)
+
+    from app.intelligence.signals import get_radar_threshold
+
+    for hit in hits:
+        if hit.signal_type in previously_fired:
+            continue
+        await emit_event(
+            db,
+            "signal.fired",
+            entry_id=entry_id,
+            feed_id=entry.feed_id,
+            audience="feed",
+            payload={"signal_type": hit.signal_type, "score": hit.score, "explanation": hit.explanation},
+        )
+    if announce:
+        await emit_event(
+            db,
+            "entry.scored",
+            entry_id=entry_id,
+            feed_id=entry.feed_id,
+            audience="feed",
+            payload={"priority_score": score, "signals": fired_types},
+        )
+    try:
+        threshold, _auto = await get_radar_threshold()
+    except Exception:
+        threshold = None
+    if threshold is not None and score is not None and score >= threshold and (prior_score or 0) < threshold:
+        await emit_event(
+            db,
+            "entry.surfaced",
+            entry_id=entry_id,
+            feed_id=entry.feed_id,
+            audience="feed",
+            payload={"priority_score": score, "threshold": threshold},
+        )
     return score
 
 

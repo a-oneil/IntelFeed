@@ -1,7 +1,7 @@
 """Guards against agent-tool registry drift.
 
 The tool registry (app/tools/) restates platform vocabulary — entity types,
-rule formats, TLP markings, automation triggers, adapter types, relationship
+rule formats, TLP markings, adapter types, relationship
 verbs — inside tool input schemas. Historically those copies drifted as the
 platform changed (a 2026-08 audit found 13 broken tools). These tests pin every
 schema enum to its canonical source and catch executor/schema mismatches, so
@@ -20,7 +20,6 @@ from app import entity_types
 from app.adapters import _ADAPTERS, _EXTENDED_ADAPTERS
 from app.intelligence.relationship_matrix import ALLOWED_RELATIONSHIPS
 from app.intelligence.reporting import REPORT_TEMPLATES
-from app.schemas.automation import VALID_TRIGGER_TYPES
 from app.schemas.intelligence import RULE_TYPE_PATTERN
 from app.schemas.tlp import TLP_VALUES
 from app.tools import _TOOL_HANDLERS, MUTATING_TOOLS, TOOL_DEFINITIONS
@@ -83,7 +82,6 @@ NON_INTEL_DELETABLES = {
     "note",
     "tag",
     "detection_rule",
-    "automation_rule",
     "intel_report",
     "intelligence_requirement",
 }
@@ -131,13 +129,6 @@ def test_tlp_enums_are_canonical():
         _assert_subset(values, TLP_UNIVERSE, f"{tool}.{param}")
         assert "TLP:CLEAR" in values, f"{tool}.{param} must offer TLP:CLEAR (TLP 2.0)"
     assert found_any, "expected at least one TLP enum in the registry"
-
-
-def test_trigger_type_enum_matches_platform():
-    for tool, param, values in _enum_params(r"trigger_type"):
-        assert set(values) == set(VALID_TRIGGER_TYPES), (
-            f"{tool}.{param} must equal VALID_TRIGGER_TYPES (rules created with other spellings never fire)"
-        )
 
 
 def test_feed_type_enums_match_adapter_registry():

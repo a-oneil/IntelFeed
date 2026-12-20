@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { Spinner } from "@/components/primitives";
 import styles from "./AsyncState.module.css";
@@ -7,7 +8,8 @@ import styles from "./AsyncState.module.css";
 interface AsyncStateProps {
   icon?: string;
   title: string;
-  description?: string;
+  /** Plain text, or text with a link to the page that explains the state. */
+  description?: ReactNode;
   onRetry?: () => void;
   retryLabel?: string;
 }

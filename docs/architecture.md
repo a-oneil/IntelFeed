@@ -15,7 +15,7 @@ This is an overview of how IntelFeed works, from fetching a feed to linking enti
 7. [Correlation Engine](#7-correlation-engine)
 8. [Detection Engineering](#8-detection-engineering)
 9. [Campaigns](#9-campaigns)
-10. [Automation Engine](#10-automation-engine)
+10. [Automation](#10-automation)
 11. [Frontend Architecture](#11-frontend-architecture)
 12. [Dashboard and Priority sort](#12-dashboard-and-priority-sort)
 13. [Widgets and Dashboards](#13-widgets-and-dashboards)
@@ -53,7 +53,8 @@ Ports are the dev stack (`docker-compose.dev.yml`). Production (`docker-compose.
 | celery-worker | — | Background tasks on the default queue (fetching, linking, scheduled enrichment syncs) |
 | celery-worker-ai | — | The `ai_interactive` and `ai` queues, one task at a time. AI tasks and CLI calls run here |
 | celery-worker-enrichment | — | The `enrichment` queue, one task at a time: the enrichment dispatcher |
-| celery-beat | — | Scheduler for the 85 jobs in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) |
+| node-red | 1880 (loopback) | Automation flows (Node-RED). Calls the API with a service token; the editor is served at `/automation/` |
+| celery-beat | — | Scheduler for the 82 jobs in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) |
 | telegram-listener | — | Long-running Telegram client |
 | meilisearch | 7700 | Full-text search |
 | libretranslate | 5050 | Article translation |
@@ -129,7 +130,7 @@ For each new entry, `dispatch_entry_pipeline()` (`backend/app/workers/feed_tasks
 | `post` | cooccurrence, correlation, requirements | Together, after the parallel group |
 | `final` | score | Last. Scores the entry and queues its one-pass AI analysis |
 | `post_analysis` | adjudicate | After the AI analysis is saved, minutes to hours later, on the `ai` queue |
-| `side` | automate, enrich | Outside the chord. Automation is started by the fetch task; enrichment when a new entity is created |
+| `side` | enrich | Outside the chord. A new entity queues enrichment lookups |
 
 With pipeline plans on (`pipeline_engine_enabled`), `PipelinePlan` rows can turn stages on or off per feed, per category, or globally. See the [entry pipeline diagram](diagrams/architecture-entry-pipeline.md) and [engine.md](engine.md).
 
@@ -373,8 +374,6 @@ A *correlation event* is a notable finding, such as a new technique for a known 
 | high | `kev_addition` | A CVE was added to CISA KEV |
 | high | `new_exploit_discovered` | First public exploit for a known CVE |
 | high | `cve_score_change` | CVSS or EPSS crossed a tier |
-| medium | `trending_entity` | An entity mentioned unusually often in 24 hours |
-| medium | `campaign_match` | An article matches a campaign |
 | medium | `requirement_match` | An article meets an intelligence requirement |
 | medium | `new_ttp_for_known_actor` | A new technique for a tracked actor |
 | medium | `new_ttp_for_known_malware` | A new technique for tracked malware |
@@ -455,27 +454,9 @@ A campaign opens at `/workbench/campaign/:id` on the same profile page as entiti
 
 ---
 
-## 10. Automation Engine
+## 10. Automation
 
-Automation rules (`AutomationRule`) run actions when something happens. See [automation-ai-enrichment.md](automation-ai-enrichment.md).
-
-### Entry Automation
-
-The fetch task calls `run_entry_automations(entry_id, feed_id)` for each new entry. It evaluates rules with trigger `on_new_entry` (and the keyword and CVE triggers) against the feed, keywords, entities and other conditions.
-
-All triggers (`VALID_TRIGGER_TYPES`, `backend/app/schemas/automation.py`): `on_new_entry`, `on_schedule`, `on_keyword_match`, `on_cve_detected`, `on_manual`, `on_correlation_event`, `on_entry_scored`, `on_observable_captured`.
-
-Actions (`VALID_ACTION_TYPES`):
-- Add or remove tags; star, bookmark, hide, mark read or mark priority.
-- Create a note.
-- Call a webhook (saved presets live at `/api/webhook-presets`) or send a notification.
-- Run an AI task, or use the daily summary.
-- Extract TTPs, CVEs, actors or malware; generate detection rules.
-- Add to a campaign, create a report, export, chain another rule, or branch.
-
-### Correlation Automation
-
-When correlation events are created, `run_automations_for_correlation_event()` runs rules with the `on_correlation_event` trigger.
+Automation is Node-RED. The `node-red` service is part of every stack and acts through the API. IntelFeed's side is the event outbox (`backend/app/services/outbox.py` + `GET /api/events/stream`), AI runs (`POST /api/ai/runs`), personal access tokens, the editor auth endpoints (`backend/app/api/automation_editor.py`), the facts endpoint the filter node reads (`backend/app/api/automation_facts.py`), the activity log, stored files and their public links (`backend/app/api/automation_file_links.py`, `backend/app/api/public_files.py`), and inbound webhooks (`backend/app/api/inbound_webhooks.py`: an outside system posts to `/api/hooks/<id>`, and a verified request is stored as a delivery and announced as a `webhook.received` event). The node package and container live in `node-red/`. See [automation.md](automation.md) for the whole platform.
 
 ### Intelligence Requirements
 
@@ -529,7 +510,7 @@ The **Dashboard** (`/workbench/dashboard`, `frontend/src/pages/DashboardPage.tsx
 
 **Priority** is a sort of the reader's main list (every feed, no folder), chosen in the list's sort menu. The list goes a day at a time, newest day first: under each day the rows that clear the priority threshold, highest score first, then that day's lower-priority rows, newest first, under the heading "Lower priority". Each story thread is a single row, ranked when its best article clears the threshold. The reader shows a card explaining why an article ranked (`WhyRankedCard.tsx`). The server assembles the list (`GET /api/entries/reading-list`, `build_reading_list`, `backend/app/api/entries.py:2035`); a day's ranked rows follow the rule and order of `GET /api/entries/priority-queue` (`build_priority_queue`, `backend/app/api/entries.py:1596`). The same endpoint serves the main list sorted by date, with stories placed by their newest article. `/priority-queue` opens the main list with the Priority sort chosen (`PriorityQueueRedirect`, `frontend/src/App.tsx:161`).
 
-**Daily summaries** are AI recaps of each day, shown on the day dividers in the entry list and shared by all users. The `generate-daily-summaries` job (daily 06:00 UTC, `backend/app/workers/daily_summary_tasks.py`) writes yesterday's summary ahead of time.
+**Daily summaries** are AI recaps of each day, shown on the day dividers in the entry list and shared by all users. The Daily AI summaries system flow ([automation.md](automation.md#system-flows)) runs the `generate_daily_summary` tool at 06:00, which queues `backend/app/workers/daily_summary_tasks.py` to write yesterday's summary ahead of time.
 
 ### Telegram Mentions
 
@@ -545,7 +526,7 @@ Some examples:
 
 | Family | Examples |
 |--------|----------|
-| Operations | `CorrelationEventsWidget`, `FeedHealthWidget`, `WorkerQueueWidget`, `AutomationLogsWidget` |
+| Operations | `CorrelationEventsWidget`, `FeedHealthWidget`, `WorkerQueueWidget`, `AutomationActivityWidget` |
 | Intelligence | `NewActorsWidget`, `TrendingEntitiesWidget`, `VendorsTrendingWidget`, `RansomwarePulseWidget` |
 | Detection | `DetectionCoverageWidget`, `AttackHeatmap`, `KEVMatchesWidget`, `TelemetryGapsWidget` |
 | Summary | `MorningBriefingWidget`, `WeeklyRecapWidget`, `OverviewWidget`, `IntelVelocityWidget` |
@@ -647,7 +628,7 @@ A setting's value comes from the first of these that has one:
 2. **`.env` or environment variables.**
 3. **Defaults in `config.py`.**
 
-`settings.get(key)` follows that order. 167 of the 218 settings can be edited in the UI; the other 51 are infrastructure and secrets. UI changes reach the API within about 5 seconds and each Celery task when it starts, with no restart.
+`settings.get(key)` follows that order. 190 of the 241 settings can be edited in the UI; the other 51 are infrastructure and secrets. UI changes reach the API within about 5 seconds and each Celery task when it starts, with no restart.
 
 **Every setting is listed in [engine-settings.md](engine-settings.md)** with its default and where to edit it.
 

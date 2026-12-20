@@ -48,7 +48,25 @@ async def list_tasks(
     if not include_deprecated:
         query = query.where(AITask.is_deprecated == False)  # noqa: E712
     result = await db.execute(query)
-    return result.scalars().all()
+    tasks = result.scalars().all()
+
+    # Prompts that automation flows have run (the gateway writes one
+    # activity row per run, named after the task); the Prompts tab shows
+    # these as "used by flows".
+    from app.models.automation_activity import AutomationActivity
+
+    used = {
+        row[0]
+        for row in (
+            await db.execute(select(AutomationActivity.name).where(AutomationActivity.kind == "ai_run").distinct())
+        ).all()
+    }
+    out = []
+    for task in tasks:
+        item = AITaskResponse.model_validate(task, from_attributes=True)
+        item.used_by_flows = task.name in used
+        out.append(item)
+    return out
 
 
 @router.post("", response_model=AITaskResponse, status_code=201)

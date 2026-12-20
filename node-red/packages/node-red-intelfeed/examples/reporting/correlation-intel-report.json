@@ -1,0 +1,74 @@
+[
+ {
+  "id": "if-correlation-i",
+  "type": "tab",
+  "label": "Intel report on correlation events",
+  "info": "When an article ties a known actor or malware family to something new (a technique it has not used before, a malware family, or the two appearing together), start an intel report from that article and notify. The in node lists the correlation event types it listens for; add or remove types there."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "entity correlation events",
+  "types": "correlation.new_ttp_for_known_actor,correlation.new_ttp_for_known_malware,correlation.new_malware_for_known_actor,correlation.actor_malware_cooccurrence",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-correlation-i-n1",
+  "z": "if-correlation-i",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-correlation-i-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-collect",
+  "name": "",
+  "action": "intel_report",
+  "campaignId": "",
+  "title": "Automation report: {{entry.title}}",
+  "id": "if-correlation-i-n2",
+  "z": "if-correlation-i",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-correlation-i-n3"
+   ]
+  ],
+  "template": "manual"
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Correlation detected, intel report generated: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-correlation-i-n3",
+  "z": "if-correlation-i",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-correlation-i-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-correlation-i-n4",
+  "z": "if-correlation-i",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

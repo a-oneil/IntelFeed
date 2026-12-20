@@ -72,7 +72,7 @@ The non-AI layer ("Layer 0") runs on every entry the feed allows. The AI layer r
 
 Paragraph numbers matter because they are stored on every link. Correlation uses them to tell "named in the same paragraph" (strong) from "both somewhere in a long roundup" (weak).
 
-When an entry has a translation, the autolinker and the extract stage scan the original and translated text together (`entry_text_with_translation`, called from `_autolink_entry` in `backend/app/workers/intel_feed_tasks.py:267`).
+When an entry has a translation, the autolinker and the extract stage scan the original and translated text together (`entry_text_with_translation`, called from `_autolink_entry` in `backend/app/workers/intel_feed_tasks.py:325`).
 
 ### Step 2: Autolinker Scan (Layer 0)
 
@@ -127,7 +127,7 @@ How each ID type is handled:
 Other stages add more intelligence after (or beside) the autolinker:
 
 - **Observables stage** — stages IOC candidates and records sightings of known observable values. See [observables.md](observables.md).
-- **Extract stage** (`_extract_entry_intel`, `backend/app/workers/intel_feed_tasks.py:532`) — a standalone regex pass for CVEs (new ones are queued for NVD lookups), TTPs and mitigation IDs, plus detection-rule extraction and GitHub rule import.
+- **Extract stage** (`_extract_entry_intel`, `backend/app/workers/intel_feed_tasks.py:630`) — a standalone regex pass for CVEs (new ones are queued for NVD lookups), TTPs and mitigation IDs, plus detection-rule extraction and GitHub rule import.
 - **One-pass AI analysis** (`entry_analysis` task) — reads the article once and returns entities, relationships, IOCs and a summary. It confirms or rejects held autolinks.
 - **Adjudicate stage** — a second AI call that reviews what the analysis wrote. See [Entity Hygiene Console](#entity-hygiene-console).
 
@@ -169,7 +169,7 @@ The same word lists keep junk out of `aliases` arrays in the first place (`backe
 - `is_junk_alias(alias, canonical_name)` rejects aliases shorter than the minimum length, copies of the entity's own name, and anything on the false-positive or blocked lists.
 - `filter_aliases(aliases, canonical_name)` drops junk aliases and removes case-insensitive duplicates, keeping order.
 
-AI extraction and the Cybergeist sync pass new aliases through `gate_aliases()` (`backend/app/intelligence/entity_resolution.py:2168`), which applies `is_junk_alias()` plus further quality checks. The Malpedia sync (`_run_malpedia_sync`, `backend/app/workers/enrichment_tasks.py:873`) runs Malpedia's `alt_names` through `filter_aliases()`.
+AI extraction and the Cybergeist sync pass new aliases through `gate_aliases()` (`backend/app/intelligence/entity_resolution.py:2205`), which applies `is_junk_alias()` plus further quality checks. The Malpedia sync (`_run_malpedia_sync`, `backend/app/workers/enrichment_tasks.py:873`) runs Malpedia's `alt_names` through `filter_aliases()`.
 
 ### Cross-Type Resurrection Guard
 
@@ -228,7 +228,7 @@ The API is `backend/app/api/hygiene.py`, under `/api/admin/hygiene/*` and admin-
 | `POST /bulk-apply`, `GET /bulk-apply/{job_id}` | Apply all, in the background |
 | `POST /decisions` | Apply a reviewed batch of decisions (`apply`, `dismiss` or `reclassify:<type>`), one result per row |
 | `POST /reclassify-groups/apply` | Convert an entity to a proposed type (the row's type chips) |
-| `POST /scan-duplicates` | Run the duplicate review (`review-duplicate-entities`) now |
+| `POST /scan-duplicates` | Run the duplicate review now (the Duplicate review system flow calls it daily) |
 | `POST /orphans/prune` | Delete entities with `article_count = 0` |
 | `/enrichment-gaps/enrich`, `/run-name-normalization`, `/scan-alias-hygiene`, `/scan-vendor-autolink`, `/scan-id-hygiene` | On-demand scanners with shadow/apply flows |
 | `GET /api/entities/{type}/{id}/cascade-preview` | What deleting an entity would remove. Any signed-in user |
@@ -243,7 +243,7 @@ The API is `backend/app/api/hygiene.py`, under `/api/admin/hygiene/*` and admin-
 - Never touched: relationship edges an analyst confirmed, created or rejected, and external-feed edges (only `auto_extracted` and `co_occurrence` edges are reviewed). A link an analyst restored in the last 90 days is shown to the reviewer flagged, and never changed.
 - Each relationship claim is printed with the sentence to judge it by: the analysis's evidence for the pair, else the article's sentence naming both ends (`backend/app/intelligence/edge_evidence.py`). The reviewer answers every edge: keep, demote, or reverb (`suggested_verb`, `flip`) when the article states the pair with another verb or the other way round. A keep's reason must name an end of the claim. Edge verdicts count only at high confidence, whatever `adjudication_apply_min_confidence` says, and each article's answer, counted or not, is a row in `relationship_reviews` (see [edge verdicts](entity-profiles.md)). Edges past the ten-per-article cap, and the ones the model left out, are left to the edge sweep.
 - A review whose answer repeats item ids keeps the first copy where the copies agree and leaves an item unanswered where they don't; only a misaligned answer (two or more conflicts, or repeats across a quarter of the list) is void, and a void or failed review is run once more.
-- `merge` can only target a name the reviewer was shown. `veto` deletes an entity only when this entry created it and nothing else uses it. Two entities that both already exist are never compared here; that is the daily duplicate review (`backend/app/services/entity_merge_review.py`, job `review-duplicate-entities`), which scores same-type pairs by name similarity and a shared alias (shared articles only break ties), asks the `entity_merge_review` task (each side shows its three most recent article titles, so a count built on false matches of a common word is visible), and files each `same` verdict as a Merge proposal on the Review tab. The next run asks about that pair again, and a second `same` applies the merge.
+- `merge` can only target a name the reviewer was shown. `veto` deletes an entity only when this entry created it and nothing else uses it. Two entities that both already exist are never compared here; that is the daily duplicate review (`backend/app/services/entity_merge_review.py`). The Duplicate review system flow starts it through `POST /api/admin/hygiene/scan-duplicates`, and job history records it as `review-duplicates`. It scores same-type pairs by name similarity and a shared alias; shared articles only break ties. It then asks the `entity_merge_review` task about each pair. Each side shows its three most recent article titles, so a count built on false matches of a common word is visible. Each `same` verdict is filed as a Merge proposal on the Review tab. The next run asks about that pair again, and a second `same` applies the merge.
 - `backfill_entry_adjudications` walks older entries through the same review, using at most half of each hour's budget. Run it by hand:
 
 ```bash
@@ -317,11 +317,11 @@ Correlation runs after extraction. It finds second-order facts from which entiti
 | `coverage_gap` | A technique in the entry has no detection rule (draft or published) | high |
 | `new_intel_for_rule` | A technique in the entry has a published detection rule | low |
 
-Other code raises the remaining event types: `campaign_match`, `requirement_match` (medium), `trending_entity` (medium), `feed_stale` (low), `feed_error` (medium), `exploit_status_change`, `cve_score_change`, `new_exploit_discovered` and `kev_addition` (high). The full map is `EVENT_SEVERITY` (`backend/app/intelligence/correlation_events.py:18`).
+Other code raises the remaining event types: `requirement_match` (medium), `feed_stale` (low), `feed_error` (medium), `exploit_status_change`, `cve_score_change`, `new_exploit_discovered` and `kev_addition` (high). The full map is `EVENT_SEVERITY` (`backend/app/intelligence/correlation_events.py:18`).
 
 - **Dedup.** An event with the same type and source entity inside 24 hours is not stored again; the existing row's `occurrence_count` goes up instead (`_deduplicate_event`, `backend/app/intelligence/correlation_events.py:88`). Article-sourced events (`campaign_match`, `requirement_match`) also key on the campaign or requirement, so one article matching two requirements stores both.
-- **Delivery.** Stored events go to `correlation_event_records` and are pushed to open browsers over SSE (`publish_event("broadcast", "correlation_event", …)`). Automation rules with the `on_correlation_event` trigger can notify, call a webhook or take other actions.
-- **Retention.** The `archive-correlation-events` job (04:45 daily) deletes events that are read and older than 90 days (`archive_old_events`, `backend/app/intelligence/correlation_events.py:553`). The 24-hour window and 90 days are code defaults, not settings.
+- **Delivery.** Stored events go to `correlation_event_records` and are pushed to open browsers over SSE (`publish_event("broadcast", "correlation_event", …)`). Automation flows triggered on `correlation.<type>` outbox events can notify, call a webhook or take other actions.
+- **Retention.** The `archive-correlation-events` job (04:45 daily) deletes events that are read and older than 90 days (`archive_old_events`, `backend/app/intelligence/correlation_events.py:531`). The 24-hour window and 90 days are code defaults, not settings.
 
 ### Pivot queries and relationship strength
 
@@ -478,7 +478,7 @@ After a name is added the job rebuilds the vocabulary and links the stored artic
 
 ### CVE Scoring & Priority
 
-The UI shows a **risk tier** from `compute_risk_tier()` (`backend/app/intelligence/cve.py:557`), weighted toward evidence of exploitation:
+The UI shows a **risk tier** from `compute_risk_tier()` (`backend/app/intelligence/cve.py:588`), weighted toward evidence of exploitation:
 
 | Tier | Rule |
 |---|---|
@@ -487,7 +487,7 @@ The UI shows a **risk tier** from `compute_risk_tier()` (`backend/app/intelligen
 | medium | A public GitHub PoC, or CVSS critical/high |
 | low | Everything else |
 
-CVSS alone never goes above medium. API responses also carry a simpler `priority` field (`calculate_cve_priority()`, `backend/app/intelligence/cve.py:518`): CRITICAL if in KEV; HIGH if EPSS > 0.5 or CVSS ≥ 9.0; MEDIUM if EPSS > 0.1 or CVSS ≥ 7.0; else LOW.
+CVSS alone never goes above medium. API responses also carry a simpler `priority` field (`calculate_cve_priority()`, `backend/app/intelligence/cve.py:549`): CRITICAL if in KEV; HIGH if EPSS > 0.5 or CVSS ≥ 9.0; MEDIUM if EPSS > 0.1 or CVSS ≥ 7.0; else LOW.
 
 ---
 
@@ -621,13 +621,13 @@ Each feed has switches that decide what the pipeline does with its articles. Edi
 
 The observables stage has no switch of its own, but `_scan_entry_observables` skips feeds set to `none`. Its tuning is in the global `observables_*` settings.
 
-**The AI pass has its own gates.** `enqueue_entry_analysis()` (`backend/app/services/entry_analysis.py:472`) queues an entry only when `ai_one_pass_enabled` is on, the feed's mode is not `none`, and `ai_analysis_enabled` is true. Use `ai_analysis_enabled = false` to keep matching a noisy source against your catalog without letting the AI create entities from it. Apart from `none`, the mode has no effect on the AI.
+**The AI pass has its own gates.** `enqueue_entry_analysis()` (`backend/app/services/entry_analysis.py:489`) queues an entry only when `ai_one_pass_enabled` is on, the feed's mode is not `none`, and `ai_analysis_enabled` is true. Use `ai_analysis_enabled = false` to keep matching a noisy source against your catalog without letting the AI create entities from it. Apart from `none`, the mode has no effect on the AI.
 
 ### The two pipelines
 
-**Pipeline A — the autolinker.** Entry point `_autolink_entry` (`backend/app/workers/intel_feed_tasks.py:267`). Runs for `full` and `selective` (if the entry passes the relevance filter). It links actors, malware, countries, vendors, products, tools and mitigations, plus CVE, CWE and technique IDs. See [Step 2](#step-2-autolinker-scan-layer-0).
+**Pipeline A — the autolinker.** Entry point `_autolink_entry` (`backend/app/workers/intel_feed_tasks.py:325`). Runs for `full` and `selective` (if the entry passes the relevance filter). It links actors, malware, countries, vendors, products, tools and mitigations, plus CVE, CWE and technique IDs. See [Step 2](#step-2-autolinker-scan-layer-0).
 
-**Pipeline B — the extract stage.** Entry point `_extract_entry_intel` (`backend/app/workers/intel_feed_tasks.py:532`):
+**Pipeline B — the extract stage.** Entry point `_extract_entry_intel` (`backend/app/workers/intel_feed_tasks.py:630`):
 
 - CVE extraction with NVD enrichment
 - Technique-ID regex pass
@@ -679,7 +679,7 @@ Use for feeds you read for awareness but don't want in the entity graph.
 
 No autolinking, AI analysis, observables scan, regex enrichment, rule extraction or GitHub import, whatever the other switches say. `_extract_entry_intel`, `_autolink_entry` and `_scan_entry_observables` each check this themselves, so no pipeline plan can turn them back on, and bulk rescans skip these feeds.
 
-Entries are still stored, sanitized, indexed and translated. They still get a priority score, are embedded and grouped into story threads, are matched against intelligence requirements and run through automation rules.
+Entries are still stored, sanitized, indexed and translated. They still get a priority score, are embedded and grouped into story threads, are matched against intelligence requirements and emit the outbox events automation flows consume.
 
 Use for personal or non-security feeds, test feeds, or to quiet a feed while you fix the entity catalog.
 
@@ -708,8 +708,8 @@ Then it is bucketed: ≥ 0.7 high, ≥ 0.4 medium, else low. So "APT29" on an A-
 
 ### Operational notes
 
-- Changing a feed's mode only affects new entries. To re-process old ones, use the rescan endpoints or `autolink_batch()` (`backend/app/intelligence/autolinker.py:1639`), which commits every 100 entries.
-- Creating an entity by hand runs `link_entity_to_existing_entries()` (`backend/app/intelligence/autolinker.py:2024`), which links it to existing entries using the same rules as ingest: `manual` and `none` feeds skipped, both word lists applied, the case and context rules applied, and confidence scaled by feed reliability. The pending tier does not apply, so a match ingest would hold is not linked.
+- Changing a feed's mode only affects new entries. To re-process old ones, use the rescan endpoints or `autolink_batch()` (`backend/app/intelligence/autolinker.py:1669`), which commits every 100 entries.
+- Creating an entity by hand runs `link_entity_to_existing_entries()` (`backend/app/intelligence/autolinker.py:2054`), which links it to existing entries using the same rules as ingest: `manual` and `none` feeds skipped, both word lists applied, the case and context rules applied, and confidence scaled by feed reliability. The pending tier does not apply, so a match ingest would hold is not linked.
 
 ### None of this uses AI
 

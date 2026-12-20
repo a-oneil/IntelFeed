@@ -198,6 +198,56 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "extract_detection_rules_from_text": {
+        "description": (
+            "Run the detection-rule extractors (Sigma, YARA, Snort/Suricata, Elastic TOML, and the "
+            "code-block query formats: SPL, KQL, EQL, ES|QL) over supplied text and return every rule "
+            "that passes syntax validation, with type, title, severity, tags and MITRE tactics. "
+            "Nothing is stored: pass html when the source is a web page so code blocks survive, and a "
+            "title so extracted queries are named after it."
+        ),
+        "params": {
+            "text": {
+                "type": 'str',
+                "required": True,
+            },
+            "html": {
+                "type": 'str',
+                "default": None,
+            },
+            "title": {
+                "type": 'str',
+                "default": None,
+            },
+            "source_url": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
+    "extract_iocs_from_text": {
+        "description": (
+            "Run the IOC pattern scanner over supplied text and return the indicator candidates it "
+            "nominates (hashes and public IPs, plus defanged domains, URLs and emails), each marked "
+            "known=true when IntelFeed's observables ledger already tracks that exact value. Nothing "
+            "is stored: by design a pattern match never creates an observable. To persist indicators, "
+            "ingest the source material or promote values by hand."
+        ),
+        "params": {
+            "text": {
+                "type": 'str',
+                "required": True,
+            },
+            "plain_hashes": {
+                "type": 'bool',
+                "default": True,
+            },
+            "plain_ips": {
+                "type": 'bool',
+                "default": True,
+            },
+        },
+    },
     "get_analytics": {
         "description": (
             "Get platform analytics: trending entities, intelligence velocity, detection coverage "
@@ -236,35 +286,51 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "get_automation_logs": {
-        "description": 'Get recent automation execution logs.',
+    "get_automation_activity": {
+        "description": (
+            "What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, "
+            "files, each with its status and error. Use it to check that a flow works. Needs flow "
+            "editor access."
+        ),
         "params": {
-            "rule_id": {
+            "flow_id": {
                 "type": 'str',
                 "default": None,
             },
-            "limit": {
-                "type": 'int',
-                "default": 30,
-            },
-        },
-    },
-    "get_automation_rules": {
-        "description": 'List automation rules with optional label filter.',
-        "params": {
-            "label": {
+            "status": {
                 "type": 'str',
                 "default": None,
+                "enum": ['success', 'error'],
             },
             "limit": {
                 "type": 'int',
-                "default": 30,
+                "default": 50,
             },
         },
     },
-    "get_automation_templates": {
-        "description": 'List pre-built automation rule templates with categories.',
-        "params": {},
+    "get_automation_flow": {
+        "description": (
+            "One flow as the Node-RED runtime holds it: label, info, disabled and every node with its "
+            "settings and wires. Read it before update_automation_flow. Needs flow editor access."
+        ),
+        "params": {
+            "tab_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
+    "get_automation_template": {
+        "description": (
+            "One starter flow's label, info and nodes. Use it as the model for a new flow, or pass "
+            "its nodes to propose_automation_flow to add it as it is."
+        ),
+        "params": {
+            "template_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
     },
     "get_campaign": {
         "description": 'Get campaign details with timeline, linked entries, linked entities, and detection gaps.',
@@ -1330,6 +1396,29 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "list_automation_flows": {
+        "description": (
+            "The Node-RED flows (tabs) on this instance: tab_id, label, owner (the last person who "
+            "changed it), disabled, last change. Needs flow editor access."
+        ),
+        "params": {},
+    },
+    "list_automation_node_types": {
+        "description": (
+            "Every node type installed in this Node-RED, grouped by module: the intelfeed-* nodes and "
+            "the core nodes (inject, function, switch, change, http request, \u2026). A flow may use only "
+            "these."
+        ),
+        "params": {},
+    },
+    "list_automation_templates": {
+        "description": (
+            "The starter flows shipped with IntelFeed: id, name, category, what each does, node "
+            "count. get_automation_template returns one's nodes, a working example of how the "
+            "intelfeed-* nodes are set up."
+        ),
+        "params": {},
+    },
     "list_categories": {
         "description": (
             "List feed categories as a tree (top-level categories with nested children), each with "
@@ -1565,6 +1654,17 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "list_inbound_webhooks": {
+        "description": (
+            "The inbound webhooks on this instance: id, name, path (/api/hooks/\u2026, appended to the "
+            "instance address), how requests are verified, enabled, and how many were received. A "
+            "flow handles one by listening for webhook.received and testing msg.event.subject_id (the "
+            "id) or msg.event.payload.name. The event carries delivery_id, content_type, size and "
+            "headers, not the body: the flow reads the body with GET "
+            "/api/automation/webhooks/deliveries/{delivery_id}. Needs flow editor access."
+        ),
+        "params": {},
+    },
     "list_intel_profiles": {
         "description": (
             "List the instance's intel profiles (named scopes such as a customer or portfolio: the "
@@ -1741,23 +1841,6 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "list_webhook_presets": {
-        "description": (
-            "List saved webhook presets (reusable URL, payload and header sets for automation "
-            "actions), ordered by name. Webhook URLs and header values are redacted. View them in the "
-            "web UI if needed."
-        ),
-        "params": {
-            "preset_type": {
-                "type": 'str',
-                "default": None,
-            },
-            "limit": {
-                "type": 'int',
-                "default": 100,
-            },
-        },
-    },
     "pivot_entity": {
         "description": (
             "Find the entities related to a given entity because they appear in the same entries (one "
@@ -1809,6 +1892,20 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "default": None,
                 "enum": ['weak', 'moderate', 'strong'],
+            },
+        },
+    },
+    "scan_text_for_entities": {
+        "description": (
+            "Run the autolinker's dictionary (every tracked actor, malware, CVE, TTP, vendor, "
+            "product, country and alias) over supplied text and return the known entities it "
+            "mentions, with canonical names, ids and confidence. Nothing is stored and no entry is "
+            "needed: use it to check outside material against what IntelFeed tracks."
+        ),
+        "params": {
+            "text": {
+                "type": 'str',
+                "required": True,
             },
         },
     },

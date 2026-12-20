@@ -17,11 +17,15 @@ from app.core.metrics import (
 )
 from app.models.entry import Entry
 from app.models.feed import Feed
+from app.services.outbox import emit_event, emit_event_standalone
 from app.services.system_settings import warm_settings_cache
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, source_job, worker_session
 
 logger = logging.getLogger(__name__)
+
+#: How many board rows generate_threat_briefs covers when the caller gives no limit.
+THREAT_BRIEF_DEFAULT_LIMIT = 30
 
 
 def _get_worker_session():
@@ -39,6 +43,98 @@ async def _setting(key: str, default: int) -> int:
         return int(settings.get(key) or default)
     except (TypeError, ValueError):
         return default
+
+
+@celery_app.task(name="app.workers.maintenance.prune_automation_files", soft_time_limit=300, time_limit=360)
+def prune_automation_files():
+    """Delete expired, unpinned automation files (rows and bytes)."""
+    run_async(_prune_automation_files())
+
+
+async def _prune_automation_files():
+    from app.models.automation_file import AutomationFile
+    from app.services.automation_files import remove_from_disk
+
+    now = datetime.now(UTC)
+    async with _get_worker_session() as db:
+        rows = (
+            (
+                await db.execute(
+                    select(AutomationFile).where(
+                        AutomationFile.pinned.is_(False),
+                        AutomationFile.expires_at.isnot(None),
+                        AutomationFile.expires_at < now,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for row in rows:
+            await db.delete(row)
+        await db.commit()
+    for row in rows:
+        remove_from_disk(row.id)
+    if rows:
+        logger.info("pruned %s expired automation files", len(rows))
+
+
+@celery_app.task(name="app.workers.maintenance.prune_outbox_events", soft_time_limit=300, time_limit=360)
+def prune_outbox_events():
+    """Delete outbox events, and the inbound webhook deliveries they point at, older than outbox_retention_days."""
+    run_async(_prune_outbox_events())
+
+
+async def _prune_outbox_events():
+    from app.models.outbox_event import OutboxEvent
+    from app.services.inbound_webhooks import prune_deliveries
+
+    days = int(settings.get("outbox_retention_days") or 14)
+    cutoff = datetime.now(UTC) - timedelta(days=days)
+    async with _get_worker_session() as db:
+        result = await db.execute(delete(OutboxEvent).where(OutboxEvent.occurred_at < cutoff))
+        deliveries = await prune_deliveries(db)
+        await db.commit()
+        if result.rowcount or deliveries:
+            logger.info(
+                "pruned %s outbox events and %s webhook deliveries older than %s days",
+                result.rowcount,
+                deliveries,
+                days,
+            )
+
+
+@celery_app.task(name="app.workers.maintenance.prune_automation_history", soft_time_limit=300, time_limit=360)
+def prune_automation_history():
+    """Hourly: fail AI runs no worker will finish, and delete old flow activity and AI runs.
+
+    Activity rows and finished runs are kept for engine_run_retention_days
+    (default 30).
+    """
+    return run_async(_prune_automation_history())
+
+
+async def _prune_automation_history() -> dict:
+    async with _get_worker_session() as db:
+        await warm_settings_cache(db)
+        counts = await prune_automation_history_rows(db, datetime.now(UTC))
+        await db.commit()
+    if any(counts.values()):
+        logger.info("automation history: %s", counts)
+    return counts
+
+
+async def prune_automation_history_rows(db: AsyncSession, now: datetime) -> dict:
+    """The work of prune_automation_history on the caller's session. The caller commits."""
+    from app.services.ai_runs import fail_stale_runs, prune_finished_runs
+    from app.services.automation_activity import prune_activity
+
+    cutoff = now - timedelta(days=int(settings.get("engine_run_retention_days") or 30))
+    return {
+        "runs_failed": await fail_stale_runs(db, now),
+        "runs_deleted": await prune_finished_runs(db, cutoff),
+        "activity_deleted": await prune_activity(db, cutoff),
+    }
 
 
 @celery_app.task(name="app.workers.maintenance.cleanup_expired_entries", soft_time_limit=300, time_limit=360)
@@ -972,6 +1068,8 @@ async def _resolve_cve_affected() -> dict:
     from app.models.cve_affected import CVEAffected
 
     stats = {"pairs": 0, "vendor_rows": 0, "product_rows": 0}
+    # (cve id, product id) for each row whose product this run resolved.
+    newly_resolved: set = set()
     async with _get_worker_session() as db:
         index = await build_cpe_index(db)
         pairs = (
@@ -1005,8 +1103,17 @@ async def _resolve_cve_affected() -> dict:
                         CVEAffected.product_id.is_(None),
                     )
                     .values(product_id=product_id, resolved_at=sa_func.coalesce(CVEAffected.resolved_at, now))
+                    .returning(CVEAffected.cve_id)
                 )
-                stats["product_rows"] += result.rowcount or 0
+                cve_ids = list(result.scalars().all())
+                stats["product_rows"] += len(cve_ids)
+                newly_resolved.update((cve_id, product_id) for cve_id in cve_ids)
+        # Tell each user who has the product in their stack, once per CVE
+        # resolved to it in this run.
+        if newly_resolved:
+            from app.intelligence.cve import emit_affects_stack
+
+            await emit_affects_stack(db, sorted(newly_resolved, key=str))
         await db.commit()
     return stats
 
@@ -1632,11 +1739,23 @@ async def _rank_threat_board() -> dict:
                 sa_text(
                     "UPDATE threat_board_state SET state = 'open' "
                     "WHERE state = 'handled' AND (entity_type, entity_key) IN "
-                    "(SELECT unnest(CAST(:types AS text[])), unnest(CAST(:keys AS text[])))"
+                    "(SELECT unnest(CAST(:types AS text[])), unnest(CAST(:keys AS text[]))) "
+                    "RETURNING entity_type, entity_key"
                 ),
                 {"types": [t for t, _ in reopen], "keys": [k for _, k in reopen]},
             )
-            stats["reopened"] = result.rowcount or 0
+            flipped = result.fetchall()
+            stats["reopened"] = len(flipped)
+            if flipped:
+                for etype, ekey in flipped:
+                    await emit_event(
+                        db,
+                        "threat_board.reopened",
+                        subject_type=etype,
+                        subject_id=ekey,
+                        audience="all",
+                        payload={"entity_type": etype, "entity_key": ekey},
+                    )
 
         # `muted` is a standing decision about the entity, so it is pruned by
         # the same rule: if the entity is gone, so is anything said about it.
@@ -1709,18 +1828,22 @@ async def _promote_watchlist_threats() -> dict:
 
 @celery_app.task(name="app.workers.maintenance.generate_threat_briefs", soft_time_limit=1800, time_limit=1860)
 def generate_threat_briefs(limit: int | None = None):
-    """Nightly AI brief for each of the board's open rows.
+    """AI brief for each of the board's open rows.
 
-    Runs after rank_threat_board. Each brief is built only from the row's own
-    window entries (plus stored CVE facts for vulnerability rows) and cached in
-    ai_results keyed by a hash of that entry set, so an unchanged entry set
-    regenerates nothing. The board reads the cache and falls back to the lead
-    headline; this task is the only writer.
+    Queued by the generate_threat_briefs tool, which the "Daily AI
+    summaries" system flow runs at 04:40, after rank_threat_board. Each brief
+    is built only from the row's own window entries (plus stored CVE facts for
+    vulnerability rows) and cached in ai_results keyed by a hash of that entry
+    set, so an unchanged entry set regenerates nothing. The board reads the
+    cache and falls back to the lead headline; this task is the only writer.
     """
     start = time.monotonic()
     try:
         stats = run_async(_generate_threat_briefs(limit))
         logger.info("Threat brief stats: %s", stats)
+        # A run that wrote no brief emits nothing.
+        if stats.get("generated"):
+            run_async(emit_event_standalone("threat_brief.generated", audience="all", payload=stats))
         CELERY_TASKS_TOTAL.labels(task_name="generate_threat_briefs", status="success").inc()
         return stats
     except Exception:
@@ -1746,7 +1869,7 @@ async def _generate_threat_briefs(limit: int | None = None) -> dict:
     async with _get_worker_session() as db:
         await warm_settings_cache(db)
         if limit is None:
-            limit = int(settings.get("threat_brief_limit") or 30)
+            limit = THREAT_BRIEF_DEFAULT_LIMIT
         # Both halves of the board get briefs: threat rows from
         # build_threat_board and vulnerability rows from build_cve_board.
         # Without the second call every CVE row falls back to its lead headline.
@@ -1815,6 +1938,15 @@ async def _decay_observable_confidence():
             new_conf = compute_confidence(obs.base_confidence, obs.kind, obs.last_seen_at, now)
             new_status = status_for(new_conf)
             if abs(new_conf - obs.current_confidence) > 1e-4 or new_status != obs.status:
+                if new_status != obs.status:
+                    await emit_event(
+                        db,
+                        "observable.status_changed",
+                        subject_type="observable",
+                        subject_id=str(obs.id),
+                        audience="all",
+                        payload={"kind": obs.kind, "value": obs.value, "from": obs.status, "to": new_status},
+                    )
                 obs.current_confidence = new_conf
                 obs.status = new_status
                 changed += 1

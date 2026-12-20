@@ -357,38 +357,6 @@ async def test_merge_global_source_into_personal_target_fans_out(
 
 
 @pytest.mark.asyncio
-async def test_add_tags_without_owner_skips_personal_tag(db_session: AsyncSession, scope_entries: list[Entry]):
-    from app.automation.actions import execute_action
-
-    entry = scope_entries[0]
-    await _make_tag(db_session, "mine")
-    await _make_tag(db_session, "ours", is_global=True)
-
-    result = await execute_action(db_session, entry, {"type": "add_tags", "config": {"tags": ["mine"]}}, None)
-    assert result["status"] == "skipped"
-    assert "no owner" in result["message"]
-    assert await _names_for(db_session, entry, None) == set()
-
-    result = await execute_action(db_session, entry, {"type": "add_tags", "config": {"tags": ["ours"]}}, None)
-    assert result["tags_added"] == ["ours"]
-    assert await _names_for(db_session, entry, None) == {"ours"}
-
-
-@pytest.mark.asyncio
-async def test_add_tags_can_create_a_global_tag(db_session: AsyncSession, scope_entries: list[Entry], test_user: User):
-    from app.automation.actions import execute_action
-
-    entry = scope_entries[0]
-    spec = {"name": "team-wide", "global": True, "chip": True}
-    result = await execute_action(db_session, entry, {"type": "add_tags", "config": {"tags": [spec]}}, test_user.id)
-    assert result["tags_added"] == ["team-wide"]
-
-    tag = (await db_session.execute(select(Tag).where(Tag.name == "team-wide"))).scalar_one()
-    assert tag.is_global is True and tag.display_as_chip is True
-    assert await _rows(db_session, tag) == [(entry.id, None)]
-
-
-@pytest.mark.asyncio
 async def test_copilot_add_tag_is_personal_and_reaches_search(
     db_session: AsyncSession, scope_entries: list[Entry], test_user: User
 ):
@@ -506,7 +474,7 @@ def test_legacy_tags_param_cannot_escape_the_filter():
 
 @pytest.mark.asyncio
 async def test_tag_names_cannot_carry_quotes(
-    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, scope_entries
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, scope_entries, test_user: User
 ):
     # Request validation errors come back as 400 from the app's handler.
     resp = await client.post("/api/tags", json={"name": 'say "hi"'}, headers=auth_headers)
@@ -514,14 +482,11 @@ async def test_tag_names_cannot_carry_quotes(
     resp = await client.post("/api/tags", json={"name": "back\\slash"}, headers=auth_headers)
     assert resp.status_code == 400
 
-    # Rules and the copilot tool normalize instead of failing.
-    from app.automation.actions import execute_action
+    # The copilot and flow tools normalize instead of failing.
+    from app.tools.write import _add_tag
 
-    result = await execute_action(
-        db_session, scope_entries[0], {"type": "add_tags", "config": {"tags": ['cust "a"']}}, None
-    )
-    assert result["status"] == "skipped"  # no owner — but the name was cleaned first
-    assert "cust a" in result["message"]
+    result = await _add_tag(db_session, test_user.id, str(scope_entries[0].id), 'cust "a"')
+    assert result.get("tag_name") == "cust a"  # the name was cleaned first
 
 
 # ---- the index mirrors visible_to ----
@@ -773,7 +738,7 @@ async def test_global_tag_can_be_removed_by_anyone(
 ):
     """A global tag's shared row is everyone's: another user, or another
     user's rule, can take it off the entry."""
-    from app.automation.actions import execute_action
+    from app.tools.write import _remove_tag
 
     tag = await _make_tag(db_session, "team-wide", is_global=True)
     e0, e1 = scope_entries
@@ -783,30 +748,9 @@ async def test_global_tag_can_be_removed_by_anyone(
     resp = await client.delete(f"/api/tags/entries/{e0.id}/{tag.id}", headers=other_headers)
     assert resp.status_code == 204
 
-    result = await execute_action(
-        db_session, e1, {"type": "remove_tags", "config": {"tags": ["team-wide"]}}, other_user.id
-    )
-    assert result["tags_removed"] == ["team-wide"]
+    result = await _remove_tag(db_session, other_user.id, str(e1.id), "team-wide")
+    assert result.get("removed") is True
     assert await _rows(db_session, tag) == []
-
-
-@pytest.mark.asyncio
-async def test_run_now_refuses_an_ownerless_rule(client: AsyncClient, db_session: AsyncSession, admin_headers: dict):
-    from app.models.automation_rule import AutomationRule
-
-    rule = AutomationRule(
-        created_by=None,
-        name="Orphan",
-        trigger_type="on_manual",
-        conditions={},
-        actions=[{"type": "add_tags", "config": {"tags": ["orphan-tag"]}}],
-    )
-    db_session.add(rule)
-    await db_session.flush()
-
-    resp = await client.post(f"/api/automation/rules/{rule.id}/run", headers=admin_headers)
-    assert resp.status_code == 400
-    assert "no owner" in resp.json()["error"]["message"]
 
 
 @pytest.mark.asyncio

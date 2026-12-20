@@ -168,6 +168,8 @@ services:
       - ./telegram_media:/app/data/telegram_media
       - ./tts_media:/app/data/tts_media
       - ./ingest_files:/app/data/ingest_files
+      # Files that flows store (the Automation page's Files tab).
+      - ./automation_files:/app/automation_files
       # No CLI here: calls to the CLI providers run on celery-worker-ai, which
       # holds their sign-ins (app/ai/providers/remote_cli.py).
     env_file:
@@ -178,6 +180,8 @@ services:
     networks:
       - backend
       - frontend
+      # The flow tools call Node-RED's admin API at http://node-red:1880.
+      - automation
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
       interval: 30s
@@ -242,6 +246,8 @@ services:
       - ./telegram_media:/app/data/telegram_media
       - ./tts_media:/app/data/tts_media
       - ./ingest_files:/app/data/ingest_files
+      # Files that flows store (the Automation page's Files tab).
+      - ./automation_files:/app/automation_files
     env_file:
       - .env
     environment:
@@ -315,6 +321,8 @@ services:
       # tool-using tasks. It calls the api with a read-only agent token minted
       # per run; the CLI itself gets no shell, file or fetch tools.
       - ./intelfeed-mcp:/opt/intelfeed-mcp:ro
+      # Files that flows store: a tool an AI task runs here can attach one.
+      - ./automation_files:/app/automation_files
     env_file:
       - .env
     environment:
@@ -328,6 +336,9 @@ services:
       # var from .env on the host to make sure it doesn't leak in via env_file.
     networks:
       - backend
+      # A tool an AI task runs here can be a flow tool, which calls
+      # Node-RED's admin API at http://node-red:1880.
+      - automation
     depends_on:
       db:
         condition: service_healthy
@@ -413,6 +424,7 @@ services:
       - "80"
     networks:
       - frontend
+      - automation
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:80/ || exit 1"]
       interval: 30s
@@ -426,6 +438,49 @@ services:
       resources:
         limits:
           memory: 128M
+
+  # The automation engine (Node-RED): flows run here. Part of every stack.
+  # It holds one IntelFeed service token (scripts/ops/nodered_token.sh) and
+  # sits on the automation network only: it calls the api through the
+  # frontend nginx and cannot reach Postgres, Redis, Meilisearch or Ollama.
+  # NODE_RED_CREDENTIAL_SECRET has no default: node-red exits without it.
+  node-red:
+    build:
+      context: ./node-red
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      - INTELFEED_API_URL=http://frontend
+      # Both default to empty so `compose config` works on a new install.
+      # Without the token the container is healthy, but flows cannot call
+      # IntelFeed and the system flows are not installed; run
+      # scripts/ops/nodered_token.sh to set it. Without the credential
+      # secret the container refuses to start (node-red/start.sh).
+      - INTELFEED_TOKEN=${NODE_RED_INTELFEED_TOKEN:-}
+      - NODE_RED_CREDENTIAL_SECRET=${NODE_RED_CREDENTIAL_SECRET:-}
+      - NODE_OPTIONS=--max-old-space-size=384
+      - TZ=${TZ:-UTC}
+    expose:
+      - "1880"
+    volumes:
+      - nodered_data:/data
+    networks:
+      - automation
+    healthcheck:
+      # 127.0.0.1, not localhost: in this image localhost is ::1 and Node-RED
+      # listens on IPv4 only.
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:1880/automation/hooks/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      frontend:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 
   caddy:
     image: caddy:2.11.9-alpine
@@ -464,6 +519,11 @@ networks:
     driver: bridge
   frontend:
     driver: bridge
+  # Node-RED's only network. The frontend nginx is on it to proxy the editor
+  # and to carry Node-RED's API calls; the api and the AI worker are on it
+  # so the flow tools can reach Node-RED's admin API.
+  automation:
+    driver: bridge
 
 volumes:
   pgdata:
@@ -475,3 +535,4 @@ volumes:
   libretranslate_models:
   claude_cli:
   agy_cli:
+  nodered_data:

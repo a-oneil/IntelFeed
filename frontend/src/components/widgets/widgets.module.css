@@ -535,8 +535,8 @@
   letter-spacing: 0.04em;
 }
 
-/* Automation Logs Widget */
-.automationLogsWidget {
+/* Automation activity widget */
+.automationActivityWidget {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -574,7 +574,7 @@
   letter-spacing: 0.06em;
 }
 
-.automationRuleName {
+.automationName {
   font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text-primary);
@@ -585,10 +585,9 @@
   min-width: 0;
 }
 
-.automationTrigger.automationTrigger {
+.automationKind.automationKind {
   font-size: var(--fs-sm);
   border-color: transparent;
-  text-transform: capitalize;
 }
 
 /* Feed health */
@@ -1462,4 +1461,18 @@
 .miniSpark {
   flex-shrink: 0;
   display: block;
+}
+
+/* The Retry action inside a widget's one-line error state. */
+.retryLink {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.retryLink:hover {
+  color: var(--accent-hover);
 }

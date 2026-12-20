@@ -419,13 +419,28 @@ class Settings(BaseSettings):
 
     # Detection-rule maintenance — CVEs/rules processed per backfill run.
     rule_attack_backfill_limit: int = 1500
-    # Nightly Threats-board story lines — open rows given a brief per run.
-    threat_brief_limit: int = 30
     # Engine bookkeeping retention (job_runs, pipeline runs, AI request rows).
     engine_run_retention_days: int = 30
-    # Daily Reddit digest thresholds.
-    reddit_digest_min_entries: int = 3  # below this, the digest is skipped
-    reddit_digest_max_entries: int = 20  # cap on posts fed to the digest prompt
+    # Event outbox retention (outbox_events, the /api/events/stream backlog).
+    outbox_retention_days: int = 14
+    # Where the Node-RED runtime answers (the copilot's flow tools post
+    # proposed flows there). The compose service name in both stacks.
+    node_red_url: str = "http://node-red:1880"
+    # Who may open the Node-RED flow editor: admins | all_users.
+    automation_editor_access: str = "admins"
+    # Files automation flows hand over (POST /api/automation/files).
+    automation_files_dir: str = "./automation_files"
+    automation_file_max_mb: int = 25
+    automation_file_retention_days: int = 30
+    # The largest request body an inbound webhook accepts, in MB (1 to 50).
+    inbound_webhook_max_body_mb: int = 5
+    # Public links to automation files (GET /api/public/files/{token}).
+    # Off by default: when off, every public link answers 404.
+    automation_public_links_enabled: bool = False
+    # Who may create public links: admins | all_users (their own files only).
+    automation_public_links_who: str = "admins"
+    # Longest a public link may last, in days; 0 allows links that never expire.
+    automation_public_link_max_days: int = 30
 
     # --- Embeddings & Story Threads ---
     # Embeddings are configured on their own rather than through an AI task
@@ -474,7 +489,7 @@ class Settings(BaseSettings):
     # Webhooks
     webhook_allow_private_networks: bool = True
 
-    # Outbound email (the send_email automation action). Empty host = not set up.
+    # Outbound email (the send_email tool). Empty host = not set up.
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_security: str = "starttls"  # starttls | tls

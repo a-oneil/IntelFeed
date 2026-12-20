@@ -203,13 +203,13 @@ async def test_refresh_feed(client: AsyncClient, auth_headers: dict, test_user: 
     db_session.add(feed)
     await db_session.flush()
 
-    with patch("app.workers.feed_tasks.fetch_feed.delay") as mock_fetch:
+    with patch("app.workers.feed_tasks.fetch_feed.apply_async") as mock_fetch:
         response = await client.post(f"/api/feeds/{feed.id}/refresh", headers=auth_headers)
 
     assert response.status_code == 200
     data = response.json()
     assert data["message"] == "Feed refresh queued"
-    mock_fetch.assert_called_once_with(str(feed.id))
+    mock_fetch.assert_called_once_with(args=[str(feed.id)], kwargs=None, task_id=data["task_id"])
 
 
 @pytest.mark.asyncio

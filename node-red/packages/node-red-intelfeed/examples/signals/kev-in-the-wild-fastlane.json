@@ -1,0 +1,135 @@
+[
+ {
+  "id": "if-kev-in-the-wi",
+  "type": "tab",
+  "label": "KEV / in-the-wild fast lane",
+  "info": "When an article gets a KEV-added or weaponized-PoC signal, mark it high priority, star it and notify. Set the webhook URL. It runs when one of these signals first fires on an article, at ingest or later (a CVE added to the exploited list days after the article arrived)."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "signal.fired",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-kev-in-the-wi-n1",
+  "z": "if-kev-in-the-wi",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-sig"
+   ]
+  ]
+ },
+ {
+  "id": "if-kev-in-the-wi-sig",
+  "z": "if-kev-in-the-wi",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-n2"
+   ],
+   [
+    "if-kev-in-the-wi-n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "which signal fired",
+  "property": "event.payload.signal_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "kev_added",
+    "vt": "str"
+   },
+   {
+    "t": "eq",
+    "v": "weaponized_poc",
+    "vt": "str"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 2
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"kev_added\", \"weaponized_poc\"]}}]}",
+  "outputs": 2,
+  "id": "if-kev-in-the-wi-n2",
+  "z": "if-kev-in-the-wi",
+  "x": 510,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-kev-in-the-wi-n3",
+  "z": "if-kev-in-the-wi",
+  "x": 710,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "star",
+  "value": "",
+  "id": "if-kev-in-the-wi-n4",
+  "z": "if-kev-in-the-wi",
+  "x": 910,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Active exploitation / KEV: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-kev-in-the-wi-n5",
+  "z": "if-kev-in-the-wi",
+  "x": 1110,
+  "y": 120,
+  "wires": [
+   [
+    "if-kev-in-the-wi-n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-kev-in-the-wi-n6",
+  "z": "if-kev-in-the-wi",
+  "x": 1310,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

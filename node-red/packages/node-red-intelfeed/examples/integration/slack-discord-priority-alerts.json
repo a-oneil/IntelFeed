@@ -1,0 +1,105 @@
+[
+ {
+  "id": "if-priority-alrt",
+  "type": "tab",
+  "label": "Slack / Discord priority alerts",
+  "info": "Post scored articles to Slack or Discord in two tiers: articles above the score threshold go to the high-priority channel, and everything else goes to a second channel. For a single channel, delete the lower branch. Pick Slack or Discord and the channel on the format nodes, set the URL on each webhook out node, and tune the threshold on the filter node. The article is checked once, when it is first scored; one whose score rises later is not sent."
+ },
+ {
+  "id": "if-priority-alrt-n1",
+  "z": "if-priority-alrt",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-priority-alrt-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.scored",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-priority-alrt-n2",
+  "z": "if-priority-alrt",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-priority-alrt-n3"
+   ],
+   [
+    "if-priority-alrt-n5"
+   ]
+  ],
+  "type": "intelfeed-filter",
+  "name": "branch",
+  "conditions": "{\"type\": \"priority_score_above\", \"config\": {\"min\": 9.0}}",
+  "outputs": 2
+ },
+ {
+  "id": "if-priority-alrt-n3",
+  "z": "if-priority-alrt",
+  "x": 520,
+  "y": 80,
+  "wires": [
+   [
+    "if-priority-alrt-n4"
+   ]
+  ],
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "slack",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "High priority: {{entry.title}}\n{{entry.url}}",
+  "username": "IntelFeed",
+  "channel": "#threat-war-room"
+ },
+ {
+  "id": "if-priority-alrt-n4",
+  "z": "if-priority-alrt",
+  "x": 720,
+  "y": 80,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)"
+ },
+ {
+  "id": "if-priority-alrt-n5",
+  "z": "if-priority-alrt",
+  "x": 520,
+  "y": 160,
+  "wires": [
+   [
+    "if-priority-alrt-n6"
+   ]
+  ],
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "slack",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "{{entry.title}}\n{{entry.url}}",
+  "username": "IntelFeed",
+  "channel": "#intel-firehose"
+ },
+ {
+  "id": "if-priority-alrt-n6",
+  "z": "if-priority-alrt",
+  "x": 720,
+  "y": 160,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)"
+ }
+]

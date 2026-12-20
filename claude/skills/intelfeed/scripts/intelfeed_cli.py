@@ -106,7 +106,9 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "add_telegram_feed",
         "add_telemetry_source_note",
         "add_to_campaign",
+        "alert_disclosure_watchers",
         "archive_intel_report",
+        "autolink_entry",
         "bookmark_entry",
         "build_detection_summary",
         "bulk_entry_action",
@@ -114,13 +116,14 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "confirm_extraction_entities",
         "confirm_relationship",
         "convert_detection_rule",
-        "create_automation_rule",
         "create_campaign",
         "create_category",
         "create_detection_rule",
         "create_entity_note",
         "create_feed",
         "create_glossary_term",
+        "create_inbound_webhook",
+        "create_intel_profile",
         "create_intel_report",
         "create_malware",
         "create_note",
@@ -129,9 +132,8 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "create_saved_search",
         "create_share_link",
         "create_threat_actor",
-        "create_webhook_preset",
         "decide_proposals",
-        "delete_automation_rule",
+        "delete_automation_flow",
         "delete_campaign",
         "delete_detection_rule",
         "delete_entity",
@@ -143,17 +145,22 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "delete_relationship",
         "delete_requirement",
         "delete_saved_search",
-        "delete_webhook_preset",
         "deny_observable",
+        "draft_hunt_pack",
+        "enrich_entity_now",
+        "expire_requirements",
         "export_report",
         "extract_cves",
         "extract_malware",
+        "extract_rules_from_entry",
         "extract_threat_actors",
         "extract_ttps",
         "fulfill_requirement",
         "generate_campaign_report",
+        "generate_daily_summary",
         "generate_detection_rules",
         "generate_full_report",
+        "generate_threat_briefs",
         "ingest_batch",
         "ingest_file",
         "ingest_text",
@@ -167,7 +174,10 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "merge_threat_actors",
         "merge_tools",
         "merge_vendors",
+        "pause_feed",
+        "post_comment",
         "promote_observable",
+        "propose_automation_flow",
         "publish_report",
         "reclassify_entity",
         "refresh_feed",
@@ -175,26 +185,30 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "remove_entity_aliases",
         "remove_from_campaign",
         "remove_requirement_match",
+        "remove_tag",
         "report_false_positive",
+        "resume_feed",
         "revoke_report_share_link",
         "revoke_share_link",
         "rollback_detection_rule",
         "run_ai_task",
-        "run_automation_rule",
+        "send_email",
+        "send_webhook",
         "set_detection_rule_status",
         "set_target_sector",
+        "set_threat_board_state",
         "star_entry",
-        "test_automation_rule",
-        "toggle_automation_rule",
+        "track_entry_on_threat_board",
         "translate_entry",
         "unlink_entity_from_entry",
         "unwatch_entity",
-        "update_automation_rule",
+        "update_automation_flow",
         "update_campaign",
         "update_detection_rule",
         "update_entity_note",
         "update_entity_profile",
         "update_feed",
+        "update_intel_profile",
         "update_intel_report",
         "update_note",
         "update_observable",
@@ -377,10 +391,38 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "alert_disclosure_watchers": {
+        "description": (
+            "Find the analysts watching one ransomware leak-site disclosure (its victim, group or "
+            "sector) and, unless in_app is false, send each the in-app alert. The in-app alert goes "
+            "at most once per disclosure in 14 days; a repeat inside that time returns "
+            "already_alerted: true and sends nothing. Returns the disclosure and the watchers "
+            "{user_id, username, reason}, so a flow can route them elsewhere too."
+        ),
+        "params": {
+            "disclosure_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "in_app": {
+                "type": 'bool',
+                "default": True,
+            },
+        },
+    },
     "archive_intel_report": {
         "description": "Archive an intel report. Its status becomes 'archived'. The report is kept, not deleted.",
         "params": {
             "report_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
+    "autolink_entry": {
+        "description": 'Run the entity auto-linker on one entry; returns how many links it stored.',
+        "params": {
+            "entry_id": {
                 "type": 'str',
                 "required": True,
             },
@@ -561,54 +603,6 @@ TOOLS: dict[str, dict] = {
             "save": {
                 "type": 'bool',
                 "default": False,
-            },
-        },
-    },
-    "create_automation_rule": {
-        "description": (
-            "Set up an automation rule with trigger, conditions, and actions. Trigger types: "
-            "on_correlation_event, on_cve_detected, on_entry_scored, on_keyword_match, on_manual, "
-            "on_new_entry, on_observable_captured, on_schedule. Each action is {type, config}; valid "
-            "action types: add_tags, add_to_campaign, bookmark_entry, branch, chain_rule, "
-            "create_intel_report, create_note, extract_cves, extract_malware, extract_threat_actors, "
-            "extract_ttps, generate_detection_rules, hide_entry, mark_priority, mark_read, "
-            "remove_tags, run_ai_task, run_webhook, send_email, send_notification, star_entry, "
-            "track_on_threat_board, use_daily_summary. The rule is created enabled."
-        ),
-        "params": {
-            "name": {
-                "type": 'str',
-                "required": True,
-            },
-            "description": {
-                "type": 'str',
-                "default": None,
-            },
-            "trigger_type": {
-                "type": 'str',
-                "required": True,
-                "enum": [
-                    'on_correlation_event',
-                    'on_cve_detected',
-                    'on_entry_scored',
-                    'on_keyword_match',
-                    'on_manual',
-                    'on_new_entry',
-                    'on_observable_captured',
-                    'on_schedule',
-                ],
-            },
-            "trigger_config": {
-                "type": 'dict',
-                "default": None,
-            },
-            "conditions": {
-                "type": 'dict',
-                "default": None,
-            },
-            "actions": {
-                "type": 'list[dict]',
-                "required": True,
             },
         },
     },
@@ -836,6 +830,69 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "create_inbound_webhook": {
+        "description": (
+            "Create an inbound webhook: an address an outside system POSTs to, which IntelFeed "
+            "verifies and turns into a webhook.received event for flows. auth_mode says how requests "
+            "are verified: 'secret' (sender sends the secret in the X-Webhook-Secret or "
+            "X-Gitlab-Token header, or as a Bearer token), 'hmac' (sender signs the body with "
+            "HMAC-SHA256 and sends the hex digest in signature_header, GitHub style), 'slack' (Slack "
+            "request signing; pass the Slack app's signing secret as secret), or 'url' (no secret, "
+            "for senders that cannot set headers). Returns the path and, for secret and hmac, the "
+            "generated secret, which is shown only this once: give it to the user. The sender is "
+            "answered at once (202, or an empty 200 for Slack), so a flow cannot write the HTTP "
+            "response; a Slack flow replies by POSTing to the response_url in the body. The event "
+            "carries delivery_id, not the body: the flow reads the body with GET "
+            "/api/automation/webhooks/deliveries/{delivery_id}. Needs flow editor access."
+        ),
+        "params": {
+            "name": {
+                "type": 'str',
+                "required": True,
+            },
+            "auth_mode": {
+                "type": 'str',
+                "required": True,
+                "enum": ['secret', 'hmac', 'slack', 'url'],
+            },
+            "signature_header": {
+                "type": 'str',
+                "default": None,
+            },
+            "secret": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
+    "create_intel_profile": {
+        "description": (
+            "Create a named intel profile (a customer's or portfolio's scope: countries, sectors, "
+            "window). Returns an error with the existing profile's id when the name is taken."
+        ),
+        "params": {
+            "name": {
+                "type": 'str',
+                "required": True,
+            },
+            "description": {
+                "type": 'str',
+                "default": None,
+            },
+            "country_ids": {
+                "type": 'list[str]',
+                "default": [],
+            },
+            "sectors": {
+                "type": 'list[str]',
+                "default": [],
+            },
+            "window_days": {
+                "type": 'int',
+                "default": 90,
+            },
+        },
+    },
     "create_intel_report": {
         "description": (
             "Create a draft intelligence report from a template with linked entities and entries. "
@@ -1053,38 +1110,6 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "create_webhook_preset": {
-        "description": (
-            "Create a webhook preset: a reusable URL, payload and header set. Automation rule actions "
-            "can reference it by preset id instead of repeating the URL."
-        ),
-        "params": {
-            "name": {
-                "type": 'str',
-                "required": True,
-            },
-            "url": {
-                "type": 'str',
-                "default": '',
-            },
-            "payload": {
-                "type": 'str',
-                "default": '{}',
-            },
-            "headers": {
-                "type": 'dict',
-                "default": {},
-            },
-            "preset_type": {
-                "type": 'str',
-                "default": 'webhook',
-            },
-            "config": {
-                "type": 'dict',
-                "default": {},
-            },
-        },
-    },
     "decide_proposals": {
         "description": (
             "Apply a reviewed batch of Review-queue decisions in one call (POST "
@@ -1103,15 +1128,14 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "delete_automation_rule": {
+    "delete_automation_flow": {
         "description": (
-            "Delete an automation rule permanently. REQUIRES user confirmation. The first call "
-            "returns a confirmation prompt with a token. Show it to the user. Only call again with "
-            "the confirmation_token after the user explicitly approves. To stop a rule from running "
-            "without deleting it, use toggle_automation_rule instead."
+            "Delete a Node-RED flow (the whole tab and its nodes). REQUIRES user confirmation: the "
+            "first call returns a confirmation_token and what will be deleted; only call again with "
+            "the confirmation_token after the user explicitly approves. Needs flow editor access."
         ),
         "params": {
-            "rule_id": {
+            "tab_id": {
                 "type": 'str',
                 "required": True,
             },
@@ -1158,14 +1182,14 @@ TOOLS: dict[str, dict] = {
     },
     "delete_entity": {
         "description": (
-            "Delete a record: feed, entry, note, detection rule, campaign, automation rule, "
-            "intelligence requirement, intel report, tag, or any intelligence entity (threat actor, "
-            "malware, CVE, TTP, country, tool, vendor, product, mitigation, observable), by id or, "
-            "for an intelligence entity, by name. Intelligence entities get the same cleanup as the "
-            "API delete endpoints: entry links, entity relationships and pending Review proposals are "
-            "removed and the search-index document is dropped. No tombstone is written, so the "
-            "autolinker or extraction pipeline may create the entity again from future articles. Use "
-            "the false-positive workflow if the name must not come back. For an observable, use the "
+            "Delete a record: feed, entry, note, detection rule, campaign, intelligence requirement, "
+            "intel report, tag, or any intelligence entity (threat actor, malware, CVE, TTP, country, "
+            "tool, vendor, product, mitigation, observable), by id or, for an intelligence entity, by "
+            "name. Intelligence entities get the same cleanup as the API delete endpoints: entry "
+            "links, entity relationships and pending Review proposals are removed and the "
+            "search-index document is dropped. No tombstone is written, so the autolinker or "
+            "extraction pipeline may create the entity again from future articles. Use the "
+            "false-positive workflow if the name must not come back. For an observable, use the "
             "never-capture tombstone (deny_observable). REQUIRES user confirmation. The first call "
             "returns a confirmation prompt: show it to the user. Only call again with the "
             "confirmation_token after the user explicitly approves."
@@ -1180,7 +1204,6 @@ TOOLS: dict[str, dict] = {
                     'note',
                     'detection_rule',
                     'campaign',
-                    'automation_rule',
                     'intelligence_requirement',
                     'intel_report',
                     'ttp',
@@ -1321,18 +1344,6 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "delete_webhook_preset": {
-        "description": (
-            "Delete a webhook preset. Automation actions that reference it by id will no longer find "
-            "it. Check which rules use it first."
-        ),
-        "params": {
-            "preset_id": {
-                "type": 'str',
-                "required": True,
-            },
-        },
-    },
     "deny_observable": {
         "description": (
             "Admin: add a value to the never-capture list so it is never captured, sighted or "
@@ -1389,6 +1400,61 @@ TOOLS: dict[str, dict] = {
                 "default": False,
             },
         },
+    },
+    "draft_hunt_pack": {
+        "description": (
+            "Queue a draft (or redraft) of an entity's hunt pack on the AI worker. scope is a board "
+            "window (7d/14d/30d) or 'all'. Returns {status: drafting}; read the finished pack with "
+            "GET /api/hunt-packs/{entity_type}/{entity_key}. Errors: entity not found, nothing to "
+            "hypothesize from, engine stopped, no provider."
+        ),
+        "params": {
+            "entity_type": {
+                "type": 'str',
+                "required": True,
+            },
+            "entity_key": {
+                "type": 'str',
+                "required": True,
+            },
+            "scope": {
+                "type": 'str',
+                "default": 'all',
+                "enum": ['7d', '14d', '30d', 'all'],
+            },
+            "more": {
+                "type": 'bool',
+                "default": False,
+            },
+        },
+    },
+    "enrich_entity_now": {
+        "description": (
+            "Queue enrichment lookups for one entity. Returns the job ids; results appear on the "
+            "entity when each source answers."
+        ),
+        "params": {
+            "entity_type": {
+                "type": 'str',
+                "required": True,
+            },
+            "entity_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "source_types": {
+                "type": 'list[str]',
+                "default": None,
+            },
+        },
+    },
+    "expire_requirements": {
+        "description": (
+            "Mark active intelligence requirements past their expiry date as expired (each emits "
+            "requirement.expired, carrying its owner). Returns {expired: n, requirements: [{id, "
+            "title, owner_user_id, owner}]}."
+        ),
+        "params": {},
     },
     "export_attack_layer": {
         "description": (
@@ -1491,11 +1557,74 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "extract_detection_rules_from_text": {
+        "description": (
+            "Run the detection-rule extractors (Sigma, YARA, Snort/Suricata, Elastic TOML, and the "
+            "code-block query formats: SPL, KQL, EQL, ES|QL) over supplied text and return every rule "
+            "that passes syntax validation, with type, title, severity, tags and MITRE tactics. "
+            "Nothing is stored: pass html when the source is a web page so code blocks survive, and a "
+            "title so extracted queries are named after it."
+        ),
+        "params": {
+            "text": {
+                "type": 'str',
+                "required": True,
+            },
+            "html": {
+                "type": 'str',
+                "default": None,
+            },
+            "title": {
+                "type": 'str',
+                "default": None,
+            },
+            "source_url": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
+    "extract_iocs_from_text": {
+        "description": (
+            "Run the IOC pattern scanner over supplied text and return the indicator candidates it "
+            "nominates (hashes and public IPs, plus defanged domains, URLs and emails), each marked "
+            "known=true when IntelFeed's observables ledger already tracks that exact value. Nothing "
+            "is stored: by design a pattern match never creates an observable. To persist indicators, "
+            "ingest the source material or promote values by hand."
+        ),
+        "params": {
+            "text": {
+                "type": 'str',
+                "required": True,
+            },
+            "plain_hashes": {
+                "type": 'bool',
+                "default": True,
+            },
+            "plain_ips": {
+                "type": 'bool',
+                "default": True,
+            },
+        },
+    },
     "extract_malware": {
         "description": (
             "Identify malware families in an entry with the entry_analysis AI task. May return the "
             "cached analysis from ingest instead of making a new AI call. Creates or links malware "
             "entities."
+        ),
+        "params": {
+            "entry_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
+    "extract_rules_from_entry": {
+        "description": (
+            "Scan an entry's text for embedded detection rules (Sigma, YARA, Elastic EQL/ES|QL, KQL, "
+            "Snort/Suricata, Splunk) and store what it finds. Returns the stored rules' ids and "
+            "titles."
         ),
         "params": {
             "entry_id": {
@@ -1586,6 +1715,25 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "generate_daily_summary": {
+        "description": (
+            "Queue the shared daily summary (reader day dividers, Morning Briefing, read-aloud) for "
+            "one UTC day on the AI worker. Cached per day: a repeat call does nothing new unless "
+            "force is true. When it finishes, IntelFeed emits daily_summary.generated; read the text "
+            "with get_daily_summary. Returns {status: queued, task_id, day}; job.completed carries "
+            "the task_id when it finishes."
+        ),
+        "params": {
+            "day": {
+                "type": 'str',
+                "default": 'yesterday',
+            },
+            "force": {
+                "type": 'bool',
+                "default": False,
+            },
+        },
+    },
     "generate_detection_rules": {
         "description": (
             "Generate detection rules from an entry's TTPs via the detection_rules AI task and store "
@@ -1642,6 +1790,20 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "generate_threat_briefs": {
+        "description": (
+            "Queue the two-sentence AI summary for each open Threats and vulnerability row, written "
+            "from the articles in its window. Rows whose articles haven't changed keep their cached "
+            "summary. Returns {status: queued, task_id}; job.completed carries the task_id when it "
+            "finishes."
+        ),
+        "params": {
+            "limit": {
+                "type": 'int',
+                "default": 30,
+            },
+        },
+    },
     "get_analytics": {
         "description": (
             "Get platform analytics: trending entities, intelligence velocity, detection coverage "
@@ -1680,35 +1842,51 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "get_automation_logs": {
-        "description": 'Get recent automation execution logs.',
+    "get_automation_activity": {
+        "description": (
+            "What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, "
+            "files, each with its status and error. Use it to check that a flow works. Needs flow "
+            "editor access."
+        ),
         "params": {
-            "rule_id": {
+            "flow_id": {
                 "type": 'str',
                 "default": None,
             },
-            "limit": {
-                "type": 'int',
-                "default": 30,
-            },
-        },
-    },
-    "get_automation_rules": {
-        "description": 'List automation rules with optional label filter.',
-        "params": {
-            "label": {
+            "status": {
                 "type": 'str',
                 "default": None,
+                "enum": ['success', 'error'],
             },
             "limit": {
                 "type": 'int',
-                "default": 30,
+                "default": 50,
             },
         },
     },
-    "get_automation_templates": {
-        "description": 'List pre-built automation rule templates with categories.',
-        "params": {},
+    "get_automation_flow": {
+        "description": (
+            "One flow as the Node-RED runtime holds it: label, info, disabled and every node with its "
+            "settings and wires. Read it before update_automation_flow. Needs flow editor access."
+        ),
+        "params": {
+            "tab_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
+    "get_automation_template": {
+        "description": (
+            "One starter flow's label, info and nodes. Use it as the model for a new flow, or pass "
+            "its nodes to propose_automation_flow to add it as it is."
+        ),
+        "params": {
+            "template_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
     },
     "get_campaign": {
         "description": 'Get campaign details with timeline, linked entries, linked entities, and detection gaps.',
@@ -2964,6 +3142,29 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "list_automation_flows": {
+        "description": (
+            "The Node-RED flows (tabs) on this instance: tab_id, label, owner (the last person who "
+            "changed it), disabled, last change. Needs flow editor access."
+        ),
+        "params": {},
+    },
+    "list_automation_node_types": {
+        "description": (
+            "Every node type installed in this Node-RED, grouped by module: the intelfeed-* nodes and "
+            "the core nodes (inject, function, switch, change, http request, \u2026). A flow may use only "
+            "these."
+        ),
+        "params": {},
+    },
+    "list_automation_templates": {
+        "description": (
+            "The starter flows shipped with IntelFeed: id, name, category, what each does, node "
+            "count. get_automation_template returns one's nodes, a working example of how the "
+            "intelfeed-* nodes are set up."
+        ),
+        "params": {},
+    },
     "list_categories": {
         "description": (
             "List feed categories as a tree (top-level categories with nested children), each with "
@@ -3199,6 +3400,17 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "list_inbound_webhooks": {
+        "description": (
+            "The inbound webhooks on this instance: id, name, path (/api/hooks/\u2026, appended to the "
+            "instance address), how requests are verified, enabled, and how many were received. A "
+            "flow handles one by listening for webhook.received and testing msg.event.subject_id (the "
+            "id) or msg.event.payload.name. The event carries delivery_id, content_type, size and "
+            "headers, not the body: the flow reads the body with GET "
+            "/api/automation/webhooks/deliveries/{delivery_id}. Needs flow editor access."
+        ),
+        "params": {},
+    },
     "list_intel_profiles": {
         "description": (
             "List the instance's intel profiles (named scopes such as a customer or portfolio: the "
@@ -3372,23 +3584,6 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "default": None,
                 "enum": ['watch', 'mute', 'stack'],
-            },
-        },
-    },
-    "list_webhook_presets": {
-        "description": (
-            "List saved webhook presets (reusable URL, payload and header sets for automation "
-            "actions), ordered by name. Webhook URLs and header values are redacted. View them in the "
-            "web UI if needed."
-        ),
-        "params": {
-            "preset_type": {
-                "type": 'str',
-                "default": None,
-            },
-            "limit": {
-                "type": 'int',
-                "default": 100,
             },
         },
     },
@@ -3614,6 +3809,19 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "pause_feed": {
+        "description": (
+            "Pause the caller's own subscription to a feed: they get no new articles from it and the "
+            "feed keeps fetching for everyone else. Works only when per-user subscriptions are on. "
+            "Pausing a feed for everyone is an admin action in the Feeds view."
+        ),
+        "params": {
+            "feed_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
     "pivot_entity": {
         "description": (
             "Find the entities related to a given entity because they appear in the same entries (one "
@@ -3668,6 +3876,40 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "post_comment": {
+        "description": (
+            "Post a comment (or a reply, via parent_id) on an object: an entry, entity, rule, "
+            "campaign or report. @username mentions are recorded and reach the mentioned users."
+        ),
+        "params": {
+            "commentable_type": {
+                "type": 'str',
+                "required": True,
+                "enum": [
+                    'detection_rule',
+                    'intel_report',
+                    'campaign',
+                    'entry',
+                    'threat_actor',
+                    'malware',
+                    'cve',
+                    'ttp',
+                ],
+            },
+            "commentable_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "content": {
+                "type": 'str',
+                "required": True,
+            },
+            "parent_id": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
     "promote_observable": {
         "description": (
             "Add an observable as an analyst. Turns a staged candidate, or any value the article "
@@ -3700,6 +3942,35 @@ TOOLS: dict[str, dict] = {
             },
             "label": {
                 "type": 'str',
+                "default": None,
+            },
+        },
+    },
+    "propose_automation_flow": {
+        "description": (
+            "Create a Node-RED flow as a new tab, DISABLED, for the user to review. nodes is the "
+            "flow's node list without a tab node: any installed type (list_automation_node_types) "
+            "except http in / http response; each node needs an id unique within the list, and wires "
+            "must name ids in the list. Ids are replaced with new ones on creation. env sets the "
+            "tab's environment variables (a template's env goes here). Returns the new tab_id; "
+            "update_automation_flow with enabled=true turns it on. The caller becomes the tab's "
+            "owner. Needs flow editor access."
+        ),
+        "params": {
+            "label": {
+                "type": 'str',
+                "required": True,
+            },
+            "nodes": {
+                "type": 'list[dict]',
+                "required": True,
+            },
+            "info": {
+                "type": 'str',
+                "default": None,
+            },
+            "env": {
+                "type": 'list[dict]',
                 "default": None,
             },
         },
@@ -3877,6 +4148,23 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "remove_tag": {
+        "description": (
+            "Remove a tag from an entry, by tag name. Removes what the caller sees: their own "
+            "assignment, or the shared one for a global tag. Removing a tag that is not on the entry "
+            "returns not_tagged instead of an error."
+        ),
+        "params": {
+            "entry_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "tag_name": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
     "report_false_positive": {
         "description": (
             "Report an entity the autolinker linked by mistake. Always writes a FalsePositiveRecord "
@@ -3925,6 +4213,18 @@ TOOLS: dict[str, dict] = {
             "reason": {
                 "type": 'str',
                 "default": None,
+            },
+        },
+    },
+    "resume_feed": {
+        "description": (
+            "Resume the caller's own subscription to a feed they paused. Works only when per-user "
+            "subscriptions are on, and only for a feed the caller is subscribed to."
+        ),
+        "params": {
+            "feed_id": {
+                "type": 'str',
+                "required": True,
             },
         },
     },
@@ -3993,22 +4293,17 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "run_automation_rule": {
+    "scan_text_for_entities": {
         "description": (
-            "Execute an automation rule immediately, once per matching recent entry. Trigger-level "
-            "filters (keyword pattern, CVE severity) and rule conditions are applied first. Only "
-            "entries whose actions ran count as matched. WARNING: this executes the actions once PER "
-            "ENTRY. Never use it to test batch or briefing rules: it creates one briefing per entry. "
-            "Use test_automation_rule (dry run) or the rule's schedule instead."
+            "Run the autolinker's dictionary (every tracked actor, malware, CVE, TTP, vendor, "
+            "product, country and alias) over supplied text and return the known entities it "
+            "mentions, with canonical names, ids and confidence. Nothing is stored and no entry is "
+            "needed: use it to check outside material against what IntelFeed tracks."
         ),
         "params": {
-            "rule_id": {
+            "text": {
                 "type": 'str',
                 "required": True,
-            },
-            "hours": {
-                "type": 'int',
-                "default": 24,
             },
         },
     },
@@ -4186,6 +4481,68 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "send_email": {
+        "description": (
+            "Send an email through the SMTP settings in Settings > System. body_format markdown "
+            "renders to HTML; text sends plain text; html sends the body as-is. attachment_file_id "
+            "attaches a stored automation file (within the mailer's size limit). Pass idempotency_key "
+            "to make retries safe. Needs flow editor access."
+        ),
+        "params": {
+            "to": {
+                "type": 'list[str]',
+                "required": True,
+            },
+            "subject": {
+                "type": 'str',
+                "required": True,
+            },
+            "body": {
+                "type": 'str',
+                "required": True,
+            },
+            "body_format": {
+                "type": 'str',
+                "default": 'markdown',
+                "enum": ['text', 'markdown', 'html'],
+            },
+            "attachment_file_id": {
+                "type": 'str',
+                "default": None,
+            },
+            "idempotency_key": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
+    "send_webhook": {
+        "description": (
+            "POST a JSON body to a URL, through IntelFeed's outbound guard (private addresses are "
+            "refused unless the operator allows them). A response outside 2xx is returned as an error "
+            "with its status_code. Pass idempotency_key to make retries safe: a repeat within 24 "
+            "hours of a delivered send returns that result instead of posting again. Needs flow "
+            "editor access."
+        ),
+        "params": {
+            "url": {
+                "type": 'str',
+                "required": True,
+            },
+            "body": {
+                "type": 'dict',
+                "default": {},
+            },
+            "headers": {
+                "type": 'dict',
+                "default": {},
+            },
+            "idempotency_key": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
     "set_detection_rule_status": {
         "description": (
             "Set a detection rule's status to 'draft' or 'published'. This sets the API's is_draft "
@@ -4232,6 +4589,28 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "set_threat_board_state": {
+        "description": (
+            "Set one threat's state on the Threats board: open, handled, muted or tracked. Tracking "
+            "pins an entity the ranking has not surfaced; a threat that is not on the 30-day board "
+            "can only be tracked. Handled threats reopen on their own when new activity arrives."
+        ),
+        "params": {
+            "entity_type": {
+                "type": 'str',
+                "required": True,
+            },
+            "entity_key": {
+                "type": 'str',
+                "required": True,
+            },
+            "state": {
+                "type": 'str',
+                "required": True,
+                "enum": ['open', 'handled', 'muted', 'tracked'],
+            },
+        },
+    },
     "star_entry": {
         "description": (
             "Set an entry's starred flag for the current user (starred=true by default; pass false to "
@@ -4261,26 +4640,14 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "test_automation_rule": {
+    "track_entry_on_threat_board": {
         "description": (
-            "Dry-run an automation rule against an entry to see what would happen without executing "
-            "actions."
+            "Pin the entry's linked threat actors and malware onto the Threats board as tracked. "
+            "Inserts only where no board state exists: a threat someone marked handled or muted keeps "
+            "that state."
         ),
         "params": {
-            "rule_id": {
-                "type": 'str',
-                "required": True,
-            },
             "entry_id": {
-                "type": 'str',
-                "required": True,
-            },
-        },
-    },
-    "toggle_automation_rule": {
-        "description": 'Switch an automation rule between enabled and disabled, and return the new state.',
-        "params": {
-            "rule_id": {
                 "type": 'str',
                 "required": True,
             },
@@ -4355,64 +4722,38 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
-    "update_automation_rule": {
+    "update_automation_flow": {
         "description": (
-            "Partially update an automation rule. Only the provided fields change (same as PUT "
-            "/api/automation/rules/{id}). Trigger types: on_correlation_event, on_cve_detected, "
-            "on_entry_scored, on_keyword_match, on_manual, on_new_entry, on_observable_captured, "
-            "on_schedule. Each action is {type, config}; valid action types: add_tags, "
-            "add_to_campaign, bookmark_entry, branch, chain_rule, create_intel_report, create_note, "
-            "extract_cves, extract_malware, extract_threat_actors, extract_ttps, "
-            "generate_detection_rules, hide_entry, mark_priority, mark_read, remove_tags, "
-            "run_ai_task, run_webhook, send_email, send_notification, star_entry, "
-            "track_on_threat_board, use_daily_summary (actions inside a branch are validated too). "
-            "actions replaces the whole action list."
+            "Change an existing Node-RED flow: rename it, replace its note, replace its nodes, enable "
+            "or disable it, or replace its environment variables. Pass only what changes. nodes "
+            "replaces the whole node list, so read the flow with get_automation_flow first and send "
+            "back every node you want to keep, with its existing id; a node with any other id is "
+            "added and given a new id. env replaces the whole variable list. The change is deployed "
+            "at once. The caller becomes the tab's owner. Needs flow editor access."
         ),
         "params": {
-            "rule_id": {
+            "tab_id": {
                 "type": 'str',
                 "required": True,
             },
-            "name": {
+            "label": {
                 "type": 'str',
                 "default": None,
             },
-            "description": {
+            "info": {
                 "type": 'str',
                 "default": None,
             },
-            "trigger_type": {
-                "type": 'str',
-                "default": None,
-                "enum": [
-                    'on_correlation_event',
-                    'on_cve_detected',
-                    'on_entry_scored',
-                    'on_keyword_match',
-                    'on_manual',
-                    'on_new_entry',
-                    'on_observable_captured',
-                    'on_schedule',
-                ],
-            },
-            "trigger_config": {
-                "type": 'dict',
-                "default": None,
-            },
-            "conditions": {
-                "type": 'dict',
-                "default": None,
-            },
-            "actions": {
+            "nodes": {
                 "type": 'list[dict]',
                 "default": None,
             },
-            "labels": {
-                "type": 'list[str]',
+            "enabled": {
+                "type": 'bool',
                 "default": None,
             },
-            "is_enabled": {
-                "type": 'bool',
+            "env": {
+                "type": 'list[dict]',
                 "default": None,
             },
         },
@@ -4646,6 +4987,35 @@ TOOLS: dict[str, dict] = {
             },
             "adapter_config": {
                 "type": 'dict',
+                "default": None,
+            },
+        },
+    },
+    "update_intel_profile": {
+        "description": "Update an intel profile's scope. Only fields passed change; the author or an admin may edit.",
+        "params": {
+            "profile_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "name": {
+                "type": 'str',
+                "default": None,
+            },
+            "description": {
+                "type": 'str',
+                "default": None,
+            },
+            "country_ids": {
+                "type": 'list[str]',
+                "default": None,
+            },
+            "sectors": {
+                "type": 'list[str]',
+                "default": None,
+            },
+            "window_days": {
+                "type": 'int',
                 "default": None,
             },
         },

@@ -161,14 +161,14 @@ The lite CLI is not a permission boundary on the server: it logs in as your user
 
 ## Admin tools and confirmations
 
-**Admin tools.** Some tools need an admin account, because the matching web API is admin-only. They are listed in `ADMIN_TOOLS` in `backend/app/tools/__init__.py` and marked **admin** in the tables below. They cover entity merges, reclassification and alias removal, feed edits and deletes, every automation rule change except creating one, bulk unlinking, sector claims, the IOC deny list, some deletes, the curation and extraction review reads, and the Review queue. A non-admin call comes back as `API returned 403`.
+**Admin tools.** Some tools need an admin account, because the matching web API is admin-only. They are listed in `ADMIN_TOOLS` in `backend/app/tools/__init__.py` and marked **admin** in the tables below. They cover entity merges, reclassification and alias removal, feed edits and deletes, bulk unlinking, sector claims, the IOC deny list, some deletes, the curation and extraction review reads, the Review queue, and the four scheduled-work tools that start work for the whole instance. A non-admin call comes back as `API returned 403`.
 
 **Confirmations.** Tools that delete for good take a `confirmation_token` and run in two steps:
 
 1. Call without a token. Nothing is deleted. The result has `"status": "confirmation_required"`, a message, and a `confirmation_token`.
 2. Show the message to the person. Only if they agree, call again with the same arguments plus the token. The result has `"status": "deleted"`.
 
-The token is tied to your user and that one item, and stops working after 5 to 10 minutes. These tools work this way: `delete_entity`, `delete_feed`, `delete_campaign`, `delete_automation_rule`, `delete_detection_rule`, `delete_intel_report` and `delete_requirement`.
+The token is tied to your user and that one item, and stops working after 5 to 10 minutes. These tools work this way: `delete_entity`, `delete_feed`, `delete_campaign`, `delete_detection_rule`, `delete_intel_report`, `delete_requirement` and `delete_automation_flow`.
 
 ```bash
 python3 claude/skills/intelfeed/scripts/intelfeed_cli.py delete_entity \
@@ -351,9 +351,6 @@ Source: `backend/app/tools/read.py`.
 | `get_campaign_detection_gaps` | A campaign's techniques split into covered, `library_only` and `gaps`. | **`campaign_id`** | read |
 | `suggest_campaign_entries` | Articles that share entities with a campaign but are not linked to it. | **`campaign_id`**, `limit` | read |
 | `export_campaign` | A full campaign package: articles, entities and rules. | **`campaign_id`** | read, full only |
-| `get_automation_rules` | List automation rules. | `label`, `limit` | read |
-| `get_automation_templates` | Built-in automation rule templates. | none | read |
-| `get_automation_logs` | Recent automation runs. | `rule_id`, `limit` | read |
 | `get_trending_entities` | Most-mentioned entities of one type over a window. | **`entity_type`**, `days`, `limit` | read |
 | `get_feed_value` | A 0-100 value score per feed. | `days` | read |
 | `get_source_reliability` | Feeds ranked by how much intelligence they produce. | `limit` | read |
@@ -482,6 +479,16 @@ These call the AI provider and save what they find. Source: `backend/app/tools/e
 | `extract_malware` | Find malware families in an article. | **`entry_id`** | write |
 | `run_ai_task` | Run a named AI task on an article. Returns the saved result unless `force` is true. | **`task_name`**, **`entry_id`**, `force` | write |
 
+### Stateless text analysis
+
+These run engine pieces over supplied text. Nothing needs to exist in IntelFeed first, and nothing is stored. Source: `backend/app/tools/text_analysis.py`.
+
+| Tool | What it does | Arguments | Kind |
+|---|---|---|---|
+| `scan_text_for_entities` | The autolinker's dictionary over any text: which tracked entities it mentions. | **`text`** | read |
+| `extract_iocs_from_text` | The IOC pattern scanner's candidates from any text, each marked `known` when the ledger already tracks it. | **`text`**, `plain_hashes`, `plain_ips` | read |
+| `extract_detection_rules_from_text` | The rule extractors (Sigma, YARA, Snort/Suricata, Elastic TOML, query formats) over any text, validation included. | **`text`**, `html`, `title`, `source_url` | read |
+
 ### Detection rule generation and checks
 
 Source: `backend/app/tools/detection.py`.
@@ -534,9 +541,10 @@ Source: `backend/app/tools/write.py`.
 | `create_note` | Add a note to an article. | **`entry_id`**, **`content`**, `title` | write |
 | `create_entity_note` | Add a note to an entity. | **`entity_type`**, **`entity_id`**, **`content`** | write |
 | `add_tag` | Tag an article. | **`entry_id`**, **`tag_name`** | write |
+| `remove_tag` | Remove a tag from an article, by name: your own assignment, or the shared one for a global tag. A tag that is not on the article returns `not_tagged`. | **`entry_id`**, **`tag_name`** | write |
 | `add_to_campaign` | Link an article or entity to a campaign. | **`campaign_id`**, `entry_id`, `entity_type`, `entity_id`, `role` | write |
+| `track_entry_on_threat_board` | Pin an article's linked threat actors and malware onto the Threats board as tracked. A threat already marked handled or muted keeps that state. | **`entry_id`** | write |
 | `link_entities` | Record a relationship between two entities (for example actor `uses` malware). | **`source_type`**, **`source_id`**, **`target_type`**, **`target_id`**, **`relationship_type`**, `description`, `confidence`, `evidence_entry_ids` | write |
-| `create_automation_rule` | Create an automation rule. It starts enabled. | **`name`**, **`trigger_type`**, **`actions`**, `description`, `trigger_config`, `conditions` | write |
 | `create_intel_report` | Create a draft report from a template. `template_type` takes a builtin or saved template slug; with `manual`, `body` is the whole report as markdown. | **`title`**, **`template_type`**, `entry_ids`, `entity_ids`, `tlp_marking`, `body`, `summary`, `tags` | write |
 | `merge_threat_actors` | Merge a duplicate actor into another. `mode: shadow` only logs. | **`target_id`**, **`source_id`**, `mode`, `new_description`, `extra_aliases`, `reasoning` | write, admin |
 | `reclassify_entity` | Move an entity filed under the wrong type. Name the source by `source_id` or `source_name`. | **`source_type`**, **`target_type`**, `source_id`, `source_name`, `target_id`, `target_name`, `mode`, `new_description`, `extra_aliases`, `reasoning` | write, admin |
@@ -549,14 +557,12 @@ Source: `backend/app/tools/write.py`.
 | `update_entity_profile` | Edit an entity's profile fields. | **`entity_type`**, **`entity_id`**, **`updates`** | write |
 | `create_requirement` | Create a Priority Intelligence Requirement (PIR). | **`title`**, **`keywords`**, `description`, `priority`, `category`, `auto_match` | write |
 | `update_requirement` | Change a requirement. | **`requirement_id`**, **`updates`** | write |
-| `test_automation_rule` | Dry-run a rule against one article. Runs no actions. | **`rule_id`**, **`entry_id`** | write, admin |
-| `run_automation_rule` | Run a rule now, once per matching recent article. | **`rule_id`**, `hours` | write, admin |
 | `publish_report` | Publish a report. | **`report_id`** | write |
 | `generate_full_report` | Create a report from articles and queue AI writing. | **`title`**, **`template_type`**, **`entry_ids`**, `focus`, `tlp_marking` | write |
 | `generate_campaign_report` | Create a report from a campaign and queue AI writing. | **`campaign_id`**, `template_type`, `title`, `tlp_marking` | write |
 | `export_report` | Export a report as Markdown or HTML. | **`report_id`**, **`format`** | write |
 
-### Feeds, automation, notes and campaigns
+### Feeds, notes and campaigns
 
 Source: `backend/app/tools/feeds_automation.py`.
 
@@ -567,12 +573,6 @@ Source: `backend/app/tools/feeds_automation.py`.
 | `refresh_feed` | Fetch a feed now. | **`feed_id`** | write |
 | `list_categories` | Feed categories as a tree, with feed counts. | none | read |
 | `create_category` | Create a feed category. | **`name`** | write |
-| `update_automation_rule` | Change an automation rule. `actions` replaces the whole list. | **`rule_id`**, `name`, `description`, `trigger_type`, `trigger_config`, `conditions`, `actions`, `labels`, `is_enabled` | write, admin |
-| `toggle_automation_rule` | Turn a rule on or off. | **`rule_id`** | write, admin |
-| `delete_automation_rule` | Delete a rule. Needs confirmation. | **`rule_id`**, `confirmation_token` | write, admin |
-| `list_webhook_presets` | Saved webhook presets. URLs and headers are hidden. | `preset_type`, `limit` | read |
-| `create_webhook_preset` | Save a webhook preset for automation actions. | **`name`**, `url`, `payload`, `headers`, `preset_type`, `config` | write |
-| `delete_webhook_preset` | Delete a webhook preset. | **`preset_id`** | write, admin |
 | `list_notes` | List article and standalone notes. | `entry_id`, `search`, `limit` | read |
 | `update_note` | Change a note. | **`note_id`**, **`content`**, `title` | write |
 | `delete_note` | Delete a note. | **`note_id`** | write |
@@ -582,6 +582,61 @@ Source: `backend/app/tools/feeds_automation.py`.
 | `update_campaign` | Change a campaign. `tags` replaces the whole list. | **`campaign_id`**, `name`, `description`, `status`, `tlp_marking`, `start_date`, `end_date`, `tags` | write |
 | `delete_campaign` | Delete a campaign (not its articles or entities). Needs confirmation. | **`campaign_id`**, `confirmation_token` | write |
 | `remove_from_campaign` | Unlink an article or entity from a campaign. | **`campaign_id`**, `entry_id`, `entity_type`, `entity_id` | write |
+
+### Automation flows
+
+Source: `backend/app/tools/automation_flows.py`. These read and change the Node-RED flows on the Automation page ([automation.md](automation.md)). Each one calls Node-RED as the person who ran it and needs flow editor access: an admin account, or any user when Flow Editor Access is set to all users. The person who creates or changes a flow becomes its owner.
+
+| Tool | What it does | Arguments | Kind |
+|---|---|---|---|
+| `list_automation_flows` | Every flow (tab): `tab_id`, label, owner, disabled, last change. | none | read |
+| `get_automation_flow` | One flow as Node-RED holds it: label, note, disabled, and every node with its settings and wires. Read it before `update_automation_flow`. | **`tab_id`** | read |
+| `list_automation_node_types` | Every node type installed in this Node-RED, grouped by module. A flow may use only these. | none | read |
+| `list_automation_templates` | The starter flows shipped with IntelFeed: id, name, category, description, node count. | none | read |
+| `get_automation_template` | One starter flow's label, note and nodes. `template_id` looks like `signals/watched-entity-alert`. | **`template_id`** | read |
+| `propose_automation_flow` | Create a flow as a new tab, disabled, for a person to review. `nodes` is the node list without a tab node: any installed type except `http in` and `http response`, each with an id unique in the list, wires naming ids in the list. Ids are replaced with new ones on creation. `env` sets the tab's environment variables: a list of `{name, type, value}` with type `str`, `num`, `bool`, `json`, `cred` or `env`; nodes read one as `${NAME}`. Returns the new `tab_id`. | **`label`**, **`nodes`**, `info`, `env` | write |
+| `update_automation_flow` | Change a flow: rename it (`label`), replace its note (`info`), replace its nodes, turn it on or off (`enabled`), or replace its environment variables (`env`, the whole list). Send only what changes. `nodes` replaces the whole list, so send back every node to keep, with its existing id; a node with any other id is added and given a new id. The change is deployed at once. | **`tab_id`**, `label`, `info`, `nodes`, `enabled`, `env` | write |
+| `delete_automation_flow` | Delete a flow: the tab and its nodes. Needs confirmation. | **`tab_id`**, `confirmation_token` | write |
+| `get_automation_activity` | What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails and files, each with its status and error. Filter by tab (`flow_id`) or `status` (`success`, `error`). | `flow_id`, `status`, `limit` | read |
+| `list_inbound_webhooks` | The inbound webhooks: id, name, path (`/api/hooks/…`), how requests are verified, enabled, and how many were received. Needs flow editor access. | (none) | read |
+| `create_inbound_webhook` | Create an address an outside system POSTs to. IntelFeed verifies each request and emits `webhook.received` for flows. Returns the path and, for `secret` and `hmac`, the generated secret, shown once. Needs flow editor access. | **`name`**, **`auth_mode`** (`secret`, `hmac`, `slack`, `url`), `signature_header`, `secret` (Slack signing secret) | write |
+
+### Webhooks and email
+
+Source: `backend/app/tools/outbound_actions.py`. With an `idempotency_key`, a repeat call within 24 hours of a delivered send returns that result and sends nothing. Both tools need flow editor access.
+
+| Tool | What it does | Arguments | Kind |
+|---|---|---|---|
+| `send_webhook` | POST a JSON `body` to a URL through IntelFeed's outbound guard. Private addresses are refused unless the operator allows them. A response outside 2xx is returned as an error with its `status_code`. | **`url`**, `body`, `headers`, `idempotency_key` | write |
+| `send_email` | Send an email through the SMTP settings in Settings > System. `body_format` is `markdown` (default, rendered to HTML), `text` or `html`. `attachment_file_id` attaches a stored automation file: the sender must own the file or be an admin, or the file must be visible to all. | **`to`**, **`subject`**, **`body`**, `body_format`, `attachment_file_id`, `idempotency_key` | write |
+
+### Operations for flows
+
+Source: `backend/app/tools/flow_ops.py`. Registry versions of the REST operations flows use most.
+
+| Tool | What it does | Arguments | Kind |
+|---|---|---|---|
+| `draft_hunt_pack` | Queue a draft or redraft of an entity's hunt pack on the AI worker. `scope` is `7d`, `14d`, `30d` or `all`; `more` keeps the existing hypotheses and adds to them. | **`entity_type`**, **`entity_key`**, `scope`, `more` | write |
+| `enrich_entity_now` | Queue enrichment lookups for one entity. Returns the queued job ids. | **`entity_type`**, **`entity_id`**, `source_types` | write |
+| `set_threat_board_state` | Set one threat's state on the Threats board: `open`, `handled`, `muted` or `tracked`. | **`entity_type`**, **`entity_key`**, **`state`** | write |
+| `create_intel_profile` | Create a named intel profile: countries, sectors and a window in days. | **`name`**, `description`, `country_ids`, `sectors`, `window_days` | write |
+| `update_intel_profile` | Change an intel profile. Only the fields you send change. The author or an admin may edit. | **`profile_id`**, `name`, `description`, `country_ids`, `sectors`, `window_days` | write |
+| `pause_feed` | Pause your subscription to a feed. | **`feed_id`** | write |
+| `resume_feed` | Resume a paused subscription. | **`feed_id`** | write |
+| `post_comment` | Post a comment, or a reply with `parent_id`, on an article, threat actor, malware, CVE, TTP, detection rule, campaign or intel report. `@username` mentions reach the mentioned users. | **`commentable_type`**, **`commentable_id`**, **`content`**, `parent_id` | write |
+| `extract_rules_from_entry` | Scan an article's text for embedded detection rules and store what it finds. Returns the stored rules' ids and titles. | **`entry_id`** | write |
+| `autolink_entry` | Run the entity autolinker on one article. Returns how many links it stored. | **`entry_id`** | write |
+
+### Scheduled work
+
+Source: `backend/app/tools/scheduled_work.py`. The built-in system flows run these ([automation.md](automation.md#system-flows)). Each is safe to call again. They start work for the whole instance, so they need an admin account.
+
+| Tool | What it does | Arguments | Kind |
+|---|---|---|---|
+| `generate_daily_summary` | Queue the shared daily summary for one UTC day on the AI worker. Cached per day unless `force`; `daily_summary.generated` follows. | `day`, `force` | write, admin |
+| `generate_threat_briefs` | Queue the AI summary for each open Threats and vulnerability row. Unchanged rows keep their cached summary. | `limit` | write, admin |
+| `expire_requirements` | Mark active intelligence requirements past their expiry date as expired; returns each one with its owner. | none | write, admin |
+| `alert_disclosure_watchers` | Find the analysts watching one ransomware disclosure's victim, group or sector, and send them the in-app alert (once per disclosure). Returns the disclosure and the watchers with their reason. | **`disclosure_id`**, `in_app` | write, admin |
 
 ### Curation: links, relationships, extraction review
 
@@ -701,22 +756,11 @@ done
 python3 $CLI create_requirement \
   '{"title": "APT29 activity", "keywords": ["APT29", "Cozy Bear", "Midnight Blizzard"], "priority": "critical"}'
 
-# 2. An automation rule that tags matching articles and extracts techniques
-python3 $CLI create_automation_rule '{
-  "name": "Tag APT29 mentions",
-  "trigger_type": "on_keyword_match",
-  "trigger_config": {"pattern": "APT29|Cozy Bear|Midnight Blizzard", "is_regex": true},
-  "actions": [
-    {"type": "add_tags", "config": {"tags": ["apt29"]}},
-    {"type": "extract_ttps", "config": {}}
-  ]
-}'
-
-# 3. Dry-run it against one article before it fires for real
-python3 $CLI test_automation_rule '{"rule_id": "<rule_id>", "entry_id": "<entry_id>"}'
+# 2. See what automation flows exist and what they did
+python3 $CLI list_automation_flows '{}' get_automation_activity '{"limit": 10}'
 ```
 
-Trigger types start with `on_`. A rule saved with any other spelling never fires. `test_automation_rule` needs an admin account.
+Flows are built in the editor on the Automation page, or from the CLI: `propose_automation_flow` creates a disabled tab and `update_automation_flow` with `"enabled": true` turns it on. See [automation.md](automation.md).
 
 ---
 
@@ -777,11 +821,11 @@ Tools live on the server, in `backend/app/tools/`. The CLI keeps a copy of each 
 
 2. **Import a new module** in the import block at the bottom of `backend/app/tools/__init__.py`. Existing modules are already imported.
 
-3. **If only admins should run it**, add the name to `ADMIN_TOOLS` in `backend/app/tools/__init__.py`. Do this when the matching web API is admin-only, or the tool changes data for everyone (merges, feed pool changes, automation rules, extraction curation).
+3. **If only admins should run it**, add the name to `ADMIN_TOOLS` in `backend/app/tools/__init__.py`. Do this when the matching web API is admin-only, or the tool changes data for everyone (merges, feed pool changes, extraction curation).
 
 4. **Regenerate the CLIs** (see below). Then update `claude/skills/intelfeed/SKILL.md` and, for read tools, `claude/skills/intelfeed-lite/SKILL.md`.
 
-5. **Run the guard tests**: `pytest tests/test_tool_registry_sync.py` from `backend/`. It checks that every mutating tool is in the full CLI's `WRITE_TOOLS`, that the lite CLI has no write tools, that `intelfeed-mcp/registry.json` matches the registry, that schema enums (entity types, rule formats, TLP, triggers, feed types, relationship verbs) match their sources, and that each handler's signature matches its schema.
+5. **Run the guard tests**: `pytest tests/test_tool_registry_sync.py` from `backend/`. It checks that every mutating tool is in the full CLI's `WRITE_TOOLS`, that the lite CLI has no write tools, that `intelfeed-mcp/registry.json` matches the registry, that schema enums (entity types, rule formats, TLP, feed types, relationship verbs, report templates) match their sources, and that each handler's signature matches its schema.
 
 ### Keeping CLI in Sync with Backend
 

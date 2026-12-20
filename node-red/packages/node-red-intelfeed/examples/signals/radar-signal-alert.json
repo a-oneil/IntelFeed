@@ -1,0 +1,121 @@
+[
+ {
+  "id": "if-radar-signal-",
+  "type": "tab",
+  "label": "High-priority Radar alert",
+  "info": "Notify when an article gets one of these signals: KEV added, novel entity, weaponized PoC or under-reported. Change the list on the filter node. Set the webhook URL. It runs when one of these signals first fires on an article, at ingest or later (a CVE added to the exploited list days after the article arrived)."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "signal.fired",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-radar-signal--n1",
+  "z": "if-radar-signal-",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-radar-signal--sig"
+   ]
+  ]
+ },
+ {
+  "id": "if-radar-signal--sig",
+  "z": "if-radar-signal-",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-radar-signal--n2"
+   ],
+   [
+    "if-radar-signal--n2"
+   ],
+   [
+    "if-radar-signal--n2"
+   ],
+   [
+    "if-radar-signal--n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "which signal fired",
+  "property": "event.payload.signal_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "kev_added",
+    "vt": "str"
+   },
+   {
+    "t": "eq",
+    "v": "novel_entity",
+    "vt": "str"
+   },
+   {
+    "t": "eq",
+    "v": "under_reported",
+    "vt": "str"
+   },
+   {
+    "t": "eq",
+    "v": "weaponized_poc",
+    "vt": "str"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 4
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"kev_added\", \"novel_entity\", \"under_reported\", \"weaponized_poc\"]}}]}",
+  "outputs": 2,
+  "id": "if-radar-signal--n2",
+  "z": "if-radar-signal-",
+  "x": 510,
+  "y": 120,
+  "wires": [
+   [
+    "if-radar-signal--n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Radar: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-radar-signal--n3",
+  "z": "if-radar-signal-",
+  "x": 710,
+  "y": 120,
+  "wires": [
+   [
+    "if-radar-signal--n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-radar-signal--n4",
+  "z": "if-radar-signal-",
+  "x": 910,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

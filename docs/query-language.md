@@ -327,7 +327,7 @@ The first five are stored in the search index as one flag per article. On an ins
 
 #### Date Filtering
 
-A date can be a year (`2025`), a month (`2025-01`) or a day (`2025-01-15`). Each one covers the whole span, and dates are in UTC.
+A date can be a year (`2025`), a month (`2025-01`) or a day (`2025-01-15`). Each one covers the whole span, and dates are in UTC. An age (`24h`, `7d`, `2w`) is measured back from now.
 
 ```text
 date:>=2025-01-01              # on or after Jan 1
@@ -338,6 +338,9 @@ date:2025-01-01                # that day
 date:2025-01                   # all of January
 date:2025                      # all of 2025
 date:2025-01..2025-06          # January 1 to June 30, inclusive
+date:>24h                      # in the last 24 hours (h, d or w)
+date:7d                        # in the last 7 days (same as date:>7d)
+date:<2w                       # older than two weeks
 ```
 
 A date that cannot be read is ignored. `NOT` has no effect on `date:`.

@@ -1,0 +1,112 @@
+[
+ {
+  "id": "if-breaking-stor",
+  "type": "tab",
+  "label": "Breaking story detector",
+  "info": "When several independent sources report the same story (the source_convergence signal), mark the article high priority and notify. Set the webhook URL. It runs when one of these signals first fires on an article, at ingest or later (a CVE added to the exploited list days after the article arrived)."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "signal.fired",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-breaking-stor-n1",
+  "z": "if-breaking-stor",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-breaking-stor-sig"
+   ]
+  ]
+ },
+ {
+  "id": "if-breaking-stor-sig",
+  "z": "if-breaking-stor",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-breaking-stor-n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "which signal fired",
+  "property": "event.payload.signal_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "source_convergence",
+    "vt": "str"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 1
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"source_convergence\"]}}]}",
+  "outputs": 2,
+  "id": "if-breaking-stor-n2",
+  "z": "if-breaking-stor",
+  "x": 510,
+  "y": 120,
+  "wires": [
+   [
+    "if-breaking-stor-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-breaking-stor-n3",
+  "z": "if-breaking-stor",
+  "x": 710,
+  "y": 120,
+  "wires": [
+   [
+    "if-breaking-stor-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Breaking, several sources reporting: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-breaking-stor-n4",
+  "z": "if-breaking-stor",
+  "x": 910,
+  "y": 120,
+  "wires": [
+   [
+    "if-breaking-stor-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-breaking-stor-n5",
+  "z": "if-breaking-stor",
+  "x": 1110,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

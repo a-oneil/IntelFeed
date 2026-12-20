@@ -119,3 +119,5 @@ else
 fi
 
 echo "[sync] Done. Dev database now mirrors prod (as of this dump)."
+echo "[sync] The restore replaced api_tokens, so the Node-RED token in .env is not valid. Run:"
+echo "[sync]   scripts/ops/nodered_token.sh && docker compose -f $DEV_COMPOSE up -d node-red"

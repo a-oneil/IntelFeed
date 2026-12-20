@@ -268,7 +268,6 @@ _LABELED_TYPES = (
     "detection_rule",
     "feed",
     "entry",
-    "automation_rule",
     "intelligence_requirement",
     "intel_report",
     "tag",
@@ -454,6 +453,21 @@ async def take_staged(turn_id: uuid.UUID | str, user_id: uuid.UUID) -> list[dict
     return out
 
 
+def tool_error(result: str) -> str | None:
+    """The error text when a tool's JSON result is an error, else None.
+
+    A tool reports failure by returning an object whose first key is
+    ``error``. Every caller that needs to know whether a tool failed asks
+    here.
+    """
+    if not result.startswith('{"error"'):
+        return None
+    try:
+        return str(json.loads(result).get("error"))
+    except ValueError:
+        return result[:500]
+
+
 async def execute_isolated(db: AsyncSession, name: str, args: dict, user_id: uuid.UUID) -> str:
     """Run one tool inside a savepoint, so a failure undoes only that tool's work.
 
@@ -465,7 +479,7 @@ async def execute_isolated(db: AsyncSession, name: str, args: dict, user_id: uui
     """
     savepoint = await db.begin_nested()
     result = await execute_tool(name, args, db, user_id)
-    failed = result.startswith('{"error"')
+    failed = tool_error(result) is not None
     if savepoint.is_active:
         if failed:
             await savepoint.rollback()
@@ -541,7 +555,7 @@ class ToolGate:
             )
             return staged_reply(action_id, name)
         result = await execute_isolated(self.db, name, args, self.user_id)
-        if needs_confirmation(name) and not result.startswith('{"error"'):
+        if needs_confirmation(name) and tool_error(result) is None:
             # An auto-approved write: keep it, whatever happens to the turn.
             await self.db.commit()
         return result

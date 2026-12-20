@@ -1,10 +1,9 @@
 """Shared generation + lookup for the daily briefing.
 
-One day gets one briefing. The beat job (06:00 UTC) and the automation
-``use_daily_summary`` action (13:00 UTC on weekdays) both come through here, and
-both key on the same shared sentinel cache row, so whichever runs first pays for
-the generation and the other reads it back. That is what keeps the Slack push
-and the Triage day divider from being two separate LLM calls over the same day.
+One day gets one briefing. Every caller (the generate_daily_summary tool the
+Daily AI summaries system flow runs, and the Triage day divider) comes through
+here and keys on the same shared sentinel cache row, so the first caller
+generates it and later callers read the cached copy.
 
 ``ensure_daily_summary`` is the write path (generate-if-missing);
 ``get_cached_daily_summary`` is the read-only path.

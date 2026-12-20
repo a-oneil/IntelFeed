@@ -1206,7 +1206,6 @@ PROCESSING_STAGE_ORDER_FOR_TEST = [
     "score",
     "analyze",
     "adjudicate",
-    "automate",
 ]
 
 
@@ -1221,7 +1220,8 @@ async def test_entry_runs_endpoint_lists_ai_stages_from_request_row(client, auth
     assert PROCESSING_STAGE_ORDER == PROCESSING_STAGE_ORDER_FOR_TEST
 
     entry = await _make_entry(db_session, reliable_feed, title="AI stages entry")
-    for stage in ("autolink", "extract", "score", "automate"):
+    # A row naming a stage that is not registered is left out of the response.
+    for stage in ("autolink", "extract", "score", "not_a_stage"):
         db_session.add(EntryPipelineRun(entry_id=entry.id, stage=stage, status="success", duration_ms=5))
     db_session.add(AIAnalysisRequest(entry_id=entry.id, status="submitted"))
     await db_session.commit()
@@ -1230,6 +1230,7 @@ async def test_entry_runs_endpoint_lists_ai_stages_from_request_row(client, auth
     assert resp.status_code == 200
     body = resp.json()
     runs = {r["stage"]: r for r in body["runs"]}
+    assert "not_a_stage" not in runs
     assert runs["analyze"]["status"] == "queued"
     assert runs["analyze"]["detail"] == {"waiting_on": "ai_worker"}
     assert runs["analyze"]["label"] == "AI analysis"
@@ -1345,43 +1346,6 @@ async def test_job_run_detail_recorded(db_session, monkeypatch):
 
 
 # ── Phase 7: signal conditions + radar feedback ────────────────────
-
-
-@pytest.mark.asyncio
-async def test_signal_automation_conditions(db_session, reliable_feed, test_user):
-    from app.automation.conditions import evaluate_conditions
-    from app.models.user_entity_watch import UserEntityWatch
-    from app.workers.signal_tasks import score_entry
-
-    entry = await _make_entry(db_session, reliable_feed, title="Condition entry")
-    actor = await _link_actor(db_session, entry, "ConditionActor", article_count=1)
-    await score_entry(db_session, entry.id)
-    await db_session.flush()
-    await db_session.refresh(entry)
-
-    # priority_score_above
-    assert await evaluate_conditions(
-        db_session, entry, {"type": "priority_score_above", "config": {"min": 0.1}}, test_user.id
-    )
-    assert not await evaluate_conditions(
-        db_session, entry, {"type": "priority_score_above", "config": {"min": 999}}, test_user.id
-    )
-
-    # has_signal
-    assert await evaluate_conditions(
-        db_session, entry, {"type": "has_signal", "config": {"types": ["novel_entity"]}}, test_user.id
-    )
-    assert not await evaluate_conditions(
-        db_session, entry, {"type": "has_signal", "config": {"types": ["kev_added"]}}, test_user.id
-    )
-
-    # entity_watchlisted
-    assert not await evaluate_conditions(db_session, entry, {"type": "entity_watchlisted", "config": {}}, test_user.id)
-    db_session.add(
-        UserEntityWatch(created_by=test_user.id, entity_type="threat_actor", entity_id=actor.id, mode="watch")
-    )
-    await db_session.flush()
-    assert await evaluate_conditions(db_session, entry, {"type": "entity_watchlisted", "config": {}}, test_user.id)
 
 
 @pytest.mark.asyncio

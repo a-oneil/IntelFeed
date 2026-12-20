@@ -1,6 +1,6 @@
 # Production Service Topology
 
-The services in `docker-compose.prod.yml` and how they connect. Only Caddy is reachable from the internet; the `frontend` and `backend` Docker networks keep the proxy path apart from the data services.
+The services in `docker-compose.prod.yml` and how they connect. Only Caddy is reachable from the internet; the `frontend` and `backend` Docker networks keep the proxy path apart from the data services, and Node-RED sits alone on the `automation` network.
 
 ```mermaid
 graph TD
@@ -26,7 +26,15 @@ graph TD
         TG["telegram-listener"]
     end
 
+    subgraph au [automation network]
+        NR["node-red<br/>:1880, automation flows"]
+    end
+
     U --> Caddy --> FE
+    FE -- "/automation/* (editor)" --> NR
+    NR -- "API calls, through nginx" --> FE
+    API -- "flow tools: Node-RED admin API" --> NR
+    WC -- "flow tools: Node-RED admin API" --> NR
     FE -- "/api/*" --> API
     API --> DB
     API --> R
@@ -50,4 +58,5 @@ Notes:
 - The API never runs a CLI provider itself. AI tasks go on the `ai` queue and CLI calls from other processes on `ai_interactive`; only `celery-worker-ai` serves both, one task at a time. It is the only service that mounts the CLI volumes (`claude_cli`, `agy_cli`).
 - LibreTranslate is behind the `translate` compose profile, so a plain `up -d` does not start it. Celery translation tasks call it; the `retry-untranslated-entries` job catches up on missed entries once it is back.
 - Read-aloud audio is made by the Celery TTS task, which calls the Google Gemini API over the internet. The API queues the synthesis and serves the cached MP3.
-- Start order: db and redis must be healthy before the API and workers start; the API must be healthy before the frontend and telegram-listener; the frontend must be healthy before Caddy.
+- `node-red` is only on the `automation` network, so it has no route to PostgreSQL, Redis or Meilisearch. The frontend nginx, the API and `celery-worker-ai` are also attached to that network.
+- Start order: db and redis must be healthy before the API and workers start; the API must be healthy before the frontend and telegram-listener; the frontend must be healthy before Caddy and node-red.

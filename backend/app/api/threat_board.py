@@ -16,6 +16,7 @@ from app.database import get_db
 from app.intelligence.story_threads import SIMILAR_FLOOR
 from app.models.user import User
 from app.schemas.threat_board import ThreatBoardItem, ThreatBoardResponse, ThreatStateUpdate
+from app.services import analyst_events
 from app.services.threat_board import (
     STORY,
     WINDOW_HOURS,
@@ -258,6 +259,8 @@ async def set_threat_state(
                 "note": body.note,
             },
         )
+    if body.state == "tracked":
+        await analyst_events.threat_board_tracked(db, entity_type, entity_key, label=row.label, by=user.username)
     await db.commit()
 
     briefs = await get_cached_briefs(db, [(row.entity_type, row.entity_key)], window=window)

@@ -45,7 +45,6 @@ _DELETABLE_ENTITIES = {
     "note": ("app.models.note:Note", "note", False),
     "detection_rule": ("app.models.detection_rule:DetectionRule", "detection rule", False),
     "campaign": ("app.models.campaign:Campaign", "campaign", False),
-    "automation_rule": ("app.models.automation_rule:AutomationRule", "automation rule", False),
     "intelligence_requirement": (
         "app.models.intelligence_requirement:IntelligenceRequirement",
         "intelligence requirement",
@@ -103,7 +102,7 @@ def _load_model(model_path: str):
 @_tool(
     name="delete_entity",
     description=(
-        "Delete a record: feed, entry, note, detection rule, campaign, automation rule, "
+        "Delete a record: feed, entry, note, detection rule, campaign, "
         "intelligence requirement, intel report, tag, or any intelligence entity (threat actor, "
         "malware, CVE, TTP, country, tool, vendor, product, mitigation, observable), by id or, for an "
         "intelligence entity, by name. Intelligence entities get "

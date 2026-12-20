@@ -1,5 +1,8 @@
 # Secrets
 .env
+# Temp copies that scripts/ops/nodered_token.sh writes beside .env.
+.env.*
+!.env.example
 # Per-host compose overrides
 docker-compose.prod.override.yml
 .env*.local
@@ -44,8 +47,12 @@ celerybeat-schedule*
 # Empty mount point Docker creates for the dev stack's skill CLIs
 backend/skill-clis/
 
-# Production bind mounts: read-aloud audio, Telegram session and media
+# Production bind mounts: read-aloud audio, the originals behind manual
+# uploads, files that automation flows store (in dev under backend/),
+# Telegram session and media
 tts_media/
+ingest_files/
+automation_files/
 telegram_data/
 telegram_media/
 

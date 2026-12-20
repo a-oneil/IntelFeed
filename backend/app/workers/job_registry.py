@@ -27,9 +27,7 @@ CATEGORY_LABELS = {
     "intelligence": "Intelligence",
     "maintenance": "Maintenance",
     "enrichment": "Enrichment",
-    "automation": "Automation",
     "saved_searches": "Saved Searches",
-    "content": "Content Generation",
 }
 
 CATEGORY_ORDER = [
@@ -37,9 +35,7 @@ CATEGORY_ORDER = [
     "intelligence",
     "enrichment",
     "maintenance",
-    "automation",
     "saved_searches",
-    "content",
 ]
 
 JOB_REGISTRY: dict[str, dict[str, Any]] = {
@@ -89,12 +85,6 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
         "description": "Archive old and processed correlation events",
         "category": "intelligence",
         "default_schedule": {"type": "crontab", "minute": "45", "hour": "4"},
-    },
-    "check-requirement-expiry": {
-        "task": "app.workers.intel_feed_tasks.check_requirement_expiry_task",
-        "description": "Check intelligence requirements for expiry",
-        "category": "intelligence",
-        "default_schedule": {"type": "crontab", "minute": "30", "hour": "0"},
     },
     "build-telegram-forward-relationships": {
         "task": "app.workers.intel_feed_tasks.build_telegram_forward_relationships",
@@ -201,26 +191,6 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
         "category": "intelligence",
         "uses_ai": True,
         "default_schedule": {"type": "interval", "seconds": 1800},
-    },
-    "review-duplicate-entities": {
-        "settings_keys": [
-            "merge_review_batch_size",
-            "merge_review_pairs_per_call",
-            "merge_review_min_similarity",
-            "merge_review_min_confidence",
-            "merge_review_retry_days",
-        ],
-        "task": "app.workers.entity_maintenance_tasks.review_duplicate_entities",
-        "description": (
-            "Send the catalog's most likely duplicate pairs of actors, malware and tools to the model "
-            "(similar names, a shared alias, or the same articles) and file a Merge proposal on the "
-            "Review tab for each pair it calls the same. Nothing is merged until a person applies it. "
-            "A pair judged different is not asked again until the retry window passes."
-        ),
-        "category": "intelligence",
-        "uses_ai": True,
-        # After the assessment backfill, on the same serialized ai worker.
-        "default_schedule": {"type": "crontab", "minute": "30", "hour": "6"},
     },
     "actor-profile-refresh": {
         "settings_keys": [
@@ -426,17 +396,6 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
         "category": "intelligence",
         "default_schedule": {"type": "crontab", "minute": "30", "hour": "4"},
     },
-    # Reads the reconciled board, so it runs after rank-threat-board.
-    "generate-threat-briefs": {
-        "settings_keys": ["threat_brief_limit"],
-        "task": "app.workers.maintenance.generate_threat_briefs",
-        "description": (
-            "Write the two-sentence summary for each open Threats and vulnerability row from the articles in its window"
-        ),
-        "category": "intelligence",
-        "uses_ai": True,
-        "default_schedule": {"type": "crontab", "minute": "40", "hour": "4"},
-    },
     "backfill-rule-data-sources": {
         "task": "app.workers.maintenance.backfill_rule_data_sources",
         "description": "Derive detection-rule data_sources from stored log sources for telemetry coverage",
@@ -461,12 +420,37 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
             "hour": "4",
         },
     },
-    # --- Automation ---
-    "run-scheduled-automations": {
-        "task": "app.workers.automation_tasks.run_scheduled_automations",
-        "description": "Evaluate on_schedule automation rules",
-        "category": "automation",
-        "default_schedule": {"type": "interval", "seconds": 60},
+    "prune-automation-files": {
+        "task": "app.workers.maintenance.prune_automation_files",
+        "description": "Delete expired files produced by automation flows",
+        "category": "maintenance",
+        "settings_keys": ["automation_file_retention_days"],
+        "default_schedule": {
+            "type": "crontab",
+            "minute": "50",
+            "hour": "4",
+        },
+    },
+    "prune-outbox-events": {
+        "task": "app.workers.maintenance.prune_outbox_events",
+        "description": "Delete event-stream rows older than the outbox retention window",
+        "category": "maintenance",
+        "settings_keys": ["outbox_retention_days"],
+        "default_schedule": {
+            "type": "crontab",
+            "minute": "40",
+            "hour": "4",
+        },
+    },
+    "prune-automation-history": {
+        "task": "app.workers.maintenance.prune_automation_history",
+        "description": (
+            "Mark AI runs whose worker stopped as failed, and delete flow activity and finished AI runs "
+            "past the Engine Run Retention window"
+        ),
+        "category": "maintenance",
+        "settings_keys": ["engine_run_retention_days"],
+        "default_schedule": {"type": "crontab", "minute": "45", "hour": "*"},
     },
     # --- Saved Searches ---
     "refresh-saved-search-counts": {
@@ -553,30 +537,6 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
         # placeholder for when an admin explicitly enables + reschedules it.
         "enabled_by_default": False,
         "default_schedule": {"type": "crontab", "minute": "0", "hour": "3", "day_of_week": "0"},
-    },
-    # --- Content Generation ---
-    "generate-reddit-digest": {
-        "settings_keys": [
-            "reddit_digest_min_entries",
-            "reddit_digest_max_entries",
-        ],
-        "task": "app.workers.reddit_digest_tasks.generate_reddit_digest",
-        "description": "Generate the daily AI digest of top Reddit security posts",
-        "category": "content",
-        "uses_ai": True,
-        "default_schedule": {"type": "crontab", "minute": "0", "hour": "7"},
-    },
-    "generate-daily-summaries": {
-        "settings_keys": ["narrative_themes_enabled"],
-        "task": "app.workers.daily_summary_tasks.generate_daily_summaries",
-        "description": (
-            "Pre-generate yesterday's shared Triage daily-divider summary (all users), then record "
-            "the briefing's own `### Theme` grouping of the day's articles (re-reads the cached "
-            "markdown; no extra AI call)"
-        ),
-        "category": "content",
-        "uses_ai": True,
-        "default_schedule": {"type": "crontab", "minute": "0", "hour": "6"},
     },
     # Not a source's job: it prunes every source's rows.
     "prune-entity-context": {

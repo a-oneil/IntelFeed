@@ -1,0 +1,105 @@
+[
+ {
+  "id": "if-vt-ioc-lookup",
+  "type": "tab",
+  "label": "VirusTotal lookup on new IOCs",
+  "info": "When an observable is captured, look it up on VirusTotal and write the verdict back onto the article as a note, so the context is there when an analyst opens it. Set your VirusTotal API key first: double-click the flow's tab in the editor, open Environment variables, and add VT_API_KEY. Use the credential type for the secret: it is stored encrypted and is not exported with the flow. The free tier allows 4 requests a minute, so this is built for captured IOCs, not raw pattern matches.",
+  "env": [
+   {
+    "name": "VT_API_KEY",
+    "value": "",
+    "type": "cred"
+   }
+  ]
+ },
+ {
+  "id": "if-vt-ioc-lookup-n1",
+  "z": "if-vt-ioc-lookup",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-vt-ioc-lookup-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "observable.created",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-vt-ioc-lookup-n2",
+  "z": "if-vt-ioc-lookup",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-vt-ioc-lookup-n3"
+   ]
+  ],
+  "type": "function",
+  "name": "build the VT request",
+  "func": "const key = env.get('VT_API_KEY');\nif (!key) {\n    node.error('Set VT_API_KEY in this flow\\'s environment variables (your VirusTotal API key)', msg);\n    return null;\n}\nconst o = (msg.event && msg.event.payload) || {};\nconst paths = { sha256: 'files/', sha1: 'files/', md5: 'files/',\n                ipv4: 'ip_addresses/', domain: 'domains/',\n                url: 'urls/' };\nif (!paths[o.kind]) return null;\nlet id = o.value;\nif (o.kind === 'url') id = Buffer.from(o.value).toString('base64url');\nmsg.url = 'https://www.virustotal.com/api/v3/' + paths[o.kind] + id;\nmsg.headers = { 'x-apikey': key };\nmsg.observable = o;\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-vt-ioc-lookup-n3",
+  "z": "if-vt-ioc-lookup",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-vt-ioc-lookup-n4"
+   ]
+  ],
+  "type": "http request",
+  "name": "VirusTotal",
+  "method": "GET",
+  "ret": "obj",
+  "paytoqs": "ignore",
+  "url": "",
+  "persist": false,
+  "authType": "",
+  "senderr": false
+ },
+ {
+  "id": "if-vt-ioc-lookup-n4",
+  "z": "if-vt-ioc-lookup",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   [
+    "if-vt-ioc-lookup-n5"
+   ]
+  ],
+  "type": "function",
+  "name": "summarize the verdict",
+  "func": "const stats = msg.payload && msg.payload.data && msg.payload.data.attributes\n    ? msg.payload.data.attributes.last_analysis_stats : null;\nif (!stats) return null;\nmsg.vt_verdict = stats.malicious + ' malicious / ' + stats.suspicious +\n    ' suspicious of ' + (stats.malicious + stats.suspicious + stats.harmless + stats.undetected) + ' engines';\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-vt-ioc-lookup-n5",
+  "z": "if-vt-ioc-lookup",
+  "x": 880,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "note",
+  "value": "VirusTotal on {{observable.kind}} {{observable.value}}: {{vt_verdict}}"
+ }
+]

@@ -1,0 +1,94 @@
+[
+ {
+  "id": "if-daily-intel-d",
+  "type": "tab",
+  "label": "Daily intel digest",
+  "info": "Every day at 07:00, the Intelligence Briefing prompt summarizes the last 24 hours of articles and the flow posts the summary to a channel as one message. Set the webhook URL. The digest covers every article in the window. For alerts on high-priority articles only, use the score-based alert flows.\n\nScheduled runs fire at the cron time only; missed runs are not caught up."
+ },
+ {
+  "type": "inject",
+  "name": "0 7 * * *",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "0 7 * * *",
+  "once": false,
+  "id": "if-daily-intel-d-n1",
+  "z": "if-daily-intel-d",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-daily-intel-d-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entries",
+  "name": "",
+  "query": "",
+  "sinceHours": 24,
+  "limit": 200,
+  "sort": "newest",
+  "id": "if-daily-intel-d-n2",
+  "z": "if-daily-intel-d",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-daily-intel-d-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-ai",
+  "name": "",
+  "task": "intelligence_briefing",
+  "foldThreads": true,
+  "timeoutSeconds": 300,
+  "id": "if-daily-intel-d-n3",
+  "z": "if-daily-intel-d",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-daily-intel-d-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "Daily intel digest",
+  "link": "",
+  "message": "Daily intel digest, last 24h:\n\n{{ai.summary}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-daily-intel-d-n4",
+  "z": "if-daily-intel-d",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-daily-intel-d-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-daily-intel-d-n5",
+  "z": "if-daily-intel-d",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

@@ -1,69 +1,23 @@
-"""Simple intelligence API feed for external consumers."""
+"""Simple intelligence API feed for external consumers.
 
-import hashlib
-import hmac
+External consumers authenticate with a personal access token (Settings >
+Account > API tokens) in the Authorization header, like any other bearer.
+"""
+
 import re
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Header, Query
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import entity_types
 from app.core.exceptions import AppError
+from app.core.security import get_current_user
 from app.database import get_db
 from app.models.user import User
 
 router = APIRouter()
-
-_optional_bearer = HTTPBearer(auto_error=False)
-
-
-async def _get_feed_user(
-    x_api_key: str | None = Header(
-        default=None, alias="X-API-Key", description="API key for external consumers (alternative to a JWT)"
-    ),
-    credentials: HTTPAuthorizationCredentials | None = Depends(_optional_bearer),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    """Authenticate via JWT (Authorization header) or X-API-Key header.
-
-    Internal UI uses JWT; external consumers use X-API-Key.
-    API keys are stored as SHA-256 hashes in user.settings["api_key_hash"].
-    """
-    # Try JWT first if Authorization header present
-    if credentials:
-        from fastapi import HTTPException
-
-        from app.core.security import user_from_access_token
-
-        try:
-            return await user_from_access_token(credentials.credentials, db)
-        except HTTPException:
-            pass  # Fall through to API key auth
-
-    # Fall back to API key — query by hash directly instead of iterating all users
-    if x_api_key:
-        key_hash = hashlib.sha256(x_api_key.encode()).hexdigest()
-
-        result = await db.execute(
-            select(User).where(
-                User.is_active.is_(True),
-                User.settings["api_key_hash"].astext == key_hash,
-            )
-        )
-        user = result.scalar_one_or_none()
-        if user:
-            stored_hash = (user.settings or {}).get("api_key_hash", "")
-            if hmac.compare_digest(stored_hash, key_hash):
-                return user
-
-    raise AppError(
-        code="unauthorized",
-        message="Provide an Authorization header (JWT) or X-API-Key header",
-        status_code=401,
-    )
 
 
 @router.get("/feed")
@@ -76,14 +30,14 @@ async def get_intelligence_feed(
     tlp: str | None = Query(None, description="Comma-separated TLP labels (e.g. TLP:GREEN,TLP:CLEAR); not yet applied"),
     limit: int = Query(100, ge=1, le=500, description="Page size (also caps rows fetched per entity type)"),
     offset: int = Query(0, ge=0, description="Number of items to skip after cross-type sorting"),
-    user: User = Depends(_get_feed_user),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Paginated feed of published intelligence data.
     Returns CVEs, TTPs, threat actors, malware from the system.
 
-    Authentication: JWT (Authorization header) or API key (X-API-Key header).
+    Authentication: a JWT or a personal access token in the Authorization header.
     """
     from app.models.cve import CVE
     from app.models.malware_family import MalwareFamily

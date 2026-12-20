@@ -1,0 +1,159 @@
+[
+ {
+  "id": "if-full-pipeline",
+  "type": "tab",
+  "label": "Full pipeline: extract, detect, report",
+  "info": "When a new article matches the pattern (CVE, APT, malware, ransomware, exploit, vulnerability), extract TTPs, CVEs, threat actors, malware and detection rules, start an intel report from the article and notify. Tune the pattern on the filter node and set the webhook URL."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-full-pipeline-n1",
+  "z": "if-full-pipeline",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-pipeline-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"content_contains\", \"config\": {\"pattern\": \"(CVE|APT|malware|ransomware|exploit|vulnerability)\", \"is_regex\": true}}]}",
+  "outputs": 2,
+  "id": "if-full-pipeline-n2",
+  "z": "if-full-pipeline",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-pipeline-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "ttps",
+  "id": "if-full-pipeline-n3",
+  "z": "if-full-pipeline",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-pipeline-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "cves",
+  "id": "if-full-pipeline-n4",
+  "z": "if-full-pipeline",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-pipeline-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "threat_actors",
+  "id": "if-full-pipeline-n5",
+  "z": "if-full-pipeline",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-pipeline-n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "malware",
+  "id": "if-full-pipeline-n6",
+  "z": "if-full-pipeline",
+  "x": 1120,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-pipeline-n7"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "detection_rules",
+  "id": "if-full-pipeline-n7",
+  "z": "if-full-pipeline",
+  "x": 1320,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-pipeline-n8"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-collect",
+  "name": "",
+  "action": "intel_report",
+  "campaignId": "",
+  "title": "Automation report: {{entry.title}}",
+  "id": "if-full-pipeline-n8",
+  "z": "if-full-pipeline",
+  "x": 1520,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-pipeline-n9"
+   ]
+  ],
+  "template": "manual"
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Full intel pipeline completed: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-full-pipeline-n9",
+  "z": "if-full-pipeline",
+  "x": 1720,
+  "y": 120,
+  "wires": [
+   [
+    "if-full-pipeline-n10"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-full-pipeline-n10",
+  "z": "if-full-pipeline",
+  "x": 1920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

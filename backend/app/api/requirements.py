@@ -30,6 +30,7 @@ from app.schemas.intelligence_requirement import (
     RequirementResponse,
     RequirementUpdate,
 )
+from app.services import analyst_events
 
 router = APIRouter()
 
@@ -361,6 +362,9 @@ async def manual_match(
     requirement.match_count += 1
     requirement.last_matched_at = datetime.now(UTC)
     await db.flush()
+    from app.services import analyst_events
+
+    await analyst_events.requirement_matched(db, requirement, body.entry_id, match)
     return {"status": "matched"}
 
 
@@ -385,6 +389,7 @@ async def fulfill_requirement(
     requirement.fulfilled_by_report_id = body.report_id
     db.add(requirement)
     await db.flush()
+    await analyst_events.requirement_fulfilled(db, requirement, body.report_id)
     await db.refresh(requirement)
     return RequirementResponse.model_validate(requirement)
 

@@ -286,6 +286,23 @@ export interface ImpersonationResponse extends TokenResponse {
   user: User;
 }
 
+/** A personal access token (Settings > Account). The secret is only in the create response. */
+export interface ApiToken {
+  id: string;
+  user_id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  expires_at: string | null;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface ApiTokenCreated extends ApiToken {
+  token: string;
+}
+
 // Phase 3: Search, Notes, Tags, Export
 
 export interface SearchHit {
@@ -582,6 +599,8 @@ export interface AITask {
   /** Agentic task: only works on a tool-capable provider (Claude Code CLI, Ollama, Claude API, or an OpenAI-compatible endpoint with tools enabled). */
   requires_tools: boolean;
   is_deprecated: boolean;
+  /** An automation flow has run this prompt (from the activity log). */
+  used_by_flows?: boolean;
   show_in_entry_actions: boolean;
   entry_action_order: number | null;
   /** Renders as an action row on entity profile AI tabs. */
@@ -1281,99 +1300,6 @@ export interface AICostSummary {
   total_cost_30d: number;
   total_requests_30d: number;
   total_tokens_30d: { input: number; output: number };
-}
-
-// Phase 5: Automation
-
-export interface AutomationRule {
-  id: string;
-  created_by: string | null;
-  name: string;
-  description: string | null;
-  is_enabled: boolean;
-  trigger_type: string;
-  trigger_config: Record<string, unknown>;
-  conditions: Record<string, unknown>;
-  actions: Array<Record<string, unknown>>;
-  labels: string[];
-  last_triggered_at: string | null;
-  run_count: number;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface AutomationVariable {
-  name: string;
-  description: string;
-}
-
-export interface AutomationVariableGroup {
-  group: string;
-  variables: AutomationVariable[];
-}
-
-export interface AutomationVariableContext {
-  label: string;
-  note: string;
-  groups: AutomationVariableGroup[];
-}
-
-export interface AutomationVariableContexts {
-  /** Keyed by execution mode: "per_entry" | "batch" */
-  ai_prompt: Record<string, AutomationVariableContext>;
-  notification_template: AutomationVariable[];
-}
-
-export interface AutomationLog {
-  id: string;
-  rule_id: string;
-  entry_id: string | null;
-  trigger_type: string;
-  status: string;
-  actions_executed: Array<Record<string, unknown>>;
-  error_message: string | null;
-  executed_at: string;
-  rule_name: string | null;
-}
-
-export interface RuleExportItem {
-  name: string;
-  description: string | null;
-  trigger_type: string;
-  trigger_config: Record<string, unknown>;
-  conditions: Record<string, unknown>;
-  actions: Array<Record<string, unknown>>;
-  labels: string[];
-}
-
-export interface RuleExportPayload {
-  intelfeed_rule_export: {
-    version: number;
-    exported_at: string;
-    source_instance: string | null;
-  };
-  rules: RuleExportItem[];
-}
-
-export interface RuleImportResponse {
-  imported: number;
-  skipped: number;
-  errors: string[];
-  warnings: string[];
-  rules: AutomationRule[];
-}
-
-export interface WebhookPreset {
-  id: string;
-  created_by: string | null;
-  name: string;
-  preset_type: string;
-  url: string;
-  payload: string;
-  headers: Record<string, string>;
-  config: Record<string, unknown>;
-  created_at: string;
-  updated_at: string;
 }
 
 // Phase 6: Dashboards & Themes

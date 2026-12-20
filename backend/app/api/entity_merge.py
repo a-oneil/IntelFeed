@@ -440,6 +440,7 @@ async def perform_actor_merge(
 
     # Repoint relationship evidence to the survivor, then delete source
     await _repoint_entity_relationships(db, "threat_actor", body.source_id, "threat_actor", target_id)
+    await announce_merge(db, "threat_actor", target, source)
     await db.delete(source)
     await db.flush()
     delete_entity_document("threat_actor", body.source_id)
@@ -460,6 +461,48 @@ async def perform_actor_merge(
     )
 
 
+async def announce_merge(db: AsyncSession, entity_type: str, target, source) -> None:
+    """Emit entity.merged for ``source`` going into ``target``, and mark the source's delete.
+
+    Called by the function that does the merge, just before it deletes the
+    source, so every caller emits: the merge routes, the registry tools, the
+    Review tab's applies, the duplicate review and the adjudicate stage.
+    """
+    from app.models.outbox_hooks import mark_delete_reason
+    from app.services.outbox import emit_event
+
+    mark_delete_reason(source, "merged")
+    await emit_event(
+        db,
+        "entity.merged",
+        subject_type=entity_type,
+        subject_id=target.id,
+        audience="all",
+        payload={
+            "merged_away": str(source.id),
+            "merged_away_name": getattr(source, "name", None),
+            "name": getattr(target, "name", None),
+            "entity_type": entity_type,
+        },
+    )
+
+
+async def announce_reclassify(db: AsyncSession, from_type: str, source, to_type: str, target_id) -> None:
+    """Emit entity.reclassified for ``source`` becoming (or joining) a ``to_type`` entity. See announce_merge."""
+    from app.models.outbox_hooks import mark_delete_reason
+    from app.services.outbox import emit_event
+
+    mark_delete_reason(source, "reclassified")
+    await emit_event(
+        db,
+        "entity.reclassified",
+        subject_type=to_type,
+        subject_id=target_id,
+        audience="all",
+        payload={"from_type": from_type, "from_id": str(source.id), "name": getattr(source, "name", None)},
+    )
+
+
 async def _settled(db: AsyncSession, entity_type: str, source_id: uuid.UUID, resp: MergeResponse) -> MergeResponse:
     """After an applied merge: close the merged-away entity's pending Review
     proposals (a merge proposal into it moves to the keeper)."""
@@ -467,6 +510,7 @@ async def _settled(db: AsyncSession, entity_type: str, source_id: uuid.UUID, res
         from app.services.proposal_dismissals import settle_gone_entity
 
         await settle_gone_entity(db, entity_type, source_id, successor=(entity_type, resp.target_id))
+        # entity.merged is emitted by the merge itself (announce_merge).
     return resp
 
 
@@ -562,6 +606,7 @@ async def perform_malware_merge(
 
     await _move_target_sectors(db, "malware", body.source_id, target)
     await _repoint_entity_relationships(db, "malware", body.source_id, "malware", target_id)
+    await announce_merge(db, "malware", target, source)
     await db.delete(source)
     await db.flush()
     delete_entity_document("malware", body.source_id)
@@ -690,6 +735,7 @@ async def perform_same_type_merge(
     target.article_count = (target.article_count or 0) + (source.article_count or 0) - dropped
 
     await _repoint_entity_relationships(db, entity_type, source_id, entity_type, target_id)
+    await announce_merge(db, entity_type, target, source)
     await db.delete(source)
     await db.flush()
     delete_entity_document(entity_type, source_id)
@@ -1070,6 +1116,7 @@ async def perform_reclassify(
     # 4. Repoint relationships to the survivor, then delete the source entity
     # (cascade handles its remaining junctions / FKs).
     await _repoint_entity_relationships(db, body.source_type, body.source_id, body.target_type, target_id_resolved)
+    await announce_reclassify(db, body.source_type, source, body.target_type, target_id_resolved)
     await db.delete(source)
     await db.flush()
     delete_entity_document(body.source_type, body.source_id)

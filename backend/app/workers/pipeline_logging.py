@@ -15,6 +15,8 @@ import logging
 import time
 import uuid
 
+from app.services.outbox import emit_event
+
 logger = logging.getLogger(__name__)
 
 
@@ -45,6 +47,15 @@ def _record_stage_run(
 
     async def _write():
         async with worker_session() as db:
+            if status == "error":
+                await emit_event(
+                    db,
+                    "pipeline.stage_failed",
+                    entry_id=uuid.UUID(entry_id),
+                    audience="admin",
+                    payload={"stage": stage, "error": (str(error) if error else "")[:300]},
+                )
+                await db.commit()
             if not bool(await get_setting("pipeline_run_logging_enabled", db)):
                 return
             db.add(

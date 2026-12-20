@@ -184,6 +184,8 @@ class AITaskCreate(BaseModel):
 
 class AITaskResponse(BaseModel):
     is_deprecated: bool = False
+    # True when an automation flow has run this prompt (from automation_activity).
+    used_by_flows: bool = False
     id: uuid.UUID
     name: str
     display_name: str
@@ -519,7 +521,7 @@ class AICallerCostRow(BaseModel):
     """Spend over the trailing 30 days for one principal.
 
     One row per person (``caller_kind == "user"``), plus one each for the
-    pipeline, automation rules and share links, which never bill a person.
+    pipeline, automation flows and share links, which never bill a person.
     Rows written before attribution existed are one ``unattributed`` row.
     """
 

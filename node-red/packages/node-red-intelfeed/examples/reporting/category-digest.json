@@ -1,0 +1,94 @@
+[
+ {
+  "id": "if-category-dige",
+  "type": "tab",
+  "label": "Category digest (scoped)",
+  "info": "Every day at 08:00, summarize one feed category (for example only the ransomware or vendor-advisory feeds) and post the summary to a channel. Put the category in the entries node's query and set the webhook URL.\n\nScheduled runs fire at the cron time only; missed runs are not caught up."
+ },
+ {
+  "type": "inject",
+  "name": "0 8 * * *",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "0 8 * * *",
+  "once": false,
+  "id": "if-category-dige-n1",
+  "z": "if-category-dige",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-category-dige-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entries",
+  "name": "entries (pick the category in the query)",
+  "query": "",
+  "sinceHours": 24,
+  "limit": 100,
+  "sort": "newest",
+  "id": "if-category-dige-n2",
+  "z": "if-category-dige",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-category-dige-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-ai",
+  "name": "",
+  "task": "intelligence_briefing",
+  "foldThreads": true,
+  "timeoutSeconds": 300,
+  "id": "if-category-dige-n3",
+  "z": "if-category-dige",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-category-dige-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "Category digest",
+  "link": "",
+  "message": "Category digest, last 24h:\n\n{{ai.summary}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-category-dige-n4",
+  "z": "if-category-dige",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-category-dige-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-category-dige-n5",
+  "z": "if-category-dige",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

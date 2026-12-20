@@ -313,6 +313,9 @@ async def bulk_export(
 ):
     """Export multiple entries and/or notes as a ZIP archive of markdown files
     (under entries/ and notes/ folders). IDs that do not resolve are silently skipped."""
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone("export.bulk", audience="admin", payload={"kind": "entries_notes", "by": str(user.id)})
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         # Export entries (deduplicating ZIP filenames)
@@ -480,6 +483,10 @@ async def bulk_export_entities(
             status_code=400,
         )
 
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone("export.bulk", audience="admin", payload={"kind": "entities", "by": str(user.id)})
+
     type_label = ENTITY_TYPE_LABELS.get(body.entity_type, body.entity_type)
     folder = body.entity_type
     used_names: set[str] = set()
@@ -557,6 +564,12 @@ async def export_research_bundle(
     """
     if not body.entry_ids:
         raise AppError(code="no_entries", message="No entries selected", status_code=400)
+
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone(
+        "export.bulk", audience="admin", payload={"kind": "research_bundle", "by": str(user.id)}
+    )
 
     zip_bytes = await _build_research_bundle_zip(db, body.entry_ids, body.name)
     safe_name = re.sub(r"[^\w\- ]+", "", body.name)[:60] or "intelfeed-research-bundle"

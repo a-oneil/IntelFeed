@@ -1365,15 +1365,15 @@ async def test_a_fallback_to_the_site_spends_the_site_allowance(
     assert len(rows) == 1
 
 
-async def test_an_automation_rule_runs_on_the_site_despite_its_authors_default_key(
+async def test_a_flow_run_bills_the_site_despite_its_owners_default_key(
     db_session, test_user, test_entry, test_feed, site_provider, my_key, policy_on, monkeypatch
 ):
-    """The dispatcher scopes every AI call beneath it as automation, so a rule never bills its
-    author's key, Required (a rule for people) does not refuse it, and the person's site
-    allowance does not count it, while the same person clicking the same task is capped."""
-    from app.ai.engine import SiteAllowanceExceeded, run_task
-    from app.automation.actions import execute_action
+    """The gateway scopes a flow's run as automation, so a flow never bills its
+    owner's key, Required (a rule for people) does not refuse it, and the
+    person's site allowance does not count it."""
+    from app.models.ai_run import AIRun
     from app.models.entry import Entry
+    from app.services.ai_runs import execute_run
 
     task = await _task(db_session, site_provider, "detection_rules")
     await _route(db_session, test_user, my_key, None)
@@ -1384,29 +1384,18 @@ async def test_an_automation_rule_runs_on_the_site_despite_its_authors_default_k
     db_session.add(second)
     await db_session.flush()
 
-    action = {"type": "run_ai_task", "config": {"task_name": task.name}}
-    context: dict = {}
     for entry in (test_entry, second):  # two real calls, past a person's one-request allowance
-        out = await execute_action(db_session, entry, action, test_user.id, context)
-        assert out["status"] == "success", out
+        run = AIRun(user_id=test_user.id, task_name=task.name, entry_id=entry.id, flow_id="tab-bill", force=True)
+        db_session.add(run)
+        await db_session.flush()
+        await execute_run(db_session, run)
+        assert run.status == "completed", run.error
     assert stub.complete.await_count == 2
     assert {p.id for p in stub.seen} == {site_provider.id}
-    # The result reaches the rule's shared context for the actions after it.
-    assert context["ai_results"][task.name] == {"answer": "ok", "_extraction_status": "success"}
     rows = (await db_session.execute(select(AIResult).where(AIResult.task_id == task.id))).scalars().all()
     assert {r.caller_kind for r in rows} == {"automation"}
     assert all(r.user_id == test_user.id and r.key_owner_id is None for r in rows)
     assert all(r.provider_name == "Lab Ollama" for r in rows)
-
-    # The cap is real for the same person clicking: the rule's rows did not count, so their
-    # first call on the instance's provider passes and the second is refused.
-    monkeypatch.setattr(env_settings, "require_user_ai_provider", False)
-    for route in (await db_session.execute(select(UserAIRoute))).scalars().all():
-        await db_session.delete(route)  # no key, so the site's provider answers the person
-    await db_session.flush()
-    await run_task(db_session, test_user.id, task.name, variables={"text": "x"}, force=True)
-    with pytest.raises(SiteAllowanceExceeded):
-        await run_task(db_session, test_user.id, task.name, variables={"text": "y"}, force=True)
 
 
 async def test_a_share_links_task_runs_on_the_site_despite_the_sharers_default_key(

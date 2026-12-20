@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { TablerIcon } from "@tabler/icons-react";
 import { useAuthStore } from "@/stores/authStore";
+import { useMayOpenEditor } from "@/hooks/useAutomationPlatform";
 import { useIntelStore } from "@/stores/intelStore";
 import { useUIStore } from "@/stores/uiStore";
 import { getEntityColor, getEntityCssVar, getEntityLabel } from "@/utils/entityTheme";
@@ -129,7 +130,11 @@ export function useCommandResults(query: string | null, onDone: () => void): Com
   const openIngest = useUIStore((s) => s.openIngest);
   const openShortcutsHelp = useUIStore((s) => s.openShortcutsHelp);
 
-  const actions = useMemo(() => QUICK_ACTIONS.filter((a) => isAdmin || !a.adminOnly), [isAdmin]);
+  const mayOpenEditor = useMayOpenEditor();
+  const actions = useMemo(
+    () => QUICK_ACTIONS.filter((a) => (isAdmin || !a.adminOnly) && (mayOpenEditor || !a.needsEditorAccess)),
+    [isAdmin, mayOpenEditor],
+  );
 
   const runAction = useCallback(
     (action: QuickAction) => {

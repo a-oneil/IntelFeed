@@ -229,7 +229,7 @@ async def apply_ai_observables(
     *,
     mode: str | None = None,
     capture_kinds: set[str] | None = None,
-    fire_automations: bool = True,
+    emit_captured_event: bool = True,
 ) -> dict[str, int]:
     """The AI doors of the observables ledger, from a parsed entry_analysis payload.
 
@@ -243,8 +243,8 @@ async def apply_ai_observables(
 
     Shared by ingest (``store_entry_analysis``) and the replay script, so a
     backfill and a live run apply identical rules. Returns per-door counts.
-    When rows were captured and ``fire_automations`` is set (ingest, not the
-    replay backfill), the ``on_observable_captured`` runner is queued.
+    When rows were captured and ``emit_captured_event`` is set (ingest, not the
+    replay backfill), an ``observable.captured`` event is emitted.
     """
     from app.intelligence.observables import (
         kind_for_ttp_observable,
@@ -293,10 +293,16 @@ async def apply_ai_observables(
     else:
         if iocs or ttp_items or scripts:
             counts["observables_shadow"] = await shadow_observables(db, entry_id, iocs + ttp_items, scripts)
-    if fire_automations and any(counts.get(k) for k in ("observables", "scripts", "host_observables")):
-        from app.workers.automation_tasks import dispatch_observable_capture_automations
+    if emit_captured_event and any(counts.get(k) for k in ("observables", "scripts", "host_observables")):
+        from app.services.outbox import emit_event
 
-        dispatch_observable_capture_automations(entry_id)
+        await emit_event(
+            db,
+            "observable.captured",
+            entry_id=entry_id,
+            audience="feed",
+            payload={k: counts.get(k, 0) for k in ("observables", "scripts", "host_observables")},
+        )
     return counts
 
 
@@ -384,6 +390,17 @@ async def store_entry_analysis(db: AsyncSession, entry_id: uuid.UUID, parsed: di
             counts["autolinks_rejected"] = reconciled["rejected"]
     except Exception:
         logger.warning("Pending autolink reconcile failed for entry %s", entry_id, exc_info=True)
+
+    # One emit covers every analysis path: Batches API, sequential and manual.
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "entry.analyzed",
+        entry_id=entry_id,
+        audience="feed",
+        payload={"stored": {k: v for k, v in counts.items() if isinstance(v, int)}},
+    )
     return counts
 
 

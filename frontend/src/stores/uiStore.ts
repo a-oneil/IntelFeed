@@ -259,8 +259,7 @@ interface UIState {
   sidePanelWidth: number;
   settingsNavCollapsed: boolean;
   docsNavCollapsed: boolean;
-  // Automations page: disabled rules are folded away by default so the list shows only what's actually running.
-  automationShowDisabled: boolean;
+  automationNavCollapsed: boolean;
   // Dashboard grid: when locked, widgets can't be dragged or resized. Starts locked everywhere — rearranging a board is a deliberate act, while an accidental drag is costly, and on a phone it is destructive: the grid collapses to one column, and saving that clamped layout flattens every widget to a 1/12-width sliver on desktop. Persisted per device.
   dashboardLocked: boolean;
   pendingSavedSearch: SavedSearch | null;
@@ -317,7 +316,7 @@ interface UIState {
   toggleSettingsNav: () => void;
   setSettingsNavCollapsed: (collapsed: boolean) => void;
   toggleDocsNav: () => void;
-  toggleAutomationShowDisabled: () => void;
+  toggleAutomationNav: () => void;
   toggleDashboardLocked: () => void;
   loadSavedSearch: (saved: SavedSearch) => void;
   clearPendingSavedSearch: () => void;
@@ -494,7 +493,7 @@ export const useUIStore = create<UIState>()(
       setSidePanelExpanded: (expanded) => set({ sidePanelExpanded: expanded }),
       settingsNavCollapsed: false,
       docsNavCollapsed: false,
-      automationShowDisabled: false,
+      automationNavCollapsed: false,
       dashboardLocked: true,
       pendingSavedSearch: null,
       pendingNoteSearch: null,
@@ -768,8 +767,7 @@ export const useUIStore = create<UIState>()(
       toggleSettingsNav: () => set((s) => ({ settingsNavCollapsed: !s.settingsNavCollapsed })),
       setSettingsNavCollapsed: (collapsed) => set({ settingsNavCollapsed: collapsed }),
       toggleDocsNav: () => set((s) => ({ docsNavCollapsed: !s.docsNavCollapsed })),
-      toggleAutomationShowDisabled: () =>
-        set((s) => ({ automationShowDisabled: !s.automationShowDisabled })),
+      toggleAutomationNav: () => set((s) => ({ automationNavCollapsed: !s.automationNavCollapsed })),
       toggleDashboardLocked: () => set((s) => ({ dashboardLocked: !s.dashboardLocked })),
       setActiveReaderPanel: (panel) => set((s) => {
         if (panel) {
@@ -1040,7 +1038,7 @@ export const useUIStore = create<UIState>()(
         copilotCollapsed: state.copilotCollapsed,
         settingsNavCollapsed: state.settingsNavCollapsed,
         docsNavCollapsed: state.docsNavCollapsed,
-        automationShowDisabled: state.automationShowDisabled,
+        automationNavCollapsed: state.automationNavCollapsed,
         dashboardLocked: state.dashboardLocked,
         // Capped: AI turns are long, and this store also carries the table layouts, which must not be squeezed out of localStorage.
         docsChat: {

@@ -1,516 +1,204 @@
-.container {
-  padding: 0;
+/* ─── Layout: section sidebar + content, like Settings ── */
+
+.layout {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
 }
 
-
-
-
-
-.toggleBtn:last-child {
-  border-right: none;
+.nav {
+    width: 200px;
+    min-width: 200px;
+    padding: var(--sp-4) 0;
+    background: var(--nav-bg);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
-
-.templateBtn {
-  padding: 6px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--bg-primary);
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: var(--fs-md);
-  font-weight: 500;
-  transition: all 0.15s;
+.navCollapsed {
+    display: none;
 }
 
-.templateBtn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+.navTitle {
+    /* An h1 otherwise picks up the global heading font; the inner navs use the interface font throughout. */
+    font-family: var(--font-ui);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    padding: 6px var(--sp-5);
+    margin: 0 0 var(--sp-2);
 }
 
-/* Toolbar "Show N disabled" toggle in its on state */
-.disabledToggleOn {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border-color: var(--accent);
-  color: var(--accent);
+.navList {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
 }
 
-.addBtn {
-  padding: 6px 14px;
-  border: none;
-  border-radius: var(--r-md);
-  background: var(--accent);
-  color: var(--accent-text);
-  cursor: pointer;
-  font-size: var(--fs-md);
-  font-weight: 500;
+.navItem {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    width: 100%;
+    padding: 6px var(--sp-5);
+    font-size: var(--fs-md);
+    color: var(--text-secondary);
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+    border-radius: 0;
+    transition: background 0.1s, color 0.1s;
 }
 
-/* Content */
+.navItem:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.navItemActive {
+    composes: navItem;
+    background: var(--bg-hover);
+    color: var(--accent);
+    font-weight: 500;
+}
+
+.navItemActive:hover {
+    background: var(--bg-hover);
+}
+
+.navIcon {
+    flex-shrink: 0;
+    opacity: 0.7;
+}
+
+.navItemActive .navIcon {
+    opacity: 1;
+}
+
+.navFooter {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-1);
+    margin-top: auto;
+    padding: var(--sp-4) var(--sp-4) 0;
+    border-top: 1px solid var(--border);
+}
+
 .content {
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-  padding: var(--sp-5) 1.5rem 1.5rem;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
 }
 
-.section {
-  display: flex;
-  flex-direction: column;
+/* ─── Panes ───────────────────────────────────────────── */
+
+.tablePane {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
 }
 
-.muted {
-  color: var(--text-muted);
-  font-size: var(--fs-md);
+.editorWrap {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
 }
 
-.linkBtn {
-  background: none;
-  border: none;
-  color: var(--accent);
-  cursor: pointer;
-  font-size: inherit;
-  padding: 0;
-  text-decoration: underline;
-  text-underline-offset: var(--sp-1);
+.popOut {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: var(--h-sm);
+    padding: 0 var(--sp-3);
+    border-radius: var(--r-sm);
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+    text-decoration: none;
 }
 
-/* Rule cards */
-.ruleList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
+.popOut:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
 }
 
-.ruleCard {
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: var(--sp-5);
+.editorFrame {
+    flex: 1;
+    width: 100%;
+    border: 0;
+    background: var(--bg-primary);
 }
 
-/* Disabled rules are desaturated and dimmed but still readable, and return to full strength on hover so they are easy to act on. */
-.ruleCardDisabled {
-  background: var(--bg-primary);
-  border-style: dashed;
-  filter: grayscale(0.7);
-  opacity: 0.6;
-  transition: opacity 0.15s, filter 0.15s;
+/* A failed action's error message on one line; the cell's title has it whole. */
+.errorCell {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--danger);
+    font-size: var(--fs-base);
 }
 
-.ruleCardDisabled:hover {
-  filter: none;
-  opacity: 1;
+/* A flow id with no label to show: data, so mono. */
+.flowId {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--text-muted);
 }
 
-.ruleHeader {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-2);
+.expiresCell {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
 }
 
-.statusDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
+/* An event's payload as one line of JSON: data, so mono; the cell's title has it whole. */
+.payloadCell {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
 }
 
-/* Enabled/disabled is a state, not an entity type, so it uses --success and a neutral text token, never an --entity-* color. */
-.active {
-  background: var(--success);
+.templateInfo {
+    display: block;
+    color: var(--text-secondary);
+    font-size: var(--fs-base);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.inactive {
-  background: var(--text-secondary);
-}
-
-.ruleName {
-  font-weight: 600;
-  font-size: var(--fs-md);
-  color: var(--text-primary);
-  cursor: pointer;
-  flex: 1;
-}
-
-.ruleName:hover {
-  color: var(--accent);
-}
-
-/* Marks rules owned by another user (read-only for the caller). */
-.sharedTag {
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  text-transform: uppercase;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  flex-shrink: 0;
-}
-
-.ruleDesc {
-  color: var(--text-secondary);
-  font-size: var(--fs-md);
-  margin: var(--sp-2) 0 var(--sp-3);
-}
-
-/* Label bar (filter) */
-.labelBar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px var(--sp-5);
-  background: var(--bg-primary);
-  border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
-}
-
-.labelBarTitle {
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-/* The label filter and the rule-card labels are Chips. Only the hover is custom: on a rule card, clicking the label chip DELETES the label, so its hover has to look destructive rather than like Chip's neutral highlight.
-   The class is repeated three times so it outranks Chip's own `.clickable.toned:hover`: that selector is also (0,3,0), so repeating the class only twice would tie and fall back to stylesheet order in the bundle. */
-.ruleLabelChip.ruleLabelChip.ruleLabelChip:hover {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-/* Rule card labels */
-.ruleLabels {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-  margin: var(--sp-2) 0 6px;
-}
-
-.addLabelBtn {
-  background: none;
-  border: 1px dashed var(--border);
-  color: var(--text-muted);
-  padding: 1px var(--sp-3);
-  border-radius: var(--r-md);
-  font-size: var(--fs-xs);
-  cursor: pointer;
-  transition: all 0.12s;
-  white-space: nowrap;
-}
-
-.addLabelBtn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.ruleMeta {
-  display: flex;
-  gap: var(--sp-5);
-  font-size: var(--fs-base);
-  color: var(--text-muted);
-  margin-bottom: var(--sp-3);
-}
-
-.ruleActions {
-  display: flex;
-  gap: var(--sp-3);
-}
-
-.smallBtn {
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  padding: 3px var(--sp-3);
-  border-radius: var(--r-sm);
-  font-size: var(--fs-sm);
-  cursor: pointer;
-  transition: all 0.15s;
-  white-space: nowrap;
-}
-
-.smallBtn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.runBtn {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.runBtn:hover {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-}
-
-.runBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.dangerBtn:hover {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-/* Activity log */
-.logList {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  overflow: hidden;
-}
-
-.logItem {
-  border-bottom: 1px solid var(--border);
-}
-
-.logItem:last-child {
-  border-bottom: none;
-}
-
-.logEntry {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 8px 12px;
-  font-size: var(--fs-md);
-  width: 100%;
-  background: none;
-  border: none;
-  color: inherit;
-  font-family: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-
-.logEntry:hover {
-  background: var(--bg-hover);
-}
-
-.logExpandIcon {
-  display: inline-block;
-  font-size: var(--fs-base);
-  color: var(--text-muted);
-  transition: transform 0.15s;
-  flex-shrink: 0;
-  width: 12px;
-}
-
-.logExpandIcon[data-expanded="true"] {
-  transform: rotate(90deg);
-}
-
-.logStatus {
-  font-size: var(--fs-sm);
-  padding: 0.1rem 0.4rem;
-  border-radius: var(--r-sm);
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.status_success {
-  background: color-mix(in srgb, var(--success) 15%, transparent);
-  color: var(--success);
-}
-
-.status_error {
-  background: color-mix(in srgb, var(--danger) 15%, transparent);
-  color: var(--danger);
-}
-
-.status_skipped {
-  background: var(--bg-secondary);
-  color: var(--text-muted);
-}
-
-.logTime {
-  color: var(--text-muted);
-  min-width: 80px;
-  font-size: var(--fs-base);
-  flex-shrink: 0;
-}
-
-.logRuleName {
-  color: var(--text-primary);
-  font-weight: 500;
-  font-size: var(--fs-md);
-}
-
-.logTrigger {
-  color: var(--text-secondary);
-}
-
-.logActionSummary {
-  color: var(--text-muted);
-  font-size: var(--fs-base);
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.logError {
-  color: var(--danger);
-  font-size: var(--fs-base);
-}
-
-/* Expanded log details */
-.logDetails {
-  padding: 4px 12px 10px 34px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--bg-primary);
-  border-top: 1px solid var(--border);
-}
-
-.logAction {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 10px;
-  border-radius: var(--r-sm);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-}
-
-.logActionHeader {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.logActionType {
-  font-size: var(--fs-base);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.logActionStatus {
-  font-size: var(--fs-xs);
-  padding: 0.05rem 0.35rem;
-  border-radius: var(--r-sm);
-  font-weight: 600;
-}
-
-.logActionDetail {
-  font-size: var(--fs-base);
-  color: var(--text-muted);
-}
-
-.logActionCount {
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-/* Log header row */
-.logHeader {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.logCount {
-  font-size: var(--fs-base);
-  color: var(--text-muted);
-}
-
-.clearLogsBtn {
-  margin-left: auto;
-}
-
-/* Pagination */
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  padding: 0.75rem 0 0;
-}
-
-.pageBtn {
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  padding: 4px 12px;
-  border-radius: var(--r-sm);
-  font-size: var(--fs-base);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.pageBtn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.pageBtn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.pageInfo {
-  font-size: var(--fs-base);
-  color: var(--text-muted);
-}
+/* ─── Mobile ──────────────────────────────────────────── */
 
 @media (max-width: 767px) {
-  .content {
-    padding: var(--sp-5);
-  }
+    /* MobileNavSheet's trigger is a full-width row above the content. */
+    .layout {
+        flex-direction: column;
+    }
 
-  .ruleHeader {
-    flex-wrap: wrap;
-  }
-
-  .ruleActions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-
-  .ruleMeta {
-    flex-wrap: wrap;
-  }
-
-  .logEntry {
-    flex-wrap: wrap;
-    gap: 0.375rem;
-  }
-
-  .logActionSummary {
-    margin-left: 0;
-  }
-
-  .logDetails {
-    padding-left: var(--sp-5);
-  }
-
-  .addBtn,
-  .smallBtn,
-  .templateBtn {
-    min-height: 44px;
-  }
-
-  .ruleActions button {
-    min-height: 44px;
-  }
-
-  .toggleBtn {
-    min-height: 44px;
-  }
-
-  .pageBtn {
-    min-height: 44px;
-  }
-
-  .logEntry {
-    min-height: 44px;
-  }
-
-  .clearLogsBtn {
-    min-height: 44px;
-  }
+    .navItem {
+        padding: var(--sp-3) var(--sp-5);
+        min-height: 44px;
+    }
 }

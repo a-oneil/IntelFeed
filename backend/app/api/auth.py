@@ -36,6 +36,7 @@ from app.schemas.auth import (
     UserSettingsPatch,
     UserUpdateRequest,
 )
+from app.services.system_user import NODE_RED_USERNAME
 
 logger = logging.getLogger(__name__)
 
@@ -101,10 +102,16 @@ async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db))
     Fails with 403 when registration is disabled or the invite code is invalid,
     and 409 when the username is already taken.
     """
+    from app.services.outbox import emit_event_standalone
     from app.services.system_settings import get_setting
 
     registration_enabled = await get_setting("registration_enabled", db)
     if registration_enabled is False:
+        await emit_event_standalone(
+            "auth.registration_refused",
+            audience="admin",
+            payload={"username": request.username, "reason": "disabled"},
+        )
         raise AppError(code="forbidden", message="Account registration is currently disabled", status_code=403)
 
     # Validate invite code if one is configured
@@ -113,6 +120,11 @@ async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db))
         submitted = (request.invite_code or "").encode("utf-8")
         expected = required_code.encode("utf-8")
         if not hmac.compare_digest(submitted, expected):
+            await emit_event_standalone(
+                "auth.registration_refused",
+                audience="admin",
+                payload={"username": request.username, "reason": "invite_code"},
+            )
             raise AppError(code="forbidden", message="Invalid invite code", status_code=403)
 
     # Serialize sign-ups until this transaction ends: two at once on a fresh
@@ -125,8 +137,11 @@ async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db))
         raise AppError(code="conflict", message="Username already taken", status_code=409)
 
     # The first HUMAN account on a fresh install becomes the admin — the
-    # migration-seeded `system` service account must not count.
-    any_user = await db.execute(select(User.id).where(User.role != "system").limit(1))
+    # migration-seeded `system` account and the node-red account (seeded at
+    # api startup) must not count.
+    any_user = await db.execute(
+        select(User.id).where(User.role != "system", User.username != NODE_RED_USERNAME).limit(1)
+    )
     is_first_user = any_user.scalar_one_or_none() is None
 
     user = User(
@@ -148,6 +163,17 @@ async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db))
 
     await seed_subscriptions_for_new_user(db, user.id)
 
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "auth.registered",
+        subject_type="user",
+        subject_id=str(user.id),
+        audience="admin",
+        payload={"username": user.username, "role": user.role},
+    )
+
     return TokenResponse(
         access_token=create_access_token(user.id, user.role, user.username),
         refresh_token=create_refresh_token(user.id),
@@ -160,14 +186,32 @@ async def login(request: LoginRequest, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.username == request.username))
     user = result.scalar_one_or_none()
 
+    from app.services.outbox import emit_event, emit_event_standalone
+
     if not user or not verify_password(request.password, user.password_hash):
+        await emit_event_standalone("auth.login_failed", audience="admin", payload={"username": request.username})
         raise AppError(code="unauthorized", message="Invalid username or password", status_code=401)
 
     if not user.is_active:
+        await emit_event_standalone(
+            "auth.login_refused_disabled",
+            subject_type="user",
+            subject_id=str(user.id),
+            audience="admin",
+            payload={"username": user.username},
+        )
         raise AppError(code="forbidden", message="Account is disabled", status_code=403)
 
     user.last_login = datetime.now(UTC)
     db.add(user)
+    await emit_event(
+        db,
+        "auth.login_succeeded",
+        subject_type="user",
+        subject_id=str(user.id),
+        audience="admin",
+        payload={"username": user.username},
+    )
     await db.flush()
 
     return TokenResponse(
@@ -188,6 +232,15 @@ async def refresh(request: RefreshRequest, db: AsyncSession = Depends(get_db)):
 
     jti = payload.get("jti")
     if jti and await is_token_blacklisted(jti):
+        # A revoked refresh token being reused suggests it was stolen.
+        from app.services.outbox import emit_event_standalone
+
+        await emit_event_standalone(
+            "auth.refresh_reuse_detected",
+            subject_type="user",
+            subject_id=str(payload.get("sub") or ""),
+            audience="admin",
+        )
         raise AppError(code="unauthorized", message="Refresh token has been revoked", status_code=401)
 
     user_id = payload.get("sub")
@@ -240,6 +293,17 @@ async def logout(
         except HTTPException:
             pass  # Refresh token already expired — no need to blacklist
 
+    from app.api.automation_editor import end_editor_sessions
+    from app.services.outbox import emit_event_standalone
+
+    if access_payload.get("sub"):
+        await end_editor_sessions(access_payload["sub"])
+    await emit_event_standalone(
+        "auth.logout",
+        subject_type="user",
+        subject_id=str(access_payload.get("sub") or ""),
+        audience="admin",
+    )
     return {"message": "Logged out successfully"}
 
 
@@ -290,10 +354,30 @@ async def change_password(
     db: AsyncSession = Depends(get_db),
 ):
     """Change the authenticated user's password after verifying the current password."""
+    from app.services.outbox import emit_event, emit_event_standalone
+
     if not verify_password(request.current_password, user.password_hash):
+        await emit_event_standalone(
+            "auth.password_change_failed",
+            subject_type="user",
+            subject_id=str(user.id),
+            audience="admin",
+            payload={"username": user.username},
+        )
         raise AppError(code="unauthorized", message="Current password is incorrect", status_code=401)
 
     user.password_hash = hash_password(request.new_password)
     db.add(user)
+    await emit_event(
+        db,
+        "auth.password_changed",
+        subject_type="user",
+        subject_id=str(user.id),
+        audience="admin",
+        payload={"username": user.username},
+    )
     await db.flush()
+    from app.api.automation_editor import end_editor_sessions
+
+    await end_editor_sessions(user.id)
     return {"message": "Password updated"}

@@ -1,7 +1,7 @@
 """Outbound email over the instance's SMTP relay (Settings > System > Email).
 
 One relay for the whole instance, configured by an admin. The send_email
-automation action and the settings page's test button are the only senders.
+tool and the settings page's test button are the only senders.
 """
 
 import logging
@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
-# To + Cc together. A rule mails whoever its author typed, so keep a digest
-# from turning into a mailing list.
+# To + Cc together. A flow mails whoever its author typed, so the cap keeps a
+# digest from turning into a mailing list.
 MAX_RECIPIENTS = 20
 
 # No plain-text option: the login and every message would cross the network
@@ -113,8 +113,8 @@ async def _counter_redis():
 async def _reserve_send_slot(limit: int) -> bool:
     """Count one message against this clock hour's instance-wide budget.
 
-    Providers throttle or suspend an account that sends in bursts, and one
-    broad "on new entry" rule can email per article. The counter lives in
+    Providers throttle or suspend an account that sends in bursts, and a
+    flow that runs on every new entry can email per article. The counter lives in
     Redis so every worker shares it. If Redis is down the message goes out:
     losing an alert is worse than one unmetered hour.
     """
@@ -142,8 +142,13 @@ async def send_mail(
     text_body: str,
     html_body: str | None = None,
     cc: list[str] | None = None,
+    attachments: list[tuple[str, str, bytes]] | None = None,
 ) -> None:
-    """Send one message. Raises MailError with a readable reason."""
+    """Send one message. Raises MailError with a readable reason.
+
+    ``attachments`` is a list of (filename, content_type, data); each is
+    added after the body parts.
+    """
     if cfg.security not in SECURITY_MODES:
         raise MailError(
             f"Connection Security '{cfg.security}' is not supported. Use starttls or tls (Settings > System > Email)."
@@ -163,6 +168,11 @@ async def send_mail(
     msg.set_content(text_body or "")
     if html_body:
         msg.add_alternative(html_body, subtype="html")
+    for filename, content_type, data in attachments or []:
+        maintype, _, subtype = (content_type or "application/octet-stream").partition("/")
+        msg.add_attachment(
+            data, maintype=maintype or "application", subtype=subtype or "octet-stream", filename=filename
+        )
 
     try:
         await aiosmtplib.send(

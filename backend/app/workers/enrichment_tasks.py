@@ -28,6 +28,7 @@ from app.enrichment.gateway import (
     SourceGateway,
 )
 from app.intelligence.entity_dedup import find_entity_by_name_or_alias
+from app.services.outbox import emit_event
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, source_job, worker_session
 
@@ -173,15 +174,21 @@ async def _run_epss_bulk_sync():
             epss_previous_score = CASE WHEN {significant} THEN c.epss_score ELSE c.epss_previous_score END,
             epss_changed_at = CASE WHEN {significant} THEN :now ELSE c.epss_changed_at END,
             updated_at = now()
-        FROM unnest(CAST(:cve_ids AS text[]), CAST(:scores AS float8[]), CAST(:pcts AS float8[]))
-            AS i(cve_id, score, pct)
+        FROM (
+            SELECT u.cve_id, u.score, u.pct, before.epss_score AS score_before
+            FROM unnest(CAST(:cve_ids AS text[]), CAST(:scores AS float8[]), CAST(:pcts AS float8[]))
+                AS u(cve_id, score, pct)
+            JOIN cves before ON before.cve_id = u.cve_id
+        ) AS i
         WHERE c.cve_id = i.cve_id
           AND (
             c.epss_score IS DISTINCT FROM i.score
             OR c.epss_percentile IS NULL
             OR abs(c.epss_percentile - i.pct) >= :pct_step
           )
-        RETURNING c.id, c.cve_id, c.epss_previous_score, c.epss_score, c.epss_changed_at = :now AS changed
+        RETURNING c.id, c.cve_id, c.epss_previous_score, c.epss_score, c.epss_changed_at = :now AS changed,
+                  c.is_kev, c.metasploit_module, c.github_poc_count, c.cvss_score, c.severity,
+                  i.score_before
         """
     )
     # Upsert enrichment_results set-based: overwrite the existing EPSS row per
@@ -275,17 +282,55 @@ async def _run_epss_bulk_sync():
 
             # Correlation events for significant changes; rescores go out after
             # the commit so the worker reads the new score.
+            from app.intelligence.cve import compute_risk_tier, get_epss_high_risk_threshold
+
+            tier_threshold = get_epss_high_risk_threshold()
             increased = []
-            for cve_uuid, cve_id_str, old_score, new_score, changed in rows:
-                if not changed:
-                    continue
-                try:
-                    await create_cve_score_change_event(db, cve_id_str, cve_uuid, "epss_score", old_score, new_score)
-                    stats["score_changes"] += 1
-                except Exception:
-                    logger.debug("Failed to create EPSS change event for %s", cve_id_str, exc_info=True)
-                if new_score > old_score:
-                    increased.append(cve_uuid)
+            for row in rows:
+                cve_uuid, cve_id_str, old_score, new_score, changed, is_kev, msf_module, pocs, cvss, severity = row[:10]
+                # The score this run replaced. epss_previous_score (old_score)
+                # is only that when the change was a significant one.
+                score_before = row.score_before
+                if changed:
+                    try:
+                        await create_cve_score_change_event(
+                            db, cve_id_str, cve_uuid, "epss_score", old_score, new_score
+                        )
+                        stats["score_changes"] += 1
+                    except Exception:
+                        logger.debug("Failed to create EPSS change event for %s", cve_id_str, exc_info=True)
+                    if new_score > old_score:
+                        increased.append(cve_uuid)
+                # Crossing the EPSS floor is its own event, whatever the size
+                # of the step (0.05 to 0.12 crosses a floor of 0.1, and so
+                # does a first score above it). It moves the risk tier to
+                # high unless KEV or a Metasploit module already put it higher.
+                if (score_before or 0) < tier_threshold <= (new_score or 0):
+                    await emit_event(
+                        db,
+                        "cve.epss_jumped",
+                        subject_type="cve",
+                        subject_id=cve_id_str,
+                        audience="all",
+                        payload={"from": score_before, "to": new_score, "threshold": tier_threshold},
+                    )
+                    if not is_kev and not msf_module:
+                        # The tier before this score: what the same CVE rates on its other evidence.
+                        epss_before_tier = compute_risk_tier(
+                            epss_score=score_before,
+                            github_poc_count=pocs,
+                            cvss_score=float(cvss) if cvss is not None else None,
+                            severity=severity,
+                            epss_threshold=tier_threshold,
+                        )
+                        await emit_event(
+                            db,
+                            "cve.risk_tier_changed",
+                            subject_type="cve",
+                            subject_id=cve_id_str,
+                            audience="all",
+                            payload={"from": epss_before_tier, "to": "high", "reason": "epss", "epss": new_score},
+                        )
 
             await db.commit()
             for cve_uuid in increased:
@@ -756,6 +801,8 @@ async def _run_cve_nvd_refresh():
                 if old_cvss is not None and new_cvss is not None:
                     old_rank = _cvss_tier_rank(old_cvss)
                     new_rank = _cvss_tier_rank(new_cvss)
+                    # cve.cvss_changed is emitted by the created-rows hook, for
+                    # every writer of the score (app/models/outbox_hooks.py).
                     if new_rank > old_rank and new_rank >= 3:
                         try:
                             await create_cve_score_change_event(
@@ -1094,10 +1141,14 @@ async def _run_github_poc_scan():
                     old_poc_count = cve.github_poc_count or 0
                     new_poc_urls = [r["url"] for r in poc_repos]
                     if (cve.github_poc_count, list(cve.github_poc_urls or [])) != (len(poc_repos), new_poc_urls):
+                        from app.intelligence.cve import emit_risk_tier_change, risk_tier_for
+
+                        tier_before = risk_tier_for(cve)
                         cve.github_poc_count = len(poc_repos)
                         cve.github_poc_urls = new_poc_urls
                         db.add(cve)
                         stats["written"] += 1
+                        await emit_risk_tier_change(db, cve, tier_before)
                     if poc_repos:
                         old_availability = cve.exploit_availability
                         # Determine exploit availability level using full escalation hierarchy:
@@ -1131,6 +1182,14 @@ async def _run_github_poc_scan():
                             await create_exploit_status_change_event(
                                 db, cve.cve_id, cve.id, old_availability, new_availability
                             )
+                            await emit_event(
+                                db,
+                                "cve.exploit_status_changed",
+                                subject_type="cve",
+                                subject_id=cve.cve_id,
+                                audience="all",
+                                payload={"from": old_availability, "to": new_availability, "source": "github_poc"},
+                            )
                         # Create event when new PoCs are discovered
                         if len(poc_repos) > old_poc_count:
                             from app.intelligence.correlation_events import create_new_exploit_discovered_event
@@ -1141,6 +1200,14 @@ async def _run_github_poc_scan():
                                 )
                             except Exception:
                                 logger.debug("Failed to create exploit event for %s", cve.cve_id, exc_info=True)
+                            await emit_event(
+                                db,
+                                "cve.poc_published",
+                                subject_type="cve",
+                                subject_id=cve.cve_id,
+                                audience="all",
+                                payload={"count": len(poc_repos), "urls": new_poc_urls[:5]},
+                            )
                         if new_availability != old_availability or len(poc_repos) > old_poc_count:
                             from app.workers.signal_tasks import dispatch_cve_rescore
 
@@ -1491,6 +1558,9 @@ async def _run_metasploit_sync():
                 parsed_data={"found": True, "module": modules[0], "modules": modules},
                 ttl_hours=24 * 8,
             )
+            from app.intelligence.cve import emit_risk_tier_change, risk_tier_for
+
+            tier_before = risk_tier_for(cve)
             sources_before = list(cve.exploit_sources or [])
             applied = await apply_source_result(db, "cve", cve.id, "metasploit", data, cache)
             stats["changed"] += applied.changed
@@ -1521,10 +1591,19 @@ async def _run_metasploit_sync():
             if written:
                 stats["cves_updated"] += 1
                 stats["written"] += 1
+                await emit_risk_tier_change(db, cve, tier_before)
             if cve.exploit_availability != old:
                 stats["escalated"] += 1
                 rescored.append(cve.id)
                 await create_exploit_status_change_event(db, cve.cve_id, cve.id, old, cve.exploit_availability)
+                await emit_event(
+                    db,
+                    "cve.exploit_status_changed",
+                    subject_type="cve",
+                    subject_id=cve.cve_id,
+                    audience="all",
+                    payload={"from": old, "to": cve.exploit_availability, "source": "metasploit"},
+                )
 
         await db.commit()
 

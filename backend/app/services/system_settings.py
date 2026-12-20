@@ -114,6 +114,14 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "graph_max_claim_edges": int,
     # Retention / eviction sweeps
     "engine_run_retention_days": int,
+    "outbox_retention_days": int,
+    "automation_editor_access": str,
+    "automation_file_max_mb": int,
+    "automation_file_retention_days": int,
+    "inbound_webhook_max_body_mb": int,
+    "automation_public_links_enabled": bool,
+    "automation_public_links_who": str,
+    "automation_public_link_max_days": int,
     "tts_cache_ttl_days": int,
     "tts_cache_max_bytes": int,
     "telegram_media_ttl_days": int,
@@ -154,10 +162,6 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "thread_min_sources": int,
     "thread_narrate_limit": int,
     "thread_signals_enabled": bool,
-    # Content-generation jobs
-    "threat_brief_limit": int,
-    "reddit_digest_min_entries": int,
-    "reddit_digest_max_entries": int,
     "correlation_cache_ttl_seconds": int,
     "relationship_min_confidence": str,
     "relationship_specificity_weight": float,
@@ -536,10 +540,10 @@ SETTING_METADATA: dict[str, dict] = {
     "merge_review_batch_size": {
         "label": "Duplicate Review: Pairs Per Run",
         "description": (
-            "Likely-duplicate pairs of existing actors, malware and tools the daily duplicate review sends to the "
-            "model per run (most likely first: similar names, a shared alias). Each pair the model calls the same "
-            "becomes a Merge proposal on the Review tab. Nothing is merged without a person confirming. 0 turns "
-            "the review off."
+            "Likely-duplicate pairs of existing actors, malware and tools the Duplicate review system flow sends to "
+            "the model per run (most likely first: similar names, a shared alias). Each pair the model calls the same "
+            "becomes a Merge proposal on the Review tab. A proposal the model calls the same again on a later run "
+            "is merged; a person can also accept or reject it first. 0 turns the review off."
         ),
         "group": "adjudication",
     },
@@ -705,7 +709,7 @@ SETTING_METADATA: dict[str, dict] = {
         "label": "Per-User Daily AI Allowance",
         "description": (
             "Requests one person may make each day on this instance's own AI providers for the prompts they run "
-            "themselves (copilot, rule help, summaries, reports). Background work, automation rules and share "
+            "themselves (copilot, rule help, summaries, reports). Background work, automation flows and share "
             "links are not counted. Resets at midnight UTC. 0 = unlimited."
         ),
         "group": "ai",
@@ -723,7 +727,7 @@ SETTING_METADATA: dict[str, dict] = {
         "description": (
             "Let people add their own AI provider keys. Prompts they run themselves use their key and "
             "fall back to this instance's providers when it is missing, failing or over its cap. Background "
-            "work, automation rules and share links always use this instance's providers."
+            "work, automation flows and share links always use this instance's providers."
         ),
         "group": "ai",
     },
@@ -1111,7 +1115,7 @@ SETTING_METADATA: dict[str, dict] = {
     },
     "smtp_host": {
         "label": "SMTP Server",
-        "description": "Mail server the Send Email automation action delivers through. Leave empty to turn email off",
+        "description": "Mail server the send_email tool delivers through. Leave empty to turn email off",
         "group": "email",
     },
     "smtp_port": {
@@ -1290,8 +1294,71 @@ SETTING_METADATA: dict[str, dict] = {
     },
     "engine_run_retention_days": {
         "label": "Engine Run Retention",
-        "description": "Days of engine bookkeeping kept (job runs, entry pipeline runs, AI request/batch rows)",
+        "description": (
+            "Days of engine bookkeeping kept (job runs, entry pipeline runs, AI request/batch rows, "
+            "flow activity and finished AI runs)"
+        ),
         "group": "retention",
+    },
+    "outbox_retention_days": {
+        "label": "Event Stream Retention",
+        "description": (
+            "Days of events kept for the resumable stream (/api/events/stream). A consumer that reconnects "
+            "with an older cursor gets a stream.reset event and starts over."
+        ),
+        "group": "retention",
+    },
+    "automation_editor_access": {
+        "label": "Flow Editor Access",
+        "description": (
+            "Who may open the automation flow editor and manage flows, webhooks and automation files. "
+            "The editor is one shared workspace. With All users, every active account can change any flow, "
+            "reuse stored webhook credentials and use every node. Every flow runs with admin rights."
+        ),
+        "group": "security",
+        "options": ["admins", "all_users"],
+        "option_labels": {"admins": "Admins only", "all_users": "All users"},
+    },
+    "automation_file_max_mb": {
+        "label": "Automation File Size Limit",
+        "description": "Largest file an automation flow may store, in MB",
+        "group": "retention",
+    },
+    "automation_file_retention_days": {
+        "label": "Automation File Retention",
+        "description": "Days a flow-produced file is kept before the nightly prune deletes it. Pinned files stay.",
+        "group": "retention",
+    },
+    "inbound_webhook_max_body_mb": {
+        "label": "Inbound Webhook Size Limit",
+        "description": (
+            "Largest request body an inbound webhook accepts, in MB (1 to 50). A larger request gets a 413. "
+            "Received bodies are kept for Event Stream Retention days."
+        ),
+        "group": "retention",
+    },
+    "automation_public_links_enabled": {
+        "label": "Public File Links",
+        "description": (
+            "Let automation files be downloaded without signing in, through a link with a random token. "
+            "When off, every public link stops working; turning it back on restores links that haven't expired."
+        ),
+        "group": "security",
+    },
+    "automation_public_links_who": {
+        "label": "Who May Create Public File Links",
+        "description": (
+            "Who may create public links to automation files. With All users, a user can create links "
+            "only for their own files. Creating a link also needs Flow Editor Access."
+        ),
+        "group": "security",
+        "options": ["admins", "all_users"],
+        "option_labels": {"admins": "Admins only", "all_users": "All users"},
+    },
+    "automation_public_link_max_days": {
+        "label": "Public File Link Maximum Age",
+        "description": "Longest a public file link may last, in days. 0 allows links that never expire.",
+        "group": "security",
     },
     "tts_cache_ttl_days": {
         "label": "Read-Aloud Audio TTL",
@@ -1386,11 +1453,6 @@ SETTING_METADATA: dict[str, dict] = {
         "label": "Default Translation Target",
         "description": "Language code translated into when a feed does not set its own target (e.g. en)",
         "group": "translation",
-    },
-    "threat_brief_limit": {
-        "label": "Threat Briefs Per Run",
-        "description": "Open Threats board rows given an AI-written summary per nightly run.",
-        "group": "content",
     },
     # Embeddings have their own group, rendered on AI Configuration → Embeddings
     # (next to the providers they call) rather than in an Engine stage panel.
@@ -1540,16 +1602,6 @@ SETTING_METADATA: dict[str, dict] = {
         ),
         "group": "threads",
     },
-    "reddit_digest_min_entries": {
-        "label": "Reddit Digest: Minimum Posts",
-        "description": "Skip the daily digest when fewer than this many qualifying posts were collected",
-        "group": "content",
-    },
-    "reddit_digest_max_entries": {
-        "label": "Reddit Digest: Maximum Posts",
-        "description": "Cap on posts fed into the digest prompt",
-        "group": "content",
-    },
     "ai_est_cost_per_request": {
         "label": "Estimated Cost Per Request",
         "description": (
@@ -1576,7 +1628,6 @@ GROUP_LABELS: dict[str, str] = {
     "retention": "Retention & Eviction",
     "translation": "Translation",
     "read_aloud": "Read Aloud",
-    "content": "Content Generation",
     "threads": "Story Threads",
     "embeddings": "Embeddings",
     "plans": "Pipeline Plans",

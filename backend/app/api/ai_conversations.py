@@ -199,6 +199,17 @@ async def share_conversation(
     conv = await _get_owned(conversation_id, user, db)
     if not conv.share_token:
         conv.share_token = uuid.uuid4().hex
+        from app.services.outbox import emit_event
+
+        # Ids only: the token is a credential.
+        await emit_event(
+            db,
+            "share.created",
+            subject_type="conversation",
+            subject_id=conv.id,
+            audience="admin",
+            payload={"kind": "conversation", "created_by": str(user.id), "by_user_id": str(user.id)},
+        )
         await db.commit()
         await db.refresh(conv)
     return {"share_token": conv.share_token, "path": f"/shared/copilot/{conv.share_token}"}
@@ -214,4 +225,14 @@ async def unshare_conversation(
     conv = await _get_owned(conversation_id, user, db)
     if conv.share_token:
         conv.share_token = None
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "share.revoked",
+            subject_type="conversation",
+            subject_id=conv.id,
+            audience="admin",
+            payload={"kind": "conversation", "created_by": str(user.id), "by_user_id": str(user.id)},
+        )
         await db.commit()

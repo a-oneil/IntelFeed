@@ -1,0 +1,124 @@
+[
+ {
+  "id": "if-patch-roundup",
+  "type": "tab",
+  "label": "Monthly patch roundup",
+  "info": "On the 15th of each month at 08:00, the Intelligence Briefing prompt summarizes the last 30 days of patch and advisory coverage. The flow saves the summary as a Markdown file (Automation > Files) and emails it as an attachment. Set the recipient on the email node and change the search on the entries node to your vendors."
+ },
+ {
+  "id": "if-patch-roundup-n1",
+  "z": "if-patch-roundup",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-patch-roundup-n2"
+   ]
+  ],
+  "type": "inject",
+  "name": "15th, 08:00",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "0 8 15 * *",
+  "once": false
+ },
+ {
+  "id": "if-patch-roundup-n2",
+  "z": "if-patch-roundup",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-patch-roundup-n3"
+   ]
+  ],
+  "type": "intelfeed-entries",
+  "name": "the month's advisories",
+  "query": "patch OR advisory OR \"security update\"",
+  "sinceHours": 720,
+  "limit": 100,
+  "sort": "newest"
+ },
+ {
+  "id": "if-patch-roundup-n3",
+  "z": "if-patch-roundup",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-patch-roundup-n6"
+   ]
+  ],
+  "type": "intelfeed-ai",
+  "name": "",
+  "task": "intelligence_briefing",
+  "foldThreads": true,
+  "timeoutSeconds": 300
+ },
+ {
+  "id": "if-patch-roundup-n6",
+  "z": "if-patch-roundup",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   [
+    "if-patch-roundup-n4"
+   ]
+  ],
+  "type": "change",
+  "name": "the summary text",
+  "rules": [
+   {
+    "t": "set",
+    "p": "payload",
+    "pt": "msg",
+    "to": "ai.summary",
+    "tot": "msg"
+   }
+  ],
+  "action": "",
+  "property": "",
+  "from": "",
+  "to": "",
+  "reg": false
+ },
+ {
+  "id": "if-patch-roundup-n4",
+  "z": "if-patch-roundup",
+  "x": 880,
+  "y": 120,
+  "wires": [
+   [
+    "if-patch-roundup-n5"
+   ]
+  ],
+  "type": "intelfeed-file",
+  "name": "",
+  "filename": "patch-roundup.md",
+  "visibility": "owner",
+  "pinned": false,
+  "publicLink": "",
+  "publicLinkDays": ""
+ },
+ {
+  "id": "if-patch-roundup-n5",
+  "z": "if-patch-roundup",
+  "x": 1070,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-email",
+  "name": "email the roundup (set the recipient)",
+  "to": "analyst@example.com",
+  "subject": "IntelFeed: monthly patch roundup",
+  "body": "This month's vendor advisory roundup is attached.",
+  "bodyFormat": "markdown"
+ }
+]

@@ -1,0 +1,155 @@
+[
+ {
+  "id": "if-sys-daily-ai-summaries",
+  "type": "tab",
+  "label": "Daily AI summaries",
+  "info": "Built-in flow, on by default. At 04:40 (after the Threats ranking at 04:20) it writes the summaries for the open Threats and vulnerability rows; at 06:00 it writes yesterday's daily summary for the reader's day dividers and the Morning Briefing. Times are container time (UTC unless TZ is set).\n\nChange a time in its inject node, the number of Threats rows in the first tool node's limit, or the day and force options in the second. Turning a prompt off under Settings > AI Configuration still stops it.\n\nThe bottom row is off until you want it: when the daily summary is written, it reads the text and posts it to a webhook. Set the webhook URL, pick the format, then enable those four nodes (select them, then Enable in the menu) and deploy.",
+  "env": [
+   {
+    "name": "INTELFEED_SYSTEM_FLOW",
+    "value": "daily-ai-summaries",
+    "type": "str"
+   }
+  ]
+ },
+ {
+  "id": "if-sys-daily-ai-summaries-n1",
+  "z": "if-sys-daily-ai-summaries",
+  "type": "inject",
+  "name": "daily 04:40",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "40 04 * * *",
+  "once": false,
+  "x": 130,
+  "y": 100,
+  "wires": [
+   [
+    "if-sys-daily-ai-summaries-n2"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-daily-ai-summaries-n2",
+  "z": "if-sys-daily-ai-summaries",
+  "type": "intelfeed-tool",
+  "name": "",
+  "tool": "generate_threat_briefs",
+  "args": "{\"limit\": 30}",
+  "x": 390,
+  "y": 100,
+  "wires": [
+   []
+  ]
+ },
+ {
+  "id": "if-sys-daily-ai-summaries-n3",
+  "z": "if-sys-daily-ai-summaries",
+  "type": "inject",
+  "name": "daily 06:00",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "00 06 * * *",
+  "once": false,
+  "x": 130,
+  "y": 180,
+  "wires": [
+   [
+    "if-sys-daily-ai-summaries-n4"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-daily-ai-summaries-n4",
+  "z": "if-sys-daily-ai-summaries",
+  "type": "intelfeed-tool",
+  "name": "",
+  "tool": "generate_daily_summary",
+  "args": "{\"day\": \"yesterday\", \"force\": false}",
+  "x": 390,
+  "y": 180,
+  "wires": [
+   []
+  ]
+ },
+ {
+  "id": "if-sys-daily-ai-summaries-n5",
+  "z": "if-sys-daily-ai-summaries",
+  "type": "intelfeed-in",
+  "name": "daily summary written",
+  "types": "daily_summary.generated",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": false,
+  "catchUpMinutes": 60,
+  "d": true,
+  "x": 150,
+  "y": 280,
+  "wires": [
+   [
+    "if-sys-daily-ai-summaries-n6"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-daily-ai-summaries-n6",
+  "z": "if-sys-daily-ai-summaries",
+  "type": "intelfeed-tool",
+  "name": "read it",
+  "tool": "get_daily_summary",
+  "args": "{\"date\": \"{{event.payload.day}}\"}",
+  "d": true,
+  "x": 370,
+  "y": 280,
+  "wires": [
+   [
+    "if-sys-daily-ai-summaries-n7"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-daily-ai-summaries-n7",
+  "z": "if-sys-daily-ai-summaries",
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "slack",
+  "title": "Daily summary {{payload.date}}",
+  "link": "",
+  "message": "{{payload.summary}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "d": true,
+  "x": 560,
+  "y": 280,
+  "wires": [
+   [
+    "if-sys-daily-ai-summaries-n8"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-daily-ai-summaries-n8",
+  "z": "if-sys-daily-ai-summaries",
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "d": true,
+  "x": 760,
+  "y": 280,
+  "wires": [
+   []
+  ]
+ }
+]

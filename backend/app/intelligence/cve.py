@@ -5,7 +5,7 @@ import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Integer, and_, func, or_, select
+from sqlalchemy import Integer, and_, func, literal_column, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +20,7 @@ from app.intelligence.cve_ids import (  # noqa: F401  (is_plausible_cve_id is re
 from app.models.cve import CVE, EntryCVE
 from app.models.cve_affected import CVEAffected
 from app.models.cwe import CWE, CVEWeakness
+from app.services.outbox import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -369,6 +370,7 @@ async def sync_cve_affected(
             if pid or vid
         }
     count = 0
+    new_products: set[uuid.UUID] = set()
     seen: set[tuple[str, str]] = set()
     for item in affected_products:
         cpe_vendor = (item.get("vendor") or "").strip().lower()
@@ -404,9 +406,49 @@ async def sync_cve_affected(
                 "resolved_at": func.coalesce(CVEAffected.resolved_at, stmt.excluded.resolved_at),
             },
         )
-        await db.execute(stmt)
+        # xmax is 0 for a row this statement inserted. No row comes back when
+        # another source already holds the pair.
+        inserted = (await db.execute(stmt.returning(literal_column("xmax = 0")))).scalar()
+        if inserted and product_id:
+            new_products.add(product_id)
         count += 1
+    await emit_affects_stack(db, [(cve_pk, product_id) for product_id in new_products])
     return count
+
+
+async def emit_affects_stack(db: AsyncSession, pairs: list[tuple[uuid.UUID, uuid.UUID]]) -> int:
+    """Emit cve.affects_stack to each user whose stack holds a product a CVE now names.
+
+    ``pairs`` are (cve row id, product id) that have just become known:
+    a CVE whose affected product resolved at once, or an older row the
+    resolver matched later (app/workers/maintenance.py). Returns the
+    number of events.
+    """
+    if not pairs:
+        return 0
+    rows = await db.execute(
+        text(
+            "SELECT DISTINCT w.created_by, c.cve_id, p.name, r.product_id "
+            "FROM unnest(CAST(:cve_ids AS uuid[]), CAST(:product_ids AS uuid[])) AS r(cve_id, product_id) "
+            "JOIN cves c ON c.id = r.cve_id "
+            "JOIN products p ON p.id = r.product_id "
+            "JOIN user_entity_watches w ON w.entity_id = r.product_id AND w.mode = 'stack'"
+        ),
+        {"cve_ids": [c for c, _ in pairs], "product_ids": [p for _, p in pairs]},
+    )
+    emitted = 0
+    for owner_id, cve_id_str, product_name, product_id in rows:
+        await emit_event(
+            db,
+            "cve.affects_stack",
+            subject_type="cve",
+            subject_id=cve_id_str,
+            audience="owner",
+            owner_user_id=owner_id,
+            payload={"product": product_name, "product_id": str(product_id)},
+        )
+        emitted += 1
+    return emitted
 
 
 async def build_cwe_index(db: AsyncSession) -> dict[str, uuid.UUID]:
@@ -589,6 +631,26 @@ def risk_tier_for(cve: CVE, epss_threshold: float | None = None) -> str:
     )
 
 
+async def emit_risk_tier_change(db, cve, before_tier: str) -> str:
+    """Emit cve.risk_tier_changed when exploitation evidence moved the tier.
+
+    Call with the tier computed before the mutation; returns the new tier.
+    Tier order: KEV, then EPSS or a Metasploit module, then a public PoC or
+    a high CVSS score or severity (``compute_risk_tier``).
+    """
+    after = risk_tier_for(cve)
+    if after != before_tier:
+        await emit_event(
+            db,
+            "cve.risk_tier_changed",
+            subject_type="cve",
+            subject_id=cve.cve_id,
+            audience="all",
+            payload={"from": before_tier, "to": after},
+        )
+    return after
+
+
 def risk_tier_rank_expr(epss_threshold: float | None = None):
     """SQL expression ranking CVEs by risk tier (3=critical .. 0=low).
 
@@ -683,6 +745,7 @@ async def extract_and_store_cves(
 
             cve_obj = CVE(cve_id=cve_id, created_via="ai_extraction", created_from_entry_id=entry_id)
             db.add(cve_obj)
+            # cve.created is emitted by the created-rows hook (app/models/outbox_hooks.py).
             await db.flush()
             if enrich:
                 to_enqueue.append(cve_obj)

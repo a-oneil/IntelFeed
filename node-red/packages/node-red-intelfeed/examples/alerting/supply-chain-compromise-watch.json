@@ -1,0 +1,130 @@
+[
+ {
+  "id": "if-supply-chain-",
+  "type": "tab",
+  "label": "Supply-chain compromise watch",
+  "info": "Catch software supply-chain attacks: malicious packages, typosquats and dependency confusion across npm, PyPI, RubyGems and NuGet, plus third-party and build-pipeline compromises. Tags the article, extracts malware and threat actors, marks it high priority and notifies. Tune the pattern on the in node to your ecosystems and set the webhook URL."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "(supply.?chain|malicious package|typosquat|dependency confusion|npm|PyPI|RubyGems|NuGet|crates\\.io|compromised (package|dependency|library|update)|poisoned|backdoored (package|dependency)|third.?party breach)",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-supply-chain--n1",
+  "z": "if-supply-chain-",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-supply-chain--n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "supply-chain",
+  "id": "if-supply-chain--n2",
+  "z": "if-supply-chain-",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-supply-chain--n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "needs-review",
+  "id": "if-supply-chain--n3",
+  "z": "if-supply-chain-",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-supply-chain--n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "malware",
+  "id": "if-supply-chain--n4",
+  "z": "if-supply-chain-",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   [
+    "if-supply-chain--n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "threat_actors",
+  "id": "if-supply-chain--n5",
+  "z": "if-supply-chain-",
+  "x": 920,
+  "y": 120,
+  "wires": [
+   [
+    "if-supply-chain--n6"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-supply-chain--n6",
+  "z": "if-supply-chain-",
+  "x": 1120,
+  "y": 120,
+  "wires": [
+   [
+    "if-supply-chain--n7"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Supply-chain compromise: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-supply-chain--n7",
+  "z": "if-supply-chain-",
+  "x": 1320,
+  "y": 120,
+  "wires": [
+   [
+    "if-supply-chain--n8"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-supply-chain--n8",
+  "z": "if-supply-chain-",
+  "x": 1520,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

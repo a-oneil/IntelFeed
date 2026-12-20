@@ -1,0 +1,128 @@
+[
+ {
+  "id": "if-ransomware-de",
+  "type": "tab",
+  "label": "Ransomware response pipeline",
+  "info": "When a new article matches the ransomware pattern, tag it and mark it high priority, extract TTPs, threat actors, malware and detection rules, and start an intel report from it. Tune the pattern on the in node."
+ },
+ {
+  "id": "if-ransomware-de-n1",
+  "z": "if-ransomware-de",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "(ransomware|ransom note|encryptor|decryptor|leak site|double extortion)",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-ransomware-de-n2",
+  "z": "if-ransomware-de",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n3"
+   ]
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "ransomware"
+ },
+ {
+  "id": "if-ransomware-de-n3",
+  "z": "if-ransomware-de",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n4"
+   ]
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high"
+ },
+ {
+  "id": "if-ransomware-de-n4",
+  "z": "if-ransomware-de",
+  "x": 680,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n5"
+   ]
+  ],
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "ttps"
+ },
+ {
+  "id": "if-ransomware-de-n5",
+  "z": "if-ransomware-de",
+  "x": 840,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n6"
+   ]
+  ],
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "threat_actors"
+ },
+ {
+  "id": "if-ransomware-de-n6",
+  "z": "if-ransomware-de",
+  "x": 1020,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n7"
+   ]
+  ],
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "malware"
+ },
+ {
+  "id": "if-ransomware-de-n7",
+  "z": "if-ransomware-de",
+  "x": 1180,
+  "y": 120,
+  "wires": [
+   [
+    "if-ransomware-de-n8"
+   ]
+  ],
+  "type": "intelfeed-extract",
+  "name": "",
+  "kind": "detection_rules"
+ },
+ {
+  "id": "if-ransomware-de-n8",
+  "z": "if-ransomware-de",
+  "x": 1360,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-collect",
+  "name": "",
+  "action": "intel_report",
+  "campaignId": "",
+  "title": "Automation report: {{entry.title}}",
+  "template": "manual"
+ }
+]

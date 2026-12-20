@@ -20,11 +20,11 @@ stands on its own. For the phone app, see [IntelFeed for Android](../android-app
 | [The Threats board](threats-board.md) | What was reported this week, and why each row ranks where it does |
 | [Writing detection rules](detection-rules.md) | From article to rule, the editor, the rule library |
 | [Campaigns and reports](campaigns-and-reports.md) | Grouping an investigation, then writing it up |
-| [Automation and AI](automation-and-ai.md) | Rules that run on their own, and the copilot |
+| [Automation and AI](automation-and-ai.md) | Flows that react to events and act for you, and the copilot |
 | [Notes and sharing](notes-and-sharing.md) | Notes, comments, share links, exports |
 | [Settings and personalizing](settings.md) | Themes, reading preferences, tags, and where each setting lives |
 | [Users and access](users-and-access.md) | For admins: registration, invite links, accounts, public read-only mode |
-| [When something isn't working](troubleshooting.md) | Dead feeds, wrong links, silent automations, odd rankings |
+| [When something isn't working](troubleshooting.md) | Dead feeds, wrong links, flows that stopped, a blank editor, odd rankings |
 
 ## The short version
 

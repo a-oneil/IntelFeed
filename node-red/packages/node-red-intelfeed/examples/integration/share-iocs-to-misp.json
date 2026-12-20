@@ -1,0 +1,57 @@
+[
+ {
+  "id": "if-iocs-to-misp1",
+  "type": "tab",
+  "label": "Share IOCs to MISP",
+  "info": "Copy captured observables into a MISP instance as attributes, so your sharing community sees the observables that the AI, a curated feed or an analyst accepted (never a bare regex match). The function node maps kinds to MISP types and builds the add-attribute call. On the webhook out node, set your MISP URL with the event id in place of EVENT_ID, and the Authorization key."
+ },
+ {
+  "id": "if-iocs-to-misp1-n1",
+  "z": "if-iocs-to-misp1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-iocs-to-misp1-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "observable.created",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-iocs-to-misp1-n2",
+  "z": "if-iocs-to-misp1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-iocs-to-misp1-n3"
+   ]
+  ],
+  "type": "function",
+  "name": "map to a MISP attribute",
+  "func": "const o = (msg.event && msg.event.payload) || {};\nconst types = { ipv4: 'ip-dst', ipv6: 'ip-dst', domain: 'domain', url: 'url',\n                sha256: 'sha256', sha1: 'sha1', md5: 'md5', email: 'email-src' };\nif (!types[o.kind]) return null;\n// POST {misp}/attributes/add/EVENT_ID\nmsg.payload = {\n    type: types[o.kind], value: o.value, category: 'Network activity',\n    to_ids: (o.confidence || 0) >= 0.7,\n    comment: 'IntelFeed ' + (o.role || 'ioc') + ', source ' + (o.door || 'unknown')\n};\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-iocs-to-misp1-n3",
+  "z": "if-iocs-to-misp1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "MISP /attributes/add/EVENT_ID (set URL + Authorization)"
+ }
+]

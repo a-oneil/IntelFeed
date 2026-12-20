@@ -20,6 +20,7 @@ from app.models.intelligence_requirement import IntelligenceRequirement, Require
 from app.models.shared_report import SharedReport
 from app.schemas.intelligence import RULE_TYPE_PATTERN
 from app.schemas.tlp import TLP_VALUES, normalize_tlp
+from app.services import analyst_events
 from app.tools import _tool
 from app.tools.delete import _make_token, _verify_token
 
@@ -890,6 +891,7 @@ async def _fulfill_requirement(
     requirement.fulfilled_by_report_id = rid
     db.add(requirement)
     await db.flush()
+    await analyst_events.requirement_fulfilled(db, requirement, rid)
     await db.refresh(requirement)
     return {"fulfilled": True, **_serialize_requirement(requirement)}
 
@@ -932,18 +934,20 @@ async def _add_requirement_match(
     if existing.scalar_one_or_none():
         return {"error": "Entry already matched to this requirement"}
 
-    db.add(
-        RequirementMatch(
-            requirement_id=requirement.id,
-            entry_id=entry.id,
-            match_type="manual",
-            matched_on="Manually matched by analyst",
-            relevance=relevance,
-        )
+    match = RequirementMatch(
+        requirement_id=requirement.id,
+        entry_id=entry.id,
+        match_type="manual",
+        matched_on="Manually matched by analyst",
+        relevance=relevance,
     )
+    db.add(match)
     requirement.match_count += 1
     requirement.last_matched_at = datetime.now(UTC)
     await db.flush()
+    from app.services import analyst_events
+
+    await analyst_events.requirement_matched(db, requirement, entry.id, match)
     return {
         "matched": True,
         "requirement_id": requirement_id,

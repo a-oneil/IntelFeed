@@ -1,0 +1,41 @@
+[
+ {
+  "id": "if-ai-summarize-",
+  "type": "tab",
+  "label": "AI summarize new entries",
+  "info": "Use AI to summarize every new article. This runs the AI task on every article that finishes the pipeline, so expect provider cost and queue load on a busy instance."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-ai-summarize--n1",
+  "z": "if-ai-summarize-",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-ai-summarize--n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-ai",
+  "name": "",
+  "task": "article_summary",
+  "foldThreads": true,
+  "timeoutSeconds": 300,
+  "id": "if-ai-summarize--n2",
+  "z": "if-ai-summarize-",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

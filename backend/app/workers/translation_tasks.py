@@ -156,6 +156,7 @@ async def _translate_one(entry_id: str, target_lang: str, requeue_autolink: bool
         if effective_source and not entry.language:
             entry.language = effective_source
         db.add(entry)
+        # entry.translated is emitted by the created-rows hook when translated_at is set.
         await db.commit()
 
     # Re-run autolink on the translated text so entity mentions in non-Latin

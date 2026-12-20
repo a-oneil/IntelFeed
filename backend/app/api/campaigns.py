@@ -338,6 +338,8 @@ async def add_campaign_entry(
         notes=body.notes,
     )
     db.add(entry)
+    # campaign.entry_added is emitted by the created-rows hook, for every
+    # way an article joins a campaign (app/models/outbox_hooks.py).
     await db.flush()
     return {"status": "added"}
 

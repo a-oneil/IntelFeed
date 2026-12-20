@@ -181,7 +181,7 @@ On vendors and products, **Follow for vuln alerts** in the **⋯** menu shows
 their vulnerabilities in **Vendor watch** on the Threats board.
 
 Watch only the few entities you are responsible for. Watching too many has the
-same effect as watching none. Automation rules can notify you when a watched
+same effect as watching none. Automation flows can notify you when a watched
 entity is mentioned. See [Automation and AI](automation-and-ai.md).
 
 **Watchlist**, under **Intelligence** in the Workbench sidebar, lists

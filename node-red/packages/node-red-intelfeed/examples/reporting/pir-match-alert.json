@@ -1,0 +1,113 @@
+[
+ {
+  "id": "if-pir-match-ale",
+  "type": "tab",
+  "label": "PIR match alert",
+  "info": "When an article matches one of your Priority Intelligence Requirements, add it to a campaign and notify. Pick the campaign on the collect node and set the webhook URL. It runs when one of these signals first fires on an article, at ingest or later (a CVE added to the exploited list days after the article arrived)."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "signal.fired",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-pir-match-ale-n1",
+  "z": "if-pir-match-ale",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-pir-match-ale-sig"
+   ]
+  ]
+ },
+ {
+  "id": "if-pir-match-ale-sig",
+  "z": "if-pir-match-ale",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-pir-match-ale-n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "which signal fired",
+  "property": "event.payload.signal_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "pir_match",
+    "vt": "str"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 1
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"pir_match\"]}}]}",
+  "outputs": 2,
+  "id": "if-pir-match-ale-n2",
+  "z": "if-pir-match-ale",
+  "x": 510,
+  "y": 120,
+  "wires": [
+   [
+    "if-pir-match-ale-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-collect",
+  "name": "campaign (pick one)",
+  "action": "campaign",
+  "campaignId": "",
+  "title": "",
+  "id": "if-pir-match-ale-n3",
+  "z": "if-pir-match-ale",
+  "x": 710,
+  "y": 120,
+  "wires": [
+   [
+    "if-pir-match-ale-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "PIR match: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-pir-match-ale-n4",
+  "z": "if-pir-match-ale",
+  "x": 910,
+  "y": 120,
+  "wires": [
+   [
+    "if-pir-match-ale-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-pir-match-ale-n5",
+  "z": "if-pir-match-ale",
+  "x": 1110,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

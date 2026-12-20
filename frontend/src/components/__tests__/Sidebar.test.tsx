@@ -83,6 +83,9 @@ vi.mock("@/components/IntelLevelBadge", async (importOriginal) => ({
   IntelLevelBadge: () => null,
 }));
 
+let mayOpenEditor = true;
+vi.mock("@/hooks/useAutomationPlatform", () => ({ useMayOpenEditor: () => mayOpenEditor }));
+
 // Mock the stores
 vi.mock("@/stores/authStore", () => ({
   useAuthStore: vi.fn((selector: (s: Record<string, unknown>) => unknown) =>
@@ -262,6 +265,20 @@ function setupMocks(
 describe("Sidebar", () => {
   beforeEach(() => {
     setupMocks();
+    mayOpenEditor = true;
+  });
+
+  it("shows Tools and Automation to an account with flow editor access", () => {
+    renderSidebar();
+    expect(screen.getByText("Tools")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Automation" })).toBeInTheDocument();
+  });
+
+  it("hides Tools and Automation from an account without flow editor access", () => {
+    mayOpenEditor = false;
+    renderSidebar();
+    expect(screen.queryByText("Tools")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Automation" })).not.toBeInTheDocument();
   });
 
   it("renders all navigation items", () => {

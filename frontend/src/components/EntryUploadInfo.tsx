@@ -2,7 +2,8 @@ import { IconDownload } from "@tabler/icons-react";
 import { Chip } from "@/components/primitives";
 import { DropdownItem } from "@/components/ToolbarDropdown";
 import { useUIStore } from "@/stores/uiStore";
-import { fileTypeLabel, formatBytes, ingestFileUrl, isFileUpload, originalState, uploadMeta } from "@/utils/ingest";
+import { fileTypeLabel, ingestFileUrl, isFileUpload, originalState, uploadMeta } from "@/utils/ingest";
+import { formatBytes } from "@/utils/format";
 import styles from "./EntryUploadInfo.module.css";
 
 /** The upload facts an entry carries, shown in the reader's byline: the original file (filename, type, size, Download) and the batch it arrived in. The file has three states: downloadable, removed by the retention sweep, or ingested before originals were kept; each says so rather than offering a dead link. Nothing renders for an ordinary polled entry. */

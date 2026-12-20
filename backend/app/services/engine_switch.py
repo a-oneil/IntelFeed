@@ -165,6 +165,9 @@ async def set_stopped(db: AsyncSession, stopped: bool) -> None:
     from app.services.system_settings import update_settings
 
     await update_settings(db, {SETTING: stopped})
+    from app.services.outbox import emit_event
+
+    await emit_event(db, "engine.stopped" if stopped else "engine.started", audience="admin")
     await db.commit()
     _cached = None
     await sync_pause(db)

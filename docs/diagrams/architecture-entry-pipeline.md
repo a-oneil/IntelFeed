@@ -30,7 +30,7 @@ flowchart TD
     POST --> FINAL["final: score_entry_task<br/>signal scoring, then queue<br/>one-pass AI analysis"]
     FINAL -. "minutes to hours later, ai queue" .-> ADJ["post_analysis: adjudicate_entry_task<br/>(AI review of what the analysis wrote)"]
 
-    NEW -. "side: dispatched by fetch_feed" .-> AUTO["run_entry_automations"]
+    NEW -. "outbox events" .-> AUTO["Node-RED flows via /api/events/stream"]
     NEW -. "side: when a new entity is created" .-> ENRICH["enrichment_jobs row →<br/>dispatch_enrichment_jobs (every 30s)"]
 ```
 

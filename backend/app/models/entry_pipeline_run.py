@@ -26,7 +26,7 @@ class EntryPipelineRun(Base):
     )
     stage: Mapped[str] = mapped_column(String(30), nullable=False)
     # translate, autolink, observables, telegram_links, extract, cooccurrence,
-    # correlation, requirements, score, adjudicate, automate
+    # correlation, requirements, score, adjudicate
     status: Mapped[str] = mapped_column(String(12), nullable=False)  # success, error, retry
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     error: Mapped[str | None] = mapped_column(Text)

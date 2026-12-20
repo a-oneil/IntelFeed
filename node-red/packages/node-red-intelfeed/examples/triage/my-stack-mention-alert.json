@@ -1,0 +1,106 @@
+[
+ {
+  "id": "if-stack-events1",
+  "type": "tab",
+  "label": "My Stack mention alert",
+  "info": "Bookmark, tag and notify when an article mentions a product listed in My Stack. The match comes from IntelFeed's own entity linking, so there is no keyword list to maintain. The event arrives once for each user who lists the product; the function node lets one article and product through once. Set the webhook URL."
+ },
+ {
+  "id": "if-stack-events1-n1",
+  "z": "if-stack-events1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-stack-events1-n6"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "stack.product_mentioned",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-stack-events1-n6",
+  "z": "if-stack-events1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-stack-events1-n2"
+   ]
+  ],
+  "type": "function",
+  "name": "once per article and product",
+  "func": "// IntelFeed sends this event once for every user who has the product in\n// My Stack. Let one article and product through once an hour.\nconst key = msg.event.entry_id + ':' + msg.event.subject_id;\nconst seen = context.get('seen', 'memory') || {};\nconst now = Date.now();\nfor (const k of Object.keys(seen)) {\n    if (now - seen[k] > 3600000) delete seen[k];\n}\nif (seen[key]) return null;\nseen[key] = now;\ncontext.set('seen', seen, 'memory');\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-stack-events1-n2",
+  "z": "if-stack-events1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-stack-events1-n3"
+   ]
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "bookmark",
+  "value": ""
+ },
+ {
+  "id": "if-stack-events1-n3",
+  "z": "if-stack-events1",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   [
+    "if-stack-events1-n4"
+   ]
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "my-stack"
+ },
+ {
+  "id": "if-stack-events1-n4",
+  "z": "if-stack-events1",
+  "x": 880,
+  "y": 120,
+  "wires": [
+   [
+    "if-stack-events1-n5"
+   ]
+  ],
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Stack mention: {{entry.title}}\n{{entry.url}}",
+  "username": "IntelFeed",
+  "channel": ""
+ },
+ {
+  "id": "if-stack-events1-n5",
+  "z": "if-stack-events1",
+  "x": 1070,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)"
+ }
+]

@@ -33,7 +33,7 @@ export default function NewDetectionsWidget({ config }: Props) {
   }
 
   return (
-    <div className={styles.automationLogsWidget}>
+    <div className={styles.automationActivityWidget}>
       <div className={styles.automationSummary}>
         <div className={styles.automationSummaryItem}>
           <div className={styles.automationSummaryValue}>{data.summary.total}</div>

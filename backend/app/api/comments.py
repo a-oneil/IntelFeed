@@ -133,6 +133,36 @@ async def create_comment(
             db.add(CommentMention(comment_id=comment.id, mentioned_user_id=row.id))
         await db.flush()
 
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "comment.created",
+        entry_id=body.commentable_id if body.commentable_type == "entry" else None,
+        subject_type=body.commentable_type,
+        subject_id=body.commentable_id,
+        audience="all",
+        payload={"comment_id": str(comment.id), "by": user.username, "reply": bool(body.parent_id)},
+    )
+    if mentioned_usernames:
+        for row in (
+            await db.execute(
+                select(User.id, User.username).where(
+                    User.username.in_(mentioned_usernames), User.role != "system", User.is_active.is_(True)
+                )
+            )
+        ).all():
+            await emit_event(
+                db,
+                "user.mentioned",
+                entry_id=body.commentable_id if body.commentable_type == "entry" else None,
+                subject_type=body.commentable_type,
+                subject_id=body.commentable_id,
+                audience="owner",
+                owner_user_id=row.id,
+                payload={"comment_id": str(comment.id), "by": user.username, "mentioned": row.username},
+            )
+
     await db.refresh(comment)
     return CommentResponse(
         id=comment.id,

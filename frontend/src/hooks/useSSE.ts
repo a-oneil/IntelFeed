@@ -94,10 +94,6 @@ export function useSSE() {
       }
     };
 
-    const onAutomationResult = () => {
-      debouncedInvalidate("automation-logs", "entries");
-    };
-
     const onReportSectionGenerated = (e: MessageEvent) => {
       try {
         const data = JSON.parse(e.data);
@@ -175,7 +171,6 @@ export function useSSE() {
     es.addEventListener("feed_fetched", onFeedFetched);
     es.addEventListener("entry_new", onEntryNew);
     es.addEventListener("ai_task_complete", onAiTaskComplete);
-    es.addEventListener("automation_result", onAutomationResult);
     es.addEventListener("report_section_generated", onReportSectionGenerated);
     es.addEventListener("report_generation_complete", onReportGenerationComplete);
     es.addEventListener("report_generation_error", onReportGenerationError);
@@ -191,7 +186,6 @@ export function useSSE() {
       es.removeEventListener("entry_new", onEntryNew);
       es.removeEventListener("ransomware_disclosure", onRansomwareDisclosure);
       es.removeEventListener("ai_task_complete", onAiTaskComplete);
-      es.removeEventListener("automation_result", onAutomationResult);
       es.removeEventListener("report_section_generated", onReportSectionGenerated);
       es.removeEventListener("report_generation_complete", onReportGenerationComplete);
       es.removeEventListener("report_generation_error", onReportGenerationError);

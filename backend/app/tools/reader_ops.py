@@ -118,6 +118,7 @@ async def _star_entry(db: AsyncSession, user_id: uuid.UUID, entry_id: str, starr
     db.add(state)
     await db.flush()
     meilisearch_client.update_entry_state(entry.id, is_starred=starred)
+    # entry.starred is emitted by the created-rows hook when the flag turns on.
     return {"entry_id": str(entry.id), "is_starred": starred}
 
 

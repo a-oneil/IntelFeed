@@ -26,7 +26,7 @@ Related: summary in [intelligence-engine.md](intelligence-engine.md#observables-
 
 Defanged values (`evil[.]com`, `hxxps://`) get +0.1. No `created_via` value means "regex".
 
-Every path's input must pass `validate_kind_value()` (`backend/app/intelligence/observables.py:1460`). New entries are then **sighted**: `sight_known_values()` (`backend/app/intelligence/observables.py:1176`) records exact matches of known observable values.
+Every path's input must pass `validate_kind_value()` (`backend/app/intelligence/observables.py:1475`). New entries are then **sighted**: `sight_known_values()` (`backend/app/intelligence/observables.py:1189`) records exact matches of known observable values.
 
 ## What becomes a candidate
 
@@ -161,11 +161,10 @@ Where it appears: `GET /api/entities/{type}/{id}/infrastructure` (`?format=csv` 
 
 **Automation:**
 
-- `on_observable_captured` fires once per rule per entry when the AI, article IOC table or an analyst promote writes rows. It never fires for the indicator-feed path or the replay script.
-- Its `trigger_config` matches the `has_observable` condition (kinds, roles, `min_confidence`, exclude dual-use, sighting sources), which also works on any entry-triggered rule.
-- `{observables_count}` and `{observables}` (defanged, one per line) feed notifications and webhooks.
-- `add_to_campaign` with `link_observables` attaches captured rows to the campaign.
-- Shipped templates: "Notify on New C2 Infrastructure" and "Add an Actor's New Infrastructure to Its Campaign".
+- The `observable.captured` event fires for an article when AI analysis, an indicator file the publisher links from the article, the adjudicator or an analyst promote writes observables for it. It does not fire for curated indicator feeds or the replay script. A flow receives it with the `intelfeed in` node ([automation.md](automation.md#event-types)).
+- The filter node's **Has an observable** condition (`has_observable`) tests the article's observables by kind, role, sighting source and minimum confidence, and by default skips values with an infrastructure tag. Denied values never match. It works after any event that carries an article.
+- With **Attach facts** ticked on the in node, `msg.entry.observables` lists the article's observables (`kind`, `value`, `role`, `source`, `confidence`, `status`, `infra_tag`, `denied`) for a function or format node.
+- Starter flows: "Notify on new C2 infrastructure" and "Add an actor's new infrastructure to its campaign" (Automation → Templates).
 
 **Search and browse:** "Open in observables browser" on a profile is `GET /api/observables?linked_entity=<type>:<id>` (claimed plus reported alongside). The search language has `ioc.reports:>0` and `ioc.feeds:>0` (also `observable.reports` / `observable.feeds`); see [query-language.md](query-language.md).
 
@@ -188,7 +187,7 @@ Shodan, GreyNoise, VirusTotal and the abuse.ch lookups send the indicator to a t
 
 ## Lifecycle and jobs
 
-Confidence = `base × 0.5^(days since last sighting / half-life)`. `status_for()` (`backend/app/intelligence/observables.py:930`) derives status: `active`, `aging` below 0.5, `expired` below 0.15. `retro_sight_observable()` (`backend/app/intelligence/observables.py:2212`) searches recent entries when a row is created, so promoted candidates keep their history.
+Confidence = `base × 0.5^(days since last sighting / half-life)`. `status_for()` (`backend/app/intelligence/observables.py:930`) derives status: `active`, `aging` below 0.5, `expired` below 0.15. `retro_sight_observable()` (`backend/app/intelligence/observables.py:2227`) searches recent entries when a row is created, so promoted candidates keep their history.
 
 | Job | When (UTC) | Does |
 |---|---|---|

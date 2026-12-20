@@ -1,0 +1,78 @@
+[
+ {
+  "id": "if-attack-layer1",
+  "type": "tab",
+  "label": "ATT&CK coverage layer export",
+  "info": "Every Monday, build a MITRE ATT&CK Navigator layer from your detection rules' technique mappings and store it in automation files. Open it in Navigator to see coverage, or lay it over a threat layer to see gaps."
+ },
+ {
+  "id": "if-attack-layer1-n1",
+  "z": "if-attack-layer1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-attack-layer1-n2"
+   ]
+  ],
+  "type": "inject",
+  "name": "Mondays 07:30",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "30 7 * * 1",
+  "once": false
+ },
+ {
+  "id": "if-attack-layer1-n2",
+  "z": "if-attack-layer1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-attack-layer1-n3"
+   ]
+  ],
+  "type": "intelfeed-api",
+  "name": "rules with techniques",
+  "method": "GET",
+  "path": "/api/detection-rules?limit=500",
+  "body": ""
+ },
+ {
+  "id": "if-attack-layer1-n3",
+  "z": "if-attack-layer1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-attack-layer1-n4"
+   ]
+  ],
+  "type": "function",
+  "name": "build the Navigator layer",
+  "func": "const rules = (msg.payload && (msg.payload.items || msg.payload)) || [];\nconst counts = {};\nfor (const r of (Array.isArray(rules) ? rules : [])) {\n    for (const t of (r.source_ttps || [])) {\n        const id = typeof t === 'string' ? t : (t.technique_id || t.id);\n        if (id) counts[id] = (counts[id] || 0) + 1;\n    }\n}\nmsg.payload = JSON.stringify({\n    name: 'IntelFeed detection coverage', versions: { layer: '4.5', navigator: '5.1.0' },\n    domain: 'enterprise-attack', description: 'Techniques covered by detection rules in IntelFeed.',\n    techniques: Object.entries(counts).map(([id, score]) => ({ techniqueID: id, score })),\n    gradient: { colors: ['#ff6666', '#66ff66'], minValue: 0, maxValue: 10 }\n}, null, 2);\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-attack-layer1-n4",
+  "z": "if-attack-layer1",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-file",
+  "name": "",
+  "filename": "attack-coverage-layer.json"
+ }
+]

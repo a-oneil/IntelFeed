@@ -20,6 +20,7 @@ from sqlalchemy import func, select, update
 
 from app.ai.caller import Caller
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
+from app.services.outbox import emit_event
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 
@@ -28,6 +29,19 @@ logger = logging.getLogger(__name__)
 TASK_NAME = "entry_analysis"
 # Rough per-request cost guess used only for budget clamping (Haiku, batch rate)
 EST_COST_PER_REQUEST = 0.0024  # fallback for ai_est_cost_per_request
+
+
+async def _first_today(key: str) -> bool:
+    """True the first time ``key`` is asked about on a UTC day. True too when Redis cannot say."""
+    from datetime import UTC, datetime
+
+    from app.services.redis_client import get_redis
+
+    try:
+        r = await get_redis()
+        return bool(await r.set(f"{key}:{datetime.now(UTC):%Y-%m-%d}", "1", nx=True, ex=36 * 3600))
+    except Exception:
+        return True
 
 
 def _get_worker_session():
@@ -206,6 +220,14 @@ async def _submit_analysis_batches() -> dict | None:
             est_cost = 0.0  # local inference costs nothing, so the daily budget must not cap the batch
         max_requests = min(int(remaining / est_cost), max_batch) if est_cost > 0 else max_batch
         if max_requests <= 0:
+            # This task runs every half hour: say it once a day, not 48 times.
+            if await _first_today(f"ai:budget_exhausted:{task.id}"):
+                await emit_event(
+                    db,
+                    "ai.budget_exhausted",
+                    audience="admin",
+                    payload={"spent_today": round(spent, 4), "budget": budget},
+                )
             await db.commit()
             return {"submitted": 0, "reason": "budget_exhausted", "spent_today": spent}
 
@@ -441,6 +463,13 @@ async def _ingest_batch_results(db, client, job, task, provider_model) -> dict:
                     request_row.batch_id = None
                 else:
                     request_row.status = "failed"
+                    await emit_event(
+                        db,
+                        "entry.analysis_failed",
+                        entry_id=entry_id,
+                        audience="admin",
+                        payload={"error": err[:300]},
+                    )
                 request_row.error = err
                 db.add(request_row)
             counts["errored"] += 1
@@ -551,6 +580,14 @@ async def _run_entry_analysis(entry_id_str: str, force: bool = False):
             request_row.status = "failed" if request_row.attempts >= ANALYSIS_MAX_ATTEMPTS else "pending"
             request_row.error = (result or {}).get("_error") if isinstance(result, dict) else None
             db.add(request_row)
+            if request_row.status == "failed":
+                await emit_event(
+                    db,
+                    "entry.analysis_failed",
+                    entry_id=entry_id,
+                    audience="admin",
+                    payload={"error": (request_row.error or "")[:300]},
+                )
         await db.commit()
         if adjudicate_status == "pending":
             from app.services.entry_adjudication import dispatch_adjudication

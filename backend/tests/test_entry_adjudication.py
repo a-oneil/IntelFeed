@@ -4588,13 +4588,14 @@ async def test_candidate_sweep_waits_while_the_ai_queue_is_deep(db_session: Asyn
 
 
 @pytest.mark.asyncio
-async def test_capture_automations_run_once_per_article(db_session: AsyncSession, feed, monkeypatch):
+async def test_capture_event_emits_once_per_article(db_session: AsyncSession, feed, monkeypatch):
     await _seed_settings(db_session, adjudication_mode="apply")
     queued: list = []
-    monkeypatch.setattr(
-        "app.workers.automation_tasks.dispatch_observable_capture_automations",
-        lambda entry_id, countdown=5: queued.append(entry_id),
-    )
+
+    async def record(db, entry_id, count):
+        queued.append(entry_id)
+
+    monkeypatch.setattr("app.services.entry_adjudication._emit_capture_event", record)
     entry = await _make_entry(db_session, feed)
     entry.observable_candidates = [_cand("beliefdesk.xyz"), _cand("inkact.xyz"), _cand("wishgrove.cfd")]
     await db_session.flush()

@@ -268,7 +268,7 @@ The steps, in order:
     from the source if they are empty (or if the title is still only the
     URL).
 17. **Tell the rest of the app.** One `feed_fetched` live-update event,
-    automation rules for each new entry, and the entry pipeline.
+    outbox events for each new entry, and the entry pipeline.
 
 **The entry pipeline** (`dispatch_entry_pipeline`, stages listed in
 `app/pipeline/registry.py`) runs these in parallel: autolink, observables,

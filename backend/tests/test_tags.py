@@ -227,3 +227,41 @@ async def test_merge_tags(
     # e1 now carries the target tag
     e1_tags = await client.get(f"/api/tags/entries/{e1.id}", headers=auth_headers)
     assert [t["name"] for t in e1_tags.json()] == ["critical-cve"]
+
+
+async def test_remove_tag_tool(client: AsyncClient, auth_headers: dict, test_entry: Entry):
+    add = await client.post(
+        "/api/tools/execute",
+        json={"tool_name": "add_tag", "args": {"entry_id": str(test_entry.id), "tag_name": "temp"}},
+        headers=auth_headers,
+    )
+    assert "error" not in add.json()["result"]
+    removed = await client.post(
+        "/api/tools/execute",
+        json={"tool_name": "remove_tag", "args": {"entry_id": str(test_entry.id), "tag_name": "temp"}},
+        headers=auth_headers,
+    )
+    assert '"removed": true' in removed.json()["result"]
+    again = await client.post(
+        "/api/tools/execute",
+        json={"tool_name": "remove_tag", "args": {"entry_id": str(test_entry.id), "tag_name": "temp"}},
+        headers=auth_headers,
+    )
+    assert '"not_tagged": true' in again.json()["result"]
+
+
+async def test_remove_tag_tool_cleans_the_name_like_add_tag(client: AsyncClient, auth_headers: dict, test_entry: Entry):
+    """add_tag drops the quote characters from a name; remove_tag finds the tag by the same cleaned name."""
+    quoted = '"temp-quoted"'
+    add = await client.post(
+        "/api/tools/execute",
+        json={"tool_name": "add_tag", "args": {"entry_id": str(test_entry.id), "tag_name": quoted}},
+        headers=auth_headers,
+    )
+    assert '"tag_name": "temp-quoted"' in add.json()["result"]
+    removed = await client.post(
+        "/api/tools/execute",
+        json={"tool_name": "remove_tag", "args": {"entry_id": str(test_entry.id), "tag_name": quoted}},
+        headers=auth_headers,
+    )
+    assert '"removed": true' in removed.json()["result"]

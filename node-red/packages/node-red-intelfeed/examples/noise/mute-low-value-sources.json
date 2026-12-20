@@ -1,0 +1,70 @@
+[
+ {
+  "id": "if-mute-low-valu",
+  "type": "tab",
+  "label": "Mute low-value sources",
+  "info": "Mark articles from chosen feeds as read and tag them muted, so they stay out of the unread view without unsubscribing. Pick the feeds on the filter node. The placeholder feed id matches nothing until you change it."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-mute-low-valu-n1",
+  "z": "if-mute-low-valu",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-mute-low-valu-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"feed_matches\", \"config\": {\"feed_ids\": [\"00000000-0000-0000-0000-000000000000\"]}}]}",
+  "outputs": 2,
+  "id": "if-mute-low-valu-n2",
+  "z": "if-mute-low-valu",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-mute-low-valu-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "muted",
+  "id": "if-mute-low-valu-n3",
+  "z": "if-mute-low-valu",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-mute-low-valu-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "read",
+  "value": "",
+  "id": "if-mute-low-valu-n4",
+  "z": "if-mute-low-valu",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

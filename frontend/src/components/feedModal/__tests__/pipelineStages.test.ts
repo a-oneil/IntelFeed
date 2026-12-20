@@ -169,11 +169,11 @@ describe("summarizeStages", () => {
   });
 
   it("says what still happens to an article the feed does not analyze", () => {
-    // Scoring, story threads and automations ignore the mode, so the sentence must not say "no scoring".
+    // Scoring, story threads and automation flows ignore the mode, so the sentence must not say "no scoring".
     const text = summarizeStages(values({ intel_extraction_mode: "none" }), ctx(true));
     expect(text).toContain("get a priority score");
     expect(text).toContain("story threads");
-    expect(text).toContain("automation rules");
+    expect(text).toContain("automation flows");
   });
 
   it("warns that the AI may create new entities", () => {

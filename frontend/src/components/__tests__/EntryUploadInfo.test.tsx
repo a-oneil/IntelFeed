@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { useAuthStore } from "@/stores/authStore";
 import { useUIStore } from "@/stores/uiStore";
 import { UploadByline } from "../EntryUploadInfo";
-import { formatBytes, originalState, uploadMeta } from "@/utils/ingest";
+import { originalState, uploadMeta } from "@/utils/ingest";
 
 describe("UploadByline", () => {
   beforeEach(() => {
@@ -67,14 +67,11 @@ describe("UploadByline", () => {
 });
 
 describe("ingest helpers", () => {
-  it("classifies original state and formats sizes", () => {
+  it("classifies original state", () => {
     expect(originalState(uploadMeta({ source: "pdf_upload" }))).toBe("not_kept");
     expect(originalState(uploadMeta({ ingest_file_id: "x", original_retained: false }))).toBe("evicted");
     expect(originalState(uploadMeta({ ingest_file_id: "x" }))).toBe("available");
     expect(originalState(uploadMeta({ source: "url_ingest", batch_id: "b" }))).toBe("none");
     expect(uploadMeta(null)).toBeNull();
-    expect(formatBytes(512)).toBe("512 B");
-    expect(formatBytes(45_056)).toBe("44 KB");
-    expect(formatBytes(12 * 1024 * 1024)).toBe("12 MB");
   });
 });

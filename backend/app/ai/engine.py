@@ -392,7 +392,7 @@ async def site_requests_today(db: AsyncSession, user_id: uuid.UUID) -> int:
 async def enforce_site_allowance(db: AsyncSession, caller: Caller, *, needed: int = 1) -> None:
     """Refuse a person's call once they have used the day's allowance.
 
-    Only ``user`` callers are capped: the pipeline, automation rules and
+    Only ``user`` callers are capped: the pipeline, automation flows and
     share links are the operator's own spend, and a person's own key (once
     one can answer) is not the instance's. Failed calls count — they were
     requests — so a broken provider cannot be retried for free. ``needed``
@@ -1125,6 +1125,16 @@ async def run_task(
             update(AIProviderModel)
             .where(AIProviderModel.id == provider_model.id)
             .values(paused_until=pause_until, paused_reason=str(e)[:500])
+        )
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "ai_provider.paused",
+            subject_type="ai_provider",
+            subject_id=str(provider_model.id),
+            audience="admin",
+            payload={"name": provider_model.name, "paused_until": pause_until.isoformat()},
         )
         await db.flush()
         logger.warning(

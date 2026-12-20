@@ -12,6 +12,7 @@ from app.intelligence.entity_resolution import gate_aliases, resolve_entity_crea
 from app.models.cve import CVE
 from app.models.malware_family import MalwareFamily
 from app.models.threat_actor import ThreatActor
+from app.services.outbox import emit_event
 from app.services.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
@@ -132,6 +133,9 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
     new_cves: list[CVE] = []
     # Track CVEs newly added to KEV for correlation events
     kev_addition_cves: list[tuple[str, CVE]] = []  # (cve_id, cve_obj)
+    # The exploit status each of those had before, and the KEV record itself.
+    availability_before: dict[str, str | None] = {}
+    kev_records: dict[str, dict] = {}
     claims: list[tuple[CVE, str, object]] = []
 
     for vuln in vulnerabilities:
@@ -154,6 +158,7 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
         if cve_obj:
             # Update existing CVE with KEV data (never overwrites manual exploit status)
             before = (cve_obj.exploit_availability, cve_obj.description)
+            availability_before[cve_id] = cve_obj.exploit_availability
             newly_added = apply_kev_record(cve_obj, kev_data)
             # Store description from KEV if CVE has none
             if not cve_obj.description and kev_data.get("shortDescription"):
@@ -171,6 +176,7 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
                 description=kev_data.get("shortDescription"),
                 exploit_sources=[],
             )
+            availability_before[cve_id] = None
             apply_kev_record(cve_obj, kev_data)
             db.add(cve_obj)
             existing_map[cve_id] = cve_obj
@@ -178,6 +184,7 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
             kev_addition_cves.append((cve_id, cve_obj))
             stats["new"] += 1
             stats["written"] += 1
+        kev_records[cve_id] = kev_data
         claims.append((cve_obj, "exploit_availability", cve_obj.exploit_availability))
         if cve_obj.description and cve_obj.description == kev_data.get("shortDescription"):
             claims.append((cve_obj, "description", cve_obj.description))
@@ -207,13 +214,58 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
     # Generate correlation events for new KEV additions
     if kev_addition_cves:
         from app.intelligence.correlation_events import create_kev_addition_event
+        from app.intelligence.cve import emit_risk_tier_change
 
         for cve_id, cve_obj in kev_addition_cves:
+            record = kev_records.get(cve_id, {})
             try:
                 await create_kev_addition_event(db, cve_id, cve_obj.id)
+                # KEV always means tier critical; "from" is the tier the same
+                # evidence computed without the KEV flag.
+                from app.intelligence.cve import compute_risk_tier
+
+                before = compute_risk_tier(
+                    is_kev=False,
+                    epss_score=cve_obj.epss_score,
+                    metasploit_module=cve_obj.metasploit_module,
+                    github_poc_count=cve_obj.github_poc_count,
+                    cvss_score=float(cve_obj.cvss_score) if cve_obj.cvss_score is not None else None,
+                    severity=cve_obj.severity,
+                )
+                await emit_risk_tier_change(db, cve_obj, before)
+                # A KEV addition to an already-critical CVE changes no tier,
+                # so it gets its own event.
+                await emit_event(
+                    db,
+                    "cve.kev_added",
+                    subject_type="cve",
+                    subject_id=cve_obj.cve_id,
+                    audience="all",
+                    payload={
+                        "cvss": float(cve_obj.cvss_score) if cve_obj.cvss_score is not None else None,
+                        "vendor": record.get("vendorProject"),
+                        "product": record.get("product"),
+                        "name": record.get("vulnerabilityName"),
+                        "date_added": record.get("dateAdded"),
+                        "due_date": record.get("dueDate"),
+                        "ransomware_use": record.get("knownRansomwareCampaignUse"),
+                    },
+                )
+                # KEV is the strongest exploitation evidence there is; the
+                # status change it causes is announced like any other.
+                was = availability_before.get(cve_id)
+                if cve_obj.exploit_availability != was:
+                    await emit_event(
+                        db,
+                        "cve.exploit_status_changed",
+                        subject_type="cve",
+                        subject_id=cve_obj.cve_id,
+                        audience="all",
+                        payload={"from": was, "to": cve_obj.exploit_availability, "source": "kev"},
+                    )
                 stats["kev_additions"] += 1
             except Exception:
-                logger.debug("Failed to create KEV addition event for %s", cve_id, exc_info=True)
+                logger.warning("Failed to create KEV addition event for %s", cve_id, exc_info=True)
 
     # New CVEs go on the enrichment queue: NVD (and every other automatic
     # source) looks them up there, only while it is switched on.

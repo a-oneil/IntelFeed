@@ -19,14 +19,14 @@ celery_app = Celery(
     include=[
         "app.workers.feed_tasks",
         "app.workers.maintenance",
-        "app.workers.automation_tasks",
+        "app.workers.ai_run_tasks",
+        "app.workers.correlation_tasks",
         "app.workers.intel_feed_tasks",
         "app.workers.saved_search_tasks",
         "app.workers.enrichment_tasks",
         "app.workers.enrichment_dispatch_tasks",
         "app.workers.report_tasks",
         "app.workers.hunt_pack_tasks",
-        "app.workers.reddit_digest_tasks",
         "app.workers.telegram_link_tasks",
         "app.workers.translation_tasks",
         "app.workers.telegram_backfill_tasks",
@@ -70,6 +70,9 @@ celery_app.conf.update(
         # both of that worker's slots and starves poll_due_feeds, which stops
         # ingest outright.
         "app.workers.ai_batch_tasks.run_entry_analysis_task": {"queue": "ai"},
+        # Gateway runs (POST /api/ai/runs): any Prompts-tab prompt, queued by
+        # people and automation flows alike.
+        "app.workers.ai_run_tasks.execute_ai_run": {"queue": "ai"},
         # The post-analysis review is one more generative call per entry;
         # same worker, same serialization, never alongside the analysis.
         "app.workers.adjudication_tasks.adjudicate_entry_task": {"queue": "ai"},
@@ -86,7 +89,6 @@ celery_app.conf.update(
         # AI worker instead of holding a default-worker slot for minutes.
         "app.workers.maintenance.generate_threat_briefs": {"queue": "ai"},
         "app.workers.daily_summary_tasks.generate_daily_summaries": {"queue": "ai"},
-        "app.workers.reddit_digest_tasks.generate_reddit_digest": {"queue": "ai"},
         "app.workers.report_tasks.generate_full_report": {"queue": "ai"},
         # Hunt packs: drafted on an analyst's request, who may leave the page while it runs.
         "app.workers.hunt_pack_tasks.draft_hunt_pack": {"queue": "ai"},

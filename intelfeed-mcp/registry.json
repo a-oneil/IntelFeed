@@ -201,6 +201,28 @@
   "mutating": true
  },
  {
+  "name": "alert_disclosure_watchers",
+  "description": "Find the analysts watching one ransomware leak-site disclosure (its victim, group or sector) and, unless in_app is false, send each the in-app alert. The in-app alert goes at most once per disclosure in 14 days; a repeat inside that time returns already_alerted: true and sends nothing. Returns the disclosure and the watchers {user_id, username, reason}, so a flow can route them elsewhere too.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "disclosure_id": {
+     "type": "string",
+     "description": "VictimDisclosure UUID (ransomware.disclosure payload)"
+    },
+    "in_app": {
+     "type": "boolean",
+     "default": true,
+     "description": "Send the in-app alert. False only returns the watchers."
+    }
+   },
+   "required": [
+    "disclosure_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "archive_intel_report",
   "description": "Archive an intel report. Its status becomes 'archived'. The report is kept, not deleted.",
   "input_schema": {
@@ -213,6 +235,23 @@
    },
    "required": [
     "report_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "autolink_entry",
+  "description": "Run the entity auto-linker on one entry; returns how many links it stored.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entry_id": {
+     "type": "string",
+     "description": "Entry UUID"
+    }
+   },
+   "required": [
+    "entry_id"
    ]
   },
   "mutating": true
@@ -511,57 +550,6 @@
   "mutating": true
  },
  {
-  "name": "create_automation_rule",
-  "description": "Set up an automation rule with trigger, conditions, and actions. Trigger types: on_correlation_event, on_cve_detected, on_entry_scored, on_keyword_match, on_manual, on_new_entry, on_observable_captured, on_schedule. Each action is {type, config}; valid action types: add_tags, add_to_campaign, bookmark_entry, branch, chain_rule, create_intel_report, create_note, extract_cves, extract_malware, extract_threat_actors, extract_ttps, generate_detection_rules, hide_entry, mark_priority, mark_read, remove_tags, run_ai_task, run_webhook, send_email, send_notification, star_entry, track_on_threat_board, use_daily_summary. The rule is created enabled.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "name": {
-     "type": "string",
-     "description": "Rule name"
-    },
-    "description": {
-     "type": "string"
-    },
-    "trigger_type": {
-     "type": "string",
-     "enum": [
-      "on_correlation_event",
-      "on_cve_detected",
-      "on_entry_scored",
-      "on_keyword_match",
-      "on_manual",
-      "on_new_entry",
-      "on_observable_captured",
-      "on_schedule"
-     ],
-     "description": "What triggers the rule"
-    },
-    "trigger_config": {
-     "type": "object",
-     "description": "Trigger configuration (e.g. feed_ids, pattern, min_severity, execution_mode)"
-    },
-    "conditions": {
-     "type": "object",
-     "description": "Conditions to check before executing"
-    },
-    "actions": {
-     "type": "array",
-     "items": {
-      "type": "object"
-     },
-     "description": "Actions to execute, each {type: <action type>, config: {...}}"
-    }
-   },
-   "required": [
-    "name",
-    "trigger_type",
-    "actions"
-   ]
-  },
-  "mutating": true
- },
- {
   "name": "create_campaign",
   "description": "Create a new campaign to track a threat operation and link entities/entries to it. TLP markings use TLP 2.0 (TLP:CLEAR/GREEN/AMBER/AMBER+STRICT/RED); the legacy TLP:WHITE is accepted and normalized to TLP:CLEAR.",
   "input_schema": {
@@ -854,6 +842,80 @@
   "mutating": true
  },
  {
+  "name": "create_inbound_webhook",
+  "description": "Create an inbound webhook: an address an outside system POSTs to, which IntelFeed verifies and turns into a webhook.received event for flows. auth_mode says how requests are verified: 'secret' (sender sends the secret in the X-Webhook-Secret or X-Gitlab-Token header, or as a Bearer token), 'hmac' (sender signs the body with HMAC-SHA256 and sends the hex digest in signature_header, GitHub style), 'slack' (Slack request signing; pass the Slack app's signing secret as secret), or 'url' (no secret, for senders that cannot set headers). Returns the path and, for secret and hmac, the generated secret, which is shown only this once: give it to the user. The sender is answered at once (202, or an empty 200 for Slack), so a flow cannot write the HTTP response; a Slack flow replies by POSTing to the response_url in the body. The event carries delivery_id, not the body: the flow reads the body with GET /api/automation/webhooks/deliveries/{delivery_id}. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "A short name flows can test, e.g. slack-rfi"
+    },
+    "auth_mode": {
+     "type": "string",
+     "enum": [
+      "secret",
+      "hmac",
+      "slack",
+      "url"
+     ]
+    },
+    "signature_header": {
+     "type": "string",
+     "description": "For hmac: the header carrying the signature (default X-Hub-Signature-256)"
+    },
+    "secret": {
+     "type": "string",
+     "description": "For slack only: the Slack app's signing secret"
+    }
+   },
+   "required": [
+    "name",
+    "auth_mode"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "create_intel_profile",
+  "description": "Create a named intel profile (a customer's or portfolio's scope: countries, sectors, window). Returns an error with the existing profile's id when the name is taken.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "country_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "default": []
+    },
+    "sectors": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "default": []
+    },
+    "window_days": {
+     "type": "integer",
+     "default": 90,
+     "minimum": 1,
+     "maximum": 730
+    }
+   },
+   "required": [
+    "name"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "create_intel_report",
   "description": "Create a draft intelligence report from a template with linked entities and entries. Templates with sections: actor_profile, campaign_tracker, detection_report, exposure_report, flash_alert, landscape_report; saved templates (ioc_bulletin, country_threat_brief, and any shared or your own) are accepted by slug. For a report you have already written, use template_type 'manual': it has no sections, and body holds the whole report as markdown. With another template, body is free text shown above the sections. Uses TLP 2.0 markings. The legacy TLP:WHITE is accepted and normalized to TLP:CLEAR.",
   "input_schema": {
@@ -1126,47 +1188,6 @@
   "mutating": true
  },
  {
-  "name": "create_webhook_preset",
-  "description": "Create a webhook preset: a reusable URL, payload and header set. Automation rule actions can reference it by preset id instead of repeating the URL.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "name": {
-     "type": "string",
-     "description": "Preset name"
-    },
-    "url": {
-     "type": "string",
-     "description": "Webhook URL",
-     "default": ""
-    },
-    "payload": {
-     "type": "string",
-     "description": "Payload template as a JSON string (single-brace {var} placeholders)",
-     "default": "{}"
-    },
-    "headers": {
-     "type": "object",
-     "description": "HTTP headers to send",
-     "default": {}
-    },
-    "preset_type": {
-     "type": "string",
-     "default": "webhook"
-    },
-    "config": {
-     "type": "object",
-     "description": "Extra preset configuration",
-     "default": {}
-    }
-   },
-   "required": [
-    "name"
-   ]
-  },
-  "mutating": true
- },
- {
   "name": "decide_proposals",
   "description": "Apply a reviewed batch of Review-queue decisions in one call (POST /admin/hygiene/decisions). Each decision is {id: '<source>:<log_id>', decision: 'apply' | 'dismiss' | 'reclassify:<entity_type>'}. apply runs the row's own action. dismiss removes the row and the dismissal is kept: a dismissed reclassify covers the entity, and an adjudicator verdict is not filed again for its article. reclassify converts the entity and closes every proposal about it. The server handles duplicates: a row an earlier decision already closed returns 'settled', and an apply whose result already exists returns 'resolved'. Returns one result per decision plus counts. Admin only.",
   "input_schema": {
@@ -1201,22 +1222,22 @@
   "mutating": true
  },
  {
-  "name": "delete_automation_rule",
-  "description": "Delete an automation rule permanently. REQUIRES user confirmation. The first call returns a confirmation prompt with a token. Show it to the user. Only call again with the confirmation_token after the user explicitly approves. To stop a rule from running without deleting it, use toggle_automation_rule instead.",
+  "name": "delete_automation_flow",
+  "description": "Delete a Node-RED flow (the whole tab and its nodes). REQUIRES user confirmation: the first call returns a confirmation_token and what will be deleted; only call again with the confirmation_token after the user explicitly approves. Needs flow editor access.",
   "input_schema": {
    "type": "object",
    "properties": {
-    "rule_id": {
+    "tab_id": {
      "type": "string",
-     "description": "UUID of the automation rule to delete"
+     "description": "The tab id from list_automation_flows"
     },
     "confirmation_token": {
      "type": "string",
-     "description": "Confirmation token from a previous call. Only provide after user confirms."
+     "description": "The token the first call returned"
     }
    },
    "required": [
-    "rule_id"
+    "tab_id"
    ]
   },
   "mutating": true
@@ -1265,7 +1286,7 @@
  },
  {
   "name": "delete_entity",
-  "description": "Delete a record: feed, entry, note, detection rule, campaign, automation rule, intelligence requirement, intel report, tag, or any intelligence entity (threat actor, malware, CVE, TTP, country, tool, vendor, product, mitigation, observable), by id or, for an intelligence entity, by name. Intelligence entities get the same cleanup as the API delete endpoints: entry links, entity relationships and pending Review proposals are removed and the search-index document is dropped. No tombstone is written, so the autolinker or extraction pipeline may create the entity again from future articles. Use the false-positive workflow if the name must not come back. For an observable, use the never-capture tombstone (deny_observable). REQUIRES user confirmation. The first call returns a confirmation prompt: show it to the user. Only call again with the confirmation_token after the user explicitly approves.",
+  "description": "Delete a record: feed, entry, note, detection rule, campaign, intelligence requirement, intel report, tag, or any intelligence entity (threat actor, malware, CVE, TTP, country, tool, vendor, product, mitigation, observable), by id or, for an intelligence entity, by name. Intelligence entities get the same cleanup as the API delete endpoints: entry links, entity relationships and pending Review proposals are removed and the search-index document is dropped. No tombstone is written, so the autolinker or extraction pipeline may create the entity again from future articles. Use the false-positive workflow if the name must not come back. For an observable, use the never-capture tombstone (deny_observable). REQUIRES user confirmation. The first call returns a confirmation prompt: show it to the user. Only call again with the confirmation_token after the user explicitly approves.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -1277,7 +1298,6 @@
       "note",
       "detection_rule",
       "campaign",
-      "automation_rule",
       "intelligence_requirement",
       "intel_report",
       "ttp",
@@ -1462,23 +1482,6 @@
   "mutating": true
  },
  {
-  "name": "delete_webhook_preset",
-  "description": "Delete a webhook preset. Automation actions that reference it by id will no longer find it. Check which rules use it first.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "preset_id": {
-     "type": "string",
-     "description": "UUID of the webhook preset to delete"
-    }
-   },
-   "required": [
-    "preset_id"
-   ]
-  },
-  "mutating": true
- },
- {
   "name": "deny_observable",
   "description": "Admin: add a value to the never-capture list so it is never captured, sighted or exported again (a false positive, benign infrastructure, or a domain that belongs to an intel profile). Works on an existing observable by UUID or on any kind and value. Denying a value that is not in the observables list creates a tombstone row, so no capture path can add it later. Can be reversed through the API.",
   "input_schema": {
@@ -1537,6 +1540,80 @@
    }
   },
   "mutating": false
+ },
+ {
+  "name": "draft_hunt_pack",
+  "description": "Queue a draft (or redraft) of an entity's hunt pack on the AI worker. scope is a board window (7d/14d/30d) or 'all'. Returns {status: drafting}; read the finished pack with GET /api/hunt-packs/{entity_type}/{entity_key}. Errors: entity not found, nothing to hypothesize from, engine stopped, no provider.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entity_type": {
+     "type": "string",
+     "description": "threat_actor or malware"
+    },
+    "entity_key": {
+     "type": "string",
+     "description": "Entity UUID or name"
+    },
+    "scope": {
+     "type": "string",
+     "enum": [
+      "7d",
+      "14d",
+      "30d",
+      "all"
+     ],
+     "default": "all"
+    },
+    "more": {
+     "type": "boolean",
+     "default": false,
+     "description": "Keep existing hypotheses and add more"
+    }
+   },
+   "required": [
+    "entity_type",
+    "entity_key"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "enrich_entity_now",
+  "description": "Queue enrichment lookups for one entity. Returns the job ids; results appear on the entity when each source answers.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entity_type": {
+     "type": "string"
+    },
+    "entity_id": {
+     "type": "string",
+     "description": "Entity UUID"
+    },
+    "source_types": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Limit to these sources (optional)"
+    }
+   },
+   "required": [
+    "entity_type",
+    "entity_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "expire_requirements",
+  "description": "Mark active intelligence requirements past their expiry date as expired (each emits requirement.expired, carrying its owner). Returns {expired: n, requirements: [{id, title, owner_user_id, owner}]}.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
+  },
+  "mutating": true
  },
  {
   "name": "export_attack_layer",
@@ -1666,8 +1743,81 @@
   "mutating": true
  },
  {
+  "name": "extract_detection_rules_from_text",
+  "description": "Run the detection-rule extractors (Sigma, YARA, Snort/Suricata, Elastic TOML, and the code-block query formats: SPL, KQL, EQL, ES|QL) over supplied text and return every rule that passes syntax validation, with type, title, severity, tags and MITRE tactics. Nothing is stored: pass html when the source is a web page so code blocks survive, and a title so extracted queries are named after it.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "Plain text of the material (up to ~400k characters)"
+    },
+    "html": {
+     "type": "string",
+     "description": "Sanitized HTML of the same material, when there is one (code blocks are read from it)"
+    },
+    "title": {
+     "type": "string",
+     "description": "Names extracted queries, e.g. \"<title> — KQL query 2\""
+    },
+    "source_url": {
+     "type": "string",
+     "description": "Recorded on each rule as its source"
+    }
+   },
+   "required": [
+    "text"
+   ]
+  },
+  "mutating": false
+ },
+ {
+  "name": "extract_iocs_from_text",
+  "description": "Run the IOC pattern scanner over supplied text and return the indicator candidates it nominates (hashes and public IPs, plus defanged domains, URLs and emails), each marked known=true when IntelFeed's observables ledger already tracks that exact value. Nothing is stored: by design a pattern match never creates an observable. To persist indicators, ingest the source material or promote values by hand.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "description": "The text to scan (up to ~400k characters)"
+    },
+    "plain_hashes": {
+     "type": "boolean",
+     "default": true,
+     "description": "Also nominate un-defanged hashes (turn off for advisories full of package checksums)"
+    },
+    "plain_ips": {
+     "type": "boolean",
+     "default": true,
+     "description": "Also nominate un-defanged public IPs"
+    }
+   },
+   "required": [
+    "text"
+   ]
+  },
+  "mutating": false
+ },
+ {
   "name": "extract_malware",
   "description": "Identify malware families in an entry with the entry_analysis AI task. May return the cached analysis from ingest instead of making a new AI call. Creates or links malware entities.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entry_id": {
+     "type": "string",
+     "description": "Entry UUID"
+    }
+   },
+   "required": [
+    "entry_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "extract_rules_from_entry",
+  "description": "Scan an entry's text for embedded detection rules (Sigma, YARA, Elastic EQL/ES|QL, KQL, Snort/Suricata, Splunk) and store what it finds. Returns the stored rules' ids and titles.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -1787,6 +1937,26 @@
   "mutating": true
  },
  {
+  "name": "generate_daily_summary",
+  "description": "Queue the shared daily summary (reader day dividers, Morning Briefing, read-aloud) for one UTC day on the AI worker. Cached per day: a repeat call does nothing new unless force is true. When it finishes, IntelFeed emits daily_summary.generated; read the text with get_daily_summary. Returns {status: queued, task_id, day}; job.completed carries the task_id when it finishes.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "day": {
+     "type": "string",
+     "default": "yesterday",
+     "description": "yesterday, today, or a YYYY-MM-DD date"
+    },
+    "force": {
+     "type": "boolean",
+     "default": false,
+     "description": "Write it again even if cached"
+    }
+   }
+  },
+  "mutating": true
+ },
+ {
   "name": "generate_detection_rules",
   "description": "Generate detection rules from an entry's TTPs via the detection_rules AI task and store them as drafts. Supported formats: aql, crowdstrike_ql, elastic_ql, kql, nuclei, panther, sigma, snort_suricata, splunk_spl, sql, sumo, yara, yaral.",
   "input_schema": {
@@ -1880,6 +2050,23 @@
   "mutating": true
  },
  {
+  "name": "generate_threat_briefs",
+  "description": "Queue the two-sentence AI summary for each open Threats and vulnerability row, written from the articles in its window. Rows whose articles haven't changed keep their cached summary. Returns {status: queued, task_id}; job.completed carries the task_id when it finishes.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "limit": {
+     "type": "integer",
+     "default": 30,
+     "minimum": 1,
+     "maximum": 200,
+     "description": "Rows per board half to summarize"
+    }
+   }
+  },
+  "mutating": true
+ },
+ {
   "name": "get_analytics",
   "description": "Get platform analytics: trending entities, intelligence velocity, detection coverage gaps, and overview stats.",
   "input_schema": {
@@ -1929,47 +2116,61 @@
   "mutating": false
  },
  {
-  "name": "get_automation_logs",
-  "description": "Get recent automation execution logs.",
+  "name": "get_automation_activity",
+  "description": "What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, files, each with its status and error. Use it to check that a flow works. Needs flow editor access.",
   "input_schema": {
    "type": "object",
    "properties": {
-    "rule_id": {
+    "flow_id": {
      "type": "string",
-     "description": "Optional: filter by specific rule"
+     "description": "Limit to one tab (optional)"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "success",
+      "error"
+     ]
     },
     "limit": {
      "type": "integer",
-     "default": 30
+     "default": 50
     }
    }
   },
   "mutating": false
  },
  {
-  "name": "get_automation_rules",
-  "description": "List automation rules with optional label filter.",
+  "name": "get_automation_flow",
+  "description": "One flow as the Node-RED runtime holds it: label, info, disabled and every node with its settings and wires. Read it before update_automation_flow. Needs flow editor access.",
   "input_schema": {
    "type": "object",
    "properties": {
-    "label": {
+    "tab_id": {
      "type": "string",
-     "description": "Filter by label"
-    },
-    "limit": {
-     "type": "integer",
-     "default": 30
+     "description": "The tab id from list_automation_flows"
     }
-   }
+   },
+   "required": [
+    "tab_id"
+   ]
   },
   "mutating": false
  },
  {
-  "name": "get_automation_templates",
-  "description": "List pre-built automation rule templates with categories.",
+  "name": "get_automation_template",
+  "description": "One starter flow's label, info and nodes. Use it as the model for a new flow, or pass its nodes to propose_automation_flow to add it as it is.",
   "input_schema": {
    "type": "object",
-   "properties": {}
+   "properties": {
+    "template_id": {
+     "type": "string",
+     "description": "An id from list_automation_templates, e.g. signals/watched-entity-alert"
+    }
+   },
+   "required": [
+    "template_id"
+   ]
   },
   "mutating": false
  },
@@ -3552,6 +3753,33 @@
   "mutating": true
  },
  {
+  "name": "list_automation_flows",
+  "description": "The Node-RED flows (tabs) on this instance: tab_id, label, owner (the last person who changed it), disabled, last change. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
+  },
+  "mutating": false
+ },
+ {
+  "name": "list_automation_node_types",
+  "description": "Every node type installed in this Node-RED, grouped by module: the intelfeed-* nodes and the core nodes (inject, function, switch, change, http request, …). A flow may use only these.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
+  },
+  "mutating": false
+ },
+ {
+  "name": "list_automation_templates",
+  "description": "The starter flows shipped with IntelFeed: id, name, category, what each does, node count. get_automation_template returns one's nodes, a working example of how the intelfeed-* nodes are set up.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
+  },
+  "mutating": false
+ },
+ {
   "name": "list_categories",
   "description": "List feed categories as a tree (top-level categories with nested children), each with its direct feed count.",
   "input_schema": {
@@ -3834,6 +4062,15 @@
   "mutating": false
  },
  {
+  "name": "list_inbound_webhooks",
+  "description": "The inbound webhooks on this instance: id, name, path (/api/hooks/…, appended to the instance address), how requests are verified, enabled, and how many were received. A flow handles one by listening for webhook.received and testing msg.event.subject_id (the id) or msg.event.payload.name. The event carries delivery_id, content_type, size and headers, not the body: the flow reads the body with GET /api/automation/webhooks/deliveries/{delivery_id}. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
+  },
+  "mutating": false
+ },
+ {
   "name": "list_intel_profiles",
   "description": "List the instance's intel profiles (named scopes such as a customer or portfolio: the regions, verticals and technology they care about), alphabetical. Use a profile id with get_profile_threat_surface to see which actors and malware target it.",
   "input_schema": {
@@ -4045,26 +4282,6 @@
       "stack"
      ],
      "description": "Optional filter by watch mode"
-    }
-   },
-   "required": []
-  },
-  "mutating": false
- },
- {
-  "name": "list_webhook_presets",
-  "description": "List saved webhook presets (reusable URL, payload and header sets for automation actions), ordered by name. Webhook URLs and header values are redacted. View them in the web UI if needed.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "preset_type": {
-     "type": "string",
-     "description": "Filter by preset type (e.g. 'webhook')"
-    },
-    "limit": {
-     "type": "integer",
-     "default": 100,
-     "description": "Maximum presets to return"
     }
    },
    "required": []
@@ -4360,6 +4577,23 @@
   "mutating": true
  },
  {
+  "name": "pause_feed",
+  "description": "Pause the caller's own subscription to a feed: they get no new articles from it and the feed keeps fetching for everyone else. Works only when per-user subscriptions are on. Pausing a feed for everyone is an admin action in the Feeds view.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "feed_id": {
+     "type": "string",
+     "description": "Feed UUID"
+    }
+   },
+   "required": [
+    "feed_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "pivot_entity",
   "description": "Find the entities related to a given entity because they appear in the same entries (one hop). Each related entity has a strength tier (weak, moderate or strong). Lists are ranked and paginated, and can be filtered by tier and by time window. related_counts gives the totals before pagination.",
   "input_schema": {
@@ -4427,6 +4661,45 @@
   "mutating": false
  },
  {
+  "name": "post_comment",
+  "description": "Post a comment (or a reply, via parent_id) on an object: an entry, entity, rule, campaign or report. @username mentions are recorded and reach the mentioned users.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "commentable_type": {
+     "type": "string",
+     "enum": [
+      "detection_rule",
+      "intel_report",
+      "campaign",
+      "entry",
+      "threat_actor",
+      "malware",
+      "cve",
+      "ttp"
+     ]
+    },
+    "commentable_id": {
+     "type": "string",
+     "description": "The object's UUID"
+    },
+    "content": {
+     "type": "string"
+    },
+    "parent_id": {
+     "type": "string",
+     "description": "Reply to this comment (optional)"
+    }
+   },
+   "required": [
+    "commentable_type",
+    "commentable_id",
+    "content"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "promote_observable",
   "description": "Add an observable as an analyst. Turns a staged candidate, or any value the article prints, into a row in the observables list with a sighting in that entry, a role and evidence. Use kind from: ipv4, ipv6, domain, url, uri_path, email, md5, sha1, sha256, ja3, ja4, cert_fingerprint, cmdline, path, registry, scheduled_task, service_name, mutex, named_pipe, user_agent, http_header. Defanged input is normalized. A value that fails the plausibility check for its kind is rejected with the reason.",
   "input_schema": {
@@ -4461,6 +4734,42 @@
     "entry_id",
     "kind",
     "value"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "propose_automation_flow",
+  "description": "Create a Node-RED flow as a new tab, DISABLED, for the user to review. nodes is the flow's node list without a tab node: any installed type (list_automation_node_types) except http in / http response; each node needs an id unique within the list, and wires must name ids in the list. Ids are replaced with new ones on creation. env sets the tab's environment variables (a template's env goes here). Returns the new tab_id; update_automation_flow with enabled=true turns it on. The caller becomes the tab's owner. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "label": {
+     "type": "string",
+     "description": "The tab's name"
+    },
+    "nodes": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     },
+     "description": "Node objects, no tab node"
+    },
+    "info": {
+     "type": "string",
+     "description": "A note shown on the tab: what the flow does (optional)"
+    },
+    "env": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     },
+     "description": "The tab's environment variables, read in nodes as ${NAME} or env.get('NAME'): [{name, type, value}] with type str, num, bool, json, cred or env. Put API keys and webhook URLs here as type cred, not in node code. Leave value empty for the user to fill in the editor (double-click the tab) unless they gave you the value."
+    }
+   },
+   "required": [
+    "label",
+    "nodes"
    ]
   },
   "mutating": true
@@ -4691,6 +5000,28 @@
   "mutating": true
  },
  {
+  "name": "remove_tag",
+  "description": "Remove a tag from an entry, by tag name. Removes what the caller sees: their own assignment, or the shared one for a global tag. Removing a tag that is not on the entry returns not_tagged instead of an error.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entry_id": {
+     "type": "string",
+     "description": "Entry UUID"
+    },
+    "tag_name": {
+     "type": "string",
+     "description": "The tag's name"
+    }
+   },
+   "required": [
+    "entry_id",
+    "tag_name"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "report_false_positive",
   "description": "Report an entity the autolinker linked by mistake. Always writes a FalsePositiveRecord audit row. With source_entry_id set, unlinks the entity from that entry. scope='entry' does only that. scope='alias' also removes entity_value from the entity's aliases and unlinks every entry that matched only on it. The entity is kept and still matches on its other names. scope='global' instead blocks the matched name from matching any entity type and queues a vocabulary rebuild. Existing links on other entries are not removed.",
   "input_schema": {
@@ -4745,6 +5076,23 @@
     "entity_id",
     "entity_value",
     "scope"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "resume_feed",
+  "description": "Resume the caller's own subscription to a feed they paused. Works only when per-user subscriptions are on, and only for a feed the caller is subscribed to.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "feed_id": {
+     "type": "string",
+     "description": "Feed UUID"
+    }
+   },
+   "required": [
+    "feed_id"
    ]
   },
   "mutating": true
@@ -4833,26 +5181,21 @@
   "mutating": true
  },
  {
-  "name": "run_automation_rule",
-  "description": "Execute an automation rule immediately, once per matching recent entry. Trigger-level filters (keyword pattern, CVE severity) and rule conditions are applied first. Only entries whose actions ran count as matched. WARNING: this executes the actions once PER ENTRY. Never use it to test batch or briefing rules: it creates one briefing per entry. Use test_automation_rule (dry run) or the rule's schedule instead.",
+  "name": "scan_text_for_entities",
+  "description": "Run the autolinker's dictionary (every tracked actor, malware, CVE, TTP, vendor, product, country and alias) over supplied text and return the known entities it mentions, with canonical names, ids and confidence. Nothing is stored and no entry is needed: use it to check outside material against what IntelFeed tracks.",
   "input_schema": {
    "type": "object",
    "properties": {
-    "rule_id": {
+    "text": {
      "type": "string",
-     "description": "Automation rule UUID"
-    },
-    "hours": {
-     "type": "integer",
-     "default": 24,
-     "description": "How many hours back to look for entries"
+     "description": "The text to scan (plain text; up to ~400k characters)"
     }
    },
    "required": [
-    "rule_id"
+    "text"
    ]
   },
-  "mutating": true
+  "mutating": false
  },
  {
   "name": "search_documentation",
@@ -5045,6 +5388,82 @@
   "mutating": false
  },
  {
+  "name": "send_email",
+  "description": "Send an email through the SMTP settings in Settings > System. body_format markdown renders to HTML; text sends plain text; html sends the body as-is. attachment_file_id attaches a stored automation file (within the mailer's size limit). Pass idempotency_key to make retries safe. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "to": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Recipient addresses"
+    },
+    "subject": {
+     "type": "string"
+    },
+    "body": {
+     "type": "string"
+    },
+    "body_format": {
+     "type": "string",
+     "enum": [
+      "text",
+      "markdown",
+      "html"
+     ],
+     "default": "markdown"
+    },
+    "attachment_file_id": {
+     "type": "string",
+     "description": "An automation file's id (optional)"
+    },
+    "idempotency_key": {
+     "type": "string",
+     "description": "Dedup key for retries (optional)"
+    }
+   },
+   "required": [
+    "to",
+    "subject",
+    "body"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "send_webhook",
+  "description": "POST a JSON body to a URL, through IntelFeed's outbound guard (private addresses are refused unless the operator allows them). A response outside 2xx is returned as an error with its status_code. Pass idempotency_key to make retries safe: a repeat within 24 hours of a delivered send returns that result instead of posting again. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string",
+     "description": "The destination URL (http or https)"
+    },
+    "body": {
+     "type": "object",
+     "description": "The JSON body to send",
+     "default": {}
+    },
+    "headers": {
+     "type": "object",
+     "description": "Extra request headers, e.g. an Authorization value",
+     "default": {}
+    },
+    "idempotency_key": {
+     "type": "string",
+     "description": "Dedup key for retries (optional)"
+    }
+   },
+   "required": [
+    "url"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "set_detection_rule_status",
   "description": "Set a detection rule's status to 'draft' or 'published'. This sets the API's is_draft flag. Detection rules have no other states.",
   "input_schema": {
@@ -5108,6 +5527,38 @@
   "mutating": true
  },
  {
+  "name": "set_threat_board_state",
+  "description": "Set one threat's state on the Threats board: open, handled, muted or tracked. Tracking pins an entity the ranking has not surfaced; a threat that is not on the 30-day board can only be tracked. Handled threats reopen on their own when new activity arrives.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "entity_type": {
+     "type": "string",
+     "description": "threat_actor, malware, cve or ttp"
+    },
+    "entity_key": {
+     "type": "string",
+     "description": "Entity UUID, CVE id or technique id"
+    },
+    "state": {
+     "type": "string",
+     "enum": [
+      "open",
+      "handled",
+      "muted",
+      "tracked"
+     ]
+    }
+   },
+   "required": [
+    "entity_type",
+    "entity_key",
+    "state"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "star_entry",
   "description": "Set an entry's starred flag for the current user (starred=true by default; pass false to unstar). Syncs the flag to the search index. Returns the new value.",
   "input_schema": {
@@ -5150,40 +5601,18 @@
   "mutating": false
  },
  {
-  "name": "test_automation_rule",
-  "description": "Dry-run an automation rule against an entry to see what would happen without executing actions.",
+  "name": "track_entry_on_threat_board",
+  "description": "Pin the entry's linked threat actors and malware onto the Threats board as tracked. Inserts only where no board state exists: a threat someone marked handled or muted keeps that state.",
   "input_schema": {
    "type": "object",
    "properties": {
-    "rule_id": {
-     "type": "string",
-     "description": "Automation rule UUID"
-    },
     "entry_id": {
      "type": "string",
-     "description": "Entry UUID to test against"
+     "description": "Entry UUID"
     }
    },
    "required": [
-    "rule_id",
     "entry_id"
-   ]
-  },
-  "mutating": true
- },
- {
-  "name": "toggle_automation_rule",
-  "description": "Switch an automation rule between enabled and disabled, and return the new state.",
-  "input_schema": {
-   "type": "object",
-   "properties": {
-    "rule_id": {
-     "type": "string",
-     "description": "UUID of the automation rule to toggle"
-    }
-   },
-   "required": [
-    "rule_id"
    ]
   },
   "mutating": true
@@ -5282,61 +5711,44 @@
   "mutating": true
  },
  {
-  "name": "update_automation_rule",
-  "description": "Partially update an automation rule. Only the provided fields change (same as PUT /api/automation/rules/{id}). Trigger types: on_correlation_event, on_cve_detected, on_entry_scored, on_keyword_match, on_manual, on_new_entry, on_observable_captured, on_schedule. Each action is {type, config}; valid action types: add_tags, add_to_campaign, bookmark_entry, branch, chain_rule, create_intel_report, create_note, extract_cves, extract_malware, extract_threat_actors, extract_ttps, generate_detection_rules, hide_entry, mark_priority, mark_read, remove_tags, run_ai_task, run_webhook, send_email, send_notification, star_entry, track_on_threat_board, use_daily_summary (actions inside a branch are validated too). actions replaces the whole action list.",
+  "name": "update_automation_flow",
+  "description": "Change an existing Node-RED flow: rename it, replace its note, replace its nodes, enable or disable it, or replace its environment variables. Pass only what changes. nodes replaces the whole node list, so read the flow with get_automation_flow first and send back every node you want to keep, with its existing id; a node with any other id is added and given a new id. env replaces the whole variable list. The change is deployed at once. The caller becomes the tab's owner. Needs flow editor access.",
   "input_schema": {
    "type": "object",
    "properties": {
-    "rule_id": {
+    "tab_id": {
      "type": "string",
-     "description": "UUID of the automation rule"
+     "description": "The tab id from list_automation_flows"
     },
-    "name": {
-     "type": "string"
-    },
-    "description": {
-     "type": "string"
-    },
-    "trigger_type": {
+    "label": {
      "type": "string",
-     "enum": [
-      "on_correlation_event",
-      "on_cve_detected",
-      "on_entry_scored",
-      "on_keyword_match",
-      "on_manual",
-      "on_new_entry",
-      "on_observable_captured",
-      "on_schedule"
-     ]
+     "description": "New name (optional)"
     },
-    "trigger_config": {
-     "type": "object",
-     "description": "Trigger configuration (e.g. feed_ids, pattern, min_severity, execution_mode)"
+    "info": {
+     "type": "string",
+     "description": "New note (optional)"
     },
-    "conditions": {
-     "type": "object",
-     "description": "Conditions to check before executing"
-    },
-    "actions": {
+    "nodes": {
      "type": "array",
      "items": {
       "type": "object"
      },
-     "description": "The complete new action list. Each item is {type: <action type>, config: {...}}"
+     "description": "The full new node list (optional)"
     },
-    "labels": {
+    "enabled": {
+     "type": "boolean",
+     "description": "true turns the flow on, false turns it off (optional)"
+    },
+    "env": {
      "type": "array",
      "items": {
-      "type": "string"
-     }
-    },
-    "is_enabled": {
-     "type": "boolean"
+      "type": "object"
+     },
+     "description": "The tab's environment variables, read in nodes as ${NAME} or env.get('NAME'): [{name, type, value}] with type str, num, bool, json, cred or env. Put API keys and webhook URLs here as type cred, not in node code. Leave value empty for the user to fill in the editor (double-click the tab) unless they gave you the value. Optional."
     }
    },
    "required": [
-    "rule_id"
+    "tab_id"
    ]
   },
   "mutating": true
@@ -5600,6 +6012,45 @@
    },
    "required": [
     "feed_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "update_intel_profile",
+  "description": "Update an intel profile's scope. Only fields passed change; the author or an admin may edit.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "profile_id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "country_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "sectors": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "window_days": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 730
+    }
+   },
+   "required": [
+    "profile_id"
    ]
   },
   "mutating": true

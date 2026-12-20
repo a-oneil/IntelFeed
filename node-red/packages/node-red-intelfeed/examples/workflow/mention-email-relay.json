@@ -1,0 +1,133 @@
+[
+ {
+  "id": "if-mention-rela1",
+  "type": "tab",
+  "label": "Mention email relay",
+  "info": "Email an analyst when they are mentioned in a comment. The event carries who was mentioned (event.payload.mentioned) and who wrote the comment (event.payload.by). When the comment is on an article, the email names the article and links to it. Set the recipient on the email node. To route per person, add a switch node on msg.event.payload.mentioned."
+ },
+ {
+  "id": "if-mention-rela1-n1",
+  "z": "if-mention-rela1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-mention-rela1-n4"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "user.mentioned",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": false,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-mention-rela1-n4",
+  "z": "if-mention-rela1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-mention-rela1-n5"
+   ],
+   [
+    "if-mention-rela1-n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "comment on an article?",
+  "property": "event.subject_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "entry",
+    "vt": "str"
+   },
+   {
+    "t": "else"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 2
+ },
+ {
+  "id": "if-mention-rela1-n5",
+  "z": "if-mention-rela1",
+  "x": 500,
+  "y": 80,
+  "wires": [
+   [
+    "if-mention-rela1-n6"
+   ]
+  ],
+  "type": "change",
+  "name": "entry id from the event",
+  "rules": [
+   {
+    "t": "set",
+    "p": "entry_id",
+    "pt": "msg",
+    "to": "event.subject_id",
+    "tot": "msg"
+   }
+  ],
+  "action": "",
+  "property": "",
+  "from": "",
+  "to": "",
+  "reg": false
+ },
+ {
+  "id": "if-mention-rela1-n6",
+  "z": "if-mention-rela1",
+  "x": 690,
+  "y": 80,
+  "wires": [
+   [
+    "if-mention-rela1-n2"
+   ]
+  ],
+  "type": "intelfeed-facts",
+  "name": "",
+  "includeContent": false
+ },
+ {
+  "id": "if-mention-rela1-n2",
+  "z": "if-mention-rela1",
+  "x": 880,
+  "y": 120,
+  "wires": [
+   [
+    "if-mention-rela1-n3"
+   ]
+  ],
+  "type": "function",
+  "name": "describe the mention",
+  "func": "const p = (msg.event && msg.event.payload) || {};\nlet text = 'You were mentioned' + (p.by ? ' by ' + p.by : '') + ' in a comment';\nif (msg.entry) {\n    text += ' on: ' + msg.entry.title + '\\n' + (msg.entry.app_url || '');\n} else {\n    text += ' on ' + msg.event.subject_type + ' ' + msg.event.subject_id + '.';\n}\nmsg.payload = text;\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-mention-rela1-n3",
+  "z": "if-mention-rela1",
+  "x": 1070,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-email",
+  "name": "email the analyst (set the recipient)",
+  "to": "analyst@example.com",
+  "subject": "IntelFeed: you were mentioned",
+  "body": "",
+  "bodyFormat": "markdown"
+ }
+]

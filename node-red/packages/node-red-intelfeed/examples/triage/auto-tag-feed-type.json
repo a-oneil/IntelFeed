@@ -1,0 +1,55 @@
+[
+ {
+  "id": "if-auto-tag-feed",
+  "type": "tab",
+  "label": "Auto-tag by feed type",
+  "info": "Tag articles by the type of feed they come from. As shipped, it tags articles from YouTube feeds video-content. Change the feed type on the filter node and the tag on the entry node."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-auto-tag-feed-n1",
+  "z": "if-auto-tag-feed",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-auto-tag-feed-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"feed_type_matches\", \"config\": {\"types\": [\"youtube\"]}}]}",
+  "outputs": 2,
+  "id": "if-auto-tag-feed-n2",
+  "z": "if-auto-tag-feed",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-auto-tag-feed-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "video-content",
+  "id": "if-auto-tag-feed-n3",
+  "z": "if-auto-tag-feed",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

@@ -1,0 +1,70 @@
+[
+ {
+  "id": "if-trusted-resea",
+  "type": "tab",
+  "label": "Trusted researcher fast track",
+  "info": "Star and mark as high priority the articles written by researchers or vendors you trust. Edit the authors list on the filter node. A name matches when the article's author contains it."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-trusted-resea-n1",
+  "z": "if-trusted-resea",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-trusted-resea-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"author_matches\", \"config\": {\"authors\": [\"Mandiant\", \"Talos\", \"Volexity\", \"Citizen Lab\", \"GreyNoise\"]}}]}",
+  "outputs": 2,
+  "id": "if-trusted-resea-n2",
+  "z": "if-trusted-resea",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-trusted-resea-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "star",
+  "value": "",
+  "id": "if-trusted-resea-n3",
+  "z": "if-trusted-resea",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-trusted-resea-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "priority",
+  "value": "high",
+  "id": "if-trusted-resea-n4",
+  "z": "if-trusted-resea",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

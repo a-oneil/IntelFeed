@@ -66,6 +66,9 @@ ANONYMOUS_WRITE_PATHS = frozenset(
         "/api/auth/logout",
     }
 )
+# The inbound webhook receiver: outside systems POST here with no sign-in,
+# and the route verifies each request itself (app/api/inbound_webhooks.py).
+_INBOUND_WEBHOOK_POST = re.compile(r"^/api/hooks/[A-Za-z0-9_-]{1,64}$")
 _SHARED_POST = re.compile(
     r"^/api/shared/(?:[^/]+/(?:ask-agent|run-ai-task|tts/prepare)|story/[^/]+/entries/[^/]+/tts/prepare)$"
 )
@@ -125,7 +128,16 @@ def anonymous_write_allowed(method: str, path: str) -> bool:
         return True
     if path in ANONYMOUS_WRITE_PATHS or read_post_limit(path) is not None:
         return True
+    if method == "POST" and _INBOUND_WEBHOOK_POST.match(path):
+        return True
     return bool(_SHARED_POST.match(path))
+
+
+def _audit_path(path: str) -> str:
+    """``path`` as written to an audit event: credential segments redacted, length capped."""
+    from app.core.rate_limit import AUDIT_PATH_MAX_CHARS, loggable_path
+
+    return loggable_path(path)[:AUDIT_PATH_MAX_CHARS]
 
 
 def _error(status_code: int, code: str, message: str) -> JSONResponse:
@@ -142,10 +154,20 @@ class AnonymousWriteLockMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         method, path = request.method, request.url.path
         if not anonymous_write_allowed(method, path):
+            from app.services.outbox import emit_event_standalone
+
+            await emit_event_standalone(
+                "public.write_refused", audience="admin", payload={"method": method, "path": _audit_path(path)}
+            )
             return _error(401, "unauthorized", "Sign in to make changes")
         if method not in SAFE_METHODS and (limit := read_post_limit(path)) is not None:
             length = request.headers.get("content-length", "")
             if not length.isdigit() or int(length) > limit:
+                from app.services.outbox import emit_event_standalone
+
+                await emit_event_standalone(
+                    "public.payload_refused", audience="admin", payload={"method": method, "path": _audit_path(path)}
+                )
                 return _error(413, "payload_too_large", "Request body too large")
         if method == "GET":
             _cap_page_size(request, path)
@@ -187,7 +209,15 @@ def _cap_page_size(request: Request, path: str) -> None:
 
 
 # Anonymous routes that have their own audience and must reach it unchanged.
-_UNSCRUBBED_PREFIXES = ("/api/auth/", "/api/shared/", "/api/public/", "/api/taxii2", "/api/publish/", "/api/health")
+_UNSCRUBBED_PREFIXES = (
+    "/api/auth/",
+    "/api/shared/",
+    "/api/public/",
+    "/api/hooks/",
+    "/api/taxii2",
+    "/api/publish/",
+    "/api/health",
+)
 
 
 def _scrubbed_path(path: str) -> bool:

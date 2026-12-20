@@ -44,18 +44,50 @@ re-creating the wrong version.
 If you delete an entity, tick **Don't re-create it** in the delete dialog.
 Without it, the AI or the autolinker may bring the entity back.
 
-## An automation rule stopped firing
+## An automation flow stopped firing
 
-Admins: **Settings → Logs**, **Automation** tab, shows every run. Two things to
-check:
+The **Activity** tab on the Automation page shows every call flows made.
+Things to check:
 
-- Look at each **action's** status, not only the run's overall result. A run
-  can succeed while one of its actions fails.
-- Check that the conditions still match. A rule that names a feed breaks when
-  the feed is renamed.
+- The flow is enabled. The **Flows** tab shows each flow's state.
+- The event it waits for is arriving. The **Events** tab lists the newest
+  events; filter by type.
+- Look for failed rows in Activity: a flow can keep running while one node
+  errors. The editor's debug sidebar shows each node's last error.
+- The filter still matches. A flow that filters on a deleted feed or a removed
+  tag never matches.
 
-Before you turn an edited notification rule back on, make sure it will not
-send one message per article. That can flood a channel.
+Before you redeploy an edited notification flow, make sure it will not send
+one message per article. That can flood a channel.
+
+## The Editor tab is blank or says it is not reachable
+
+Work down this list. The first item needs an admin in Settings. The next three
+need someone with access to the server. Their commands are for a production
+stack; on a dev stack use `docker-compose.dev.yml` in place of
+`docker-compose.prod.yml`.
+
+- **Automation is not in the sidebar, or the page says "The flow editor is
+  admin-only on this instance".** Flow Editor Access keeps your account out,
+  and the sidebar hides Automation from an account it keeps out. An admin can
+  open the editor to all users under **Settings → Users → Flow Editor Access**.
+- **The node-red service is stopped.**
+  `docker compose -f docker-compose.prod.yml ps node-red` shows its state.
+  Start it with `docker compose -f docker-compose.prod.yml up -d node-red`.
+- **The node-red container keeps exiting.** Its log says
+  `NODE_RED_CREDENTIAL_SECRET is not set`. If the install has never had a
+  secret, write one with
+  `COMPOSE_FILE=docker-compose.prod.yml scripts/ops/nodered_token.sh --secret-only`,
+  then run `docker compose -f docker-compose.prod.yml up -d node-red`. If it
+  had one, put the same value back in `.env` instead: Node-RED cannot read
+  its stored credentials with a different secret.
+- **The service token is not set.** The container runs, but the editor cannot
+  check who you are. Run `scripts/ops/nodered_token.sh`, then the command it
+  prints.
+- **You signed out in another tab, or changed your password.** Both end the
+  editor's session. Reload the page.
+
+The steps are in [Automation: setting it up](../automation.md#setting-it-up).
 
 ## The copilot isn't answering
 

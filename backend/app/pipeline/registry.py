@@ -18,7 +18,7 @@ Stage kinds:
 - post_analysis — runs after the entry's one-pass AI analysis has landed
              (minutes to hours after `score`, from the ai queue); dispatched by
              services/entry_adjudication.enqueue_adjudication, never by the chord
-- side     — dispatched independently of the chord (automation)
+- side     — dispatched independently of the chord (enrichment)
 """
 
 from dataclasses import dataclass, field
@@ -117,7 +117,7 @@ PIPELINE_STAGES: dict[str, StageDef] = {
     "correlation": StageDef(
         name="correlation",
         kind="post",
-        task_path="app.workers.automation_tasks.detect_correlation_events",
+        task_path="app.workers.correlation_tasks.detect_correlation_events",
         description="Correlation event detection",
     ),
     "requirements": StageDef(
@@ -154,12 +154,6 @@ PIPELINE_STAGES: dict[str, StageDef] = {
             "Entity enrichment from external sources: new entities queue lookups in enrichment_jobs, "
             "the dispatcher runs them as each source allows"
         ),
-    ),
-    "automate": StageDef(
-        name="automate",
-        kind="side",
-        task_path="app.workers.automation_tasks.run_entry_automations",
-        description="Automation rule evaluation (on_new_entry, keyword and CVE triggers)",
     ),
 }
 

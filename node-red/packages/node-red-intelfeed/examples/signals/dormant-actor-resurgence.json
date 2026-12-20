@@ -1,0 +1,112 @@
+[
+ {
+  "id": "if-dormant-actor",
+  "type": "tab",
+  "label": "Dormant actor resurgence",
+  "info": "When a threat actor or malware family that had gone quiet is reported again, tag the article resurgence and notify. Set the webhook URL. It runs when one of these signals first fires on an article, at ingest or later (a CVE added to the exploited list days after the article arrived)."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "signal.fired",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-dormant-actor-n1",
+  "z": "if-dormant-actor",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-dormant-actor-sig"
+   ]
+  ]
+ },
+ {
+  "id": "if-dormant-actor-sig",
+  "z": "if-dormant-actor",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-dormant-actor-n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "which signal fired",
+  "property": "event.payload.signal_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "entity_resurgence",
+    "vt": "str"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 1
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"has_signal\", \"config\": {\"types\": [\"entity_resurgence\"]}}]}",
+  "outputs": 2,
+  "id": "if-dormant-actor-n2",
+  "z": "if-dormant-actor",
+  "x": 510,
+  "y": 120,
+  "wires": [
+   [
+    "if-dormant-actor-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "resurgence",
+  "id": "if-dormant-actor-n3",
+  "z": "if-dormant-actor",
+  "x": 710,
+  "y": 120,
+  "wires": [
+   [
+    "if-dormant-actor-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Dormant entity resurfaced: {{entry.title}}\n{{entry.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "id": "if-dormant-actor-n4",
+  "z": "if-dormant-actor",
+  "x": 910,
+  "y": 120,
+  "wires": [
+   [
+    "if-dormant-actor-n5"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "id": "if-dormant-actor-n5",
+  "z": "if-dormant-actor",
+  "x": 1110,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

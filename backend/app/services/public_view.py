@@ -79,7 +79,6 @@ VISITOR_EVENT_TYPES: frozenset[str] = frozenset(
         "cve_score_change",
         "new_exploit_discovered",
         "kev_addition",
-        "trending_entity",
     }
 )
 

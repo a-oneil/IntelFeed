@@ -11,14 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.malware_family import EntryMalware, MalwareFamily
 from app.models.threat_actor import EntryThreatActor, ThreatActor
 from app.models.ttp import TTP, EntryTTP
+from app.services.outbox import emit_event
 
 logger = logging.getLogger(__name__)
 
 # Event severity scoring
 EVENT_SEVERITY: dict[str, str] = {
     "coverage_gap": "high",
-    "trending_entity": "medium",
-    "campaign_match": "medium",
     "requirement_match": "medium",
     "new_intel_for_rule": "low",
     "new_ttp_for_known_actor": "medium",
@@ -99,10 +98,10 @@ async def _deduplicate_event(db: AsyncSession, event: CorrelationEvent) -> bool:
         CorrelationEventRecord.source_entity_id == event.source_entity_id,
         CorrelationEventRecord.created_at > cutoff,
     ]
-    # An article-sourced event (campaign_match, requirement_match) names the
-    # article as its source, so the source alone would fold one article's
-    # second requirement or campaign into the first. Those also key on what
-    # they matched; every other type keeps the (type, source) rule.
+    # An article-sourced event (requirement_match) names the article as its
+    # source, so the source alone would fold one article's second requirement
+    # into the first. Those also key on what they matched; every other type
+    # keeps the (type, source) rule.
     if event.source_entity_type == "entry":
         conditions.append(CorrelationEventRecord.related_entity_id == event.related_entity_id)
     result = await db.execute(select(CorrelationEventRecord).where(*conditions).limit(1))
@@ -279,7 +278,6 @@ async def correlate_new_entities(db: AsyncSession, entry_id: uuid.UUID) -> list[
     # Persist events with deduplication
     if events:
         from app.intelligence.correlation_cache import invalidate_entity_cache
-        from app.models.correlation_event import CorrelationEventRecord
 
         invalidated: set[tuple[str, str]] = set()
         persisted_events: list[CorrelationEvent] = []
@@ -290,20 +288,7 @@ async def correlate_new_entities(db: AsyncSession, entry_id: uuid.UUID) -> list[
             if is_dup:
                 continue
 
-            db.add(
-                CorrelationEventRecord(
-                    event_type=event.event_type,
-                    entry_id=event.entry_id,
-                    source_entity_type=event.source_entity_type,
-                    source_entity_id=event.source_entity_id,
-                    source_entity_label=event.source_entity_label,
-                    related_entity_type=event.related_entity_type,
-                    related_entity_id=event.related_entity_id,
-                    related_entity_label=event.related_entity_label,
-                    context=event.context,
-                    severity=event.severity,
-                )
-            )
+            await _store_and_emit(db, event)
             persisted_events.append(event)
 
             for etype, eid in [
@@ -332,24 +317,6 @@ async def correlate_new_entities(db: AsyncSession, entry_id: uuid.UUID) -> list[
 
 
 # --- Standalone event creators for use outside of correlate_new_entities ---
-
-
-async def create_campaign_match_event(
-    db: AsyncSession, entry_id: uuid.UUID, campaign_id: uuid.UUID, campaign_name: str, overlap_count: int
-) -> CorrelationEvent | None:
-    """Create event when an entry shares 3+ entities with an active campaign."""
-    event = CorrelationEvent(
-        event_type="campaign_match",
-        entry_id=entry_id,
-        source_entity_type="entry",
-        source_entity_id=entry_id,
-        source_entity_label="entry",
-        related_entity_type="campaign",
-        related_entity_id=campaign_id,
-        related_entity_label=campaign_name,
-        context=f"Entry shares {overlap_count} entities with campaign '{campaign_name}'",
-    )
-    return await _persist_single_event(db, event)
 
 
 async def create_requirement_match_event(
@@ -420,30 +387,6 @@ async def create_exploit_status_change_event(
         related_entity_id=cve_uuid,
         related_entity_label=cve_id_str,
         context=f"{cve_id_str} exploit status changed: {old_status or 'none'} → {new_status}",
-    )
-    return await _persist_single_event(db, event)
-
-
-async def create_trending_entity_event(
-    db: AsyncSession,
-    entity_type: str,
-    entity_id: uuid.UUID,
-    entity_label: str,
-    entry_id: uuid.UUID,
-    current_count: int,
-    average_count: float,
-) -> CorrelationEvent | None:
-    """Create event when entity mentions spike above 2x 7-day average."""
-    event = CorrelationEvent(
-        event_type="trending_entity",
-        entry_id=entry_id,
-        source_entity_type=entity_type,
-        source_entity_id=entity_id,
-        source_entity_label=entity_label,
-        related_entity_type=entity_type,
-        related_entity_id=entity_id,
-        related_entity_label=entity_label,
-        context=f"{entity_label} mentions spiked to {current_count} (7-day avg: {average_count:.1f})",
     )
     return await _persist_single_event(db, event)
 
@@ -519,13 +462,9 @@ async def create_kev_addition_event(
     return await _persist_single_event(db, event)
 
 
-async def _persist_single_event(db: AsyncSession, event: CorrelationEvent) -> CorrelationEvent | None:
-    """Persist a single event with deduplication. Returns None if deduplicated."""
+async def _store_and_emit(db: AsyncSession, event: CorrelationEvent) -> None:
+    """Add the correlation record and its ``correlation.<type>`` outbox event to the session."""
     from app.models.correlation_event import CorrelationEventRecord
-
-    is_dup = await _deduplicate_event(db, event)
-    if is_dup:
-        return None
 
     db.add(
         CorrelationEventRecord(
@@ -541,6 +480,43 @@ async def _persist_single_event(db: AsyncSession, event: CorrelationEvent) -> Co
             severity=event.severity,
         )
     )
+    # Who may see it. A requirement match names the requirement, which is
+    # its owner's. An event about an article follows the article's feed.
+    audience, owner_id = ("feed" if event.entry_id else "all"), None
+    if event.event_type == "requirement_match" and event.related_entity_id:
+        from app.models.intelligence_requirement import IntelligenceRequirement
+
+        owner_id = await db.scalar(
+            select(IntelligenceRequirement.created_by).where(IntelligenceRequirement.id == event.related_entity_id)
+        )
+        if owner_id:
+            audience = "owner"
+    await emit_event(
+        db,
+        f"correlation.{event.event_type}",
+        entry_id=event.entry_id,
+        audience=audience,
+        owner_user_id=owner_id,
+        subject_type=event.source_entity_type,
+        subject_id=event.source_entity_id,
+        payload={
+            "source_label": event.source_entity_label,
+            "related_type": event.related_entity_type,
+            "related_id": str(event.related_entity_id) if event.related_entity_id else None,
+            "related_label": event.related_entity_label,
+            "context": event.context,
+            "severity": event.severity,
+        },
+    )
+
+
+async def _persist_single_event(db: AsyncSession, event: CorrelationEvent) -> CorrelationEvent | None:
+    """Persist a single event with deduplication. Returns None if deduplicated."""
+    is_dup = await _deduplicate_event(db, event)
+    if is_dup:
+        return None
+
+    await _store_and_emit(db, event)
     await db.flush()
 
     from app.api.events import publish_event

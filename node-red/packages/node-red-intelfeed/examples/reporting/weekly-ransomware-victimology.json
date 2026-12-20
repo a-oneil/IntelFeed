@@ -1,0 +1,94 @@
+[
+ {
+  "id": "if-victimology11",
+  "type": "tab",
+  "label": "Weekly ransomware victimology",
+  "info": "Every Monday at 07:00, the Intelligence Briefing prompt summarizes the week's ransomware coverage and the flow posts the summary to a channel. Set the webhook URL. The search is the word 'ransomware' over the last 7 days; change it on the entries node. Leak-site listings are claims, not confirmations."
+ },
+ {
+  "id": "if-victimology11-n1",
+  "z": "if-victimology11",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-victimology11-n2"
+   ]
+  ],
+  "type": "inject",
+  "name": "Mondays 07:00",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "0 7 * * 1",
+  "once": false
+ },
+ {
+  "id": "if-victimology11-n2",
+  "z": "if-victimology11",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-victimology11-n3"
+   ]
+  ],
+  "type": "intelfeed-entries",
+  "name": "the week's ransomware coverage",
+  "query": "ransomware",
+  "sinceHours": 168,
+  "limit": 100,
+  "sort": "newest"
+ },
+ {
+  "id": "if-victimology11-n3",
+  "z": "if-victimology11",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-victimology11-n4"
+   ]
+  ],
+  "type": "intelfeed-ai",
+  "name": "",
+  "task": "intelligence_briefing",
+  "foldThreads": true,
+  "timeoutSeconds": 300
+ },
+ {
+  "id": "if-victimology11-n4",
+  "z": "if-victimology11",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   [
+    "if-victimology11-n5"
+   ]
+  ],
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "Weekly ransomware victimology",
+  "link": "",
+  "message": "{{ai.summary}}",
+  "username": "IntelFeed",
+  "channel": ""
+ },
+ {
+  "id": "if-victimology11-n5",
+  "z": "if-victimology11",
+  "x": 880,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)"
+ }
+]

@@ -10,7 +10,7 @@ const EXACT: Record<string, string> = {
   "/priority-queue": "Priority sort",
   "/search": "Search",
   "/settings": "Settings",
-  "/automation": "Automation Rules",
+  "/automation": "Automation",
   "/boards": "Dashboards",
   "/campaigns": "Campaigns",
   "/documentation": "Documentation",

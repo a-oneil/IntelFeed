@@ -3908,6 +3908,8 @@ async def toggle_star(
     db.add(state)
     await db.flush()
     meilisearch_client.update_entry_state(entry_id, is_starred=state.is_starred)
+    # entry.starred is emitted by the created-rows hook when the flag turns
+    # on, for this route and the bulk action alike.
     return {"is_starred": state.is_starred}
 
 

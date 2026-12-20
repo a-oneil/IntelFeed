@@ -13,7 +13,7 @@ flowchart TD
         SCALE --> PERSIST["Upsert entry_signals rows<br/>(entry_id, signal_type unique;<br/>stale signals deleted)<br/>+ Entry.priority_raw / priority_score / scored_at"]
         PERSIST --> AIQ["enqueue_entry_analysis<br/>(one-pass AI extraction queue)"]
         PERSIST --> SSE["SSE entry_scored broadcast<br/>(surface flag only)"]
-        PERSIST --> AUTOR["run_scored_entry_automations<br/>(only when an on_entry_scored rule is enabled)"]
+        PERSIST --> AUTOR["Outbox events for automation flows:<br/>signal.fired, entry.scored, entry.surfaced,<br/>entry.pipeline_completed"]
     end
 
     subgraph REDIS["Redis tuning state"]

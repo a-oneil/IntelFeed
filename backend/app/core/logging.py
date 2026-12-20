@@ -10,7 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import Response
 
-from app.core.rate_limit import client_ip
+from app.core.rate_limit import client_ip, loggable_path
 
 LOG_DIR = os.environ.get("LOG_DIR", "logs")
 
@@ -237,7 +237,7 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         logger.info(
             "request",
             method=request.method,
-            path=request.url.path,
+            path=loggable_path(request.url.path),
             status=response.status_code,
             duration_ms=duration_ms,
             client=client_ip(request),
@@ -273,7 +273,7 @@ class AuditLoggingMiddleware(BaseHTTPMiddleware):
         logger.info(
             "audit",
             action=request.method,
-            path=request.url.path,
+            path=loggable_path(request.url.path),
             status=response.status_code,
             user=user_info.get("username") or user_info.get("sub"),
             client=client_ip(request),

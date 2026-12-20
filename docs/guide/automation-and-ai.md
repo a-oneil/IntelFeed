@@ -1,74 +1,119 @@
 # Automation and AI
 
-This page covers automation rules, which run tasks for you, and the copilot, an
-AI assistant you can ask questions. The copilot and AI actions need an AI
-provider set up by an admin; rules without AI actions work without one.
+This page covers automation flows, which run tasks for you, and the copilot, an
+AI assistant you can ask questions. The copilot and AI steps need an AI
+provider set up by an admin; flows without AI steps work without one.
 
-![The Automation page listing rules with their triggers, run counts, and per-rule actions](../assets/screenshots/automation.png)
+## Automation flows
 
-*Automation rules, each with its trigger, label, and run history.*
+Click **Automation** in the Reading sidebar. The sidebar shows it to admins,
+and to every account when an admin sets **Settings → Users → Flow Editor
+Access** to All users. Automation is a visual flow editor
+(Node-RED, embedded on the page). A flow is a line of connected boxes, read
+left to right: something happens, a filter decides, actions run.
 
-## Automation rules
+The page has seven sections:
 
-Click **Automation** in the Reading sidebar, then **+ New Rule**. A rule has a
-trigger, optional conditions, and one or more actions. **Templates** starts from
-a ready-made rule, and **Import** / **Export** move rules between instances.
+- **Editor**: where you build flows. Not shown on phones.
+- **Templates**: ready-made flows for common cases such as alerting, digests,
+  tagging and detection. **Add** creates a disabled copy for you to finish.
+  The built-in system flows show **Installed** while they are in place.
+- **Flows**: every flow, whether it is enabled, and who it acts for.
+- **Activity**: every action flows took.
+- **Events**: what IntelFeed is announcing right now. These are the events a
+  flow can react to.
+- **Webhooks**: addresses an outside system can post to, to start a flow.
+- **Files**: what flows produced. Download, share with everyone or delete.
 
-The **Flow** / **Form** switch at the top of the page picks the editor. **Flow**
-draws the rule as connected boxes: the trigger first, then each condition,
-branch and action, added with the **+ Condition**, **+ Branch** and **+ Action**
-buttons. **Form** edits the same rule as a list of fields.
+**Who can use it.** An admin chooses under **Settings → Users → Flow Editor
+Access** whether the editor is for admins only or for all users. The same
+setting covers the Templates, Flows, Activity, Webhooks and Files sections.
+Events is open to everyone.
 
-![The flow editor showing a rule as connected boxes: a CVE Detected trigger, then Mark Priority, Add Tags and Send Notification actions](../assets/screenshots/automation-editor.png)
+The editor is one shared workspace. Everyone allowed in sees and can change the
+same flows, and every flow runs with admin rights. The person who last changed
+a flow is its owner, shown as **Acts for** in the Flows list. The owner's tags,
+read state and watches are the ones the flow reads and writes.
 
-**Triggers:**
+**Building a flow.** Drag nodes from the palette (the IntelFeed category has
+the platform's own nodes), wire them, then click **Deploy**. Nothing runs until
+you deploy. A flow can be turned off with its tab's switch.
 
-- New entry arrives
-- Entry scored
-- Observable captured (a new IOC, such as a bad IP or file hash)
-- On schedule (cron)
-- Keyword match
-- CVE detected
-- Manual trigger (the rule's **Run Now** button)
+The usual shape:
 
-**Conditions:** the feed or feed type, words in the content, severity, author,
-tags, read/starred/bookmarked state, whether it has a note, its priority score
-or signals, whether a watched entity is mentioned, and whether it has a
-captured IOC.
+- **intelfeed in** starts the flow when something happens: an article finishes
+  processing, a CVE's risk changes, an IOC appears, a watched entity is
+  mentioned. Pick the event types. You can also filter by keyword or by minimum
+  CVE severity (low, medium, high, critical) on the node.
+- **intelfeed filter** holds the conditions: feed, words in the content, CVSS
+  score, tags, read or starred state, priority score, signals, watched
+  entities, captured IOCs. It has two outputs: match and no match.
+- Action nodes: **intelfeed entry** (tag, star, priority, note), **intelfeed
+  extract** (TTPs, CVEs, actors, malware, or detection rules already written in
+  the article), **intelfeed ai** (run a saved prompt), **intelfeed collect**
+  (Threats board, campaign, report), **intelfeed format** then **intelfeed
+  webhook out** (Slack, Discord, any URL), **intelfeed email**, **intelfeed
+  file**.
+- For a schedule, Node-RED's own **inject** node runs a flow on a cron
+  schedule. Wire it to **intelfeed entries** to gather a window of articles
+  for a digest.
 
-**Actions**, among others:
-
-- run an AI task, or extract TTPs, CVEs, threat actors or malware
-- generate detection rules
-- add or remove tags
-- send a notification to Slack, Discord or a custom webhook (the URL is set on
-  the action)
-- add to a campaign, or track on the Threats board
-- mark read, star, bookmark, mark priority, or hide
-- create a note or an intel report
-- chain another rule, or branch with if/else
+**Starting a flow from another system.** To let Slack, GitHub or another
+system start a flow, open the **Webhooks** tab and choose **New webhook**.
+Pick how requests are verified, then give the URL (and the secret, which is
+shown once) to the other system. In the editor, start the flow with an
+**intelfeed webhook in** node and pick the webhook from its list. Each request
+the other system posts starts the flow with the request body in `msg.payload`.
+The other system gets a plain "received" answer straight away, so a flow that
+needs to reply sends its own request afterwards. A request may be up to 5 MB
+unless an admin changes the limit. See
+[Inbound webhooks](../automation.md#inbound-webhooks).
 
 ### Worked example
 
-> **Auto-Sigma on critical CVE**
-> Trigger: CVE detected
-> Condition: Severity above 9.0
-> Actions: Extract TTPs → Generate Detection Rules (Sigma) → Add Tags
-> `auto-rules` → Send Notification to Slack
+> **Tell Slack about critical CVEs**
+> intelfeed in (event `entry.pipeline_completed`, Min CVE severity: critical)
+> → intelfeed extract (detection rules)
+> → intelfeed entry (add tag `critical-cve`)
+> → intelfeed format (Slack) → intelfeed webhook out
 
-A critical CVE then gives you a draft rule and a Slack message.
+An article about a critical CVE is then tagged, any detection rules written in
+it are saved, and Slack gets a message.
+
+### Building flows with Claude
+
+With the `intelfeed` skill, or in the copilot, you can ask Claude to build a
+flow. It reads the templates and the installed node types
+(`list_automation_templates`, `list_automation_node_types`), then creates the
+flow as a new, disabled tab (`propose_automation_flow`). Open the tab in the
+editor, check it, fill in anything it needs such as a webhook URL, and enable
+it. Claude can also change, enable, disable or delete a flow
+(`update_automation_flow`, `delete_automation_flow`) and read the activity log
+to check that a flow works (`get_automation_activity`). You need flow editor
+access, and you become the owner of any flow it creates or changes. The skill's
+node reference is `claude/skills/intelfeed/references/automation-flows.md`.
 
 ### Before you enable it
 
-**Start small.** One missing condition can turn two messages a day into two
-hundred. There is no dry run: **Run Now** runs the rule for real on recent
-articles (by default up to 50 from the last 24 hours). Try a new rule with a
-harmless action, such as adding a tag, before adding the notification.
+**Start small.** One missing filter can turn two messages a day into two
+hundred. Deploy with a harmless action first, such as adding a tag, and watch
+the **Activity** tab before wiring up the notification.
 
-**Watch the logs.** **Settings → Logs → Automation** (admin only) shows every
-run: the rule, the time, whether the conditions matched, which actions ran, and
-any errors. Check each action's status: a run can report success while one action
-failed.
+**Watch the activity.** The **Activity** tab shows every action flows took: the
+action, the kind, the flow, the time, status and duration. A node that fails
+also shows the error in the editor's debug sidebar.
+
+If the Editor tab is blank or says it is not reachable, see
+[Troubleshooting](troubleshooting.md#the-editor-tab-is-blank-or-says-it-is-not-reachable).
+
+### API tokens
+
+**Settings → Account → API tokens** creates a long-lived key for a script or
+another service, such as a SIEM reading the event stream. Give it a name, pick
+what it may do (read the API, write to the API, read the event stream, run AI
+prompts, run tools) and when it expires (Never, 30 days, 90 days or 1 year).
+The token is shown once, so copy it then. It signs in as your account and can
+never do more than you can. **Revoke** stops it at once.
 
 ## The copilot
 
@@ -97,8 +142,8 @@ public read-only link (see [Notes and sharing](notes-and-sharing.md#share-links)
 "how do I…" questions from the guide and developer docs and cites its page.
 
 Good uses: "what's trending in the last 24 hours", "which CVEs in my feeds are
-known to be exploited". Check numbers,
-attribution, and anything going into a report.
+known to be exploited". Check numbers, attribution, and anything going into a
+report.
 
 ## AI features elsewhere
 
@@ -130,7 +175,7 @@ Two limits:
 - The copilot has the same tools on your key as on the instance's. The one
   exception is an OpenAI-compatible key with **Tool calling** turned off; the
   dock then shows **no tools**.
-- Automation rules, share links and background processing never use your key,
+- Automation flows, share links and background processing never use your key,
   even under your name. Each result says who answered: your key, the instance,
   or a fallback and why.
 
@@ -163,7 +208,7 @@ assigns the prompts for you. After that, use the **Prompts** tab:
   that have their own model**.
 - **The table** groups prompts by what makes them run: every new article,
   scheduled jobs and Engine reviews, clicks in the reader, the copilot, and
-  reports and automation rules. Each row says when it runs and where: **Group's
+  reports and automation flows. Each row says when it runs and where: **Group's
   choice** means the model picked for the group in Quick setup or, if none was
   picked, the one most of the group uses. Tick rows to change several
   at once.

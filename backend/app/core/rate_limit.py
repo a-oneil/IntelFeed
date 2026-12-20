@@ -20,6 +20,9 @@ AI_EXEMPT_PREFIXES = ("/api/ai/tasks", "/api/ai/providers", "/api/ai/prompts", "
 # AI paths get a lower limit (applies to inference calls only)
 AI_PATH_PREFIX = "/api/ai/"
 
+# GET /api/ai/runs/{id} reads a queued run's status and result.
+AI_RUN_STATUS_PREFIX = "/api/ai/runs/"
+
 # Auth paths get aggressive rate limiting to prevent brute force
 AUTH_PATHS = {"/api/auth/login", "/api/auth/register", "/api/auth/refresh"}
 
@@ -68,8 +71,16 @@ ANON_HEAVY_PREFIXES = (
 # TAXII and the EDL/lookup files are pulled by firewalls and SIEMs with
 # their own publish token, not by people: they keep a plain per-minute
 # budget so a visitor-sized hourly cap can't stall a sync.
-INDICATOR_FEED_PREFIXES = ("/api/taxii2/", "/api/publish/")
+# Public automation file links are pulled by firewalls and scripts like the
+# indicator feeds, so they share that budget.
+INDICATOR_FEED_PREFIXES = ("/api/taxii2/", "/api/publish/", "/api/public/files/")
 INDICATOR_FEED_LIMIT = (240, 60)
+
+# The inbound webhook receiver takes no sign-in. Senders such as Slack and
+# GitHub share addresses across customers, so the budget is per client IP
+# and generous; verification, not this limit, is what keeps strangers out.
+INBOUND_WEBHOOK_PREFIX = "/api/hooks/"
+INBOUND_WEBHOOK_LIMIT = (120, 60)
 
 # Buckets with more than one window; the rest enforce their single limit.
 _BUCKET_WINDOWS = {
@@ -100,6 +111,8 @@ def _get_limit(path: str, method: str = "GET", *, anonymous: bool = False) -> tu
     """
     if path in AUTH_PATHS:
         return (*AUTH_LIMIT, "auth")
+    if path.startswith(INBOUND_WEBHOOK_PREFIX):
+        return (*INBOUND_WEBHOOK_LIMIT, "inbound_webhooks")
     if method == "POST" and path == CHAT_POST_PATH:
         return (*CHAT_LIMIT, "chat")
     # Creating a provider with ?test=true and testing one make the server
@@ -107,7 +120,10 @@ def _get_limit(path: str, method: str = "GET", *, anonymous: bool = False) -> tu
     # person may do both for a personal key: budget them like inference.
     if method == "POST" and (path == "/api/ai/providers" or _PROVIDER_TEST.match(path)):
         return (*AI_LIMIT, "ai")
-    if path.startswith(AI_PATH_PREFIX) and not path.startswith(AI_EXEMPT_PREFIXES):
+    # Reading a run's status is not inference: a flow polls it every few
+    # seconds, and every flow shares the node-red account's budget.
+    run_status = method == "GET" and path.startswith(AI_RUN_STATUS_PREFIX)
+    if path.startswith(AI_PATH_PREFIX) and not path.startswith(AI_EXEMPT_PREFIXES) and not run_status:
         return (*AI_LIMIT, "ai")
     # The share page's AI calls need no login, so the only identity is the
     # client IP: give them the same per-minute budget as the signed-in AI
@@ -130,17 +146,63 @@ def _get_limit(path: str, method: str = "GET", *, anonymous: bool = False) -> tu
     return None
 
 
+# One audit event per (kind, subject) per minute: a burst that keeps hitting
+# the limiter must not flood the audit stream it is being reported to.
+_audit_recent: dict[str, float] = {}
+_AUDIT_DEDUP_SECONDS = 60.0
+
+
+async def audit_once(
+    key: str,
+    event_type: str,
+    payload: dict,
+    *,
+    subject_type: str | None = None,
+    subject_id: str | None = None,
+) -> None:
+    """Write an admin audit event unless one with the same ``key`` was written in the last minute.
+
+    The record of recent keys is per process, so each API worker writes at
+    most one event per key per minute.
+    """
+    now = time.time()
+    if now - _audit_recent.get(key, 0.0) < _AUDIT_DEDUP_SECONDS:
+        return
+    _audit_recent[key] = now
+    if len(_audit_recent) > 4096:
+        cutoff = now - _AUDIT_DEDUP_SECONDS
+        for k in [k for k, ts in _audit_recent.items() if ts < cutoff]:
+            _audit_recent.pop(k, None)
+    identity = payload.get("identity")
+    if isinstance(identity, str) and identity.startswith("ip:"):
+        # IPs are hashed on the stream (audit rule: ids and hashes, not addresses).
+        import hashlib
+
+        payload = {**payload, "identity": "ip:" + hashlib.sha256(identity.encode()).hexdigest()[:16]}
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone(
+        event_type, subject_type=subject_type, subject_id=subject_id, audience="admin", payload=payload
+    )
+
+
 def _get_identity(request: Request) -> str:
     """Extract rate limit identity: the sub of a *verified* JWT, else the client IP.
 
     The signature is checked here, not just the payload: the share page's
     AI routes take no login, so an unverified bearer would let a caller
     mint a fresh bucket per request and never meet the per-minute limit.
+    A personal access token can't be verified without the database, so it
+    comes back as a ``pat:`` candidate that ``_trusted_identity`` confirms.
     """
     from app.core.public_access import bearer_credential
 
     token = bearer_credential(request.headers.get("authorization"))
     if token:
+        from app.services.api_tokens import PAT_PREFIX, rate_limit_identity
+
+        if token.startswith(PAT_PREFIX):
+            return rate_limit_identity(token)
         import jwt
 
         from app.config import settings
@@ -155,6 +217,52 @@ def _get_identity(request: Request) -> str:
             pass
 
     return f"ip:{client_ip(request)}"
+
+
+async def _trusted_identity(request: Request, path: str) -> str:
+    """The identity a request is budgeted under.
+
+    A ``pat:`` candidate keeps its own bucket only when that token has
+    authenticated in the last few minutes. A made-up ``ift_`` string would
+    otherwise get a fresh bucket per request and never meet a limit. The
+    sign-in routes and the inbound webhook receiver are always budgeted by
+    client IP: they take no IntelFeed bearer, so one sent to them says
+    nothing about the caller.
+    """
+    identity = _get_identity(request)
+    if (path in AUTH_PATHS or path.startswith(INBOUND_WEBHOOK_PREFIX)) and not identity.startswith("ip:"):
+        return f"ip:{client_ip(request)}"
+    if identity.startswith("pat:"):
+        from app.services.api_tokens import is_verified_identity
+
+        if not await is_verified_identity(identity):
+            return f"ip:{client_ip(request)}"
+    return identity
+
+
+# Routes whose last path segment is the credential: a public file link's
+# token, an inbound webhook's id. Logs, metrics and events show the prefix.
+_CREDENTIAL_PATH_PREFIXES = ("/api/public/files/", INBOUND_WEBHOOK_PREFIX)
+
+
+# Longest request path written to an audit event.
+AUDIT_PATH_MAX_CHARS = 200
+
+
+def loggable_path(path: str) -> str:
+    """``path`` with a credential segment replaced, safe to log or put in an event."""
+    for prefix in _CREDENTIAL_PATH_PREFIXES:
+        if path.startswith(prefix) and len(path) > len(prefix):
+            return prefix + "{redacted}"
+    return path
+
+
+_CREDENTIAL_IN_TEXT = re.compile("(" + "|".join(re.escape(p) for p in _CREDENTIAL_PATH_PREFIXES) + r")[^/?#\s\"']+")
+
+
+def redact_credential_paths(text: str) -> str:
+    """``text`` (a URL, a log line) with every credential path segment replaced."""
+    return _CREDENTIAL_IN_TEXT.sub(r"\1{redacted}", text)
 
 
 def client_ip(request: Request) -> str:
@@ -232,7 +340,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if path in EXEMPT_PATHS or request.method == "OPTIONS":
             return await call_next(request)
 
-        identity = _get_identity(request)
+        identity = await _trusted_identity(request, path)
         limits = _get_limits(path, request.method, anonymous=identity.startswith("ip:"))
         if limits is None:
             return await call_next(request)
@@ -254,11 +362,18 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             allowed, retry_after, max_requests, left = await script(keys=keys, args=args)
         except (TimeoutError, redis.exceptions.RedisError, ConnectionError, OSError, RuntimeError):
             # If Redis is down, allow the request but log
-            logger.warning("Rate limiter Redis unavailable, allowing request", path=path)
+            logger.warning("Rate limiter Redis unavailable, allowing request", path=loggable_path(path))
+            await audit_once(
+                f"fail_open:{bucket}", "ratelimit.fail_open", {"bucket": bucket, "path": loggable_path(path)}
+            )
             return await call_next(request)
 
         if not allowed:
-            logger.warning("rate_limited", identity=identity, path=path, bucket=bucket)
+            shown = loggable_path(path)
+            logger.warning("rate_limited", identity=identity, path=shown, bucket=bucket)
+            await audit_once(
+                f"hit:{bucket}:{identity}", "ratelimit.hit", {"bucket": bucket, "identity": identity, "path": shown}
+            )
             return JSONResponse(
                 status_code=429,
                 content={"error": {"code": "rate_limited", "message": "Too many requests", "details": []}},

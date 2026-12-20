@@ -247,3 +247,31 @@ async def test_a_percentile_move_under_the_step_rewrites_nothing(db_session, cve
     assert stats["updated"] == 1
     await db_session.refresh(first)
     assert first.epss_percentile == 0.92
+
+
+@pytest.mark.asyncio
+async def test_a_score_crossing_the_floor_says_which_tier_the_cve_left(db_session, cves, outbox_events):
+    """cve.risk_tier_changed carries from and to, as the catalogue says, on the EPSS path too."""
+    cves[0].github_poc_count = 2  # a public PoC: medium before the jump
+    await db_session.flush()
+    await _run_sync_with(db_session, {"CVE-2024-0001": (0.01, 0.20), "CVE-2024-0002": (0.01, 0.20)})
+    await _run_sync_with(db_session, {"CVE-2024-0001": (0.60, 0.97), "CVE-2024-0002": (0.60, 0.97)})
+
+    tiers = {e.subject_id: e.payload for e in await outbox_events("cve.risk_tier_changed")}
+    assert (tiers["CVE-2024-0001"]["from"], tiers["CVE-2024-0001"]["to"]) == ("medium", "high")
+    assert (tiers["CVE-2024-0002"]["from"], tiers["CVE-2024-0002"]["to"]) == ("low", "high")
+
+
+@pytest.mark.asyncio
+async def test_a_small_step_or_a_first_score_over_the_floor_still_emits_epss_jumped(db_session, cves, outbox_events):
+    """0.05 to 0.12 is under the 0.1 'significant change' step but crosses the 0.1 floor."""
+    await _run_sync_with(db_session, {"CVE-2024-0001": (0.05, 0.40)})
+    await _run_sync_with(db_session, {"CVE-2024-0001": (0.12, 0.60), "CVE-2024-0002": (0.30, 0.80)})
+
+    jumped = {e.subject_id: e.payload for e in await outbox_events("cve.epss_jumped")}
+    assert (jumped["CVE-2024-0001"]["from"], jumped["CVE-2024-0001"]["to"]) == (0.05, 0.12)
+    assert (jumped["CVE-2024-0002"]["from"], jumped["CVE-2024-0002"]["to"]) == (None, 0.30)  # a first score
+
+    # Staying above the floor is not another crossing.
+    await _run_sync_with(db_session, {"CVE-2024-0001": (0.14, 0.62)})
+    assert len(await outbox_events("cve.epss_jumped")) == 2

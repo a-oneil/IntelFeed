@@ -401,7 +401,6 @@ PIPELINE_STAGE_LABELS: dict[str, str] = {
     "score": "Signal scoring",
     "analyze": "AI analysis",
     "adjudicate": "AI review",
-    "automate": "Automation rules",
     "translate": "Translation",
 }
 
@@ -409,14 +408,14 @@ PIPELINE_STAGE_LABELS: dict[str, str] = {
 ANALYZE_STAGE = "analyze"
 
 # Stages whose tasks accept a bare entry_id and are safe to re-dispatch.
-# automate (needs feed_id) and translate (needs target language) are excluded.
+# translate (needs target language) is excluded.
 RETRYABLE_STAGE_TASKS: dict[str, str] = {
     "autolink": "app.workers.intel_feed_tasks.autolink_entry_task",
     "observables": "app.workers.intel_feed_tasks.observables_entry_task",
     "telegram_links": "app.workers.telegram_link_tasks.scan_telegram_links_task",
     "extract": "app.workers.intel_feed_tasks.extract_entry_intel_task",
     "cooccurrence": "app.workers.intel_feed_tasks.create_cooccurrence_relationships_task",
-    "correlation": "app.workers.automation_tasks.detect_correlation_events",
+    "correlation": "app.workers.correlation_tasks.detect_correlation_events",
     "requirements": "app.workers.intel_feed_tasks.match_requirements_task",
     "score": "app.workers.signal_tasks.score_entry_task",
     # A manual retry is a deliberate bypass of the enqueue gates — the task
@@ -842,7 +841,7 @@ async def stage_runs(
 @router.post("/entries/{entry_id}/stages/{stage}/retry")
 async def retry_pipeline_stage(
     entry_id: str = Path(..., description="Entry UUID"),
-    stage: str = Path(..., description="Stage to re-dispatch; must be retryable (automate/translate are not)"),
+    stage: str = Path(..., description="Stage to re-dispatch; must be retryable (translate is not)"),
     user: User = Depends(get_current_user),
     db=Depends(get_db),
 ):
@@ -907,7 +906,7 @@ async def retry_pipeline_errors(
     success or retry run supersedes it, so an entry already re-run green is
     left alone. Entries are scoped to the ingest window; ``stage`` narrows to
     one column. Stages that cannot be re-dispatched from a bare entry id
-    (automate, translate) are counted in ``skipped``. The adjudicate stage is
+    (translate) are counted in ``skipped``. The adjudicate stage is
     re-queued the same way the single-entry retry does it. The analyze stage
     writes no pipeline run: its failed queue rows in the window go back in the
     analysis queue, and are not held to ``limit``."""
@@ -1133,7 +1132,6 @@ PROCESSING_STAGE_ORDER: list[str] = [
     "score",
     "analyze",
     "adjudicate",
-    "automate",
 ]
 
 _WINDOW_HOURS: dict[str, int | None] = {"1h": 1, "24h": 24, "7d": 24 * 7, "30d": 24 * 30, "all": None}
@@ -1887,6 +1885,18 @@ async def radar_feedback(
             constraint="uq_signal_feedback_entry_user", set_={"verdict": stmt.excluded.verdict}
         )
         await db.execute(stmt)
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "radar.feedback",
+        entry_id=eid,
+        subject_type="entry",
+        subject_id=eid,
+        audience="owner",
+        owner_user_id=user.id,
+        payload={"verdict": body.verdict},
+    )
     await db.commit()
     return {"ok": True}
 

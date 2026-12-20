@@ -1,0 +1,135 @@
+[
+ {
+  "id": "if-sys-duplicate-review",
+  "type": "tab",
+  "label": "Duplicate review",
+  "info": "Built-in flow, on by default. Every day at 06:30 (container time, UTC unless TZ is set) it runs Review duplicates, the same job as the Review tab's Review duplicates button.\n\nThe catalog's most likely duplicate actors, malware and tools go to the model on the AI worker. Each pair the model calls the same becomes a Merge proposal on the Engine's Review tab. A pair it calls the same again on a later run is merged without waiting for a person. The settings (pairs per run, pairs per call, similarity, confidence, retry days) are on the Engine console's Adjudicate stage.\n\nThe second row listens for job.completed from this review and shows its outcome and counts (candidates asked about, Merge proposals filed, pairs judged distinct or unsure) in the debug sidebar. To send them somewhere, wire a format and webhook node, or an email node, after it.",
+  "env": [
+   {
+    "name": "INTELFEED_SYSTEM_FLOW",
+    "value": "duplicate-review",
+    "type": "str"
+   }
+  ]
+ },
+ {
+  "id": "if-sys-duplicate-review-n1",
+  "z": "if-sys-duplicate-review",
+  "type": "inject",
+  "name": "daily 06:30",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "30 06 * * *",
+  "once": false,
+  "x": 130,
+  "y": 100,
+  "wires": [
+   [
+    "if-sys-duplicate-review-n2"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-duplicate-review-n2",
+  "z": "if-sys-duplicate-review",
+  "type": "intelfeed-api",
+  "name": "Review duplicates",
+  "method": "POST",
+  "path": "/api/admin/hygiene/scan-duplicates",
+  "body": "{}",
+  "x": 380,
+  "y": 100,
+  "wires": [
+   []
+  ]
+ },
+ {
+  "id": "if-sys-duplicate-review-n3",
+  "z": "if-sys-duplicate-review",
+  "type": "intelfeed-in",
+  "name": "review finished",
+  "types": "job.completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": false,
+  "catchUpMinutes": 60,
+  "x": 140,
+  "y": 200,
+  "wires": [
+   [
+    "if-sys-duplicate-review-n4"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-duplicate-review-n4",
+  "z": "if-sys-duplicate-review",
+  "type": "switch",
+  "name": "duplicate review only",
+  "property": "event.payload.job",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "review-duplicates",
+    "vt": "str"
+   }
+  ],
+  "checkall": "true",
+  "repair": false,
+  "outputs": 1,
+  "x": 370,
+  "y": 200,
+  "wires": [
+   [
+    "if-sys-duplicate-review-n5"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-duplicate-review-n5",
+  "z": "if-sys-duplicate-review",
+  "type": "change",
+  "name": "outcome and counts",
+  "rules": [
+   {
+    "t": "set",
+    "p": "payload",
+    "pt": "msg",
+    "to": "{\"result\": event.payload.result, \"counts\": event.payload.counts}",
+    "tot": "jsonata"
+   }
+  ],
+  "x": 570,
+  "y": 200,
+  "wires": [
+   [
+    "if-sys-duplicate-review-n6"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-duplicate-review-n6",
+  "z": "if-sys-duplicate-review",
+  "type": "debug",
+  "name": "review results",
+  "active": true,
+  "tosidebar": true,
+  "console": false,
+  "tostatus": true,
+  "complete": "payload",
+  "targetType": "msg",
+  "statusVal": "",
+  "statusType": "auto",
+  "x": 760,
+  "y": 200,
+  "wires": []
+ }
+]

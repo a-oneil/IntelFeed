@@ -7,7 +7,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token, hash_password
-from app.models.automation_rule import AutomationRule
 from app.models.category import Category
 from app.models.dashboard import Dashboard, DashboardWidget
 from app.models.detection_rule import DetectionRule
@@ -70,20 +69,6 @@ async def populated_admin(db_session: AsyncSession, admin_user: User) -> User:
     # Tags
     for name, color in [("ioc", "#FF0000"), ("apt", "#0000FF"), ("cve", "#00FF00")]:
         db_session.add(Tag(created_by=admin_user.id, name=name, color=color))
-
-    # Automation rules
-    db_session.add(
-        AutomationRule(
-            created_by=admin_user.id,
-            name="Auto-tag CVEs",
-            description="Tags entries mentioning CVE IDs",
-            is_enabled=True,
-            trigger_type="on_new_entry",
-            trigger_config={"pattern": "CVE-\\d{4}-\\d+"},
-            conditions={"field": "content", "operator": "regex"},
-            actions=[{"type": "add_tag", "tag": "cve"}],
-        )
-    )
 
     # Saved searches
     db_session.add(
@@ -227,7 +212,6 @@ async def test_export_contains_all_top_level_keys(client: AsyncClient, admin_hea
         "ai_providers",
         "ai_task_assignments",
         "ai_prompt_templates",
-        "automation_rules",
         "saved_searches",
         "dashboards",
         "detection_rules",
@@ -273,7 +257,6 @@ async def test_export_empty_instance_has_empty_lists(client: AsyncClient, admin_
         "categories",
         "feeds",
         "tags",
-        "automation_rules",
         "saved_searches",
         "dashboards",
         "detection_rules",
@@ -347,22 +330,6 @@ async def test_export_tags(client: AsyncClient, admin_headers: dict, populated_a
 
     ioc_tag = next(t for t in tags if t["name"] == "ioc")
     assert ioc_tag["color"] == "#FF0000"
-
-
-@pytest.mark.asyncio
-async def test_export_automation_rules(client: AsyncClient, admin_headers: dict, populated_admin: User):
-    resp = await client.get("/api/backup/export", headers=admin_headers)
-    data = resp.json()
-    rules = data["automation_rules"]
-
-    assert len(rules) == 1
-    rule = rules[0]
-    assert rule["name"] == "Auto-tag CVEs"
-    assert rule["description"] == "Tags entries mentioning CVE IDs"
-    assert rule["is_enabled"] is True
-    assert rule["trigger_type"] == "on_new_entry"
-    assert rule["trigger_config"]["pattern"] == "CVE-\\d{4}-\\d+"
-    assert rule["actions"][0]["type"] == "add_tag"
 
 
 @pytest.mark.asyncio
@@ -449,7 +416,6 @@ async def test_export_is_instance_wide(
     assert len(data["categories"]) == 2
     assert len(data["feeds"]) == 1
     assert len(data["tags"]) == 3
-    assert len(data["automation_rules"]) == 1
     assert len(data["saved_searches"]) == 1
     assert len(data["detection_rules"]) == 1
     assert len(data["themes"]) == 1
@@ -479,24 +445,18 @@ async def test_import_tags(client: AsyncClient, admin_headers: dict, admin_user:
 
 
 @pytest.mark.asyncio
-async def test_import_automation_rules(client: AsyncClient, admin_headers: dict, admin_user: User):
+async def test_import_automation_rules_are_ignored(client: AsyncClient, admin_headers: dict, admin_user: User):
+    """An export that carries ``automation_rules`` still imports. The key is
+    ignored, with or without a rule name, and is not counted in the result."""
     payload = {
         "automation_rules": [
-            {
-                "name": "Flag ransomware",
-                "description": "Flags ransomware-related entries",
-                "is_enabled": True,
-                "trigger_type": "on_new_entry",
-                "trigger_config": {"pattern": "ransomware"},
-                "conditions": {"field": "title"},
-                "actions": [{"type": "add_tag", "tag": "ransomware"}],
-            },
+            {"name": "Flag ransomware", "trigger_type": "on_new_entry", "actions": []},
+            {"description": "No name provided", "trigger_type": "on_new_entry"},
         ],
     }
     resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
     assert resp.status_code == 200
-    data = resp.json()
-    assert data["imported"]["automation_rules"] == 1
+    assert "automation_rules" not in resp.json()["imported"]
 
 
 @pytest.mark.asyncio
@@ -582,7 +542,6 @@ async def test_import_multiple_types_at_once(client: AsyncClient, admin_headers:
     assert resp.status_code == 200
     data = resp.json()
     assert data["imported"]["tags"] == 1
-    assert data["imported"]["automation_rules"] == 1
     assert data["imported"]["saved_searches"] == 1
     assert data["imported"]["themes"] == 1
     assert data["imported"]["detection_rules"] == 1
@@ -615,7 +574,7 @@ async def test_import_empty_body(client: AsyncClient, admin_headers: dict):
     assert resp.status_code == 200
     data = resp.json()
     # All counts should be zero
-    for key in ["tags", "automation_rules", "saved_searches", "themes", "detection_rules"]:
+    for key in ["tags", "saved_searches", "themes", "detection_rules"]:
         assert data["imported"][key] == 0
 
 
@@ -631,7 +590,7 @@ async def test_import_empty_lists(client: AsyncClient, admin_headers: dict):
     resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
     assert resp.status_code == 200
     data = resp.json()
-    for key in ["tags", "automation_rules", "saved_searches", "themes", "detection_rules"]:
+    for key in ["tags", "saved_searches", "themes", "detection_rules"]:
         assert data["imported"][key] == 0
 
 
@@ -646,23 +605,6 @@ async def test_import_tag_without_name_is_skipped(client: AsyncClient, admin_hea
     resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
     assert resp.status_code == 200
     assert resp.json()["imported"]["tags"] == 0
-
-
-@pytest.mark.asyncio
-async def test_import_automation_rule_without_name_is_skipped(
-    client: AsyncClient, admin_headers: dict, admin_user: User
-):
-    payload = {
-        "automation_rules": [
-            {
-                "description": "No name provided",
-                "trigger_type": "on_new_entry",
-            },
-        ],
-    }
-    resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
-    assert resp.status_code == 200
-    assert resp.json()["imported"]["automation_rules"] == 0
 
 
 @pytest.mark.asyncio
@@ -749,33 +691,6 @@ async def test_import_duplicate_tags_are_skipped(
     resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
     assert resp.status_code == 200
     assert resp.json()["imported"]["tags"] == 1  # only new-tag
-
-
-@pytest.mark.asyncio
-async def test_import_duplicate_automation_rules_are_skipped(
-    client: AsyncClient, admin_headers: dict, admin_user: User, db_session: AsyncSession
-):
-    db_session.add(
-        AutomationRule(
-            created_by=admin_user.id,
-            name="Existing Rule",
-            trigger_type="on_manual",
-            trigger_config={},
-            conditions={},
-            actions=[],
-        )
-    )
-    await db_session.flush()
-
-    payload = {
-        "automation_rules": [
-            {"name": "Existing Rule", "trigger_type": "on_new_entry"},
-            {"name": "New Rule", "trigger_type": "on_new_entry"},
-        ],
-    }
-    resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
-    assert resp.status_code == 200
-    assert resp.json()["imported"]["automation_rules"] == 1
 
 
 @pytest.mark.asyncio
@@ -907,31 +822,6 @@ async def test_import_tag_default_color(
 
 
 @pytest.mark.asyncio
-async def test_import_automation_rule_defaults(
-    client: AsyncClient, admin_headers: dict, admin_user: User, db_session: AsyncSession
-):
-    """Automation rules should get sensible defaults for optional fields."""
-    payload = {
-        "automation_rules": [
-            {"name": "Minimal Rule"},
-        ],
-    }
-    resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
-    assert resp.status_code == 200
-    assert resp.json()["imported"]["automation_rules"] == 1
-
-    result = await db_session.execute(
-        select(AutomationRule).where(AutomationRule.created_by == admin_user.id, AutomationRule.name == "Minimal Rule")
-    )
-    rule = result.scalar_one()
-    assert rule.is_enabled is False  # default from import
-    assert rule.trigger_type == "on_manual"
-    assert rule.trigger_config == {}
-    assert rule.conditions == {}
-    assert rule.actions == []
-
-
-@pytest.mark.asyncio
 async def test_import_theme_not_system(
     client: AsyncClient, admin_headers: dict, admin_user: User, db_session: AsyncSession
 ):
@@ -987,47 +877,6 @@ async def test_round_trip_tags(
     for orig, imp in zip(original_tags, imported_tags):
         assert orig["name"] == imp["name"]
         assert orig["color"] == imp["color"]
-
-
-@pytest.mark.asyncio
-async def test_round_trip_automation_rules(
-    client: AsyncClient,
-    admin_headers: dict,
-    second_admin_headers: dict,
-    populated_admin: User,
-    second_admin: User,
-):
-    """Re-importing an instance's own automation rules is a no-op.
-
-    Dedup is by name and instance-wide, so a rule another user authored is not
-    duplicated when a second user imports the backup.
-    """
-    export_resp = await client.get("/api/backup/export", headers=admin_headers)
-    export_data = export_resp.json()
-    assert len(export_data["automation_rules"]) == 1
-
-    import_payload = {"automation_rules": export_data["automation_rules"]}
-    import_resp = await client.post("/api/backup/import", json=import_payload, headers=second_admin_headers)
-    assert import_resp.status_code == 200
-    assert import_resp.json()["imported"]["automation_rules"] == 0
-
-    re_export_resp = await client.get("/api/backup/export", headers=second_admin_headers)
-    re_export_data = re_export_resp.json()
-
-    original_rules = export_data["automation_rules"]
-    imported_rules = re_export_data["automation_rules"]
-
-    assert len(original_rules) == len(imported_rules)
-    for orig, imp in zip(
-        sorted(original_rules, key=lambda r: r["name"]),
-        sorted(imported_rules, key=lambda r: r["name"]),
-    ):
-        assert orig["name"] == imp["name"]
-        assert orig["description"] == imp["description"]
-        assert orig["is_enabled"] == imp["is_enabled"]
-        assert orig["trigger_type"] == imp["trigger_type"]
-        assert orig["trigger_config"] == imp["trigger_config"]
-        assert orig["actions"] == imp["actions"]
 
 
 @pytest.mark.asyncio
@@ -1137,7 +986,6 @@ async def test_round_trip_full_export_import(
 
     import_payload = {
         "tags": export_data["tags"],
-        "automation_rules": export_data["automation_rules"],
         "saved_searches": export_data["saved_searches"],
         "themes": export_data["themes"],
         "detection_rules": export_data["detection_rules"],
@@ -1147,7 +995,6 @@ async def test_round_trip_full_export_import(
 
     imported = import_resp.json()["imported"]
     assert imported["tags"] == 0
-    assert imported["automation_rules"] == 0
     assert imported["saved_searches"] == 0
     assert imported["themes"] == 0
     assert imported["detection_rules"] == len(export_data["detection_rules"])
@@ -1157,7 +1004,6 @@ async def test_round_trip_full_export_import(
 
     # Deduped collections are unchanged; detection rules doubled.
     assert len(re_export_data["tags"]) == len(export_data["tags"])
-    assert len(re_export_data["automation_rules"]) == len(export_data["automation_rules"])
     assert len(re_export_data["saved_searches"]) == len(export_data["saved_searches"])
     assert len(re_export_data["themes"]) == len(export_data["themes"])
     assert len(re_export_data["detection_rules"]) == 2 * len(export_data["detection_rules"])
@@ -1188,7 +1034,6 @@ async def test_round_trip_idempotent_import(
     assert resp1.status_code == 200
     first = resp1.json()["imported"]
     assert first["tags"] == 1
-    assert first["automation_rules"] == 1
     assert first["saved_searches"] == 1
     assert first["themes"] == 1
 
@@ -1198,13 +1043,11 @@ async def test_round_trip_idempotent_import(
     second = resp2.json()["imported"]
 
     assert second["tags"] == 0
-    assert second["automation_rules"] == 0
     assert second["saved_searches"] == 0
     assert second["themes"] == 0
 
     # Exactly one copy of each ended up in the instance.
     re_export = (await client.get("/api/backup/export", headers=second_admin_headers)).json()
     assert [t["name"] for t in re_export["tags"]].count("from-another-instance") == 1
-    assert [r["name"] for r in re_export["automation_rules"]].count("Foreign Rule") == 1
     assert [s["name"] for s in re_export["saved_searches"]].count("Foreign Search") == 1
     assert [t["name"] for t in re_export["themes"]].count("Foreign Theme") == 1

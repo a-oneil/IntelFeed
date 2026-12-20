@@ -30,7 +30,7 @@ end
 
 subgraph group_detection["Detection and automation"]
   node_detection["Detection engineering<br/>[rule_extraction.py]"]
-  node_automation["Automation engine<br/>[engine.py]"]
+  node_automation["Automation (Node-RED)<br/>[node-red/]"]
   node_ai_engine["AI task engine<br/>[engine.py]"]
   node_ai_capabilities["AI capabilities<br/>[capabilities.py]"]
   node_claude_provider["AI providers<br/>(Ollama, Claude API, Claude Code CLI,<br/>OpenAI-compatible)"]
@@ -73,7 +73,7 @@ node_entry -->|"scores stories"| node_priority
 node_entry -.->|"plans queries"| node_search
 node_search -->|"queries index"| node_meilisearch
 node_entry -->|"extracts rules"| node_detection
-node_entry -.->|"triggers rules"| node_automation
+node_entry -.->|"outbox events"| node_automation
 node_ai_engine -->|"routes tasks"| node_ai_capabilities
 node_ai_engine -->|"invokes provider"| node_claude_provider
 node_ai_engine -->|"stores results"| node_ai_result
@@ -104,7 +104,7 @@ click node_priority "https://github.com/a-oneil/intelfeed/blob/main/backend/app/
 click node_search "https://github.com/a-oneil/intelfeed/blob/main/backend/app/search/query_planner.py"
 click node_meilisearch "https://github.com/a-oneil/intelfeed/blob/main/backend/app/services/meilisearch_client.py"
 click node_detection "https://github.com/a-oneil/intelfeed/blob/main/backend/app/intelligence/rule_extraction.py"
-click node_automation "https://github.com/a-oneil/intelfeed/blob/main/backend/app/automation/engine.py"
+click node_automation "https://github.com/a-oneil/intelfeed/blob/main/docs/automation.md"
 click node_ai_engine "https://github.com/a-oneil/intelfeed/blob/main/backend/app/ai/engine.py"
 click node_ai_capabilities "https://github.com/a-oneil/intelfeed/blob/main/backend/app/ai/capabilities.py"
 click node_claude_provider "https://github.com/a-oneil/intelfeed/tree/main/backend/app/ai/providers"

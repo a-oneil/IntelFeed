@@ -19,7 +19,6 @@ from app.intelligence.relationship_matrix import (
     orient_relationship,
 )
 from app.intelligence.reporting import REPORT_TEMPLATES
-from app.models.automation_rule import AutomationRule
 from app.models.campaign import Campaign
 from app.models.detection_rule import DetectionRule
 from app.models.entity_note import EntityNote
@@ -31,9 +30,9 @@ from app.models.malware_family import MalwareFamily
 from app.models.note import Note
 from app.models.tag import Tag
 from app.models.threat_actor import ThreatActor
-from app.schemas.automation import VALID_ACTION_TYPES, VALID_TRIGGER_TYPES
 from app.schemas.intelligence import RULE_TYPE_PATTERN
 from app.schemas.tlp import TLP_VALUES, normalize_tlp
+from app.services import analyst_events
 from app.services.entity_backlink import dispatch_backlink_for_added_aliases
 from app.services.feed_archive import revive_feed
 from app.tools import _tool
@@ -766,6 +765,7 @@ async def _create_note(
     )
     db.add(note)
     await db.flush()
+    await analyst_events.entry_noted(db, eid, user_id, note.id)
     return {"id": str(note.id), "created": True, "title": title}
 
 
@@ -821,10 +821,9 @@ async def _create_entity_note(
 )
 async def _add_tag(db: AsyncSession, user_id: uuid.UUID, entry_id: str, tag_name: str) -> dict:
     """The assignment is the caller's own unless the tag is global."""
-    from app.automation.actions import _clean_tag_name
-    from app.services.entry_tags import ensure_assignment, sync_entry_tags_to_search
+    from app.services.entry_tags import clean_tag_name, ensure_assignment, sync_entry_tags_to_search
 
-    tag_name = _clean_tag_name(tag_name)  # same normalization as a rule's add_tags
+    tag_name = clean_tag_name(tag_name)
     if not tag_name:
         return {"error": "tag_name is required"}
     tag_q = await db.execute(select(Tag).where(Tag.name == tag_name))
@@ -839,8 +838,106 @@ async def _add_tag(db: AsyncSession, user_id: uuid.UUID, entry_id: str, tag_name
         return {"tag_id": str(tag.id), "already_tagged": True}
 
     await db.flush()
+    await analyst_events.entry_tagged(db, entry_uuid, user_id, [tag])
     await sync_entry_tags_to_search(db, [entry_uuid])
     return {"tag_id": str(tag.id), "created": True, "tag_name": tag_name}
+
+
+@_tool(
+    name="remove_tag",
+    description=(
+        "Remove a tag from an entry, by tag name. Removes what the caller sees: their own assignment, "
+        "or the shared one for a global tag. Removing a tag that is not on the entry returns "
+        "not_tagged instead of an error."
+    ),
+    input_schema={
+        "properties": {
+            "entry_id": {"type": "string", "description": "Entry UUID"},
+            "tag_name": {"type": "string", "description": "The tag's name"},
+        },
+        "required": ["entry_id", "tag_name"],
+    },
+)
+async def _remove_tag(db: AsyncSession, user_id: uuid.UUID, entry_id: str, tag_name: str) -> dict:
+    from sqlalchemy import delete as sa_delete
+
+    from app.models.tag import EntryTag
+    from app.services.entry_tags import clean_tag_name, sync_entry_tags_to_search, visible_to
+
+    tag_name = clean_tag_name(tag_name)
+    tag = (await db.execute(select(Tag).where(Tag.name == tag_name))).scalar_one_or_none()
+    if tag is None:
+        return {"not_tagged": True, "tag_name": tag_name}
+    entry_uuid = uuid.UUID(entry_id)
+    result = await db.execute(
+        sa_delete(EntryTag).where(
+            EntryTag.entry_id == entry_uuid,
+            EntryTag.tag_id == tag.id,
+            visible_to(user_id),
+        )
+    )
+    if not result.rowcount:
+        return {"not_tagged": True, "tag_name": tag_name}
+    await db.flush()
+    await sync_entry_tags_to_search(db, [entry_uuid])
+    return {"removed": True, "tag_name": tag_name}
+
+
+@_tool(
+    name="track_entry_on_threat_board",
+    description=(
+        "Pin the entry's linked threat actors and malware onto the Threats board as tracked. Inserts "
+        "only where no board state exists: a threat someone marked handled or muted keeps that state."
+    ),
+    input_schema={
+        "properties": {
+            "entry_id": {"type": "string", "description": "Entry UUID"},
+        },
+        "required": ["entry_id"],
+    },
+)
+async def _track_entry_on_threat_board(db: AsyncSession, user_id: uuid.UUID, entry_id: str) -> dict:
+    from sqlalchemy import text as sa_text
+
+    result = await db.execute(
+        sa_text(
+            """
+            INSERT INTO threat_board_state (entity_type, entity_key, state, new_count_at_decision)
+            SELECT 'threat_actor', ea.threat_actor_id::text, 'tracked', 0
+            FROM entry_threat_actors ea WHERE ea.entry_id = :eid
+            UNION
+            SELECT 'malware', em.malware_family_id::text, 'tracked', 0
+            FROM entry_malware em WHERE em.entry_id = :eid
+            ON CONFLICT (entity_type, entity_key) DO NOTHING
+            RETURNING entity_type, entity_key
+            """
+        ),
+        {"eid": uuid.UUID(entry_id)},
+    )
+    tracked = result.all()
+    if tracked:
+        from app.models.user import User
+
+        names = dict(
+            (
+                await db.execute(
+                    sa_text(
+                        """
+                        SELECT id::text, name FROM threat_actors WHERE id::text = ANY(:keys)
+                        UNION ALL
+                        SELECT id::text, name FROM malware_families WHERE id::text = ANY(:keys)
+                        """
+                    ),
+                    {"keys": [key for _, key in tracked]},
+                )
+            ).all()
+        )
+        user = await db.get(User, user_id)
+        for entity_type, entity_key in tracked:
+            await analyst_events.threat_board_tracked(
+                db, entity_type, entity_key, label=names.get(entity_key), by=user.username if user else None
+            )
+    return {"tracked": len(tracked)}
 
 
 @_tool(
@@ -898,7 +995,7 @@ async def _add_to_campaign(
         if existing:
             return {"already_linked": True, "type": "entry", "entry_id": entry_id}
         db.add(CampaignEntry(campaign_id=cid, entry_id=eid, added_by=user_id))
-        await db.flush()
+        await db.flush()  # the created-rows hook emits campaign.entry_added
         return {"created": True, "type": "entry", "entry_id": entry_id}
     if entity_type and entity_id:
         ent_id = uuid.UUID(entity_id)
@@ -1059,83 +1156,11 @@ async def _link_entities(
     )
     db.add(rel)
     await db.flush()
+    await analyst_events.relationship_created(db, rel)
     from app.api.entity_relationships import _invalidate_rel_caches
 
     await _invalidate_rel_caches(rel)
     return {"id": str(rel.id), "created": True}
-
-
-@_tool(
-    name="create_automation_rule",
-    description=(
-        "Set up an automation rule with trigger, conditions, and actions. Trigger types: "
-        + ", ".join(sorted(VALID_TRIGGER_TYPES))
-        + ". Each action is {type, config}; valid action types: "
-        + ", ".join(sorted(VALID_ACTION_TYPES))
-        + ". The rule is created enabled."
-    ),
-    input_schema={
-        "properties": {
-            "name": {"type": "string", "description": "Rule name"},
-            "description": {"type": "string"},
-            "trigger_type": {
-                "type": "string",
-                "enum": sorted(VALID_TRIGGER_TYPES),
-                "description": "What triggers the rule",
-            },
-            "trigger_config": {
-                "type": "object",
-                "description": "Trigger configuration (e.g. feed_ids, pattern, min_severity, execution_mode)",
-            },
-            "conditions": {
-                "type": "object",
-                "description": "Conditions to check before executing",
-            },
-            "actions": {
-                "type": "array",
-                "items": {"type": "object"},
-                "description": "Actions to execute, each {type: <action type>, config: {...}}",
-            },
-        },
-        "required": ["name", "trigger_type", "actions"],
-    },
-)
-async def _create_automation_rule(
-    db: AsyncSession,
-    user_id: uuid.UUID,
-    name: str,
-    trigger_type: str,
-    actions: list,
-    description: str | None = None,
-    trigger_config: dict | None = None,
-    conditions: dict | None = None,
-) -> dict:
-    if trigger_type not in VALID_TRIGGER_TYPES:
-        return {"error": f"invalid trigger_type '{trigger_type}'; valid: {sorted(VALID_TRIGGER_TYPES)}"}
-    invalid_actions = [
-        (a.get("type") if isinstance(a, dict) else str(a))
-        for a in actions
-        if not isinstance(a, dict) or a.get("type") not in VALID_ACTION_TYPES
-    ]
-    if invalid_actions:
-        return {
-            "error": "invalid action types",
-            "invalid_actions": invalid_actions,
-            "valid_action_types": sorted(VALID_ACTION_TYPES),
-        }
-    rule = AutomationRule(
-        created_by=user_id,
-        name=name,
-        description=description,
-        trigger_type=trigger_type,
-        trigger_config=trigger_config or {},
-        conditions=conditions or {},
-        actions=actions,
-        is_enabled=True,
-    )
-    db.add(rule)
-    await db.flush()
-    return {"id": str(rule.id), "created": True, "name": name}
 
 
 @_tool(
@@ -1364,6 +1389,9 @@ async def _remove_entity_aliases(
     )
     ent.aliases = kept
     await db.flush()
+    from app.services.entity_backlink import note_aliases_changed
+
+    await note_aliases_changed(db, entity_type, ent.id, current, kept)
     await invalidate_entity_cache(entity_type, str(ent.id))
     await index_single_entity(entity_type, ent)
     return {
@@ -2005,122 +2033,6 @@ async def _update_requirement(db: AsyncSession, user_id: uuid.UUID, requirement_
         "updated": True,
         "requirement_id": requirement_id,
         "fields_updated": updated,
-    }
-
-
-@_tool(
-    name="test_automation_rule",
-    description="Dry-run an automation rule against an entry to see what would happen without executing actions.",
-    input_schema={
-        "properties": {
-            "rule_id": {"type": "string", "description": "Automation rule UUID"},
-            "entry_id": {"type": "string", "description": "Entry UUID to test against"},
-        },
-        "required": ["rule_id", "entry_id"],
-    },
-)
-async def _test_automation_rule(db: AsyncSession, user_id: uuid.UUID, rule_id: str, entry_id: str) -> dict:
-    from app.automation.engine import execute_automation
-    from app.models.entry import Entry
-
-    rid = uuid.UUID(rule_id)
-    rule_q = await db.execute(select(AutomationRule).where(AutomationRule.id == rid))
-    rule = rule_q.scalar_one_or_none()
-    if not rule:
-        return {"error": "Rule not found"}
-
-    eid = uuid.UUID(entry_id)
-    entry_q = await db.execute(select(Entry).where(Entry.id == eid))
-    entry = entry_q.scalar_one_or_none()
-    if not entry:
-        return {"error": "Entry not found"}
-
-    log = await execute_automation(db, entry, rule, dry_run=True)
-    return {
-        "dry_run": True,
-        "rule_name": rule.name,
-        "status": log.status,
-        "actions_executed": log.actions_executed,
-        "error_message": log.error_message,
-    }
-
-
-@_tool(
-    name="run_automation_rule",
-    description=(
-        "Execute an automation rule immediately, once per matching recent entry. Trigger-level "
-        "filters (keyword pattern, CVE severity) and rule conditions are applied first. Only "
-        "entries whose actions ran count as matched. WARNING: this executes the actions once "
-        "PER ENTRY. Never use it to test batch or briefing rules: it creates one briefing per "
-        "entry. Use test_automation_rule (dry run) or the rule's schedule instead."
-    ),
-    input_schema={
-        "properties": {
-            "rule_id": {"type": "string", "description": "Automation rule UUID"},
-            "hours": {
-                "type": "integer",
-                "default": 24,
-                "description": "How many hours back to look for entries",
-            },
-        },
-        "required": ["rule_id"],
-    },
-)
-async def _run_automation_rule(db: AsyncSession, user_id: uuid.UUID, rule_id: str, hours: int = 24) -> dict:
-    from datetime import timedelta
-
-    from app.automation.engine import (
-        _check_cve_trigger,
-        _check_keyword_trigger,
-        _enrich_entry_feed_type,
-        execute_automation,
-    )
-    from app.models.entry import Entry
-
-    rid = uuid.UUID(rule_id)
-    rule_q = await db.execute(select(AutomationRule).where(AutomationRule.id == rid))
-    rule = rule_q.scalar_one_or_none()
-    if not rule:
-        return {"error": "Rule not found"}
-
-    since = datetime.now(UTC) - timedelta(hours=hours)
-    entries_q = await db.execute(
-        select(Entry).where(Entry.fetched_at >= since).order_by(Entry.fetched_at.desc()).limit(100)
-    )
-    entries = entries_q.scalars().all()
-
-    # Apply trigger-level filters first (mirrors the run-now API endpoint), then
-    # execute. The engine evaluates rule conditions itself and bumps run_count /
-    # last_triggered_at per successful execution — no extra bump here.
-    succeeded = 0
-    skipped = 0
-    errors = 0
-    for entry in entries:
-        try:
-            await _enrich_entry_feed_type(db, entry)
-            should_fire = True
-            if rule.trigger_type == "on_keyword_match":
-                should_fire = _check_keyword_trigger(entry, rule.trigger_config or {})
-            elif rule.trigger_type == "on_cve_detected":
-                should_fire = await _check_cve_trigger(db, entry, rule.trigger_config or {})
-            if not should_fire:
-                continue
-            log = await execute_automation(db, entry, rule)
-            if log.status == "success":
-                succeeded += 1
-            elif log.status == "skipped":
-                skipped += 1
-            else:
-                errors += 1
-        except Exception:
-            errors += 1
-
-    return {
-        "rule_name": rule.name,
-        "entries_scanned": len(entries),
-        "entries_matched": succeeded,
-        "entries_skipped_by_conditions": skipped,
-        "entries_errored": errors,
     }
 
 

@@ -140,10 +140,6 @@ vi.mock("@/hooks/useJobSchedules", () => ({
   useResetJobSchedule: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
 
-vi.mock("@/hooks/useAutomation", () => ({
-  useAutomationRules: vi.fn(() => ({ data: { items: [] } })),
-}));
-
 import AISettings from "../AISettings";
 
 beforeEach(() => {

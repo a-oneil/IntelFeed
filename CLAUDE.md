@@ -12,6 +12,7 @@ IntelFeed — a self-hosted, security-focused RSS aggregator and threat intellig
 - **Frontend:** React 19 / TypeScript / Vite / TanStack Query + Zustand / CSS Modules
 - **Database:** PostgreSQL 16 (async via asyncpg)
 - **Search:** Meilisearch v1.6
+- **Automation:** Node-RED, bundled as the `node-red` service with the `node-red-intelfeed` node package (`node-red/`)
 - **AI:** Model-agnostic provider system (Ollama, Claude API, Claude Code CLI, Antigravity CLI, OpenAI-compatible endpoints — OpenAI, LM Studio, vLLM, llama.cpp, LiteLLM, OpenRouter, Groq)
 - **Package managers:** pip (backend), pnpm (frontend)
 
@@ -28,7 +29,7 @@ docker compose -f docker-compose.dev.yml down       # Stop all services
 # (backed by POST /api/auth/register; an invite code is generated once the first admin exists — see Settings > Users)
 ```
 
-Prod uses `docker-compose.prod.yml` with Caddy (`Caddyfile`) fronting for auto-TLS. `update.sh` at repo root is the production update helper (run from cron, so a push is a deploy; the script's own example is every 2 minutes): it fetches, pulls, and then **rebuilds only when the pull actually changed an image** — `backend/**`, `frontend/**`, `db/**` or a compose file. A `Caddyfile` change reloads caddy in place; a docs/scripts/android/CI commit pulls and stops, since `./docs` and `./scripts` are bind-mounted and nothing needs restarting. The gate diffs against `.update-deployed` (the commit the containers were built from), not the previous HEAD, so a failed build still retries after unrelated commits land on top. See [docs/operations.md](docs/operations.md). Full production walkthrough (EC2 or any Linux host) lives in [setup.md](setup.md).
+Prod uses `docker-compose.prod.yml` with Caddy (`Caddyfile`) fronting for auto-TLS. `update.sh` at repo root is the production update helper (run from cron, so a push is a deploy; the script's own example is every 2 minutes): it fetches, pulls, and then **rebuilds only when the pull actually changed an image** — `backend/**`, `frontend/**`, `db/**`, `node-red/**` or a compose file. A `Caddyfile` change reloads caddy in place; a docs/scripts/android/CI commit pulls and stops, since `./docs` and `./scripts` are bind-mounted and nothing needs restarting. The gate diffs against `.update-deployed` (the commit the containers were built from), not the previous HEAD, so a failed build still retries after unrelated commits land on top. See [docs/operations.md](docs/operations.md). Full production walkthrough (EC2 or any Linux host) lives in [setup.md](setup.md).
 
 ### Backend
 ```bash
@@ -75,17 +76,25 @@ cd extension
 npm test && npm run build    # node 22+, zip
 ```
 
+### Node-RED (`node-red/`)
+The automation service: the image, its settings and the `node-red-intelfeed` node package. See [node-red/README.md](node-red/README.md).
+```bash
+cd node-red/packages/node-red-intelfeed && npm test                # Node 22.9+, no install step
+docker compose -f docker-compose.dev.yml up -d --build node-red    # after any change under node-red/
+```
+
 ### CI
 GitHub Actions is **one workflow** (`ci.yml`), because Actions bills by the *job*, rounded up to a whole minute: every extra job costs at least a minute even when its work takes seconds.
 
 | Job | Runs when | Does |
 | --- | --- | --- |
-| `changed?` | always | One checkout, one diff; outputs `backend` / `frontend` / `android` / `extension` / `images` / `python` / `node` |
-| `backend` | `backend/**` changed | lockfile drift (`./lock.sh` + `git diff`), `ruff check`, `ruff format --check`, alembic (single head, fresh `upgrade head`, `downgrade -1` + re-apply), `pytest` — in that order, cheapest first, on PostgreSQL 16 + pgvector and Redis service containers |
+| `changed?` | always | One checkout, one diff; outputs `backend` / `frontend` / `android` / `extension` / `nodered` / `images` / `python` / `node` |
+| `backend` | `backend/**`, `node-red/packages/node-red-intelfeed/nodes/intelfeed.html` or `docs/automation.md` changed (the last two are read by `test_event_catalogue.py`) | lockfile drift (`./lock.sh` + `git diff`), `ruff check`, `ruff format --check`, alembic (single head, fresh `upgrade head`, `downgrade -1` + re-apply), `pytest` — in that order, cheapest first, on PostgreSQL 16 + pgvector and Redis service containers |
 | `frontend` | `frontend/**` changed | One `pnpm install`, then `eslint`, `pnpm build` (type check), `vitest` |
 | `android` | `android/**` changed (not on the Monday sweep) | Gradle unit tests + debug APK, attached to the run as an artifact. On `main`, publishes the release `android-v<version>` with the APK when `android/version.properties` has a version that has no release yet. Signs with the `ANDROID_DEBUG_KEYSTORE` secret and doesn't publish without it |
 | `extension` | `extension/**` changed (not on the Monday sweep) | `node --test`, both builds, `web-ext lint` on the Firefox build, zips attached to the run. On `main`, publishes `extension-v<version>` when `extension/manifest.json` has a version with no release yet; signs the Firefox build as an unlisted AMO add-on when `AMO_JWT_ISSUER` / `AMO_JWT_SECRET` are set, else attaches it unsigned |
-| `images` | A file feeding an image changed | Builds all three images (per-image `gha` cache scopes), `compose config` on dev + prod |
+| `node-red` | `node-red/**`, `backend/app/schemas/intelligence.py` or `frontend/src/utils/editorTheme.ts` changed | `npm test` in `node-red/packages/node-red-intelfeed` (Node 24): the node package's unit tests, plus a check of every shipped flow (valid JSON, known node types, event types the in node's picker lists) |
+| `images` | A file feeding an image changed | Builds all four images (per-image `gha` cache scopes), `compose config` on dev + prod |
 | `security` | always (gitleaks, doc checks); audit steps gated on manifests + Monday sweep | `gitleaks`, doc links + `file:line` refs (`scripts/dev/check_doc_*.py`), `pip-audit`, `pnpm audit` |
 | `CI` | always | Aggregate gate |
 
@@ -119,7 +128,8 @@ telegram/     telegram_login.py / telegram_join.py (interactive — needs `exec 
 
 `ops/` and `dev/` run on the host from the repo root instead:
 ```bash
-scripts/ops/backup.sh | restore.sh        # pg_dump + gzip (7-day retention, Meili snapshot) / restore
+scripts/ops/backup.sh | restore.sh        # pg_dump + gzip (7-day retention, Meili snapshot, Node-RED and automation-file archives) / restore
+scripts/ops/nodered_token.sh              # Mint (or rotate) Node-RED's service token into .env; then `up -d node-red` (update.sh runs it with --if-missing)
 scripts/ops/deploy.sh                     # Push main, run update.sh on prod host, verify health
 scripts/ops/sync_prod_to_dev.sh           # Dump prod DB over SSH and restore into local dev stack
 scripts/ops/cf-origin-lockdown.sh         # Restrict prod 80/443 to Cloudflare edge ranges
@@ -137,18 +147,20 @@ scripts/build_extension.sh                # Bump the extension version, test, bu
 ### Backend (`backend/app/`)
 - **`main.py`** — FastAPI app, middleware stack (logging, Prometheus, security headers, rate limiting, CORS), many routers, startup seeders for AI tasks and enrichment sources
 - **`api/`** — API routers grouped by domain (feeds, entries, intelligence, automation, detection, etc.)
-- **`models/`** — SQLAlchemy ORM models. Key domains: Feed/Entry, ThreatActor/Malware/CVE/TTP/Vendor/Product, DetectionRule, Campaign, AutomationRule, Dashboard
+- **`models/`** — SQLAlchemy ORM models. Key domains: Feed/Entry, ThreatActor/Malware/CVE/TTP/Vendor/Product, DetectionRule, Campaign, AutomationFlow/AutomationActivity/AutomationFile, OutboxEvent, ApiToken, Dashboard
 - **`schemas/`** — Pydantic request/response schemas with generic `PaginatedResponse[T]`
 - **`services/`** — Thin business logic layer (search, dedup, sanitization, rate limiting, enrichment)
-- **`workers/`** — Celery tasks: feed fetching, intel extraction, enrichment, automation, maintenance (beat-scheduled)
+- **`workers/`** — Celery tasks: feed fetching, intel extraction, enrichment, maintenance (beat-scheduled)
 - **`pipeline/`** — The stage registry (`registry.py`: every per-entry processing stage as a `StageDef` with its Celery task path; chord builders read it via `stages_of_kind()`, so no task name is hard-coded elsewhere) and pipeline plans (`plans.py`: per-feed / per-category / global overrides of which stages run). Add a stage here, not in the worker chord. See [docs/engine.md](docs/engine.md).
 - **`intelligence/`** — Correlation engine, autolinker (Aho-Corasick), TTP/CVE extraction, detection rule extraction, reporting
 - **`ai/`** — Pluggable AI provider abstraction
 - **`search/`** — Meilisearch indexing and querying
 - **`adapters/`** — External data source adapters (RSS, YouTube, Reddit, GitHub, NVD, Mastodon, Bluesky, Telegram). Telegram is the one adapter that requires out-of-band setup: an interactive `scripts/telegram/telegram_login.py` to write a persistent session file, plus `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` env vars.
-- **`automation/`** — Automation rule engine: triggers → conditions → actions, plus prompt templates and template variables
+- **`services/outbox.py`** — The event outbox automation flows consume: `emit_event` writes a row in the caller's transaction, and `GET /api/events/stream` (SSE) replays rows by id with audience filtering.
+- **Automation is Node-RED** (`node-red/` at repo root: Dockerfile, settings, the `node-red-intelfeed` node package, the system flows; see [node-red/README.md](node-red/README.md)). The `node-red` service is part of every stack. Its account is an admin, so every flow runs with admin rights. The `X-IntelFeed-Flow` header, honoured only from that account, names the tab whose owner a call is attributed to (`services/automation_identity.py`); the owner's role is never checked. Four pieces of scheduled work run as system flows, not beat jobs. See [docs/automation.md](docs/automation.md).
+- **Automation's backend files** — `api/automation_editor.py` (editor sign-in, deploy audit, Flow Editor Access), `api/automation_facts.py`, `api/automation_files.py`, `api/automation_activity.py`, `api/inbound_webhooks.py` (outside systems post to `/api/hooks/<id>`; a verified request is stored as a delivery and announced as `webhook.received`), `api/automation_file_links.py` + `api/public_files.py` (public links to stored files), `api/tokens.py` (personal access tokens), `api/ai_runs.py` (AI runs: `POST /api/ai/runs`) and `tools/automation_flows.py` (the flow tools).
 - **`enrichment/`** — Entity enrichment pipeline: source adapters behind a registry, per-source rate limiting, entity profile updates
-- **`tools/`** — Tool registry (`TOOL_DEFINITIONS` + `execute_tool()`, registered via the `@_tool` decorator). Single source of truth for the skill CLIs — see IntelFeed CLI below. Registry tools execute under `get_current_user` via /api/tools/execute; destructive/global ones (entity merges, feed pool changes, automation-rule writes, extraction curation) must be listed in `ADMIN_TOOLS` in `app/tools/__init__.py`. Every AI-driven call (copilot on any provider, agentic engine tasks) goes through `app/tools/gate.py`: admin tools never reach non-admins, models never see or send `confirmation_token`, and copilot writes are staged until the user clicks Confirm.
+- **`tools/`** — Tool registry (`TOOL_DEFINITIONS` + `execute_tool()`, registered via the `@_tool` decorator). Single source of truth for the skill CLIs — see IntelFeed CLI below. Registry tools execute under `get_current_user` via /api/tools/execute; destructive/global ones (entity merges, feed pool changes, extraction curation) must be listed in `ADMIN_TOOLS` in `app/tools/__init__.py`. Every AI-driven call (copilot on any provider, agentic engine tasks) goes through `app/tools/gate.py`: admin tools never reach non-admins, models never see or send `confirmation_token`, and copilot writes are staged until the user clicks Confirm.
 - **`intelligence/story_threads.py`** — Story threads: embeddings (pgvector) cluster an unfolding story into one narrative object with a spine. See [docs/story-threads.md](docs/story-threads.md).
 - **`entity_types.py`** — Canonical entity-type vocabulary (one slug per type across API, DB columns, search, AI schemas). Import the constants; never type the strings.
 - **`core/`** — Cross-cutting: logging (structlog), metrics (Prometheus), rate limiting, security (JWT/bcrypt), exceptions (`AppError`)
@@ -179,7 +191,7 @@ This is the most complex subsystem:
 Alembic migrations in `backend/alembic/`. Migrations run automatically on API container startup via `entrypoint.sh` (controlled by `RUN_MIGRATIONS=true`).
 
 ### Docker Services (dev)
-db (PostgreSQL:5433, built from `db/Dockerfile` — postgres:16-alpine + pgvector) → redis (:6380) → api (FastAPI:8000 + auto-migrations) → celery-worker (default `celery` queue) + celery-worker-ai (`ai` queue) + celery-worker-enrichment (`enrichment` queue: the enrichment dispatcher) → celery-beat → telegram-listener → frontend (Vite:3001), plus meilisearch (:7700) and libretranslate (:5050, article translation). Read-aloud audio comes from the Google Gemini TTS API (`app/services/gemini_tts.py`), set up by an admin under Settings > System. Most services have health checks. Dev uses volume mounts for live reload; prod runs gunicorn with 3 workers + resource limits.
+db (PostgreSQL:5433, built from `db/Dockerfile` — postgres:16-alpine + pgvector) → redis (:6380) → api (FastAPI:8000 + auto-migrations) → celery-worker (default `celery` queue) + celery-worker-ai (`ai` queue) + celery-worker-enrichment (`enrichment` queue: the enrichment dispatcher) → celery-beat → telegram-listener → frontend (Vite:3001) → node-red (Node-RED:1880 on loopback, automation flows; needs `scripts/ops/nodered_token.sh` once), plus meilisearch (:7700) and libretranslate (:5050, article translation). Read-aloud audio comes from the Google Gemini TTS API (`app/services/gemini_tts.py`), set up by an admin under Settings > System. Most services have health checks. Dev uses volume mounts for live reload; prod runs gunicorn with 3 workers + resource limits.
 
 ## Key Patterns
 
@@ -188,7 +200,8 @@ db (PostgreSQL:5433, built from `db/Dockerfile` — postgres:16-alpine + pgvecto
 - **Router pattern** — Dependency injection for `get_current_user` and `get_db`. All endpoints use Pydantic schemas. Eager loading via `selectinload()`. Pagination via offset/limit or cursor tokens. Admin-only operations use the `get_admin_user` dependency, and per-user rows enforce author-or-admin checks — new endpoints must follow this. A route anonymous visitors may read in public read-only mode takes `get_viewer` (or `get_entry_viewer` for an `{entry_id}` route) instead, and must be listed in `VISITOR_ROUTES` in `backend/tests/test_public_read_only.py`; raw SQL, search and caches it uses must apply the visitor rule themselves (see [docs/public-read-only-mode.md](docs/public-read-only-mode.md)).
 - **Custom exceptions** — `AppError` class with structured `{code, message, details}` responses. Handlers in `main.py`.
 - **Config override chain** — `config.py` checks system_settings DB table first, then `.env` defaults. Many settings are editable in the Settings UI (Engine console, AI Configuration, Users, System).
-- **Worker tasks** — `@celery_app.task(bind=True, max_retries=3, soft_time_limit=600)` pattern. Each task creates/disposes its own async DB engine to prevent connection exhaustion. Tasks that invoke an AI provider (entry analysis, the adjudicate stage's review, assessment backfill, actor refresh) are routed via `task_routes` in `celery_app.py` to the `ai` queue, served only by the celery-worker-ai container at concurrency 1 — it serializes AI calls (paces a single Ollama GPU; holds the CLI sign-ins in the `claude_cli` and `agy_cli` volumes; CLI calls from other processes go to its `ai_interactive` queue). New AI-calling tasks must be routed there too. The enrichment dispatcher (`dispatch_enrichment_jobs`, every 30s) has its own `enrichment` queue and celery-worker-enrichment container at concurrency 1; enrichment triggers never call sources directly — they `enqueue()` rows in `enrichment_jobs` (`app/enrichment/queue.py`), so a refused lookup is deferred, not dropped. Stop engine (`app/services/engine_switch.py`, `app/workers/engine_gate.py`) gates every Celery worker and beat; a non-Celery background process (the Telegram listener) must check `is_stopped()` / `is_stopped_async()` itself.
+- **Worker tasks** — `@celery_app.task(bind=True, max_retries=3, soft_time_limit=600)` pattern. Each task creates/disposes its own async DB engine to prevent connection exhaustion. Tasks that invoke an AI provider (entry analysis, the adjudicate stage's review, assessment backfill, actor refresh) are routed via `task_routes` in `celery_app.py` to the `ai` queue, served only by the celery-worker-ai container at concurrency 1 — it serializes AI calls (paces a single Ollama GPU; holds the CLI sign-ins in the `claude_cli` and `agy_cli` volumes; CLI calls from other processes go to its `ai_interactive` queue). New AI-calling tasks must be routed there too. The enrichment dispatcher (`dispatch_enrichment_jobs`, every 30s) has its own `enrichment` queue and celery-worker-enrichment container at concurrency 1; enrichment triggers never call sources directly — they `enqueue()` rows in `enrichment_jobs` (`app/enrichment/queue.py`), so a refused lookup is deferred, not dropped. Stop engine (`app/services/engine_switch.py`, `app/workers/engine_gate.py`) gates every Celery worker and beat; a non-Celery background process (the Telegram listener) must check `is_stopped()` / `is_stopped_async()` itself. Node-RED is not gated; AI runs and the two summary tools refuse while the engine is stopped.
+- **Events** — A state change a flow should react to calls `emit_event` in the same transaction. A new event type is also added to `EVENT_GROUPS` in `node-red/packages/node-red-intelfeed/nodes/intelfeed.html`, to the tables in `docs/automation.md` and to the skill reference; `backend/tests/test_event_catalogue.py` fails when the three differ. A registry tool emits the same event as the REST route that makes the same change (`services/analyst_events.py`). See [Adding an event or a node](docs/automation.md#adding-an-event-or-a-node).
 - **Intelligence entities** use junction tables (`EntryTTP`, `EntryCVE`, `EntryVendor`, `EntryProduct`, etc.) for many-to-many with entries. Uniqueness constraints: TTP `technique_id`, CVE `cve_id`, ThreatActor `name`.
 
 ### Frontend
@@ -204,7 +217,7 @@ db (PostgreSQL:5433, built from `db/Dockerfile` — postgres:16-alpine + pgvecto
 
 ## Environment Setup
 
-Copy `.env.example` to `.env`. Key variables: `POSTGRES_*`, `REDIS_URL`, `MEILI_URL`, `MEILI_MASTER_KEY`, `SECRET_KEY`, `ENCRYPTION_KEY`. Most operational settings are configurable in the web UI: AI providers under Settings > AI Configuration; thresholds and API keys under Settings > Engine.
+Copy `.env.example` to `.env`. Key variables: `POSTGRES_*`, `REDIS_URL`, `MEILI_URL`, `MEILI_MASTER_KEY`, `SECRET_KEY`, `ENCRYPTION_KEY`, `NODE_RED_CREDENTIAL_SECRET` (required on prod) and `NODE_RED_INTELFEED_TOKEN` (written by `scripts/ops/nodered_token.sh`). Most operational settings are configurable in the web UI: AI providers under Settings > AI Configuration; thresholds and API keys under Settings > Engine.
 
 ## Claude assets (`claude/` and `.claude/`)
 
@@ -254,6 +267,7 @@ Requires env vars `INTELFEED_API_URL`, `INTELFEED_USERNAME`, `INTELFEED_PASSWORD
 - [docs/engine.md](docs/engine.md) / [docs/engine-settings.md](docs/engine-settings.md) — pipeline stages and plans, signal-engine scoring, the Engine console; every runtime setting with its default, editor and the job it drives
 - [docs/intelligence-engine.md](docs/intelligence-engine.md), [docs/observables.md](docs/observables.md), [docs/story-threads.md](docs/story-threads.md) — the autolinker/correlation pipelines, the IOC ledger, and embeddings/thread clustering with their tuning knobs
 - [docs/entity-profiles.md](docs/entity-profiles.md), [docs/entries.md](docs/entries.md), [docs/data-model.md](docs/data-model.md) — domain deep-dives and the schema/migration conventions
+- [docs/automation.md](docs/automation.md), [node-red/README.md](node-red/README.md) — automation flows: the event stream and its event types, the IntelFeed nodes, identity and editor access, system flows; the Node-RED image, settings and node package
 - [docs/android-app.md](docs/android-app.md) — the Android client: download, features, build, signing key, CI releases, sync from the working folder
 
 Docs conventions: `file:line` code references (CI checks them with `scripts/dev/check_doc_refs.py`; `--fix` repairs the clear cases), absolute dates, one Mermaid diagram per file under `docs/diagrams/`, and present tense — state what is configured, not what changed.

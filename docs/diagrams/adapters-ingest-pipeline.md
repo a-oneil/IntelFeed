@@ -16,5 +16,5 @@ flowchart TD
     entry --> meili["Index in Meilisearch"]
     entry --> errev["Breakage tracking:<br/>error_count, feed_error events"]
     meili --> pipeline["Dispatch entry pipeline (Celery chord):<br/>translate? → autolink ∥ observables ∥ telegram_links ∥ extract<br/>→ cooccurrence ∥ correlation ∥ requirements<br/>→ signal scoring"]
-    entry --> side["Side effects:<br/>SSE feed_fetched event<br/>Automation rules (run_entry_automations)"]
+    entry --> side["Side effects:<br/>SSE feed_fetched event<br/>Outbox events for automation flows"]
 ```

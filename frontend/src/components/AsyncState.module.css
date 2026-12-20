@@ -27,6 +27,10 @@
   color: var(--text-muted);
 }
 
+.desc a {
+  color: var(--accent);
+}
+
 .retryBtn {
   margin-top: 10px;
   background: var(--bg-tertiary);

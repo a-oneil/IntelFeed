@@ -33,6 +33,7 @@ from app.intelligence.correlation import ENTITY_CONFIG, VALID_ENTITY_TYPES
 from app.intelligence.correlation_cache import invalidate_entity_cache
 from app.models.false_positive_record import FalsePositiveRecord
 from app.models.user import User
+from app.services import analyst_events
 
 router = APIRouter()
 
@@ -182,6 +183,14 @@ async def report_false_positive(
         marked_by=user.id,
     )
     db.add(record)
+    await analyst_events.link_false_positive(
+        db,
+        entity_type=body.entity_type,
+        entity_id=body.entity_id,
+        entity_value=body.entity_value,
+        scope=body.scope,
+        source_entry_id=body.source_entry_id,
+    )
     await db.commit()
 
     # Queue the rebuild after the commit so the worker's build sees durable state —

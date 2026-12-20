@@ -1,0 +1,70 @@
+[
+ {
+  "id": "if-auto-bookmark",
+  "type": "tab",
+  "label": "Auto-bookmark My Stack advisories",
+  "info": "Bookmark and tag articles that mention the vendors and products in your environment. Edit the pattern on the filter node to match your stack."
+ },
+ {
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entry.pipeline_completed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60,
+  "id": "if-auto-bookmark-n1",
+  "z": "if-auto-bookmark",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-auto-bookmark-n2"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-filter",
+  "name": "",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"content_contains\", \"config\": {\"pattern\": \"(Microsoft|Windows|Active Directory|VMware|Cisco|Fortinet|Palo Alto|Citrix|Ivanti|Okta|Cloudflare|Kubernetes)\", \"is_regex\": true}}]}",
+  "outputs": 2,
+  "id": "if-auto-bookmark-n2",
+  "z": "if-auto-bookmark",
+  "x": 320,
+  "y": 120,
+  "wires": [
+   [
+    "if-auto-bookmark-n3"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "bookmark",
+  "value": "",
+  "id": "if-auto-bookmark-n3",
+  "z": "if-auto-bookmark",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
+    "if-auto-bookmark-n4"
+   ]
+  ]
+ },
+ {
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "my-stack",
+  "id": "if-auto-bookmark-n4",
+  "z": "if-auto-bookmark",
+  "x": 720,
+  "y": 120,
+  "wires": [
+   []
+  ]
+ }
+]

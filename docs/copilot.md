@@ -142,7 +142,7 @@ A provider with tool calling turned off streams plain text. The dock's header sa
 
 A CLI provider (Claude Code, agy) runs only in **`celery-worker-ai`**. It is the only container with the CLI programs and their sign-ins (the `claude_cli` and `agy_cli` volumes), and the only process that refreshes the tokens; a second container refreshing them at the same time would corrupt them. That container sets `INTELFEED_CLI_HOST=1`.
 
-Everywhere else, `_get_provider_instance` (`backend/app/ai/engine.py`) returns a `RemoteCliProvider` (`backend/app/ai/providers/remote_cli.py`) for a CLI provider. It has the same calls as every provider and runs them on the AI worker, so every caller works the same way: the copilot, the reader's AI actions, **Try it**, and automation rules on the default worker.
+Everywhere else, `_get_provider_instance` (`backend/app/ai/engine.py`) returns a `RemoteCliProvider` (`backend/app/ai/providers/remote_cli.py`) for a CLI provider. It has the same calls as every provider and runs them on the AI worker, so every caller works the same way: the copilot, the reader's AI actions, **Try it**, and AI runs from automation flows.
 
 - `complete()` sends `run_cli_complete` and waits for its result.
 - `stream_agent()` (the copilot) sends `run_cli_stream` with a new run id, then reads events from a Redis list while the worker runs the CLI.
@@ -168,7 +168,7 @@ When the user presses Stop or leaves, the api closes the stream, which sets `cli
 `celery-worker-ai` runs one task at a time (`--concurrency=${CLAUDE_CODE_CONCURRENCY:-1} --prefetch-multiplier=1`), from two queues (`task_routes` in `backend/app/workers/celery_app.py`):
 
 - **`ai_interactive`**: work someone is waiting on. CLI calls from outside the worker and the provider Test (`cli_tasks`), and sign-in (`cli_signin_tasks`).
-- **`ai`**: background AI tasks. One-pass entry analysis, adjudication, actor refresh, name normalization, AI gap enrichment, duplicate review, thread timelines, and the written products (threat briefs, daily summaries, the Reddit digest, full reports).
+- **`ai`**: background AI tasks. One-pass entry analysis, adjudication, actor refresh, name normalization, AI gap enrichment, duplicate review, thread timelines, and the written products (threat briefs, daily summaries, full reports).
 
 The worker takes turns between the two queues, so a copilot turn waits for the call already running, not for the whole article backlog.
 
@@ -215,7 +215,7 @@ A staged write is stored in Redis at `copilot:action:{action_id}` for **900 seco
 - The stored call must belong to the caller (404 otherwise, and 404 once it has expired).
 - `edited_params` may replace the arguments, except on a destructive call: that one is confirmed as shown or canceled.
 - A claim key (`copilot:action:{id}:claim`, 900 s, as long as the staged call can live) lets only one approval run at a time, so a double click, two tabs or a slow tool cannot run it twice; a second approval gets 409. After claiming, the call must still exist: a click that arrives after another approval finished gets 404, not a second run.
-- `run_confirmed` runs the tool as the user who clicked, re-checking `ADMIN_TOOLS` against their role at that moment. A tool with a two-step token flow (the seven deletes: `delete_entity`, `delete_feed`, `delete_campaign`, `delete_automation_rule`, `delete_detection_rule`, `delete_intel_report`, `delete_requirement`; `confirmation_token_tools` finds them by their schema) gets its token here, server-side: the click is the confirmation.
+- `run_confirmed` runs the tool as the user who clicked, re-checking `ADMIN_TOOLS` against their role at that moment. A tool with a two-step token flow (the seven deletes: `delete_entity`, `delete_feed`, `delete_campaign`, `delete_detection_rule`, `delete_intel_report`, `delete_requirement`, `delete_automation_flow`; `confirmation_token_tools` finds them by their schema) gets its token here, server-side: the click is the confirmation.
 - On success, a `✓ Done: <summary>. Result: …` message is appended to the conversation. If the tool returns an error, the staged call is kept so the user can retry.
 
 ---

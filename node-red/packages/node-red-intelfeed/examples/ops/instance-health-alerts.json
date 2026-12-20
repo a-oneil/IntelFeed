@@ -1,0 +1,61 @@
+[
+ {
+  "id": "if-ops-health-a1",
+  "type": "tab",
+  "label": "Instance health alerts",
+  "info": "Watches the events that mean the instance needs an operator: a feed erroring, going stale or auto-pausing, a background job failing, an enrichment source tripping its circuit breaker, or the AI budget running out. Sends one email per event. Set the recipient on the email node, or replace it with a format and webhook node to post to a channel."
+ },
+ {
+  "id": "if-ops-health-a1-n1",
+  "z": "if-ops-health-a1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-ops-health-a1-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "correlation.feed_error,correlation.feed_stale,feed.auto_paused,job.failed,enrichment.breaker_opened,ai.budget_exhausted",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-ops-health-a1-n2",
+  "z": "if-ops-health-a1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-ops-health-a1-n3"
+   ]
+  ],
+  "type": "function",
+  "name": "one line per event",
+  "func": "const ev = msg.event || {};\nmsg.payload = ev.type + (ev.subject_id ? ': ' + ev.subject_id : '') +\n    (ev.payload ? '\\n' + JSON.stringify(ev.payload, null, 2) : '');\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-ops-health-a1-n3",
+  "z": "if-ops-health-a1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-email",
+  "name": "email the operator (set the recipient)",
+  "to": "admin@example.com",
+  "subject": "IntelFeed health: {{event.type}}",
+  "body": "",
+  "bodyFormat": "markdown"
+ }
+]

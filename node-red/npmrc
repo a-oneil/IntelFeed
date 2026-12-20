@@ -1,0 +1,14 @@
+# npm's global settings in the image (/usr/local/etc/npmrc). They apply to
+# every install from Manage palette, which runs npm in /data.
+#
+# The repo rule (backend exclude-newer, frontend minimumReleaseAge,
+# Dependabot cooldown): nothing resolves to a release less than 7 days old.
+# A package whose newest release is younger installs the release before
+# it, or fails if it has none older.
+#
+# min-release-age is counted in days and needs npm 11.10 or later; an older
+# npm ignores the key. The base image has npm 11.21.
+min-release-age=7
+audit=false
+fund=false
+update-notifier=false

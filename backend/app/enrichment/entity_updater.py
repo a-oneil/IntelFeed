@@ -19,6 +19,7 @@ from app.enrichment.relations import apply_relations
 from app.models.entity_field_claim import EntityFieldClaim
 from app.services.actor_country import analyst_cleared, sync_actor_country
 from app.services.claim_provenance import record_claim, render_value
+from app.services.outbox import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -507,7 +508,17 @@ async def apply_enrichment_results_to_entity(
             source_kind="enrichment",
             source_ref=src,
         )
-    return changed or bool(stamped) or related
+    written = changed or bool(stamped) or related
+    if changed:
+        await emit_event(
+            db,
+            "entity.enriched",
+            subject_type=entity_type,
+            subject_id=entity_id,
+            audience="all",
+            payload={"fields": sorted({path for path, _v, _s in claimed})[:20]},
+        )
+    return written
 
 
 async def _rank(db, entity, outputs, by_source, current, holder: _Holder, write, lost) -> None:

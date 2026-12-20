@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.intelligence.signals import _source_key
+from app.services.outbox import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -572,6 +573,16 @@ async def _add_member(
             "source_key": _source_key(entry.get("url"), entry.get("feed_id"))[:255],
         },
     )
+    await emit_event(
+        db,
+        "thread.entry_added",
+        entry_id=entry["id"],
+        subject_type="thread",
+        subject_id=thread_id,
+        audience="feed",
+        feed_id=entry.get("feed_id"),
+        payload={"role": role},
+    )
 
 
 async def refresh_thread(db: AsyncSession, thread_id: uuid.UUID) -> None:
@@ -604,24 +615,43 @@ async def refresh_thread(db: AsyncSession, thread_id: uuid.UUID) -> None:
         ),
         {"thread_id": thread_id},
     )
-    # Peak day: the day the story was loudest, used by the spine.
-    await db.execute(
-        text(
-            """
-            UPDATE story_threads SET peak_at = (
-                SELECT date_trunc('day', e.published_at)
-                FROM story_thread_entries ste
-                JOIN entries e ON e.id = ste.entry_id
-                WHERE ste.thread_id = :thread_id AND e.published_at IS NOT NULL
-                GROUP BY 1
-                ORDER BY COUNT(*) DESC, 1 ASC
-                LIMIT 1
-            )
-            WHERE id = :thread_id
-            """
-        ),
-        {"thread_id": thread_id},
-    )
+    # Peak day: the day the story was loudest, used by the spine. Emit
+    # thread.peaked when the peak day moves later.
+    peak_row = (
+        await db.execute(
+            text(
+                """
+                UPDATE story_threads t SET peak_at = (
+                    SELECT date_trunc('day', e.published_at)
+                    FROM story_thread_entries ste
+                    JOIN entries e ON e.id = ste.entry_id
+                    WHERE ste.thread_id = :thread_id AND e.published_at IS NOT NULL
+                    GROUP BY 1
+                    ORDER BY COUNT(*) DESC, 1 ASC
+                    LIMIT 1
+                )
+                FROM (SELECT peak_at AS old_peak FROM story_threads WHERE id = :thread_id) prior
+                WHERE t.id = :thread_id
+                RETURNING prior.old_peak, t.peak_at, t.title
+                """
+            ),
+            {"thread_id": thread_id},
+        )
+    ).first()
+    if peak_row is not None and peak_row[1] is not None and peak_row[0] is not None and peak_row[1] > peak_row[0]:
+        await emit_event(
+            db,
+            "thread.peaked",
+            subject_type="thread",
+            subject_id=str(thread_id),
+            # Every signed-in user can read every thread (GET /api/threads).
+            audience="all",
+            payload={
+                "title": peak_row[2],
+                "peak_at": peak_row[1].isoformat(),
+                "previous_peak_at": peak_row[0].isoformat(),
+            },
+        )
     await _refresh_key_entities(db, thread_id)
 
 
@@ -798,6 +828,16 @@ async def _create_thread(db: AsyncSession, origin: dict) -> uuid.UUID:
             """
         ),
         {"id": thread_id, "slug": slug, "title": title},
+    )
+    # An INSERT statement, not an ORM object: the created-rows hook
+    # (app/models/outbox_hooks.py) does not see it.
+    await emit_event(
+        db,
+        "thread.created",
+        subject_type="thread",
+        subject_id=thread_id,
+        audience="all",
+        payload={"title": title, "slug": slug},
     )
     return thread_id
 
@@ -999,6 +1039,13 @@ async def merge_overlapping(
         # The spine describes a member set that just changed.
         await db.execute(text("UPDATE story_threads SET narrative_hash = NULL WHERE id = :keep"), {"keep": keep_id})
         await refresh_thread(db, keep_id)
+        await emit_event(
+            db,
+            "thread.merged",
+            subject_type="thread",
+            subject_id=keep_id,
+            audience="all",
+        )
         if touched is not None:
             # Every member of the survivor now belongs to a bigger story than
             # it was scored against.
@@ -1411,13 +1458,31 @@ async def assign_entries(db: AsyncSession, limit: int = 500, new_only: bool = Fa
 
     # A thread that went quiet stops competing for new articles, but keeps its
     # page and its history.
-    await db.execute(
-        text(
-            "UPDATE story_threads SET status = 'dormant', updated_at = now() "
-            "WHERE status = 'open' AND last_seen IS NOT NULL AND last_seen < :cutoff"
-        ),
-        {"cutoff": dormant_cutoff},
-    )
+    quiet = (
+        await db.execute(
+            text(
+                "UPDATE story_threads SET status = 'dormant', updated_at = now() "
+                "WHERE status = 'open' AND last_seen IS NOT NULL AND last_seen < :cutoff "
+                "RETURNING id, title, slug, entry_count, source_count, last_seen"
+            ),
+            {"cutoff": dormant_cutoff},
+        )
+    ).all()
+    for row in quiet:
+        await emit_event(
+            db,
+            "thread.went_dormant",
+            subject_type="thread",
+            subject_id=row.id,
+            audience="all",
+            payload={
+                "title": row.title,
+                "slug": row.slug,
+                "entry_count": row.entry_count,
+                "source_count": row.source_count,
+                "last_seen": row.last_seen.isoformat() if row.last_seen else None,
+            },
+        )
     await db.commit()
     return stats
 

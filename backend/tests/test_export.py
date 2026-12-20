@@ -230,3 +230,33 @@ async def test_bulk_export_entities_empty(
         headers=auth_headers,
     )
     assert resp.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_a_refused_bulk_export_writes_no_export_event(
+    client: AsyncClient, auth_headers: dict, test_actor, test_entry: Entry, monkeypatch
+):
+    """export.bulk is written for an export that passes validation, not for one refused with 400."""
+    events: list[tuple] = []
+
+    async def record(type, **kwargs):
+        events.append((type, kwargs["payload"]["kind"]))
+
+    monkeypatch.setattr("app.services.outbox.emit_event_standalone", record)
+
+    refused = [
+        ("/api/export/entities/bulk", {"entity_type": "not_a_type", "entity_ids": [str(test_actor.id)]}),
+        ("/api/export/entities/bulk", {"entity_type": "threat_actor", "entity_ids": []}),
+        ("/api/export/research-bundle", {"entry_ids": []}),
+    ]
+    for url, body in refused:
+        assert (await client.post(url, json=body, headers=auth_headers)).status_code == 400
+    assert events == []
+
+    accepted = [
+        ("/api/export/entities/bulk", {"entity_type": "threat_actor", "entity_ids": [str(test_actor.id)]}),
+        ("/api/export/research-bundle", {"entry_ids": [str(test_entry.id)]}),
+    ]
+    for url, body in accepted:
+        assert (await client.post(url, json=body, headers=auth_headers)).status_code == 200
+    assert events == [("export.bulk", "entities"), ("export.bulk", "research_bundle")]

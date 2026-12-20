@@ -45,7 +45,11 @@ from app.models.tool import EntryTool, Tool
 from app.models.ttp import TTP, EntryTTP
 from app.models.user import User
 from app.models.vendor import EntryVendor, Vendor
-from app.services.entity_backlink import dispatch_backlink_for_added_aliases, dispatch_entity_backlink
+from app.services.entity_backlink import (
+    dispatch_backlink_for_added_aliases,
+    dispatch_entity_backlink,
+    note_aliases_changed,
+)
 from app.services.entity_indexer import delete_entity_document
 from app.services.entity_summary import ENTITY_MODEL_MAP, generate_entity_assessment
 from app.services.proposal_dismissals import settle_gone_entity
@@ -1019,6 +1023,7 @@ async def update_threat_actor(
     await invalidate_entity_cache("threat_actor", str(actor_id))
 
     # Newly added aliases widen the match surface — retro-scan existing entries
+    await note_aliases_changed(db, "threat_actor", actor_id, old_aliases, actor.aliases)
     dispatch_backlink_for_added_aliases("threat_actor", actor_id, old_aliases, actor.aliases)
 
     return {
@@ -1077,6 +1082,7 @@ async def update_malware_family(
     await invalidate_entity_cache("malware", str(malware_id))
 
     # Newly added aliases widen the match surface — retro-scan existing entries
+    await note_aliases_changed(db, "malware", malware_id, old_aliases, malware.aliases)
     dispatch_backlink_for_added_aliases("malware", malware_id, old_aliases, malware.aliases)
 
     return {
@@ -1216,6 +1222,7 @@ async def update_country(
     await invalidate_entity_cache("country", str(country_id))
 
     # Newly added aliases widen the match surface — retro-scan existing entries
+    await note_aliases_changed(db, "country", country_id, old_aliases, country.aliases)
     dispatch_backlink_for_added_aliases("country", country_id, old_aliases, country.aliases)
 
     return {
@@ -1640,6 +1647,7 @@ async def update_tool(
     await invalidate_entity_cache("tool", str(tool_id))
 
     # Newly added aliases widen the match surface — retro-scan existing entries
+    await note_aliases_changed(db, "tool", tool_id, old_aliases, tool.aliases)
     dispatch_backlink_for_added_aliases("tool", tool_id, old_aliases, tool.aliases)
 
     return {
@@ -1826,6 +1834,7 @@ async def update_vendor(
     await invalidate_entity_cache("vendor", str(vendor_id))
 
     # Newly added aliases widen the match surface — retro-scan existing entries
+    await note_aliases_changed(db, "vendor", vendor_id, old_aliases, vendor.aliases)
     dispatch_backlink_for_added_aliases("vendor", vendor_id, old_aliases, vendor.aliases)
 
     return {
@@ -1880,6 +1889,7 @@ async def update_product(
     await invalidate_entity_cache("product", str(product_id))
 
     # Newly added aliases widen the match surface — retro-scan existing entries
+    await note_aliases_changed(db, "product", product_id, old_aliases, product.aliases)
     dispatch_backlink_for_added_aliases("product", product_id, old_aliases, product.aliases)
 
     return {
@@ -2065,6 +2075,9 @@ async def merge_entities(
             keeper.mitre_id = target.mitre_id
 
         # Delete target (search doc too, or it lingers until the next full reindex)
+        from app.api.entity_merge import announce_merge
+
+        await announce_merge(db, entity_type, keeper, target)
         await db.delete(target)
         delete_entity_document(entity_type, target.id)
         merged_count += 1
@@ -3566,6 +3579,9 @@ async def convert_entity_type(
         await _write_reclassify_tombstones(db, src_slug, names, tgt_slug, new_id)
 
     # 4. Delete the source (+ its search doc), invalidate caches, refresh vocab.
+    from app.api.entity_merge import announce_reclassify
+
+    await announce_reclassify(db, src_slug, source_entity, tgt_slug, new_id)
     await db.delete(source_entity)
     await db.flush()
     # Like a reclassify: the source's pending proposals close, and its held

@@ -230,12 +230,22 @@ async def test_group_folds_into_tracked_actor_and_skips_junk(db_session, sweden)
     assert "lockbit3" in (lockbit.aliases or [])
 
 
-# --- watchlist alert emission (Phase 5) -----------------------------------
+# --- who is alerted about a disclosure -------------------------------------
+
+
+async def _watcher_reasons(db_session, disclosures: list[dict]) -> list[tuple[str, str]]:
+    """(user id, reason) for everyone a disclosure alert goes to."""
+    from app.intelligence import ransomware_sync as rs
+
+    return [
+        (uid, reason)
+        for _disclosure, reason_by_user in await rs.disclosure_watchers(db_session, disclosures)
+        for uid, reason in reason_by_user.items()
+    ]
 
 
 @pytest.mark.asyncio
-async def test_watchlist_alert_emission(db_session, monkeypatch):
-    from app.intelligence import ransomware_sync as rs
+async def test_disclosure_watchers_by_org_and_sector(db_session):
     from app.intelligence.sectors import sector_uuid
 
     user = User(username="watcher", password_hash="x", role="user")
@@ -255,9 +265,6 @@ async def test_watchlist_alert_emission(db_session, monkeypatch):
     )
     await db_session.flush()
 
-    published: list = []
-    monkeypatch.setattr(rs, "publish_event", lambda uid, ev, data: published.append((uid, ev, data)))
-
     new_disclosures = [
         {
             "disclosure_id": "d1",
@@ -273,29 +280,19 @@ async def test_watchlist_alert_emission(db_session, monkeypatch):
             "source": "ransomware.live",
         }
     ]
-    sent = await rs.emit_watchlist_alerts(db_session, new_disclosures)
-
-    # One per-user org hit + one per-user sector hit.
-    assert sent == 2
-    assert any(
-        uid == str(user.id) and ev == "ransomware_disclosure" and data["reason"] == "watched org"
-        for uid, ev, data in published
+    # One org watcher and one sector watcher.
+    assert sorted(await _watcher_reasons(db_session, new_disclosures)) == sorted(
+        [(str(user.id), "watched org"), (str(sector_watcher.id), "watched sector")]
     )
-    assert any(uid == str(sector_watcher.id) and data["reason"] == "watched sector" for uid, _ev, data in published)
 
 
 @pytest.mark.asyncio
-async def test_watchlist_alert_no_watchers_is_silent(db_session, monkeypatch):
-    from app.intelligence import ransomware_sync as rs
-
+async def test_disclosure_with_no_watchers_alerts_nobody(db_session):
     victim = RansomwareVictim(name="Nobody Watches", first_seen_at=_EPOCH, last_seen_at=_EPOCH)
     db_session.add(victim)
     await db_session.flush()
 
-    calls: list = []
-    monkeypatch.setattr(rs, "publish_event", lambda *a: calls.append(a))
-
-    sent = await rs.emit_watchlist_alerts(
+    reasons = await _watcher_reasons(
         db_session,
         [
             {
@@ -313,5 +310,4 @@ async def test_watchlist_alert_no_watchers_is_silent(db_session, monkeypatch):
             }
         ],
     )
-    assert sent == 0
-    assert calls == []
+    assert reasons == []

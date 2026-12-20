@@ -6,6 +6,7 @@ import { useMarkAllRead, useVisitorArticleCount } from "@/hooks/useEntries";
 import { useBulkExtract, useBulkTranslate } from "@/hooks/useIntelligence";
 import { useSavedSearches, useDeleteSavedSearch, useUpdateSavedSearch } from "@/hooks/useSearch";
 import { logoutDestination, useAuthStore, useIsVisitor } from "@/stores/authStore";
+import { useMayOpenEditor } from "@/hooks/useAutomationPlatform";
 import { useUIStore } from "@/stores/uiStore";
 import { useOpenSavedSearch } from "@/hooks/useOpenSavedSearch";
 import { useIsMobile } from "@/hooks/useMediaQuery";
@@ -107,6 +108,7 @@ export function Sidebar() {
   const logout = useAuthStore((s) => s.logout);
   // Public read-only mode: no personal views, no tools, nothing that writes.
   const isVisitor = useIsVisitor();
+  const mayOpenEditor = useMayOpenEditor();
 
   // Navigate to main feed view if not already there
   const goHome = useCallback(() => {
@@ -271,20 +273,24 @@ export function Sidebar() {
             <>
               <div className={`${styles.sectionHeader} ${styles.plainSectionHeader} ${styles.viewGroupHeader}`}>Saved</div>
               {QUICK_VIEWS.map(renderQuickChip)}
-              <div className={`${styles.sectionHeader} ${styles.plainSectionHeader} ${styles.viewGroupHeader}`}>Tools</div>
-              <Hint
-                title="Automation"
-                body="Rules that act on new articles as they arrive: tag, star, summarize, add to a campaign."
-                aside="A trigger, then conditions, then actions."
-              >
-                <button
-                  className={`${styles.navItem} ${styles.viewRow} ${location.pathname === "/automation" ? styles.active : ""}`}
-                  onClick={() => { navigate("/automation"); closeSidebarIfMobile(); }}
-                >
-                  <IconBolt size={15} stroke={1.75} className={styles.viewIcon} aria-hidden />
-                  <span className={styles.navLabel}>Automation</span>
-                </button>
-              </Hint>
+              {/* Automation is the only tool, so the heading goes with it for an account without flow editor access. */}
+              {mayOpenEditor && (
+                <>
+                  <div className={`${styles.sectionHeader} ${styles.plainSectionHeader} ${styles.viewGroupHeader}`}>Tools</div>
+                  <Hint
+                    title="Automation"
+                    body="Node-RED flows that react to IntelFeed events, such as a new article, and act on them."
+                  >
+                    <button
+                      className={`${styles.navItem} ${styles.viewRow} ${location.pathname === "/automation" ? styles.active : ""}`}
+                      onClick={() => { navigate("/automation"); closeSidebarIfMobile(); }}
+                    >
+                      <IconBolt size={15} stroke={1.75} className={styles.viewIcon} aria-hidden />
+                      <span className={styles.navLabel}>Automation</span>
+                    </button>
+                  </Hint>
+                </>
+              )}
             </>
           )}
         </div>

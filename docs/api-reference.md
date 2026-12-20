@@ -7,7 +7,7 @@ For developers who want to script IntelFeed or build on its REST API. After read
 - **Base URL:** `/api` on your IntelFeed host (in the dev stack, `http://localhost:8000`).
 - **Format:** JSON in, JSON out, unless an endpoint says otherwise (file downloads, SSE streams, RSS, CSV).
 - **Full schemas:** the interactive docs at `/docs` (Swagger) and `/redoc` list every parameter and response field. They are built from the code, so they are always current. The pages themselves load for anyone, but the spec behind them (`/openapi.json`) needs a signed-in user: the docs page reads your token from the web app's local storage, so sign in to IntelFeed in the same browser first.
-- **This page** describes how the API behaves and lists every endpoint with its access level and a one-line purpose. The routers are mounted in `backend/app/main.py:876-962`.
+- **This page** describes how the API behaves and lists every endpoint with its access level and a one-line purpose. The routers are mounted in `backend/app/main.py:948-1043`.
 
 ---
 
@@ -27,7 +27,7 @@ For developers who want to script IntelFeed or build on its REST API. After read
    - [Observables (IOC Ledger)](#observables-ioc-ledger)
    - [Entity Management](#entity-management)
    - [Intelligence Requirements (PIRs)](#intelligence-requirements-pirs)
-   - [Automation & Rules](#automation--rules)
+   - [Automation](#automation)
    - [Dashboards & Widgets](#dashboards--widgets)
    - [Detection Rules & Tools](#detection-rules--tools)
    - [AI & Enrichment](#ai--enrichment)
@@ -49,7 +49,7 @@ IntelFeed signs you in with JWTs (JSON Web Tokens, signed with HS256). You get t
 - **Access token:** sent on every request as `Authorization: Bearer <token>`. Lasts 120 minutes by default (`ACCESS_TOKEN_EXPIRE_MINUTES`).
 - **Refresh token:** trades in for a new pair at `POST /api/auth/refresh`. Lasts 7 days by default (`REFRESH_TOKEN_EXPIRE_DAYS`).
 
-Logging out, or refreshing, revokes the old token: its ID (`jti`) goes on a Redis blacklist until the token would have expired anyway. Every protected route checks that list. Tokens are made by `create_access_token()` (`backend/app/core/security.py:68`) and revoked by `blacklist_token()` (`backend/app/core/security.py:155`).
+Logging out, or refreshing, revokes the old token: its ID (`jti`) goes on a Redis blacklist until the token would have expired anyway. Every protected route checks that list. Tokens are made by `create_access_token()` (`backend/app/core/security.py:76`) and revoked by `blacklist_token()` (`backend/app/core/security.py:163`).
 
 Sign in from the host:
 
@@ -82,9 +82,9 @@ Each endpoint below lists one of these access levels:
 | Level | Who may call it | Dependency |
 | --- | --- | --- |
 | **Public** | Anyone, no token. Some of these check their own token instead (share links, publish feeds, RSS). | none |
-| **Visitor** | A signed-in user. With [public read-only mode](public-read-only-mode.md) on, also an anonymous visitor (read only, with some fields removed). | `get_viewer()` (`backend/app/core/security.py:239`), or `get_entry_viewer()` (`backend/app/core/security.py:275`) for one-article routes |
-| **User** | Any signed-in user. | `get_current_user()` (`backend/app/core/security.py:173`) |
-| **Admin** | Users with the `admin` role. Everyone else gets 403. | `get_admin_user()` (`backend/app/core/security.py:395`) |
+| **Visitor** | A signed-in user. With [public read-only mode](public-read-only-mode.md) on, also an anonymous visitor (read only, with some fields removed). | `get_viewer()` (`backend/app/core/security.py:301`), or `get_entry_viewer()` (`backend/app/core/security.py:335`) for one-article routes |
+| **User** | Any signed-in user. | `get_current_user()` (`backend/app/core/security.py:181`) |
+| **Admin** | Users with the `admin` role. Everyone else gets 403. | `get_admin_user()` (`backend/app/core/security.py:471`) |
 | **Owner** | A signed-in user, but only the row's creator or an admin may change or delete it (403 otherwise). | checked inside the route |
 
 "User (admin for …)" means the route is open to users, but some fields or options are admin-only.
@@ -166,7 +166,7 @@ Pass `next_cursor` back as `cursor` to get the next page. There is no `total`; u
 
 ## Rate Limiting
 
-Limits are counted in Redis by `_get_limit()` (`backend/app/core/rate_limit.py:91`). Signed-in reads and most writes are not limited.
+Limits are counted in Redis by `_get_limit()` (`backend/app/core/rate_limit.py:103`). Signed-in reads and most writes are not limited.
 
 | Requests | Limit |
 | --- | --- |
@@ -177,11 +177,12 @@ Limits are counted in Redis by `_get_limit()` (`backend/app/core/rate_limit.py:9
 | Anonymous: one full article (`GET /api/entries/{id}`) | 20 per minute and 150 per hour |
 | Anonymous: heavy reads (graphs, pivots, timelines, analytics, map, calendar, ranked queue, relationships, entity links, CWEs, autolink scan, glossary counts) | 20 per minute and 200 per hour |
 | `/api/taxii2/` and `/api/publish/` pulls | 240 per minute |
+| `POST /api/hooks/{public_id}` (the inbound webhook receiver) | 120 per minute, always per client IP |
 | `/api/health`, `/metrics` | never limited |
 
 Limited responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`. A 429 carries `Retry-After`.
 
-**Who is counted:** the user in a token whose signature checks out; otherwise the client IP. Behind a proxy on a private network, the IP is the first `X-Forwarded-For` hop. If an edge such as Cloudflare fronts the server, set `TRUSTED_CLIENT_IP_HEADER` (for example `CF-Connecting-IP`) and that header is read first.
+**Who is counted:** the user in a JWT whose signature checks out; a personal access token that has authenticated in the last 10 minutes, which gets a bucket of its own; otherwise the client IP. The sign-in routes (login, register, refresh) are always counted by client IP, whatever token the request carries. Behind a proxy on a private network, the IP is the first `X-Forwarded-For` hop. If an edge such as Cloudflare fronts the server, set `TRUSTED_CLIENT_IP_HEADER` (for example `CF-Connecting-IP`) and that header is read first.
 
 ---
 
@@ -818,7 +819,7 @@ The links between articles and entities that the autolinker and extraction creat
 | GET | `/api/intelligence/watchlist` | User | Your watched, muted and stack entities |
 | PUT | `/api/intelligence/watchlist` | User | Add or change a watch |
 | DELETE | `/api/intelligence/watchlist/{entity_type}/{entity_id}` | User | Remove a watch |
-| GET | `/api/intelligence/feed` | User or `X-API-Key` | Paginated feed of CVEs, TTPs, actors and malware for outside tools |
+| GET | `/api/intelligence/feed` | User (JWT or API token) | Paginated feed of CVEs, TTPs, actors and malware for outside tools |
 
 A watch on a sector or entity boosts its articles under the Priority sort.
 
@@ -846,7 +847,7 @@ Proposed fixes to entity data wait in review queues. Every route here is Admin. 
 | POST | `/api/admin/hygiene/decisions` | Decide many proposals in one call: `[{id: "<source>:<log_id>", decision: "apply" \| "dismiss" \| "reclassify:<type>"}]`, one result per row. A row an earlier decision already closed comes back `settled`; an apply with nothing left to do comes back `resolved` |
 | POST | `/api/admin/hygiene/review-groups/apply` | Apply what the filters show for the named groups (`items`), or for every group without `items`, up to `limit` rows; `has_more` says to call again, passing the `unapplied` rows back in `exclude` so nothing is tried twice. Type changes only with `include_reclassify`; assessments never |
 | POST | `/api/admin/hygiene/review-groups/dismiss` | Dismiss what the filters show for the named groups, or for every group without `items` (Dismiss all). Each dismissal is kept |
-| POST | `/api/admin/hygiene/scan-duplicates` | Run the duplicate review now; its merge proposals go into the queue |
+| POST | `/api/admin/hygiene/scan-duplicates` | Queue the duplicate review on the AI worker; its merge proposals go into the queue. Returns `{dispatched, task_id, already_running}`: `already_running` is true and nothing is queued while a run is in progress. 400 when `merge_review_batch_size` is 0. The Duplicate review system flow calls it daily |
 | GET | `/api/admin/hygiene/stats` | Queue counts and the adjudicate stage's mode |
 | DELETE | `/api/admin/hygiene/feed/{source}/{row_id}` | Dismiss one pending proposal; the dismissal is kept |
 | POST | `/api/admin/hygiene/adjudication/{log_id}/apply` | Apply one adjudicate-stage proposal |
@@ -902,63 +903,105 @@ Priority Intelligence Requirements are standing questions. New articles are matc
 
 ---
 
-### Automation & Rules
+### Automation
 
-#### Automation Rules
+Automation is Node-RED flows acting through the API. See [automation.md](automation.md).
 
-A rule runs actions (tag, alert, run AI, call a webhook) when its trigger fires. See [automation-ai-enrichment.md](automation-ai-enrichment.md).
+A personal access token (PAT, `ift_…`) is sent as `Authorization: Bearer <token>` like a JWT. It acts as its owner, limited by its scopes: `api:read` covers every `GET`, `api:write` every other method, and three routes need a scope of their own on top of that. The tables name the scopes a token needs; a session JWT needs none.
+
+The Node-RED runtime sends `X-IntelFeed-Flow` (the tab id), `X-IntelFeed-Node` and `X-IntelFeed-Event-Depth` with its calls. They are honoured only from the `node-red` account: the call then uses the tab owner's per-user data and is written to the activity log. From any other caller they are ignored. See [whose rights a flow uses](automation.md#identity-whose-rights-a-flow-uses).
+
+"Editor access" below means an account the Flow Editor Access setting (`automation_editor_access`) lets into the editor: admins always, every user when it is `all_users`. Others get 403.
+
+#### Events
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
-| GET | `/api/automation/rules` | User | List rules, newest first (`label` filter) |
-| POST | `/api/automation/rules` | User | Create a rule |
-| GET | `/api/automation/rules/{rule_id}` | User | One rule. Webhook URLs and headers are hidden unless you own it or are admin |
-| PUT | `/api/automation/rules/{rule_id}` | Owner | Change the fields you send |
-| DELETE | `/api/automation/rules/{rule_id}` | Owner | Delete a rule |
-| POST | `/api/automation/rules/{rule_id}/toggle` | Owner | Turn it on or off |
-| POST | `/api/automation/rules/{rule_id}/test` | Owner | Dry run against one article (`?entry_id=`). Saves nothing |
-| POST | `/api/automation/rules/{rule_id}/run` | Owner | Run it now against recent articles |
-| GET | `/api/automation/rules/{rule_id}/logs` | User | That rule's run history |
-| GET | `/api/automation/logs` | User | All run history |
-| DELETE | `/api/automation/logs` | Admin | Clear all run history |
-| GET | `/api/automation/rules/export` | User | All rules as portable JSON |
-| GET | `/api/automation/rules/export/{rule_id}` | User | One rule as portable JSON |
-| POST | `/api/automation/rules/import` | User | Import exported rules. A rule with the same name is overwritten only if it is yours (an admin overwrites any) |
-| GET | `/api/automation/templates` | User | Ready-made rule templates |
-| GET | `/api/automation/variable-contexts` | User | Template variables each action provides |
+| GET | `/api/events/stream` | User; PAT with `events:read` and `api:read` | SSE stream of outbox events. `?after=<id>` or `Last-Event-ID` resumes; `?after=0` replays everything kept; no cursor starts from now; `?types=a,b` filters. A cursor older than the oldest kept row gets a `stream.reset` event first |
+| GET | `/api/events/recent` | User; PAT with `events:read` and `api:read` | The newest events, newest first, as a JSON array (`?after=<id>`, `?types=a,b`, `limit` 1-500, default 200). The Automation page's Events section polls it |
 
-Create request:
+Both return only events the caller may see: `all` events, the caller's own `owner` events, and `feed` events from feeds the caller can see. Admins see every event. Each event is:
 
 ```json
 {
-  "name": "Flag LockBit coverage",
-  "trigger_type": "on_keyword_match",
-  "trigger_config": { "pattern": "LockBit", "is_regex": false },
-  "conditions": {},
-  "actions": [
-    { "type": "add_tags", "config": { "tags": ["ransomware"] } },
-    { "type": "mark_priority", "config": {} }
-  ],
-  "labels": ["ransomware"],
-  "is_enabled": true
+  "id": 4211, "type": "entry.pipeline_completed", "occurred_at": "2026-12-20T09:14:03+00:00",
+  "entry_id": "<uuid or null>", "feed_id": "<uuid or null>",
+  "subject_type": "entry", "subject_id": "<id>", "audience": "feed",
+  "caused_by_flow": null, "depth": 0, "payload": {}
 }
 ```
 
-`on_keyword_match` matches `pattern` against the title, content and summary, ignoring case; `is_regex` (default true) treats it as a regular expression.
+`caused_by_flow` is the tab id of the flow whose call wrote the event, and `depth` is how many flow calls separate it from an event no flow caused. See [loop protection](automation.md#activity-audit-and-loop-protection).
 
-`trigger_type` is one of `on_new_entry`, `on_schedule`, `on_keyword_match`, `on_cve_detected`, `on_manual`, `on_correlation_event`, `on_entry_scored`, `on_observable_captured`.
+#### API tokens
 
-#### Webhook Presets
-
-A preset is a saved URL, payload and headers that rule actions can reuse.
+Personal access tokens. Every route here needs a session JWT: a request signed with a PAT gets 403, and so does an admin acting as another user.
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
-| GET | `/api/webhook-presets` | User | List presets (optional type filter) |
-| POST | `/api/webhook-presets` | User | Create one |
-| GET | `/api/webhook-presets/{preset_id}` | User | One preset |
-| PUT | `/api/webhook-presets/{preset_id}` | Owner | Change it |
-| DELETE | `/api/webhook-presets/{preset_id}` | Owner | Delete it |
+| GET | `/api/tokens` | User | Your tokens, newest first: `id`, `user_id`, `name`, `prefix`, `scopes`, `expires_at`, `last_used_at`, `revoked_at`, `created_at`. `?all=true` lists every account's (admin only) |
+| GET | `/api/tokens/scopes` | User | The scopes a token may carry: `ai:run`, `api:read`, `api:write`, `events:read`, `tools:execute` |
+| POST | `/api/tokens` | User | Create one: `{"name": "…", "scopes": ["…"], "expires_at": "<ISO time or null>"}`. Returns 201 with the row plus `token`, the secret, shown this once and stored only as a hash |
+| DELETE | `/api/tokens/{token_id}` | Owner | Revoke it (204). The row stays, with `revoked_at` set |
+
+#### AI runs
+
+Queue a prompt from AI Configuration > Prompts on the `ai` queue and poll for the result. The POST counts against the 20-per-minute AI rate limit; the status GET does not.
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| POST | `/api/ai/runs` | User; PAT with `ai:run` and `api:write` | Start a run: `{"task": "<prompt name>", "entry_id": "<uuid>", "variables": {…}}`. `entry_ids` (up to 200) in place of `entry_id` runs the prompt over a set, one article per story unless `fold_threads` is `false`. `force: true` reruns a cached result. Returns 202 with the run. 409 when the engine is stopped or no model is assigned |
+| GET | `/api/ai/runs/{run_id}` | Owner; PAT with `api:read` | The run: `id`, `task_name`, `status` (`queued`, `running`, `completed`, `failed`), `result`, `error`, `created_at`, `started_at`, `completed_at` |
+
+#### Flow editor
+
+The Automation page and the Node-RED container use these.
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| POST | `/api/automation/editor/session` | Editor access | Opens an editor session: sets the `if_nr` cookie (HttpOnly, SameSite=Strict, path `/automation/`, Secure behind TLS, 12 hours) and returns `{expires_in, mode}`. Signing out or changing the password ends the account's editor sessions |
+| POST | `/api/automation/editor/introspect` | The `node-red` account | Node-RED's check of an editor credential: `{"token": "…"}` returns `{username, permissions}` or 404. The credential is an `if_nr` session id, a session JWT, or a PAT with `api:write`, and its account must have editor access |
+| GET | `/api/automation/editor/runtime-config` | User | `{mode, may_open, may_create_public_links, public_link_max_days}`: the Flow Editor Access mode (`admins` or `all_users`), whether the caller may open the editor, whether they may create public file links, and the longest a link may live in days (0: no limit) |
+| POST | `/api/automation/editor/audit` | The `node-red` account or an admin | Records a deploy: `{username, tabs: [{tab_id, label, disabled}], prune, removed}`. `username` becomes the owner of each listed tab; `null` is a sync that leaves owners alone. `prune: true` drops rows for tabs not listed; `removed` drops the named tabs |
+| GET | `/api/automation/editor/flows` | Editor access | The Flows list: `tab_id`, `label`, `disabled`, `owner` (username), `updated_at` |
+| GET | `/api/automation/activity` | Editor access | What flows did through IntelFeed, newest first: `id`, `flow_id`, `node_id`, `kind` (`tool`, `ai_run`, `webhook`, `email`, `file`), `name`, `status`, `error`, `duration_ms`, `entry_id`, `created_at`. Filters: `flow_id`, `kind`, `status`; `limit` 1-1000, default 200 |
+
+#### Entry facts
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/api/automation/entries/{entry_id}/facts` | User | Everything a filter node tests about one entry: feed, author, title, summary, `url`, `app_url` (the article's page in IntelFeed, absolute when `public_base_url` is set), priority score, signals, CVEs, observables, entities, and the caller's own tags, read, star and bookmark state and watched entities. `?include_content=true` adds `content_text`, capped at 20,000 characters. 404 for an unknown entry |
+| POST | `/api/automation/facts/batch` | User | The same for up to 200 entries: `{"entry_ids": […], "include_content": false}` returns an object keyed by entry id. Unknown ids are left out |
+
+#### Files
+
+Files that flows store. The owner is the uploader, or the tab's owner when the Node-RED runtime uploads for a flow.
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| POST | `/api/automation/files` | Editor access | Store one file (multipart `file`, with optional form fields `visibility` `owner` or `all`, `retention_days` 1-3650, `pinned`). The type allowlist and the `automation_file_max_mb` size cap apply. Returns 201 with the row: `id`, `flow_id`, `filename`, `content_type`, `size`, `sha256`, `visibility`, `pinned`, `owner_user_id`, `created_at`, `expires_at`, `node_id`, `links`. `public_link` (`file` or `slot`) and `public_link_days` publish it in the same call |
+| GET | `/api/automation/files` | Editor access | The files the caller may download, newest first, up to 500: their own and those shared with all. Admins see every file. Each row carries its live public links. `?flow_id=` limits to one tab; `?public=true` or `false` filters on whether a live link serves the file |
+| GET | `/api/automation/files/{file_id}` | User | The file's bytes, always `Content-Disposition: attachment` with `nosniff`. 404 unless the file is shared with all, or the caller owns it or is an admin |
+| PATCH | `/api/automation/files/{file_id}` | Editor access; owner | `{"visibility": "owner"\|"all", "pinned": true\|false}`. Pinning clears `expires_at`; unpinning gives the file the default retention from that moment |
+| DELETE | `/api/automation/files/{file_id}` | Editor access; owner | Delete the row and the file (204) |
+| GET/POST | `/api/automation/links` | Editor access | Public links: list (admins see all, users their own; `?include_inactive=true` adds revoked and expired), create for a file (`file_id`) or a slot (`flow_id` + `node_id`) |
+| DELETE | `/api/automation/links/{id}` | Editor access | Revoke one link (its creator, the file's owner or an admin) |
+| POST | `/api/automation/links/revoke-all` | Admin | Revoke every live public link |
+| GET/HEAD | `/api/public/files/{token}` | None | Download through a public link; every failure is the same 404 |
+
+#### Inbound webhooks
+
+Addresses an outside system posts to, to start flows. See [automation.md](automation.md#inbound-webhooks).
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/api/automation/webhooks` | Editor access | The [inbound webhooks](automation.md#inbound-webhooks), newest first: `id`, `name`, `public_id`, `path` (`/api/hooks/<public_id>`), `auth_mode` (`secret`, `hmac`, `slack` or `url`), `signature_header`, `enabled`, `created_by` (username), `created_at`, `last_received_at`, `received_count` |
+| POST | `/api/automation/webhooks` | Editor access | Create one: `{"name": "…", "auth_mode": "…"}`, with `signature_header` for `hmac` (default `X-Hub-Signature-256`) and `secret` for `slack` (the Slack app's Signing Secret, at least 16 characters). Returns 201 with the row plus `secret`: the generated secret for `secret` and `hmac`, shown only in this response, and `null` for `slack` and `url`. 409 when another webhook has the name (case is ignored) |
+| PATCH | `/api/automation/webhooks/{id}` | Editor access | `{"name": "…", "enabled": true\|false}`, either or both. Returns the row. 409 when another webhook has the name |
+| POST | `/api/automation/webhooks/{id}/rotate` | Editor access | Replace the generated secret. Returns the row plus the new `secret`; the old one stops working at once. 400 for `slack` and `url` webhooks |
+| DELETE | `/api/automation/webhooks/{id}` | Editor access | Delete the webhook and its stored deliveries (204) |
+| GET | `/api/automation/webhooks/deliveries/{delivery_id}` | Editor access | One received request: `id`, `webhook_id`, `name`, `received_at`, `content_type`, `size`, `headers`, `body` (the parsed request body). 404 when unknown or already deleted |
+| POST | `/api/hooks/{public_id}` | None | The receiver an outside system posts to. Verifies the request the way the webhook's `auth_mode` says, stores it as a delivery, writes a `webhook.received` event and returns `202 {"received": true}` (`200` with an empty body for a webhook with Slack signing, and `200 {"challenge": …}` for Slack's `url_verification` request). 404 for an unknown or disabled webhook, 401 when verification fails, 413 for a body over the `inbound_webhook_max_body_mb` setting (default 5 MB), 429 past 120 requests a minute per client IP or past 60 a minute on a `url` webhook |
 
 #### Job Schedules
 
@@ -1003,7 +1046,8 @@ Dashboards are private. Another user's board is invisible and returns 404.
 Each widget reads one `GET /api/widgets/<name>` endpoint. All are read-only.
 
 - **Visitor:** `feed-activity`, `cve-severity`, `threat-timeline`, `trending-cves`, `new-cves`, `attack-heatmap`, `stats`, `new-actors`, `correlation-events`, `overview`, `kev-deadlines`, `triage-flow`, `under-reported`, `kev-matches`, `trending-vendors`, `trending-products`, `targeted-countries`, `weekly-recap`, `actor-activity`, `hot-correlations`, `triage-queue-stats`, `top-tags`
-- **User:** `detection-coverage`, `new-detections`, `automation-logs`, `watchlist-pulse`, `ransomware-pulse`, `rules-attention`, `targeting-grid`, `campaign-momentum`, `morning-briefing`, `relationship-inbox`, `playbook-drift`, `detection-format-breakdown`, `attack-coverage-gap`, `active-campaigns`, `feed-health`, `worker-queue`, `ai-usage`, `saved-search-hits`, `telegram-mentions`
+- **User:** `detection-coverage`, `new-detections`, `watchlist-pulse`, `ransomware-pulse`, `rules-attention`, `targeting-grid`, `campaign-momentum`, `morning-briefing`, `relationship-inbox`, `playbook-drift`, `detection-format-breakdown`, `attack-coverage-gap`, `active-campaigns`, `feed-health`, `worker-queue`, `ai-usage`, `saved-search-hits`, `telegram-mentions`
+- **Editor access** (see [Automation](#automation)): `automation-logs`, the Automation Activity widget. It returns `{summary: {success, error, total_24h}, logs: [{id, flow_id, name, kind, status, error, created_at}]}`; `limit` 1-100 (default 15) and `status` filter the rows.
 
 ---
 
@@ -1127,10 +1171,10 @@ The tool registry behind the skill CLIs and the MCP server.
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
-| POST | `/api/tools/execute` | User or agent token (admin for `ADMIN_TOOLS`) | Run a tool: `{"tool_name": "search_entries", "args": {"query": "LockBit", "limit": 5}}`. Returns `{"result": "<JSON string>"}` |
-| GET | `/api/tools/tools` | User or agent token | Every tool's name, description and argument schema |
+| POST | `/api/tools/execute` | User, agent token, or PAT with `tools:execute`, plus `api:write` for a tool that changes data (admin for `ADMIN_TOOLS`) | Run a tool: `{"tool_name": "search_entries", "args": {"query": "LockBit", "limit": 5}}`. Returns `{"result": "<JSON string>"}`. A tool failure is a 200 whose result is `{"error": …}`; with `?strict=1` it is a 422 with code `tool_failed` |
+| GET | `/api/tools/tools` | User, agent token, or PAT with `tools:execute` | Every tool's name, description, argument schema and `area`: the API section (tag) it belongs to, or `outbound` for `send_email` / `send_webhook`, which have no route |
 
-Tools in `ADMIN_TOOLS` (`backend/app/tools/__init__.py`) need an admin, the same as their API routes. An agent token (an AI run acting for a user) with `read` scope may only run read tools; one with `propose` scope has each write staged for the user to confirm in the copilot.
+Tools in `ADMIN_TOOLS` (`backend/app/tools/__init__.py`) need an admin, the same as their API routes. A personal access token also needs `api:write` to run a tool that changes data. An agent token (an AI run acting for a user) with `read` scope may only run read tools; one with `propose` scope has each write staged for the user to confirm in the copilot.
 
 ---
 
@@ -1619,15 +1663,12 @@ curl -s -X POST "http://localhost:8000/api/entries/<entry uuid>/extract-cves" -H
 curl -s -X POST "http://localhost:8000/api/entries/<entry uuid>/extract-threat-actors" -H "Authorization: Bearer $TOKEN"
 ```
 
-### Trigger Automation Rule
+### Follow the Event Stream
 
 ```bash
-# Dry run against one article
-curl -s -X POST "http://localhost:8000/api/automation/rules/<rule uuid>/test?entry_id=<entry uuid>" \
+# Everything from now on; resume later with ?after=<last id>
+curl -sN "http://localhost:8000/api/events/stream?types=entry.pipeline_completed,cve.risk_tier_changed" \
   -H "Authorization: Bearer $TOKEN"
-
-# Run it for real
-curl -s -X POST "http://localhost:8000/api/automation/rules/<rule uuid>/run" -H "Authorization: Bearer $TOKEN"
 ```
 
 ---

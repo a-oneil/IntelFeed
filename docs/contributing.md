@@ -92,6 +92,7 @@ docker compose -f docker-compose.dev.yml up
 - **API:** uvicorn at `localhost:8000`. It restarts when you save a backend file.
 - **Workers:** `celery-worker` (the `celery` queue), `celery-worker-ai` (the `ai` queue, one task at a time), `celery-worker-enrichment` (the `enrichment` queue: the enrichment dispatcher), `celery-beat` and `telegram-listener`, each in its own container. They see your code through the same mount but **do not reload on their own**: after editing task code, run `docker compose -f docker-compose.dev.yml restart celery-worker celery-worker-ai celery-worker-enrichment`.
 - **Data services:** PostgreSQL, Redis, Meilisearch and LibreTranslate.
+- **Automation:** `node-red` on `127.0.0.1:1880`, embedded in the app at `/automation/`. It needs a service token once per stack: with the api up, run `scripts/ops/nodered_token.sh`, then `docker compose -f docker-compose.dev.yml up -d node-red`. Until then the editor reports that it is not reachable and the four system flows are not installed. `scripts/ops/sync_prod_to_dev.sh` replaces the dev database, `api_tokens` included, so run both commands again after a sync. See [automation.md](automation.md#setting-it-up).
 
 Diagram: [Dev stack services](diagrams/contributing-dev-stack.md).
 
@@ -410,7 +411,7 @@ export function ThingCard() {
 
 - Shared components go at the top of `src/components/`.
 - Shared building blocks (chips, panels, page headers, segmented controls, hints and so on) are in `src/components/primitives/`.
-- Feature components go in a subfolder, e.g. `automation/`, `engine/`, `entityProfile/`, `search/`, `table/`, `triage/`, `widgets/`.
+- Feature components go in a subfolder, e.g. `engine/`, `entityProfile/`, `search/`, `table/`, `triage/`, `widgets/`.
 
 ---
 
@@ -474,7 +475,9 @@ GitHub Actions runs one workflow, `.github/workflows/ci.yml`, on every pull requ
 | `backend` | `backend/**` changed | Lockfiles match `pyproject.toml` (`./lock.sh` + `git diff`); `ruff check`; `ruff format --check`; exactly one migration head; `alembic upgrade head` on a fresh database, then `downgrade -1` and back up; `pytest`. Uses PostgreSQL 16 + pgvector and Redis 7 service containers |
 | `frontend` | `frontend/**` changed | `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm build`, `pnpm test`, and a bundle-size report (not a gate) |
 | `android` | `android/**` changed (not on the Monday sweep) | Gradle unit tests and a debug APK. On `main`, publishes a release when `android/version.properties` has a new version |
-| `images` | A Dockerfile, lockfile, `package.json`, an nginx config, compose file or `.env.example` changed | Builds the backend, frontend and db images (no push) and validates both compose files |
+| `extension` | `extension/**` changed (not on the Monday sweep) | `node --test`, the Chrome and Firefox builds, and `web-ext lint`. On `main`, publishes a release when `extension/manifest.json` has a new version |
+| `node-red` | `node-red/**` or `backend/app/schemas/intelligence.py` changed | `npm test` in `node-red/packages/node-red-intelfeed`: the node package's unit tests and a check of every shipped flow |
+| `images` | A Dockerfile, lockfile, `package.json`, an nginx config, compose file, `.env.example` or anything under `node-red/` changed | Builds the backend, frontend, db and node-red images (no push) and validates both compose files |
 | `security` | Always | `gitleaks` secret scan; `scripts/dev/check_doc_links.py` and `scripts/dev/check_doc_refs.py`; `pip-audit` and `pnpm audit --prod` when a manifest changed or on the Monday sweep |
 | `CI` | Always | Passes only if nothing above failed. This is the one required check |
 
@@ -599,7 +602,8 @@ Keep commits small and logical. Write the first line in plain words saying what 
 ### Adding Feed Adapters, Enrichment Sources, AI Tasks or Automation
 
 - **Feed adapters:** [adapters.md](adapters.md)
-- **Enrichment sources, AI providers and tasks, automation rules:** [automation-ai-enrichment.md](automation-ai-enrichment.md)
+- **Enrichment sources, AI providers and tasks:** [automation-ai-enrichment.md](automation-ai-enrichment.md)
+- **Automation events and nodes:** [automation.md](automation.md#adding-an-event-or-a-node)
 
 ---
 

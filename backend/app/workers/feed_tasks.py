@@ -28,6 +28,7 @@ from app.pipeline.plans import feed_runs_extraction
 from app.services.dedup import compute_content_hash, item_key, url_lookup_pattern
 from app.services.feed_fetch_health import record_auto_pause
 from app.services.js_wall import looks_like_js_wall
+from app.services.outbox import emit_event
 from app.services.sanitizer import extract_first_image, extract_og_image, html_to_text, sanitize_html
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
@@ -115,11 +116,49 @@ def _note_fetch_error(feed: Feed, message: str) -> None:
     feed.last_fetched_at = now
 
 
-def _note_fetch_success(feed: Feed) -> None:
-    """A clean fetch ends the failure streak."""
+def _url_without_query(url: str | None) -> str:
+    """Scheme, host and path of ``url``.
+
+    A feed URL's query or userinfo can hold a token, which an event must not carry.
+    """
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url or "")
+    except ValueError:
+        return ""
+    if not parts.hostname:
+        return ""
+    return f"{parts.scheme}://{parts.hostname}{parts.path}"
+
+
+def _note_fetch_success(feed: Feed, db: AsyncSession | None = None) -> None:
+    """A clean fetch ends the failure streak.
+
+    With ``db``, emits feed.recovered when a failure streak ends. This
+    function is not async, so it adds the event row itself instead of
+    awaiting emit_event.
+    """
+    failures = feed.error_count if isinstance(feed.error_count, int) else 0
+    recovered = failures > 0
     feed.error_count = 0
     feed.last_error = None
     feed.error_since = None
+    if recovered and db is not None:
+        from app.models.outbox_event import OutboxEvent
+
+        db.add(
+            OutboxEvent(
+                type="feed.recovered",
+                feed_id=feed.id,
+                subject_type="feed",
+                subject_id=str(feed.id),
+                audience="admin",
+                # failures: how many fetches in a row failed. 1 is a single
+                # timeout; a flow that wants real outages filters on it.
+                payload={"title": feed.title, "failures": failures},
+            )
+        )
 
 
 async def _auto_pause_dead_feeds(db: AsyncSession, pause_days: int) -> int:
@@ -142,6 +181,15 @@ async def _auto_pause_dead_feeds(db: AsyncSession, pause_days: int) -> int:
         feed.auto_paused_at = datetime.now(UTC)
         record_auto_pause(feed)
         db.add(feed)
+        await emit_event(
+            db,
+            "feed.auto_paused",
+            feed_id=feed.id,
+            subject_type="feed",
+            subject_id=str(feed.id),
+            audience="admin",
+            payload={"title": feed.title, "last_error": (feed.last_error or "")[:200], "failures": feed.error_count},
+        )
         paused += 1
         logger.warning(
             "Feed %s (%s) auto-paused: %s since %s (%d consecutive failures)",
@@ -499,7 +547,7 @@ async def _fetch_feed(feed_id: str):
         if feed.feed_type in NON_FETCHABLE_FEED_TYPES or not feed.url.lower().startswith(("http://", "https://")):
             feed.last_fetched_at = datetime.now(UTC)
             if feed.error_count:
-                _note_fetch_success(feed)
+                _note_fetch_success(feed, db)
             db.add(feed)
             await db.commit()
             FEED_FETCH_TOTAL.labels(status="skipped").inc()
@@ -834,7 +882,7 @@ async def _fetch_feed(feed_id: str):
         feed.last_fetched_at = datetime.now(UTC)
         feed.etag = response.headers.get("etag")
         feed.last_modified = response.headers.get("last-modified")
-        _note_fetch_success(feed)
+        _note_fetch_success(feed, db)
 
         # Update feed title/description from parsed metadata
         if feed_meta.title and _title_is_placeholder(feed):
@@ -863,15 +911,6 @@ async def _fetch_feed(feed_id: str):
                 )
             except Exception:
                 logger.warning("Failed to publish SSE events for feed %s", feed.id, exc_info=True)
-
-            # Dispatch automation tasks for new entries
-            try:
-                from app.workers.automation_tasks import run_entry_automations
-
-                for eid in new_entry_ids:
-                    run_entry_automations.delay(eid, str(feed.id))
-            except Exception:
-                logger.warning("Failed to dispatch automation tasks for feed %s", feed.id, exc_info=True)
 
             # Dispatch entry processing pipeline (translate? → autolink + extraction → post-processing)
             run_extraction = feed_runs_extraction(feed)
@@ -1016,6 +1055,15 @@ async def _refresh_same_url_entry(db: AsyncSession, feed: Feed, entry_id, parsed
     entry.summary = parsed.summary
     entry.word_count = len(content_text.split())
     entry.content_hash = content_hash
+
+    await emit_event(
+        db,
+        "entry.content_changed",
+        entry_id=entry.id,
+        feed_id=feed.id,
+        audience="feed",
+        payload={"title": entry.title},
+    )
     await db.flush()
 
     from app.services.meilisearch_client import index_entry
@@ -1437,7 +1485,7 @@ async def _fetch_extended_feed(db: AsyncSession, feed: Feed) -> None:
 
     # Update feed metadata
     feed.last_fetched_at = datetime.now(UTC)
-    _note_fetch_success(feed)
+    _note_fetch_success(feed, db)
 
     if feed_meta.title and _title_is_placeholder(feed):
         feed.title = feed_meta.title
@@ -1499,15 +1547,6 @@ async def _fetch_extended_feed(db: AsyncSession, feed: Feed) -> None:
             )
         except Exception:
             logger.warning("Failed to publish SSE events for extended feed %s", feed.id, exc_info=True)
-
-        # Dispatch automation tasks
-        try:
-            from app.workers.automation_tasks import run_entry_automations
-
-            for eid in new_entry_ids:
-                run_entry_automations.delay(eid, str(feed.id))
-        except Exception:
-            logger.warning("Failed to dispatch automation tasks for extended feed %s", feed.id, exc_info=True)
 
         # Dispatch entry processing pipeline (translate? → autolink + extraction → post-processing)
         run_extraction = feed_runs_extraction(feed)
@@ -1597,6 +1636,14 @@ async def _probe_telegram_edits_and_deletes(db: AsyncSession, feed: Feed, adapte
             existing_meta["telegram_deleted_at"] = datetime.now(UTC).isoformat()
             entry.metadata_ = existing_meta
             db.add(entry)
+            await emit_event(
+                db,
+                "entry.source_deleted",
+                entry_id=entry.id,
+                feed_id=feed.id,
+                audience="feed",
+                payload={"title": entry.title},
+            )
             deleted += 1
             continue
 
@@ -1629,6 +1676,14 @@ async def _probe_telegram_edits_and_deletes(db: AsyncSession, feed: Feed, adapte
                 merged_meta[k] = parsed.metadata[k]
         entry.metadata_ = merged_meta
         db.add(entry)
+        await emit_event(
+            db,
+            "entry.source_edited",
+            entry_id=entry.id,
+            feed_id=feed.id,
+            audience="feed",
+            payload={"title": entry.title},
+        )
         edited += 1
         re_extract_ids.append(str(entry.id))
 
@@ -2044,8 +2099,21 @@ async def _attempt_feed_url_autodiscovery(db: AsyncSession, feed: Feed, headers:
                 feed.url = candidate
                 feed.etag = None
                 feed.last_modified = None
-                _note_fetch_success(feed)
+                _note_fetch_success(feed, db)
                 db.add(feed)
+                await emit_event(
+                    db,
+                    "feed.url_auto_updated",
+                    feed_id=feed.id,
+                    subject_type="feed",
+                    subject_id=feed.id,
+                    audience="admin",
+                    payload={
+                        "title": (feed.title or "")[:200],
+                        "from": _url_without_query(old_url),
+                        "to": _url_without_query(candidate),
+                    },
+                )
                 await db.commit()
                 logger.info(
                     "Feed %s (%s): URL auto-updated after persistent 404s: %s -> %s",

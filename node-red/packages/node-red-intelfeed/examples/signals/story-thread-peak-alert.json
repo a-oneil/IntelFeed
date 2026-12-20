@@ -1,0 +1,57 @@
+[
+ {
+  "id": "if-thread-peak-1",
+  "type": "tab",
+  "label": "Story thread peak alert",
+  "info": "When a story thread peaks (coverage hits its highest rate), post the story to a channel. Breaking Story Detector fires when sources first converge; this fires when coverage peaks. Set the webhook URL."
+ },
+ {
+  "id": "if-thread-peak-1-n1",
+  "z": "if-thread-peak-1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-thread-peak-1-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "thread.peaked",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-thread-peak-1-n2",
+  "z": "if-thread-peak-1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-thread-peak-1-n3"
+   ]
+  ],
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{event.payload.title}}",
+  "link": "",
+  "message": "Story peaking: {{event.payload.title}}",
+  "username": "IntelFeed",
+  "channel": ""
+ },
+ {
+  "id": "if-thread-peak-1-n3",
+  "z": "if-thread-peak-1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)"
+ }
+]

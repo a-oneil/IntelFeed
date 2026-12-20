@@ -30,6 +30,7 @@ from app.schemas.entity_relationship import (
     RelationshipEvidenceResponse,
     RelationshipReviewOut,
 )
+from app.services import analyst_events
 from app.services import edge_settlement as es
 
 router = APIRouter()
@@ -610,6 +611,7 @@ async def create_entity_relationship(
     )
     db.add(rel)
     await db.flush()
+    await analyst_events.relationship_created(db, rel)
     await db.refresh(rel)
     await _invalidate_rel_caches(rel)
     return EntityRelationshipResponse.model_validate(rel)
@@ -687,6 +689,7 @@ async def confirm_entity_relationship(
     db.add(rel)
     await es.record_review(db, rel.id, reviewer=es.ANALYST, verdict=es.KEEP, counted=True)
     await db.flush()
+    # relationship.confirmed is emitted by the created-rows hook, for this route and Review's bulk action.
     await db.refresh(rel)
     await _invalidate_rel_caches(rel)
     return EntityRelationshipResponse.model_validate(rel)
@@ -712,6 +715,7 @@ async def reject_entity_relationship(
     db.add(rel)
     await es.record_review(db, rel.id, reviewer=es.ANALYST, verdict=es.DEMOTE, counted=True)
     await db.flush()
+    # relationship.rejected is emitted by the created-rows hook, for this route and Review's bulk action.
     await db.refresh(rel)
     await _invalidate_rel_caches(rel)
     return EntityRelationshipResponse.model_validate(rel)
@@ -798,5 +802,21 @@ async def delete_entity_relationship(
     if not rel:
         raise AppError(code="not_found", message="Relationship not found", status_code=404)
     await _invalidate_rel_caches(rel)
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "relationship.deleted",
+        subject_type=rel.source_type,
+        subject_id=rel.source_id,
+        audience="all",
+        payload={
+            "relationship_id": str(rel.id),
+            "type": rel.relationship_type,
+            "target_type": rel.target_type,
+            "target_id": str(rel.target_id),
+            "by_user_id": str(user.id),
+        },
+    )
     await db.delete(rel)
     await db.flush()

@@ -1,0 +1,105 @@
+[
+ {
+  "id": "if-urlscan-deton",
+  "type": "tab",
+  "label": "urlscan.io URL detonation",
+  "info": "Submit new URL observables to urlscan.io and note the result link on the article, so the screenshot and verdict are linked from the article. Submissions are public by default; the function sets visibility unlisted. Set your urlscan API key first: double-click the flow's tab in the editor, open Environment variables, and add URLSCAN_API_KEY. Use the credential type for the secret: it is stored encrypted and is not exported with the flow.",
+  "env": [
+   {
+    "name": "URLSCAN_API_KEY",
+    "value": "",
+    "type": "cred"
+   }
+  ]
+ },
+ {
+  "id": "if-urlscan-deton-n1",
+  "z": "if-urlscan-deton",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-urlscan-deton-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "observable.created",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-urlscan-deton-n2",
+  "z": "if-urlscan-deton",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-urlscan-deton-n3"
+   ]
+  ],
+  "type": "function",
+  "name": "only URLs, build the scan",
+  "func": "const key = env.get('URLSCAN_API_KEY');\nif (!key) {\n    node.error('Set URLSCAN_API_KEY in this flow\\'s environment variables (your urlscan API key)', msg);\n    return null;\n}\nconst o = (msg.event && msg.event.payload) || {};\nif (o.kind !== 'url') return null;\nmsg.url = 'https://urlscan.io/api/v1/scan/';\nmsg.headers = { 'API-Key': key, 'Content-Type': 'application/json' };\nmsg.payload = { url: o.value, visibility: 'unlisted' };\nmsg.observable = o;\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-urlscan-deton-n3",
+  "z": "if-urlscan-deton",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-urlscan-deton-n4"
+   ]
+  ],
+  "type": "http request",
+  "name": "urlscan.io",
+  "method": "POST",
+  "ret": "obj",
+  "paytoqs": "ignore",
+  "url": "",
+  "persist": false,
+  "authType": "",
+  "senderr": false
+ },
+ {
+  "id": "if-urlscan-deton-n4",
+  "z": "if-urlscan-deton",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   [
+    "if-urlscan-deton-n5"
+   ]
+  ],
+  "type": "function",
+  "name": "keep the result link",
+  "func": "if (!msg.payload || !msg.payload.result) return null;\nmsg.scan_link = msg.payload.result;\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-urlscan-deton-n5",
+  "z": "if-urlscan-deton",
+  "x": 880,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "note",
+  "value": "urlscan.io detonation of {{observable.value}}: {{scan_link}}"
+ }
+]

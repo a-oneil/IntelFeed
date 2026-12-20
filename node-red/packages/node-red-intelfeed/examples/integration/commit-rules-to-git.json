@@ -1,0 +1,92 @@
+[
+ {
+  "id": "if-rules-to-git1",
+  "type": "tab",
+  "label": "Commit new rules to a Git repo",
+  "info": "When a rule is extracted, commit it as a file to a GitHub detections repository on a branch, so CI and review gate it before anything deploys. The function node builds the GitHub contents-API request and commits to the intel-rules branch, which must already exist. Set the repository and token first: double-click the flow's tab in the editor, open Environment variables, and add GITHUB_REPO (owner/name) and GITHUB_TOKEN (a token with contents write access). Use the credential type for the secret: it is stored encrypted and is not exported with the flow. Open a pull request from the branch when you are ready.",
+  "env": [
+   {
+    "name": "GITHUB_REPO",
+    "value": "",
+    "type": "str"
+   },
+   {
+    "name": "GITHUB_TOKEN",
+    "value": "",
+    "type": "cred"
+   }
+  ]
+ },
+ {
+  "id": "if-rules-to-git1-n1",
+  "z": "if-rules-to-git1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-rules-to-git1-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "rule.created",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-rules-to-git1-n2",
+  "z": "if-rules-to-git1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-rules-to-git1-n3"
+   ]
+  ],
+  "type": "intelfeed-api",
+  "name": "fetch the rule",
+  "method": "GET",
+  "path": "/api/detection-rules/{{event.subject_id}}",
+  "body": ""
+ },
+ {
+  "id": "if-rules-to-git1-n3",
+  "z": "if-rules-to-git1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-rules-to-git1-n4"
+   ]
+  ],
+  "type": "function",
+  "name": "build the GitHub commit",
+  "func": "const repo = env.get('GITHUB_REPO');\nconst token = env.get('GITHUB_TOKEN');\nif (!repo || !token) {\n    node.error('Set GITHUB_REPO (owner/name) and GITHUB_TOKEN in this flow\\'s environment variables', msg);\n    return null;\n}\nconst r = msg.payload || {};\nconst name = String(r.title || r.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 80);\nconst path = 'rules/' + (r.rule_type || 'misc') + '/' + name + '.txt';\nmsg.method = 'PUT';\nmsg.url = 'https://api.github.com/repos/' + repo + '/contents/' + path;\nmsg.headers = {\n    Authorization: 'Bearer ' + token,\n    Accept: 'application/vnd.github+json',\n    'User-Agent': 'intelfeed-automation'\n};\nmsg.payload = {\n    message: 'intel: ' + (r.title || 'new rule'),\n    content: Buffer.from(String(r.rule_content || '')).toString('base64'),\n    branch: 'intel-rules'\n};\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-rules-to-git1-n4",
+  "z": "if-rules-to-git1",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "http request",
+  "name": "GitHub contents API",
+  "method": "use",
+  "ret": "obj",
+  "paytoqs": "ignore",
+  "url": "",
+  "persist": false,
+  "authType": "",
+  "senderr": false
+ }
+]

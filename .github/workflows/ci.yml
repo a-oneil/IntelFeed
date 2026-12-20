@@ -64,6 +64,7 @@ jobs:
       node: ${{ steps.filter.outputs.node }}
       android: ${{ steps.filter.outputs.android }}
       extension: ${{ steps.filter.outputs.extension }}
+      nodered: ${{ steps.filter.outputs.nodered }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -82,7 +83,7 @@ jobs:
           emit() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
 
           everything() {
-            for key in backend frontend images python node android extension; do emit "$key" true; done
+            for key in backend frontend images python node android extension nodered; do emit "$key" true; done
             echo "### $1" >> "$GITHUB_STEP_SUMMARY"
           }
 
@@ -121,10 +122,15 @@ jobs:
           # Editing this workflow re-runs everything it gates.
           self='|\.github/workflows/ci\.yml$'
 
-          decide backend  "^(backend/$self)"
+          # test_event_catalogue.py compares the events the backend emits
+          # with the node's event picker and the table in docs/automation.md.
+          decide backend  "^(backend/|node-red/packages/node-red-intelfeed/nodes/intelfeed\.html\$|docs/automation\.md\$$self)"
           decide frontend "^(frontend/$self)"
           decide android  "^(android/$self)"
           decide extension "^(extension/$self)"
+          # The flow tests read the response schemas the starter flows rely
+          # on, and the theme test reads the storage key the app writes.
+          decide nodered "^(node-red/|backend/app/schemas/intelligence\.py\$|frontend/src/utils/editorTheme\.ts\$$self)"
 
           # Deliberately narrower than backend/**: editing a Python module
           # changes what an image *contains*, not how it *builds*, and the
@@ -132,6 +138,7 @@ jobs:
           images='^(backend/(Dockerfile|\.dockerignore|pyproject\.toml|requirements(-dev)?\.lock|entrypoint\.sh)'
           images="$images"'|frontend/(Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|nginx[^/]*\.conf)'
           images="$images"'|db/Dockerfile'
+          images="$images"'|node-red/'
           images="$images"'|docker-compose.*\.yml'
           images="$images"'|\.env\.example'
           images="$images$self)"
@@ -651,8 +658,30 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md"
           echo "### Published $tag." >> "$GITHUB_STEP_SUMMARY"
 
+  # The IntelFeed Node-RED package, tested with node's own runner: the node
+  # logic (conditions, formatters, the client's route denylist, the stream
+  # consumer), the settings file's access checks, and every shipped flow in
+  # examples/ and system/ (valid JSON, node types the runtime has, event
+  # types the node's event picker lists). The backend job's
+  # test_event_catalogue.py checks that picker against what the backend emits.
+  nodered:
+    name: node-red
+    needs: changes
+    if: needs.changes.outputs.nodered == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: node-red/packages/node-red-intelfeed
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Tests
+        run: npm test
+
   # The Dockerfiles are the supported install path for a self-hosted deploy, so
-  # a PR that breaks one breaks the product. All three builds share one job and
+  # a PR that breaks one breaks the product. The four builds share one job and
   # one buildx setup; the gha cache is scoped per image.
   images:
     name: images
@@ -691,6 +720,15 @@ jobs:
           push: false
           cache-from: type=gha,scope=db
           cache-to: type=gha,scope=db,mode=max
+
+      - name: Build node-red image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./node-red
+          file: ./node-red/Dockerfile
+          push: false
+          cache-from: type=gha,scope=nodered
+          cache-to: type=gha,scope=nodered,mode=max
 
       # `compose config` resolves every interpolation, so a typo'd ${VAR} or a
       # malformed service block fails here instead of on someone's server.
@@ -821,7 +859,7 @@ jobs:
   # pending. Mark THIS job required, not the ones above.
   ci:
     name: CI
-    needs: [changes, backend, frontend, android, extension, images, security]
+    needs: [changes, backend, frontend, android, extension, nodered, images, security]
     if: always()
     runs-on: ubuntu-latest
     steps:

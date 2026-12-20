@@ -19,9 +19,18 @@ from app.database import get_db
 from app.models.user import User
 from app.schemas.auth import AdminUserUpdateRequest, ImpersonationResponse, UserResponse
 from app.services.acting_user import current_impersonator
+from app.services.system_user import is_node_red_runtime
 
 router = APIRouter()
 audit_log = logging.getLogger("app.audit")
+
+
+def _refuse_node_red_change(what: str) -> AppError:
+    return AppError(
+        code="forbidden",
+        message=f"The Node-RED service account runs every automation flow and cannot be {what}",
+        status_code=403,
+    )
 
 
 @router.get("", response_model=list[UserResponse])
@@ -94,12 +103,32 @@ async def update_user(
         raise AppError(code="not_found", message="User not found", status_code=404)
     if user.role == "system":
         raise AppError(code="forbidden", message="The system service account cannot be modified", status_code=403)
+    # Flows stop when the runtime's account is renamed, demoted or deactivated.
+    if is_node_red_runtime(user):
+        if request.username is not None and request.username != user.username:
+            raise _refuse_node_red_change("renamed")
+        if request.role is not None and request.role != user.role:
+            raise _refuse_node_red_change("given another role")
+        if request.is_active is False:
+            raise _refuse_node_red_change("deactivated")
 
     if request.username is not None and request.username != user.username:
         existing = await db.execute(select(func.count()).where(User.username == request.username, User.id != user_id))
         if existing.scalar():
             raise AppError(code="conflict", message="Username already taken", status_code=409)
         user.username = request.username
+
+    from app.services.outbox import emit_event
+
+    def _audit(event_type: str, **extra):
+        return emit_event(
+            db,
+            event_type,
+            subject_type="user",
+            subject_id=str(user.id),
+            audience="admin",
+            payload={"username": user.username, "by": admin.username, **extra},
+        )
 
     if request.role is not None:
         # Prevent removing your own admin role
@@ -109,6 +138,8 @@ async def update_user(
                 message="Cannot remove your own admin role",
                 status_code=400,
             )
+        if request.role != user.role:
+            await _audit("user.role_changed", role=request.role, previous=user.role)
         user.role = request.role
 
     if request.is_active is not None:
@@ -119,13 +150,20 @@ async def update_user(
                 message="Cannot deactivate your own account",
                 status_code=400,
             )
+        if request.is_active != user.is_active:
+            await _audit("user.reactivated" if request.is_active else "user.deactivated")
         user.is_active = request.is_active
 
     if request.password is not None:
         user.password_hash = hash_password(request.password)
+        await _audit("user.password_reset_by_admin")
 
     db.add(user)
     await db.flush()
+    if request.password is not None:
+        from app.api.automation_editor import end_editor_sessions
+
+        await end_editor_sessions(user.id)
     return user
 
 
@@ -149,15 +187,19 @@ async def delete_user(
         raise AppError(code="not_found", message="User not found", status_code=404)
     if user.role == "system":
         raise AppError(code="forbidden", message="The system service account cannot be deleted", status_code=403)
+    if is_node_red_runtime(user):
+        raise _refuse_node_red_change("deleted")
 
-    # Automation rules run with their owner's identity; disable them rather than
-    # let the FK's SET NULL leave them running with no owner.
-    from sqlalchemy import update as sa_update
+    from app.services.outbox import emit_event
 
-    from app.models.automation_rule import AutomationRule
-
-    await db.execute(sa_update(AutomationRule).where(AutomationRule.created_by == user_id).values(is_enabled=False))
-
+    await emit_event(
+        db,
+        "user.deleted",
+        subject_type="user",
+        subject_id=str(user.id),
+        audience="admin",
+        payload={"username": user.username, "by": admin.username},
+    )
     await db.delete(user)
     await db.flush()
 
@@ -203,6 +245,21 @@ async def impersonate_user(
         user.id,
         impersonation.expires_at.isoformat(),
     )
+    from app.services.outbox import emit_event
+
+    await emit_event(
+        db,
+        "impersonation.started",
+        subject_type="user",
+        subject_id=str(user.id),
+        audience="admin",
+        payload={
+            "username": user.username,
+            "admin": admin.username,
+            "until": impersonation.expires_at.isoformat(),
+        },
+    )
+    await db.commit()
     return ImpersonationResponse(
         access_token=create_access_token(user.id, user.role, user.username, impersonation),
         refresh_token=create_refresh_token(user.id, impersonation),
