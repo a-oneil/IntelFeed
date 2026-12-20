@@ -337,3 +337,29 @@ async def test_access_settings_have_labelled_options():
         meta = SETTING_METADATA[key]
         assert meta["options"] == ["admins", "all_users"]
         assert meta["option_labels"] == {"admins": "Admins only", "all_users": "All users"}
+
+
+async def test_the_proxys_gate_passes_only_a_live_editor_session(
+    client: AsyncClient, admin_headers: dict, auth_headers: dict, db_session: AsyncSession, admin_user: User
+):
+    """nginx asks this before any request reaches Node-RED; anyone without a session gets nothing."""
+    gate = "/api/automation/editor/gate"
+
+    async def ask(session_id: str | None) -> int:
+        headers = {"X-IntelFeed-Automation": session_id} if session_id is not None else {}
+        return (await client.get(gate, headers=headers)).status_code
+
+    assert await ask(None) == 401
+    assert await ask("") == 401
+    assert await ask("made-up-session-id-" + "x" * 24) == 401
+
+    opened = await client.post("/api/automation/editor/session", headers=admin_headers)
+    session_id = opened.cookies.get("if_nr") or opened.headers["set-cookie"].split("if_nr=")[1].split(";")[0]
+    assert await ask(session_id) == 204
+    # A sign-in token is not an editor session: only the cookie's id opens the route.
+    assert await ask(admin_headers["Authorization"].split(" ", 1)[1]) == 401
+
+    # The session's user is deactivated: the gate closes at once.
+    admin_user.is_active = False
+    await db_session.flush()
+    assert await ask(session_id) == 401
