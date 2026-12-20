@@ -22,7 +22,6 @@ For users, operators and contributors. IntelFeed's automation is Node-RED. Flows
 - [System flows](#system-flows)
 - [Example flows](#example-flows)
 - [Operations](#operations)
-- [Upgrading from automation rules](#upgrading-from-automation-rules)
 - [Adding an event or a node](#adding-an-event-or-a-node)
 
 ## How it fits together
@@ -659,48 +658,6 @@ More recipes: [integrations.md](integrations.md).
 **Backup and restore.** `scripts/ops/backup.sh` archives the Node-RED volume (flows, stored credentials, context) as `nodered_<timestamp>.tar.gz` and the stored files as `automation_files_<timestamp>.tar.gz`. `scripts/ops/restore.sh` restores them with `--nodered` and `--automation-files`. A database restore replaces the stored tokens, so the token in `.env` may stop working; `restore.sh` ends by printing the `nodered_token.sh` command that mints a new one. See [operations.md](operations.md#backups--recovery).
 
 **Versions.** The Node-RED version is the `FROM` tag in `node-red/Dockerfile`. Dependabot bumps it and the node package weekly. CI runs the package's tests, which validate every shipped flow. See [node-red/README.md](../node-red/README.md).
-
-## Upgrading from automation rules
-
-This section is for an install that has automation rules. The migration `i2k6m8o4q6s8` deletes its tables `automation_rules`, `automation_logs` and `webhook_presets` with their rows. Nothing converts a rule into a flow, so rebuild each one by hand.
-
-**Before the update lands**
-
-1. For each rule, note its trigger and trigger settings, its conditions, and its actions with their settings. For each webhook preset, note the URL and headers. `GET /api/automation/rules/export` on the running release returns every rule as JSON.
-2. Take a backup (`scripts/ops/backup.sh`). The row data can only come back from a backup.
-3. Check that no person's account is named `node-red` (Settings → Users). The api does not promote an existing non-admin account of that name: it logs an error at startup, Node-RED's calls are refused and no flow runs. Rename the account first, and the service account is created at the next start.
-
-**After the update**
-
-1. `update.sh` sets `NODE_RED_CREDENTIAL_SECRET` and `NODE_RED_INTELFEED_TOKEN`. On a stack that is updated another way, run `scripts/ops/nodered_token.sh`, then the `up -d node-red` command it prints.
-2. Check that the four system flows are listed under Automation → Flows. Until they are, daily summaries, Threats briefs, requirement expiry, ransomware watch alerts and the daily duplicate review do not run. If they are missing, `docker compose logs node-red` says why.
-3. Copy `NODE_RED_CREDENTIAL_SECRET` from `.env` to wherever the instance's other secrets are kept. A restore of the Node-RED volume needs the same value.
-4. Rebuild each rule as a flow, using the table below. Start from the nearest template under Automation → Templates.
-
-| Rule part | Flow equivalent |
-| --- | --- |
-| Trigger: new entry | `intelfeed in` with `entry.pipeline_completed` (or `entry.created` to act before scoring) |
-| Trigger: keyword match | `intelfeed in` with `entry.pipeline_completed` and the Keyword field |
-| Trigger: CVE detected | `intelfeed in` with `entry.pipeline_completed` and Min CVE severity |
-| Trigger: entry scored | `intelfeed in` with `entry.scored` |
-| Trigger: observable captured | `intelfeed in` with `observable.captured` |
-| Trigger: correlation event | `intelfeed in` with the `correlation.<type>` events |
-| Trigger: schedule | `inject` with a cron schedule, then `intelfeed entries` for the window |
-| Trigger: manual | `inject`, clicked in the editor |
-| Conditions | `intelfeed filter`. The condition types keep their names (see [Filters](#filters-the-condition-language)) |
-| Add or remove tags, mark priority, mark read, star, bookmark, hide, create note | `intelfeed entry` |
-| Extract TTPs, CVEs, threat actors or malware; find detection rules | `intelfeed extract`, one node per kind |
-| Run AI task | `intelfeed ai` |
-| Send notification (Slack, Discord) | `intelfeed format`, then `intelfeed webhook out` |
-| Run webhook | `intelfeed webhook out`, with the preset's URL and secret header as the node's credentials. Build a custom body in a `function` node |
-| Send email | `intelfeed email` |
-| Add to campaign, create intel report, track on the Threats board | `intelfeed collect` |
-| Use the daily summary | `intelfeed tool` with `get_daily_summary`, triggered by `daily_summary.generated` |
-| Chain to another rule | A wire, or `link out` and `link in` nodes |
-
-Templates use `{{…}}` paths into the message (for example `{{entry.title}}`), not the rule engine's `{title}` variables.
-
-**Reverting.** `alembic downgrade` past `i2k6m8o4q6s8` recreates the three tables empty, with the columns the earlier release expects, so that release runs again. It does not bring back any rule, log row or webhook preset: those come only from the backup taken before the update. Flows built in Node-RED stay in the `nodered_data` volume and are not converted to rules.
 
 ## Adding an event or a node
 

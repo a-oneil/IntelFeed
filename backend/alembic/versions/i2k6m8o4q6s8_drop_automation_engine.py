@@ -6,8 +6,8 @@ Create Date: 2026-12-19
 
 Automation runs in Node-RED, so automation_rules, automation_logs and
 webhook_presets have no reader. Their rows are deleted with the tables;
-rules are rebuilt as flows by hand (docs/automation.md, "Upgrading from
-automation rules"). downgrade() recreates the three tables empty, with the
+nothing converts a rule into a flow. downgrade() recreates the three tables
+empty, with the
 columns, defaults and indexes they had, so the earlier release can run
 after a revert; restore row data from a backup.
 

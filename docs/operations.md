@@ -732,7 +732,6 @@ Run by hand with `./update.sh`. Each run:
 - **It diffs against what's deployed.** `.update-deployed` (gitignored) holds the containers' build commit, so a failed backend build retries even after a docs commit lands on top; a missing file during a retry means rebuild.
 - **The app's version can trail `HEAD`** after a pull-only run.
 - **Profile services:** `up -d` doesn't start `libretranslate`; use `--profile translate`.
-- **An install that still has automation rules** loses them on the update that brings in Node-RED. Read [Upgrading from automation rules](automation.md#upgrading-from-automation-rules) and export the rules first.
 
 **Per-host overrides.** `docker-compose.prod.override.yml` (git-ignored, so `git pull` never touches it) is merged over `docker-compose.prod.yml` by `update.sh`, `backup.sh` and `restore.sh` when it exists. Put only what differs on that host in it. Mappings merge key by key, a `command` list replaces the original, and `ports` lists append. `update.sh` runs `up -d` only when a pull changed an image, so after editing the override apply it yourself:
 

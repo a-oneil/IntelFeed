@@ -377,8 +377,6 @@ Field-by-field steps for each provider are in [docs/integrations.md](docs/integr
 
 Database migrations run by themselves when the API container starts. `update.sh` also writes the automation token and credential secret to `.env` when they are missing (for example when step 7 was skipped); it never replaces an existing token.
 
-An install that still uses automation rules loses them on the update that brings in Node-RED. Read [Upgrading from automation rules](docs/automation.md#upgrading-from-automation-rules) before that update.
-
 **Backups.** On the server, `scripts/ops/backup.sh` dumps the database, snapshots search, archives the automation flows and the files they stored, and keeps seven days. Run it nightly from cron:
 
 ```bash
