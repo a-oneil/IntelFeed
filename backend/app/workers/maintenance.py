@@ -1111,29 +1111,9 @@ async def _resolve_cve_affected() -> dict:
         # Tell each user who has the product in their stack, once per CVE
         # resolved to it in this run.
         if newly_resolved:
-            from sqlalchemy import text as sa_text
+            from app.intelligence.cve import emit_affects_stack
 
-            pairs_now = sorted(newly_resolved, key=str)
-            rows = await db.execute(
-                sa_text(
-                    "SELECT DISTINCT w.created_by, c.cve_id, p.name, r.product_id "
-                    "FROM unnest(CAST(:cve_ids AS uuid[]), CAST(:product_ids AS uuid[])) AS r(cve_id, product_id) "
-                    "JOIN cves c ON c.id = r.cve_id "
-                    "JOIN products p ON p.id = r.product_id "
-                    "JOIN user_entity_watches w ON w.entity_id = r.product_id AND w.mode = 'stack'"
-                ),
-                {"cve_ids": [c for c, _ in pairs_now], "product_ids": [p for _, p in pairs_now]},
-            )
-            for owner_id, cve_id_str, product_name, product_id in rows:
-                await emit_event(
-                    db,
-                    "cve.affects_stack",
-                    subject_type="cve",
-                    subject_id=cve_id_str,
-                    audience="owner",
-                    owner_user_id=owner_id,
-                    payload={"product": product_name, "product_id": str(product_id)},
-                )
+            await emit_affects_stack(db, sorted(newly_resolved, key=str))
         await db.commit()
     return stats
 

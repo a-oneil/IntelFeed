@@ -139,7 +139,8 @@ def _note_fetch_success(feed: Feed, db: AsyncSession | None = None) -> None:
     function is not async, so it adds the event row itself instead of
     awaiting emit_event.
     """
-    recovered = isinstance(feed.error_count, int) and feed.error_count > 0
+    failures = feed.error_count if isinstance(feed.error_count, int) else 0
+    recovered = failures > 0
     feed.error_count = 0
     feed.last_error = None
     feed.error_since = None
@@ -153,7 +154,9 @@ def _note_fetch_success(feed: Feed, db: AsyncSession | None = None) -> None:
                 subject_type="feed",
                 subject_id=str(feed.id),
                 audience="admin",
-                payload={"title": feed.title},
+                # failures: how many fetches in a row failed. 1 is a single
+                # timeout; a flow that wants real outages filters on it.
+                payload={"title": feed.title, "failures": failures},
             )
         )
 

@@ -138,6 +138,7 @@ async def create_comment(
     await emit_event(
         db,
         "comment.created",
+        entry_id=body.commentable_id if body.commentable_type == "entry" else None,
         subject_type=body.commentable_type,
         subject_id=body.commentable_id,
         audience="all",
@@ -154,6 +155,7 @@ async def create_comment(
             await emit_event(
                 db,
                 "user.mentioned",
+                entry_id=body.commentable_id if body.commentable_type == "entry" else None,
                 subject_type=body.commentable_type,
                 subject_id=body.commentable_id,
                 audience="owner",

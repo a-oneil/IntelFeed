@@ -308,6 +308,10 @@ async def _ingest_posting(
         guid=guid,
         metadata_={"attackdate": md.get("attackdate"), "activity": md.get("activity")},
     )
+    # For the ransomware.disclosure event, which the created-rows hook
+    # builds from this row alone: who the victim is.
+    disclosure._victim_name = victim.name
+    disclosure._victim_domain = victim.domain
     db.add(disclosure)
     await db.flush()
 

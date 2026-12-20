@@ -1458,13 +1458,31 @@ async def assign_entries(db: AsyncSession, limit: int = 500, new_only: bool = Fa
 
     # A thread that went quiet stops competing for new articles, but keeps its
     # page and its history.
-    await db.execute(
-        text(
-            "UPDATE story_threads SET status = 'dormant', updated_at = now() "
-            "WHERE status = 'open' AND last_seen IS NOT NULL AND last_seen < :cutoff"
-        ),
-        {"cutoff": dormant_cutoff},
-    )
+    quiet = (
+        await db.execute(
+            text(
+                "UPDATE story_threads SET status = 'dormant', updated_at = now() "
+                "WHERE status = 'open' AND last_seen IS NOT NULL AND last_seen < :cutoff "
+                "RETURNING id, title, slug, entry_count, source_count, last_seen"
+            ),
+            {"cutoff": dormant_cutoff},
+        )
+    ).all()
+    for row in quiet:
+        await emit_event(
+            db,
+            "thread.went_dormant",
+            subject_type="thread",
+            subject_id=row.id,
+            audience="all",
+            payload={
+                "title": row.title,
+                "slug": row.slug,
+                "entry_count": row.entry_count,
+                "source_count": row.source_count,
+                "last_seen": row.last_seen.isoformat() if row.last_seen else None,
+            },
+        )
     await db.commit()
     return stats
 

@@ -15,7 +15,6 @@ from sqlalchemy import select
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
 from app.models.entry import Entry
 from app.services import translation
-from app.services.outbox import emit_event
 from app.services.sanitizer import sanitize_html
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
@@ -157,16 +156,7 @@ async def _translate_one(entry_id: str, target_lang: str, requeue_autolink: bool
         if effective_source and not entry.language:
             entry.language = effective_source
         db.add(entry)
-        await emit_event(
-            db,
-            "entry.translated",
-            entry_id=entry.id,
-            feed_id=entry.feed_id,
-            subject_type="entry",
-            subject_id=entry.id,
-            audience="feed",
-            payload={"from": effective_source or "auto", "to": target_lang},
-        )
+        # entry.translated is emitted by the created-rows hook when translated_at is set.
         await db.commit()
 
     # Re-run autolink on the translated text so entity mentions in non-Latin

@@ -5,7 +5,7 @@ import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Integer, and_, func, or_, select
+from sqlalchemy import Integer, and_, func, literal_column, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -370,6 +370,7 @@ async def sync_cve_affected(
             if pid or vid
         }
     count = 0
+    new_products: set[uuid.UUID] = set()
     seen: set[tuple[str, str]] = set()
     for item in affected_products:
         cpe_vendor = (item.get("vendor") or "").strip().lower()
@@ -405,9 +406,49 @@ async def sync_cve_affected(
                 "resolved_at": func.coalesce(CVEAffected.resolved_at, stmt.excluded.resolved_at),
             },
         )
-        await db.execute(stmt)
+        # xmax is 0 for a row this statement inserted. No row comes back when
+        # another source already holds the pair.
+        inserted = (await db.execute(stmt.returning(literal_column("xmax = 0")))).scalar()
+        if inserted and product_id:
+            new_products.add(product_id)
         count += 1
+    await emit_affects_stack(db, [(cve_pk, product_id) for product_id in new_products])
     return count
+
+
+async def emit_affects_stack(db: AsyncSession, pairs: list[tuple[uuid.UUID, uuid.UUID]]) -> int:
+    """Emit cve.affects_stack to each user whose stack holds a product a CVE now names.
+
+    ``pairs`` are (cve row id, product id) that have just become known:
+    a CVE whose affected product resolved at once, or an older row the
+    resolver matched later (app/workers/maintenance.py). Returns the
+    number of events.
+    """
+    if not pairs:
+        return 0
+    rows = await db.execute(
+        text(
+            "SELECT DISTINCT w.created_by, c.cve_id, p.name, r.product_id "
+            "FROM unnest(CAST(:cve_ids AS uuid[]), CAST(:product_ids AS uuid[])) AS r(cve_id, product_id) "
+            "JOIN cves c ON c.id = r.cve_id "
+            "JOIN products p ON p.id = r.product_id "
+            "JOIN user_entity_watches w ON w.entity_id = r.product_id AND w.mode = 'stack'"
+        ),
+        {"cve_ids": [c for c, _ in pairs], "product_ids": [p for _, p in pairs]},
+    )
+    emitted = 0
+    for owner_id, cve_id_str, product_name, product_id in rows:
+        await emit_event(
+            db,
+            "cve.affects_stack",
+            subject_type="cve",
+            subject_id=cve_id_str,
+            audience="owner",
+            owner_user_id=owner_id,
+            payload={"product": product_name, "product_id": str(product_id)},
+        )
+        emitted += 1
+    return emitted
 
 
 async def build_cwe_index(db: AsyncSession) -> dict[str, uuid.UUID]:

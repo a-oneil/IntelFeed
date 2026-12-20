@@ -838,7 +838,7 @@ async def _add_tag(db: AsyncSession, user_id: uuid.UUID, entry_id: str, tag_name
         return {"tag_id": str(tag.id), "already_tagged": True}
 
     await db.flush()
-    await analyst_events.entry_tagged(db, entry_uuid, user_id, 1)
+    await analyst_events.entry_tagged(db, entry_uuid, user_id, [tag])
     await sync_entry_tags_to_search(db, [entry_uuid])
     return {"tag_id": str(tag.id), "created": True, "tag_name": tag_name}
 
@@ -995,8 +995,7 @@ async def _add_to_campaign(
         if existing:
             return {"already_linked": True, "type": "entry", "entry_id": entry_id}
         db.add(CampaignEntry(campaign_id=cid, entry_id=eid, added_by=user_id))
-        await db.flush()
-        await analyst_events.campaign_entry_added(db, cid, eid)
+        await db.flush()  # the created-rows hook emits campaign.entry_added
         return {"created": True, "type": "entry", "entry_id": entry_id}
     if entity_type and entity_id:
         ent_id = uuid.UUID(entity_id)

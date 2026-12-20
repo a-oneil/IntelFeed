@@ -75,6 +75,16 @@ async def note_aliases_changed(db, entity_type: str, entity_id, old_aliases, new
     new_set = {a.lower() for a in (new_aliases or []) if a}
     if old_set == new_set:
         return
+    # The created-rows hook (app/models/outbox_hooks.py) announces an alias
+    # list changed through the ORM. Whichever of the two runs first marks the
+    # entity on the session, so one change is one event.
+    from app.models.outbox_hooks import ALIASES_EMITTED, ALIASES_NOTED
+
+    key = (entity_types.normalize_entity_type(entity_type), str(entity_id))
+    info = db.sync_session.info if hasattr(db, "sync_session") else db.info
+    if key in info.get(ALIASES_EMITTED, ()):
+        return
+    info.setdefault(ALIASES_NOTED, set()).add(key)
     from app.services.outbox import emit_event
 
     await emit_event(

@@ -174,18 +174,7 @@ async def create_share_link(
         share = SharedEntry(entry_id=entry_id, created_by=user.id)
         db.add(share)
         await db.flush()
-        # The event carries ids only: a share token is a credential.
-        from app.services.outbox import emit_event
-
-        await emit_event(
-            db,
-            "share.created",
-            entry_id=entry_id,
-            subject_type="entry",
-            subject_id=entry_id,
-            audience="admin",
-            payload={"by": user.username, "kind": "entry"},
-        )
+        # share.created is emitted by the created-rows hook, for every kind of share.
 
     # Pre-generate read-aloud audio so it's ready the moment the share is opened,
     # instead of waiting for the first viewer to click Listen. ttl_days=1 keeps this

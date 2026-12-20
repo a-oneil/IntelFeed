@@ -4168,6 +4168,18 @@ async def dismiss_review_rows(db: AsyncSession, rows: list[tuple[str, Any]], use
         record = _verdict_record(source, row)
         if record is not None:
             records.append(record)
+        # A reclassify's dismissal is announced by dismiss_reclassify above;
+        # every other kind is announced here.
+        from app.services.outbox import emit_event
+
+        await emit_event(
+            db,
+            "proposal.dismissed",
+            subject_type=row.entity_type,
+            subject_id=row.entity_id,
+            audience="admin",
+            payload={"kind": row.action, "by_user_id": str(user_id) if user_id else None},
+        )
         await db.delete(row)
         cleared += 1
     await remember_verdict_dismissals(db, records, user_id)

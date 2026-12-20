@@ -480,10 +480,23 @@ async def _store_and_emit(db: AsyncSession, event: CorrelationEvent) -> None:
             severity=event.severity,
         )
     )
+    # Who may see it. A requirement match names the requirement, which is
+    # its owner's. An event about an article follows the article's feed.
+    audience, owner_id = ("feed" if event.entry_id else "all"), None
+    if event.event_type == "requirement_match" and event.related_entity_id:
+        from app.models.intelligence_requirement import IntelligenceRequirement
+
+        owner_id = await db.scalar(
+            select(IntelligenceRequirement.created_by).where(IntelligenceRequirement.id == event.related_entity_id)
+        )
+        if owner_id:
+            audience = "owner"
     await emit_event(
         db,
         f"correlation.{event.event_type}",
         entry_id=event.entry_id,
+        audience=audience,
+        owner_user_id=owner_id,
         subject_type=event.source_entity_type,
         subject_id=event.source_entity_id,
         payload={

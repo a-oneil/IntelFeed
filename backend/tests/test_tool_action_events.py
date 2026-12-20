@@ -52,7 +52,10 @@ async def test_add_tag_emits_entry_tagged(db_session: AsyncSession, test_user: U
 
     events = await _events(db_session, "entry.tagged")
     assert len(events) == 1
-    assert events[0].payload == {"added": 1} and events[0].owner_user_id == test_user.id
+    payload = events[0].payload
+    # The event names the tag, so a flow can react to one tag without calling back.
+    assert (payload["added"], payload["tags"]) == (1, [args["tag_name"]]) and len(payload["tag_ids"]) == 1
+    assert events[0].owner_user_id == test_user.id
 
 
 async def test_create_note_emits_entry_noted(db_session: AsyncSession, test_user: User, test_entry: Entry):

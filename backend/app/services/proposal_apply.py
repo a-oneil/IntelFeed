@@ -277,16 +277,23 @@ async def settle_adjudication_outcome(db: AsyncSession, row: EntityMaintenanceLo
             except ValueError:
                 successor = None
         await settle_gone_entity(db, row.entity_type, row.entity_id, successor=successor)
+    from app.models.outbox_hooks import proposal_applied_announced
+    from app.services.acting_user import current_acting_user
     from app.services.outbox import emit_event
 
-    await emit_event(
-        db,
-        "proposal.applied",
-        subject_type=row.entity_type,
-        subject_id=row.entity_id,
-        audience="admin",
-        payload={"action": row.action},
-    )
+    # The created-rows hook announces a proposal whose ``applied`` flips in
+    # a flush. One filed and applied in the same step never flips, so it is
+    # announced here; the mark keeps it to one event.
+    if not proposal_applied_announced(row):
+        acting = current_acting_user()
+        await emit_event(
+            db,
+            "proposal.applied",
+            subject_type=row.entity_type,
+            subject_id=row.entity_id,
+            audience="admin",
+            payload={"action": row.action, "proposal_id": str(row.id), "by_user_id": str(acting) if acting else None},
+        )
     return "applied"
 
 

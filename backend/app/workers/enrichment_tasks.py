@@ -174,8 +174,12 @@ async def _run_epss_bulk_sync():
             epss_previous_score = CASE WHEN {significant} THEN c.epss_score ELSE c.epss_previous_score END,
             epss_changed_at = CASE WHEN {significant} THEN :now ELSE c.epss_changed_at END,
             updated_at = now()
-        FROM unnest(CAST(:cve_ids AS text[]), CAST(:scores AS float8[]), CAST(:pcts AS float8[]))
-            AS i(cve_id, score, pct)
+        FROM (
+            SELECT u.cve_id, u.score, u.pct, before.epss_score AS score_before
+            FROM unnest(CAST(:cve_ids AS text[]), CAST(:scores AS float8[]), CAST(:pcts AS float8[]))
+                AS u(cve_id, score, pct)
+            JOIN cves before ON before.cve_id = u.cve_id
+        ) AS i
         WHERE c.cve_id = i.cve_id
           AND (
             c.epss_score IS DISTINCT FROM i.score
@@ -183,7 +187,8 @@ async def _run_epss_bulk_sync():
             OR abs(c.epss_percentile - i.pct) >= :pct_step
           )
         RETURNING c.id, c.cve_id, c.epss_previous_score, c.epss_score, c.epss_changed_at = :now AS changed,
-                  c.is_kev, c.metasploit_module, c.github_poc_count, c.cvss_score, c.severity
+                  c.is_kev, c.metasploit_module, c.github_poc_count, c.cvss_score, c.severity,
+                  i.score_before
         """
     )
     # Upsert enrichment_results set-based: overwrite the existing EPSS row per
@@ -281,30 +286,38 @@ async def _run_epss_bulk_sync():
 
             tier_threshold = get_epss_high_risk_threshold()
             increased = []
-            for cve_uuid, cve_id_str, old_score, new_score, changed, is_kev, msf_module, pocs, cvss, severity in rows:
-                if not changed:
-                    continue
-                try:
-                    await create_cve_score_change_event(db, cve_id_str, cve_uuid, "epss_score", old_score, new_score)
-                    stats["score_changes"] += 1
-                except Exception:
-                    logger.debug("Failed to create EPSS change event for %s", cve_id_str, exc_info=True)
-                # Crossing the EPSS floor is its own event, and moves the
-                # risk tier to high unless KEV or a Metasploit module
-                # already put it higher.
-                if (old_score or 0) < tier_threshold <= (new_score or 0):
+            for row in rows:
+                cve_uuid, cve_id_str, old_score, new_score, changed, is_kev, msf_module, pocs, cvss, severity = row[:10]
+                # The score this run replaced. epss_previous_score (old_score)
+                # is only that when the change was a significant one.
+                score_before = row.score_before
+                if changed:
+                    try:
+                        await create_cve_score_change_event(
+                            db, cve_id_str, cve_uuid, "epss_score", old_score, new_score
+                        )
+                        stats["score_changes"] += 1
+                    except Exception:
+                        logger.debug("Failed to create EPSS change event for %s", cve_id_str, exc_info=True)
+                    if new_score > old_score:
+                        increased.append(cve_uuid)
+                # Crossing the EPSS floor is its own event, whatever the size
+                # of the step (0.05 to 0.12 crosses a floor of 0.1, and so
+                # does a first score above it). It moves the risk tier to
+                # high unless KEV or a Metasploit module already put it higher.
+                if (score_before or 0) < tier_threshold <= (new_score or 0):
                     await emit_event(
                         db,
                         "cve.epss_jumped",
                         subject_type="cve",
                         subject_id=cve_id_str,
                         audience="all",
-                        payload={"from": old_score, "to": new_score, "threshold": tier_threshold},
+                        payload={"from": score_before, "to": new_score, "threshold": tier_threshold},
                     )
                     if not is_kev and not msf_module:
                         # The tier before this score: what the same CVE rates on its other evidence.
                         epss_before_tier = compute_risk_tier(
-                            epss_score=old_score,
+                            epss_score=score_before,
                             github_poc_count=pocs,
                             cvss_score=float(cvss) if cvss is not None else None,
                             severity=severity,
@@ -318,8 +331,6 @@ async def _run_epss_bulk_sync():
                             audience="all",
                             payload={"from": epss_before_tier, "to": "high", "reason": "epss", "epss": new_score},
                         )
-                if new_score > old_score:
-                    increased.append(cve_uuid)
 
             await db.commit()
             for cve_uuid in increased:
@@ -790,15 +801,8 @@ async def _run_cve_nvd_refresh():
                 if old_cvss is not None and new_cvss is not None:
                     old_rank = _cvss_tier_rank(old_cvss)
                     new_rank = _cvss_tier_rank(new_cvss)
-                    if new_cvss != old_cvss:
-                        await emit_event(
-                            db,
-                            "cve.cvss_changed",
-                            subject_type="cve",
-                            subject_id=cve_obj.cve_id,
-                            audience="all",
-                            payload={"from": old_cvss, "to": new_cvss},
-                        )
+                    # cve.cvss_changed is emitted by the created-rows hook, for
+                    # every writer of the score (app/models/outbox_hooks.py).
                     if new_rank > old_rank and new_rank >= 3:
                         try:
                             await create_cve_score_change_event(

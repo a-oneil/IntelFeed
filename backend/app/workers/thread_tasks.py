@@ -249,6 +249,10 @@ async def _narrate_story_threads(limit: int | None = None) -> dict:
                     subject_id=thread_id,
                     audience="all",
                 )
+                # ensure_spine committed its own work before returning, so
+                # this event needs a commit of its own or the last thread's
+                # is dropped when the session closes.
+                await db.commit()
             # Only a pass that called the model counts against the cap.
             if key in {"narrated", "heuristic", "failed"}:
                 attempts += 1

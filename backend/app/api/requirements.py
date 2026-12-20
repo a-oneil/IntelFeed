@@ -362,6 +362,9 @@ async def manual_match(
     requirement.match_count += 1
     requirement.last_matched_at = datetime.now(UTC)
     await db.flush()
+    from app.services import analyst_events
+
+    await analyst_events.requirement_matched(db, requirement, body.entry_id, match)
     return {"status": "matched"}
 
 

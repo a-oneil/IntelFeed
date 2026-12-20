@@ -127,7 +127,7 @@ How each ID type is handled:
 Other stages add more intelligence after (or beside) the autolinker:
 
 - **Observables stage** — stages IOC candidates and records sightings of known observable values. See [observables.md](observables.md).
-- **Extract stage** (`_extract_entry_intel`, `backend/app/workers/intel_feed_tasks.py:610`) — a standalone regex pass for CVEs (new ones are queued for NVD lookups), TTPs and mitigation IDs, plus detection-rule extraction and GitHub rule import.
+- **Extract stage** (`_extract_entry_intel`, `backend/app/workers/intel_feed_tasks.py:630`) — a standalone regex pass for CVEs (new ones are queued for NVD lookups), TTPs and mitigation IDs, plus detection-rule extraction and GitHub rule import.
 - **One-pass AI analysis** (`entry_analysis` task) — reads the article once and returns entities, relationships, IOCs and a summary. It confirms or rejects held autolinks.
 - **Adjudicate stage** — a second AI call that reviews what the analysis wrote. See [Entity Hygiene Console](#entity-hygiene-console).
 
@@ -478,7 +478,7 @@ After a name is added the job rebuilds the vocabulary and links the stored artic
 
 ### CVE Scoring & Priority
 
-The UI shows a **risk tier** from `compute_risk_tier()` (`backend/app/intelligence/cve.py:557`), weighted toward evidence of exploitation:
+The UI shows a **risk tier** from `compute_risk_tier()` (`backend/app/intelligence/cve.py:588`), weighted toward evidence of exploitation:
 
 | Tier | Rule |
 |---|---|
@@ -487,7 +487,7 @@ The UI shows a **risk tier** from `compute_risk_tier()` (`backend/app/intelligen
 | medium | A public GitHub PoC, or CVSS critical/high |
 | low | Everything else |
 
-CVSS alone never goes above medium. API responses also carry a simpler `priority` field (`calculate_cve_priority()`, `backend/app/intelligence/cve.py:518`): CRITICAL if in KEV; HIGH if EPSS > 0.5 or CVSS ≥ 9.0; MEDIUM if EPSS > 0.1 or CVSS ≥ 7.0; else LOW.
+CVSS alone never goes above medium. API responses also carry a simpler `priority` field (`calculate_cve_priority()`, `backend/app/intelligence/cve.py:549`): CRITICAL if in KEV; HIGH if EPSS > 0.5 or CVSS ≥ 9.0; MEDIUM if EPSS > 0.1 or CVSS ≥ 7.0; else LOW.
 
 ---
 
@@ -627,7 +627,7 @@ The observables stage has no switch of its own, but `_scan_entry_observables` sk
 
 **Pipeline A — the autolinker.** Entry point `_autolink_entry` (`backend/app/workers/intel_feed_tasks.py:325`). Runs for `full` and `selective` (if the entry passes the relevance filter). It links actors, malware, countries, vendors, products, tools and mitigations, plus CVE, CWE and technique IDs. See [Step 2](#step-2-autolinker-scan-layer-0).
 
-**Pipeline B — the extract stage.** Entry point `_extract_entry_intel` (`backend/app/workers/intel_feed_tasks.py:610`):
+**Pipeline B — the extract stage.** Entry point `_extract_entry_intel` (`backend/app/workers/intel_feed_tasks.py:630`):
 
 - CVE extraction with NVD enrichment
 - Technique-ID regex pass

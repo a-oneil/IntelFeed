@@ -934,18 +934,20 @@ async def _add_requirement_match(
     if existing.scalar_one_or_none():
         return {"error": "Entry already matched to this requirement"}
 
-    db.add(
-        RequirementMatch(
-            requirement_id=requirement.id,
-            entry_id=entry.id,
-            match_type="manual",
-            matched_on="Manually matched by analyst",
-            relevance=relevance,
-        )
+    match = RequirementMatch(
+        requirement_id=requirement.id,
+        entry_id=entry.id,
+        match_type="manual",
+        matched_on="Manually matched by analyst",
+        relevance=relevance,
     )
+    db.add(match)
     requirement.match_count += 1
     requirement.last_matched_at = datetime.now(UTC)
     await db.flush()
+    from app.services import analyst_events
+
+    await analyst_events.requirement_matched(db, requirement, entry.id, match)
     return {
         "matched": True,
         "requirement_id": requirement_id,

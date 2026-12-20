@@ -42,7 +42,6 @@ from app.schemas.campaign import (
     CampaignTimelineEntry,
     CampaignUpdate,
 )
-from app.services import analyst_events
 
 router = APIRouter()
 
@@ -339,8 +338,9 @@ async def add_campaign_entry(
         notes=body.notes,
     )
     db.add(entry)
+    # campaign.entry_added is emitted by the created-rows hook, for every
+    # way an article joins a campaign (app/models/outbox_hooks.py).
     await db.flush()
-    await analyst_events.campaign_entry_added(db, campaign_id, body.entry_id)
     return {"status": "added"}
 
 

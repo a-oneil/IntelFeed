@@ -257,9 +257,9 @@ async def bulk_tag_entries(
     tags = (await db.execute(select(Tag).where(Tag.id.in_(body.tag_ids)))).scalars().all()
     added = 0
     for entry_id in body.entry_ids:
-        for tag in tags:
-            if await ensure_assignment(db, entry_id, tag, user.id):
-                added += 1
+        new_tags = [tag for tag in tags if await ensure_assignment(db, entry_id, tag, user.id)]
+        added += len(new_tags)
+        await analyst_events.entry_tagged(db, entry_id, user.id, new_tags)
 
     await db.flush()
     if added > 0:
@@ -319,9 +319,8 @@ async def add_tags_to_entry(
 
     Each assignment is the caller's own unless the tag is global.
     """
+    # add_tags_by_id emits entry.tagged with the tags it added.
     added = await add_tags_by_id(db, entry_id, body.tag_ids, user.id)
-    if added:
-        await analyst_events.entry_tagged(db, entry_id, user.id, added)
     return {"added": added}
 
 

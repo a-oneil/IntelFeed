@@ -3385,21 +3385,11 @@ async def toggle_rule_status(
     if "is_draft" not in body:
         raise AppError(code="validation_error", message="is_draft field required", status_code=422)
 
-    changed = rule.is_draft != body["is_draft"]
+    # rule.status_changed is emitted by the created-rows hook when is_draft
+    # changes, here and from the editor, the bulk update and the tool.
     rule.is_draft = body["is_draft"]
     db.add(rule)
     await db.flush()
-    if changed:
-        from app.services.outbox import emit_event
-
-        await emit_event(
-            db,
-            "rule.status_changed",
-            subject_type="detection_rule",
-            subject_id=rule.id,
-            audience="all",
-            payload={"title": (rule.title or "")[:200], "is_draft": rule.is_draft},
-        )
     await db.refresh(rule)
     return rule
 

@@ -26,7 +26,7 @@ from app.models.entry_state import UserEntryState
 from app.models.feed import Feed
 from app.models.saved_search import SavedSearch
 from app.models.shared_entry import SharedEntry
-from app.services import analyst_events, meilisearch_client, translation
+from app.services import meilisearch_client, translation
 from app.services.read_state import has_no_state_for_user
 from app.services.sanitizer import sanitize_html
 from app.tools import _tool
@@ -114,13 +114,11 @@ async def _star_entry(db: AsyncSession, user_id: uuid.UUID, entry_id: str, starr
     if err:
         return err
     state = await _get_or_create_state(db, user_id, entry.id)
-    was_starred = bool(state.is_starred)
     state.is_starred = starred
     db.add(state)
     await db.flush()
     meilisearch_client.update_entry_state(entry.id, is_starred=starred)
-    if starred and not was_starred:
-        await analyst_events.entry_starred(db, entry.id, user_id)
+    # entry.starred is emitted by the created-rows hook when the flag turns on.
     return {"entry_id": str(entry.id), "is_starred": starred}
 
 

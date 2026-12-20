@@ -145,11 +145,13 @@ const hasEntry = (type) =>
 // {{event.payload.…}}. Copied from the backend's emit_event call for the
 // type; add a type here, from that call, when a flow starts reading its payload.
 const PAYLOAD_KEYS = {
-    "cve.kev_added": ["cvss"],
+    "cve.kev_added": ["cvss", "vendor", "product", "name", "date_added", "due_date", "ransomware_use"],
     "daily_summary.generated": ["status", "day", "generated", "reason", "summary", "error"],
     "hunt_pack.drafted": ["scope", "append"],
     "job.completed": ["task_id", "job", "task_name", "by", "duration_ms", "result", "counts"],
-    "ransomware.disclosure": ["group_id", "group_name", "disclosure_id"],
+    "ransomware.disclosure": [
+        "group_id", "group_name", "disclosure_id", "victim_name", "victim_domain", "sector", "country_id", "posted_at",
+    ],
     "thread.peaked": ["title", "peak_at", "previous_peak_at"],
     "webhook.received": ["webhook_id", "name", "delivery_id", "content_type", "size", "headers"],
 };

@@ -60,23 +60,34 @@ async def _score_entry(entry_id: str) -> float | None:
     async with _get_worker_session() as db:
         if not await _engine_enabled(db):
             # The pipeline still finished; only scoring is switched off.
-            await emit_event(db, "entry.pipeline_completed", entry_id=uuid.UUID(entry_id), audience="feed")
+            await emit_event(
+                db,
+                "entry.pipeline_completed",
+                entry_id=uuid.UUID(entry_id),
+                audience="feed",
+                payload={"priority_score": None, "scored": False, "analysis": None},
+            )
             await db.commit()
             return None
         score = await score_entry(db, uuid.UUID(entry_id), announce=True)
+        # Queue the AI analysis first, so the event can say whether one is
+        # coming: what the model finds (entities, indicators, the summary)
+        # arrives later, with entry.analyzed. ``analysis`` is the queue status
+        # written, or null when no analysis will run for this article.
+        analysis = None
+        try:
+            from app.services.entry_analysis import enqueue_entry_analysis
+
+            analysis = await enqueue_entry_analysis(db, uuid.UUID(entry_id))
+        except Exception:
+            logger.warning("entry_analysis enqueue failed for %s", entry_id, exc_info=True)
         await emit_event(
             db,
             "entry.pipeline_completed",
             entry_id=uuid.UUID(entry_id),
             audience="feed",
-            payload={"priority_score": score},
+            payload={"priority_score": score, "scored": score is not None, "analysis": analysis},
         )
-        try:
-            from app.services.entry_analysis import enqueue_entry_analysis
-
-            await enqueue_entry_analysis(db, uuid.UUID(entry_id))
-        except Exception:
-            logger.warning("entry_analysis enqueue failed for %s", entry_id, exc_info=True)
         await db.commit()
         surface = bool(await get_setting("signal_engine_surface", db))
     if surface and score is not None:

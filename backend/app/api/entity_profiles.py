@@ -2075,6 +2075,9 @@ async def merge_entities(
             keeper.mitre_id = target.mitre_id
 
         # Delete target (search doc too, or it lingers until the next full reindex)
+        from app.api.entity_merge import announce_merge
+
+        await announce_merge(db, entity_type, keeper, target)
         await db.delete(target)
         delete_entity_document(entity_type, target.id)
         merged_count += 1
@@ -3576,21 +3579,14 @@ async def convert_entity_type(
         await _write_reclassify_tombstones(db, src_slug, names, tgt_slug, new_id)
 
     # 4. Delete the source (+ its search doc), invalidate caches, refresh vocab.
+    from app.api.entity_merge import announce_reclassify
+
+    await announce_reclassify(db, src_slug, source_entity, tgt_slug, new_id)
     await db.delete(source_entity)
     await db.flush()
     # Like a reclassify: the source's pending proposals close, and its held
     # autolink matches move to the converted entity.
     await settle_gone_entity(db, src_slug, body.entity_id, successor=(tgt_slug, new_id), gone=True)
-    from app.services.outbox import emit_event
-
-    await emit_event(
-        db,
-        "entity.reclassified",
-        subject_type=tgt_slug,
-        subject_id=new_id,
-        audience="all",
-        payload={"from_type": src_slug, "from_id": str(body.entity_id)},
-    )
     delete_entity_document(src_slug, body.entity_id)
     await invalidate_entity_cache(src_slug, str(body.entity_id))
     await invalidate_entity_cache(tgt_slug, str(new_id))

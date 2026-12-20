@@ -57,7 +57,7 @@ from app.schemas.priority_queue import (
     ReadingListRow,
 )
 from app.schemas.thread import ThreadSummary
-from app.services import analyst_events, meilisearch_client, translation
+from app.services import meilisearch_client, translation
 from app.services.atlas import build_atlas_entry_id_query
 from app.services.entry_tags import load_entry_tags
 from app.services.feed_archive import archived_feed_ids_query
@@ -3908,8 +3908,8 @@ async def toggle_star(
     db.add(state)
     await db.flush()
     meilisearch_client.update_entry_state(entry_id, is_starred=state.is_starred)
-    if state.is_starred:
-        await analyst_events.entry_starred(db, entry_id, user.id)
+    # entry.starred is emitted by the created-rows hook when the flag turns
+    # on, for this route and the bulk action alike.
     return {"is_starred": state.is_starred}
 
 

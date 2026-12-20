@@ -314,12 +314,17 @@ async def emit_mention_events(db, entry, stored: list[dict]) -> None:
             audience="owner",
             owner_user_id=owner_id,
             payload={
-                "name": link.get("name") or link.get("matched_name"),
+                "name": link_name(link),
                 "title": entry.title,
                 "dedupe_key": f"{entry.id}:{etype}:{eid}",
                 "first_for_entry": first,
             },
         )
+
+
+def link_name(link: dict) -> str | None:
+    """The entity's name as the autolinker reports it (``canonical_name``), else the text it matched."""
+    return link.get("canonical_name") or link.get("name") or link.get("matched_name") or link.get("surface_form")
 
 
 async def _autolink_entry(entry_id: str):
@@ -398,7 +403,11 @@ async def _autolink_entry(entry_id: str):
                 subject_type=link.get("entity_type"),
                 subject_id=link.get("entity_id"),
                 audience="feed",
-                payload={"name": link.get("name") or link.get("matched_name"), "tier": link.get("tier", "auto")},
+                payload={
+                    "name": link_name(link),
+                    "tier": link.get("tier", "auto"),
+                    "confidence": link.get("confidence"),
+                },
             )
         await emit_mention_events(db, entry, stored)
         await db.commit()
@@ -573,13 +582,28 @@ async def _scan_entry_observables(entry_id: str):
                 except Exception:
                     logger.warning("Publisher IOC door failed for entry %s", entry_id, exc_info=True)
 
-        if stats.get("publisher_iocs"):
+        # One event per article for a list of indicators, never one per
+        # row: a curated list holds up to 5,000 values.
+        if stats.get("publisher_iocs") or stats.get("feed_iocs"):
             await emit_event(
                 db,
                 "observable.captured",
                 entry_id=uuid.UUID(entry_id),
                 audience="feed",
-                payload={"publisher_iocs": stats["publisher_iocs"]},
+                payload={
+                    "door": "ioc_list" if stats.get("feed_iocs") else "publisher",
+                    "publisher_iocs": stats.get("publisher_iocs") or 0,
+                    "feed_iocs": stats.get("feed_iocs") or 0,
+                },
+            )
+        # Indicators already in the ledger that this article mentions.
+        if stats.get("sighted"):
+            await emit_event(
+                db,
+                "observable.sighted",
+                entry_id=uuid.UUID(entry_id),
+                audience="feed",
+                payload={"sighted": stats["sighted"]},
             )
         await db.commit()
         return stats

@@ -340,29 +340,29 @@ The event types the stream carries, grouped as the editor's picker groups them. 
 
 **Entries**: `entry.analysis_failed`, `entry.analyzed`, `entry.content_changed`, `entry.created`, `entry.noted`, `entry.pipeline_completed`, `entry.scored`, `entry.source_deleted`, `entry.source_edited`, `entry.starred`, `entry.surfaced`, `entry.tagged`, `entry.translated`
 
-**Entities**: `entity.aliases_changed`, `entity.creation_refused`, `entity.description_refreshed`, `entity.enriched`, `entity.field_claimed`, `entity.merged`, `entity.reclassified`, `entity_link.created`, `entity_link.false_positive`, `proposal.applied`, `proposal.dismissed`, `relationship.confirmed`, `relationship.created`, `relationship.rejected`, `relationship.verdict_changed`, `stack.product_mentioned`, `watch.entity_mentioned`, `malware.created`, `product.created`, `threat_actor.created`, `tool.created`, `ttp.created`, `vendor.created`
+**Entities**: `entity.aliases_changed`, `entity.creation_refused`, `entity.description_refreshed`, `entity.enriched`, `entity.field_claimed`, `entity.merged`, `entity.reclassified`, `entity_link.created`, `entity_link.false_positive`, `malware.created`, `malware.deleted`, `malware.updated`, `product.created`, `product.deleted`, `product.updated`, `proposal.applied`, `proposal.created`, `proposal.dismissed`, `relationship.confirmed`, `relationship.created`, `relationship.deleted`, `relationship.rejected`, `relationship.verdict_changed`, `stack.product_mentioned`, `threat_actor.created`, `threat_actor.deleted`, `threat_actor.updated`, `tool.created`, `tool.deleted`, `tool.updated`, `ttp.created`, `ttp.deleted`, `ttp.updated`, `vendor.created`, `vendor.deleted`, `vendor.updated`, `watch.entity_mentioned`
 
-**Observables**: `observable.captured`, `observable.created`, `observable.status_changed`
+**Observables**: `observable.allowed`, `observable.captured`, `observable.created`, `observable.deleted`, `observable.denied`, `observable.sighted`, `observable.status_changed`
 
-**CVEs**: `cve.affects_stack`, `cve.created`, `cve.cvss_changed`, `cve.epss_jumped`, `cve.exploit_status_changed`, `cve.kev_added`, `cve.nickname_learned`, `cve.poc_published`, `cve.risk_tier_changed`
+**CVEs**: `cve.affects_stack`, `cve.created`, `cve.cvss_changed`, `cve.deleted`, `cve.epss_jumped`, `cve.exploit_status_changed`, `cve.kev_added`, `cve.nickname_learned`, `cve.poc_published`, `cve.risk_tier_changed`, `cve.updated`
 
 **Correlations**: `correlation.actor_malware_cooccurrence`, `correlation.coverage_gap`, `correlation.cve_score_change`, `correlation.exploit_status_change`, `correlation.feed_error`, `correlation.feed_stale`, `correlation.kev_addition`, `correlation.new_exploit_discovered`, `correlation.new_intel_for_rule`, `correlation.new_malware_for_known_actor`, `correlation.new_ttp_for_known_actor`, `correlation.new_ttp_for_known_malware`, `correlation.requirement_match`
 
-**Detection**: `hunt_pack.drafted`, `rule.created`, `rule.status_changed`, `rule.versioned`, `threat_board.reopened`, `threat_board.tracked`
+**Detection**: `hunt_pack.drafted`, `rule.created`, `rule.deleted`, `rule.status_changed`, `rule.versioned`, `threat_board.reopened`, `threat_board.tracked`
 
-**Signals and requirements**: `radar.feedback`, `requirement.expired`, `requirement.fulfilled`, `requirement.matched`, `signal.fired`
+**Signals and requirements**: `radar.feedback`, `requirement.created`, `requirement.expired`, `requirement.fulfilled`, `requirement.matched`, `signal.fired`
 
-**Story threads**: `thread.created`, `thread.entry_added`, `thread.merged`, `thread.narrated`, `thread.peaked`
+**Story threads**: `thread.created`, `thread.entry_added`, `thread.merged`, `thread.narrated`, `thread.peaked`, `thread.tagged`, `thread.went_dormant`
 
 **Ransomware**: `ransomware.disclosure`, `ransomware.group_created`, `ransomware.victim_created`
 
-**Analyst activity**: `campaign.entry_added`, `comment.created`, `share.created`, `user.mentioned`
+**Analyst activity**: `campaign.created`, `campaign.deleted`, `campaign.entries_added`, `campaign.entry_added`, `campaign.status_changed`, `comment.created`, `share.created`, `share.revoked`, `user.mentioned`
 
-**AI and reports**: `ai_run.completed`, `automation.file_created`, `automation.file_link_created`, `automation.file_link_revoked`, `daily_summary.generated`, `report.generated`, `threat_brief.generated`
+**AI and reports**: `ai_run.completed`, `automation.file_created`, `automation.file_link_created`, `automation.file_link_revoked`, `daily_summary.generated`, `report.archived`, `report.generated`, `report.published`, `threat_brief.generated`
 
-**Inbound webhooks (admin)**: `webhook.received` (use `intelfeed-webhook-in` to start a flow from one webhook)
+**Inbound webhooks (admin)**: `webhook.received`
 
-**Operations (admin)**: `adjudication.breaker_tripped`, `ai.budget_exhausted`, `ai_provider.paused`, `cli_signin.expired`, `engine.started`, `engine.stopped`, `enrichment.breaker_opened`, `enrichment.credential_rejected`, `enrichment.paused`, `enrichment.resumed`, `feed.auto_paused`, `feed.recovered`, `feed.url_auto_updated`, `ingest.batch_completed`, `job.completed`, `job.failed`, `pipeline.stage_failed`, `ratelimit.fail_open`, `ratelimit.hit`, `source.synced`, `telegram.channel_discovered`
+**Operations (admin)**: `adjudication.breaker_tripped`, `ai.budget_exhausted`, `ai_provider.paused`, `cli_signin.expired`, `engine.started`, `engine.stopped`, `enrichment.breaker_opened`, `enrichment.credential_rejected`, `enrichment.paused`, `enrichment.resumed`, `feed.auto_paused`, `feed.created`, `feed.fetch_failed`, `feed.paused`, `feed.recovered`, `feed.removed`, `feed.resumed`, `feed.url_auto_updated`, `ingest.batch_completed`, `job.completed`, `job.failed`, `pipeline.stage_failed`, `ratelimit.fail_open`, `ratelimit.hit`, `source.synced`, `telegram.channel_discovered`
 
 **Audit (admin)**: `api_token.created`, `api_token.revoked`, `auth.login_failed`, `auth.login_refused_disabled`, `auth.login_succeeded`, `auth.logout`, `auth.password_change_failed`, `auth.password_changed`, `auth.refresh_reuse_detected`, `auth.registered`, `auth.registration_refused`, `authz.admin_denied`, `automation.deleted`, `automation.flow_deployed`, `backup.config_exported`, `backup.config_imported`, `export.bulk`, `impersonation.refused_action`, `impersonation.started`, `logs.truncated`, `outbound.blocked`, `public.payload_refused`, `public.write_refused`, `public_rss.token_rotated`, `settings.changed`, `settings.reset`, `tool.executed`, `tool.refused`, `user.deactivated`, `user.deleted`, `user.password_reset_by_admin`, `user.reactivated`, `user.role_changed`
 

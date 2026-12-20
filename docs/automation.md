@@ -145,7 +145,7 @@ An analyst action fires its event whether it came from the app, the REST API or 
 | Event | Audience | When it fires | Payload |
 | --- | --- | --- | --- |
 | `entry.created` | feed | A new article is stored | `title` |
-| `entry.pipeline_completed` | feed | The article's pipeline has finished: entities, observables and score exist. The usual trigger for a flow | `priority_score` |
+| `entry.pipeline_completed` | feed | The article's pipeline stages have finished: its dictionary links, indicators and score exist. The usual trigger for a flow. What the AI analysis finds (more entities and indicators, the summary) arrives later, with `entry.analyzed`; `analysis` says whether one is queued | `priority_score`, `scored`, `analysis` (the queue status, or null when no analysis will run) |
 | `entry.scored` | feed | The pipeline's score stage saved the article's score. The rescore jobs do not emit it | `priority_score`, `signals` |
 | `entry.surfaced` | feed | A new score crossed the Radar threshold | `priority_score`, `threshold` |
 | `entry.analyzed` | feed | The one-pass AI analysis was saved | `stored` |
@@ -153,9 +153,9 @@ An analyst action fires its event whether it came from the app, the REST API or 
 | `entry.content_changed` | feed | A refetch found changed content | `title` |
 | `entry.source_edited` | feed | A Telegram message behind the article was edited | `title` |
 | `entry.source_deleted` | feed | A Telegram message behind the article was deleted | `title` |
-| `entry.translated` | feed | The article was translated | `from`, `to` |
-| `entry.starred` | owner | A user starred the article | |
-| `entry.tagged` | owner | A user added tags | `added` |
+| `entry.translated` | feed | The article was translated, by the pipeline or on demand from the reader or a tool | `from`, `to` |
+| `entry.starred` | owner | A user starred the article: the star button, the bulk action or a tool | |
+| `entry.tagged` | owner | A user added tags: on one article, in bulk, from the browser extension or with a tool. One event per article | `added`, `tags` (the names), `tag_ids` |
 | `entry.noted` | owner | A user wrote a note | `note_id` |
 
 ### Entities
@@ -168,20 +168,24 @@ An analyst action fires its event whether it came from the app, the REST API or 
 | `vendor.created` | all | A vendor is created | `name`, `entity_type` |
 | `product.created` | all | A product is created | `name`, `entity_type` |
 | `ttp.created` | all | A technique is created: the ATT&CK catalogue sync, or an article naming a technique id IntelFeed did not have | `name`, `technique_id`, `entity_type` |
+| `threat_actor.updated`, `malware.updated`, `tool.updated`, `vendor.updated`, `product.updated`, `ttp.updated` | all | A descriptive field of the entity changed (name, aliases, description, type, country, motivation and the like), whoever changed it: the profile page, a tool, enrichment, a merge. Counters and timestamps that change with every article do not count | `name`, `entity_type`, `fields` (the names of what changed), `by_user_id` (null for background work) |
+| `threat_actor.deleted`, `malware.deleted`, `tool.deleted`, `vendor.deleted`, `product.deleted`, `ttp.deleted` | all | The entity was deleted. `reason` is `merged` or `reclassified` when it went away as part of one (`entity.merged` / `entity.reclassified` say into what), null for a plain delete | `name`, `entity_type`, `reason`, `by_user_id` |
 | `entity.creation_refused` | admin | The creation guards blocked a new entity | `name`, `reason`, `source` |
-| `entity.merged` | all | Two entities were merged | `merged_away` |
-| `entity.reclassified` | all | An entity moved to another type | `from_type`, `from_id` |
-| `entity.aliases_changed` | all | Aliases were added or removed | `added`, `removed` |
+| `entity.merged` | all | Two entities were merged, whoever did it: a merge screen, a tool, a Review apply, the duplicate review or the adjudicate stage. The subject is the entity that was kept | `merged_away`, `merged_away_name`, `name`, `entity_type` |
+| `entity.reclassified` | all | An entity moved to another type, by any of the same paths. The subject is the entity it became | `from_type`, `from_id`, `name` |
+| `entity.aliases_changed` | all | An entity's alias list changed, whoever changed it: a profile edit, a tool, enrichment, a merge, an applied proposal | `added`, `removed`, `name` |
 | `entity.enriched` | all | Enrichment filled fields | `fields` |
 | `entity.field_claimed` | all | A source claimed a value for a field for the first time. The same source repeating the same value (a nightly enrichment refresh) emits nothing | `field`, `source_kind` |
 | `entity.description_refreshed` | all | The AI description was rewritten | `name` |
-| `entity_link.created` | feed | The autolinker linked an entity to an article | `name`, `tier` |
+| `entity_link.created` | feed | The autolinker linked an entity to an article | `name`, `tier`, `confidence` |
 | `entity_link.false_positive` | all | A link was marked a false positive | `value`, `scope` |
-| `proposal.applied` | admin | A Review proposal was applied | `action` |
-| `proposal.dismissed` | admin | A Review proposal was dismissed | `kind` |
+| `proposal.created` | admin | A proposal was filed in the Review queue and waits for a person. One event per entity and kind in a run | `action`, `proposal_id`, `by_user_id` |
+| `proposal.applied` | admin | A Review proposal was applied: by a person from any Apply button, or by the adjudicate stage on its own (`by_user_id` is then null) | `action`, `proposal_id`, `by_user_id` |
+| `proposal.dismissed` | admin | A Review proposal was dismissed, of any kind | `kind`, `by_user_id` |
 | `relationship.created` | all | A relationship was added by hand | `relationship_id`, `type`, `target_type`, `target_id`, `origin` |
-| `relationship.confirmed` | all | A user confirmed a relationship | `relationship_id`, `type` |
-| `relationship.rejected` | all | A user rejected a relationship | `relationship_id`, `type` |
+| `relationship.confirmed` | all | A user confirmed a relationship, singly or with Confirm all | `relationship_id`, `type`, `target_type`, `target_id`, `by_user_id` |
+| `relationship.rejected` | all | A user rejected a relationship, singly or with Reject all | `relationship_id`, `type`, `target_type`, `target_id`, `by_user_id` |
+| `relationship.deleted` | all | A user deleted a relationship | `relationship_id`, `type`, `target_type`, `target_id`, `by_user_id` |
 | `relationship.verdict_changed` | all | Settlement changed a relationship's verdict | `verdict`, `previous`, `confidence`, `source_type`, `source_id`, `target_type`, `target_id`, `relationship_type` |
 | `watch.entity_mentioned` | owner | An article mentions an entity the user watches. One event per watching user | `name`, `title`, `dedupe_key` (the same for every watcher of one mention), `first_for_entry` (true on one of them) |
 | `stack.product_mentioned` | owner | An article mentions a product in the user's stack. One event per user with the product | `name`, `title`, `dedupe_key`, `first_for_entry` |
@@ -191,26 +195,31 @@ An analyst action fires its event whether it came from the app, the REST API or 
 | Event | Audience | When it fires | Payload |
 | --- | --- | --- | --- |
 | `observable.created` | feed | A new observable row is written | `kind`, `value`, `door`, `confidence`, `role` |
-| `observable.captured` | feed | An article gained observables (AI analysis, an indicator file the publisher links from the article, adjudication or an analyst promote) | Counts, under keys that depend on the source. AI analysis: `observables`, `scripts`, `host_observables`. A publisher's indicator file: `publisher_iocs`. Adjudication and an analyst promote: `observables` |
+| `observable.captured` | feed | An article gained observables (AI analysis, an indicator file the publisher links from the article, a curated indicator list, adjudication or an analyst promote). One event per article, never one per value | Counts, under keys that depend on the source. AI analysis: `observables`, `scripts`, `host_observables`. A publisher file or a curated list: `door` (`publisher` or `ioc_list`), `publisher_iocs`, `feed_iocs`. Adjudication and promote: `observables` |
 | `observable.status_changed` | all | Nightly confidence decay moved an observable to another status | `kind`, `value`, `from`, `to` |
+| `observable.sighted` | feed | An article mentions indicators that were already in the ledger. One event per article | `sighted` (how many) |
+| `observable.denied` | all | An admin ruled the value must never be captured or exported again. A flow that pushed it to a blocklist pulls it back here | `kind`, `value`, `role`, `by_user_id` |
+| `observable.allowed` | all | That ruling was lifted | `kind`, `value`, `role`, `by_user_id` |
+| `observable.deleted` | all | The ledger row was deleted | `kind`, `value`, `role`, `by_user_id` |
 
 ### CVEs
 
 | Event | Audience | When it fires | Payload |
 | --- | --- | --- | --- |
 | `cve.created` | all | A CVE row is created | `created_via`: `ai_extraction`, `auto_link`, or null (KEV sync, a CVE added on its profile page, a rule import) |
-| `cve.cvss_changed` | all | The CVSS score changed | `from`, `to` |
-| `cve.epss_jumped` | all | EPSS crossed the configured floor | `from`, `to`, `threshold` |
-| `cve.exploit_status_changed` | all | The exploit status changed | `from`, `to`, `source` |
+| `cve.updated`, `cve.deleted` | all | As for the other entity kinds above. For a CVE the watched fields are description, aliases, severity, CVSS score, exploit status, KEV flag and due date, and the Metasploit module | `name` (the CVE id), `entity_type`, `fields` / `reason`, `by_user_id` |
+| `cve.cvss_changed` | all | The CVSS score changed, whoever wrote it (NVD, another source, an analyst). `from` is null for a CVE's first score | `from`, `to` |
+| `cve.epss_jumped` | all | EPSS crossed the configured floor from below, by a step of any size, including a first score above it | `from` (null for a first score), `to`, `threshold` |
+| `cve.exploit_status_changed` | all | The exploit status changed | `from`, `to`, `source` (`kev`, `github_poc`, `metasploit` or `manual` for an analyst's edit) |
 | `cve.poc_published` | all | Public proof-of-concept code was found | `count`, `urls` |
-| `cve.kev_added` | all | The CVE was added to CISA KEV | `cvss` |
+| `cve.kev_added` | all | The CVE was added to CISA KEV | `cvss`, `vendor`, `product`, `name`, `date_added`, `due_date`, `ransomware_use` |
 | `cve.risk_tier_changed` | all | The risk tier changed | `from`, `to`; when an EPSS score crossing the floor caused it, also `reason` (`epss`) and `epss` |
 | `cve.nickname_learned` | all | A nickname was learned from several feeds | `nickname`, `feeds` |
-| `cve.affects_stack` | owner | A CVE affects a product in the user's stack | `product`, `product_id` |
+| `cve.affects_stack` | owner | A CVE affects a product in the user's stack: when the CVE's affected products are first read, or when an older row is matched to the product later | `product`, `product_id` |
 
 ### Correlations
 
-All have audience `all` and the payload `source_label`, `related_type`, `related_id`, `related_label`, `context`, `severity`. They are the events on the Correlations page (`backend/app/intelligence/correlation_events.py`).
+An event about an article has audience `feed` (it follows who may see the article's feed), and one with no article has audience `all`. `correlation.requirement_match` goes to the requirement's owner only when it has one, since it names the requirement. All carry the payload `source_label`, `related_type`, `related_id`, `related_label`, `context`, `severity`. They are the events on the Correlations page (`backend/app/intelligence/correlation_events.py`).
 
 | Event | When it fires |
 | --- | --- |
@@ -234,7 +243,8 @@ All have audience `all` and the payload `source_label`, `related_type`, `related
 | --- | --- | --- | --- |
 | `rule.created` | all | A detection rule is stored | `title`, `rule_type`, `severity` |
 | `rule.versioned` | all | A rule gets a new version | `version_number` |
-| `rule.status_changed` | all | A rule moved between draft and published | `title`, `is_draft` |
+| `rule.status_changed` | all | A rule moved between draft and published: the status toggle, the rule editor, a bulk update or a tool | `title`, `rule_type`, `is_draft`, `by_user_id` |
+| `rule.deleted` | all | A detection rule was deleted. Deleting every rule at once emits none | `title`, `rule_type`, `by_user_id` |
 | `hunt_pack.drafted` | all | A hunt pack draft finished | `entity_key`, `scope`, `append` |
 | `threat_board.tracked` | all | A user started tracking a row on the Threats board | `label`, `by` |
 | `threat_board.reopened` | all | New activity reopened a closed Threats row | `entity_type`, `entity_key` |
@@ -245,7 +255,8 @@ All have audience `all` and the payload `source_label`, `related_type`, `related
 | --- | --- | --- | --- |
 | `signal.fired` | feed | A signal fired on an article for the first time: when the article is first scored, or on a later rescore (a CVE it names is added to KEV days afterwards). One event per signal | `signal_type`, `score`, `explanation` |
 | `radar.feedback` | owner | A user voted on a Radar item | `verdict` |
-| `requirement.matched` | owner | An article matched the user's requirement | `title`, `match_type`, `matched_on` |
+| `requirement.created` | owner, or all when it has no owner | An intelligence requirement was created | `title`, `priority`, `status` |
+| `requirement.matched` | owner, or all when the requirement has no owner | An article matched a requirement, by the matcher or by an analyst (`match_type` `manual`) | `title`, `match_type`, `matched_on`, `relevance` |
 | `requirement.fulfilled` | all | A requirement was marked fulfilled | `title`, `report_id` |
 | `requirement.expired` | owner, or all when the requirement has no owner | A requirement passed its expiry date | `title`, `owner_user_id` |
 
@@ -258,12 +269,14 @@ All have audience `all` and the payload `source_label`, `related_type`, `related
 | `thread.peaked` | all | A thread reached a new peak of activity | `title`, `peak_at`, `previous_peak_at` |
 | `thread.merged` | all | Two threads were merged | |
 | `thread.narrated` | all | A thread's narrative was written | |
+| `thread.went_dormant` | all | A story went quiet: no new article for the dormancy window. It keeps its page and stops taking new articles | `title`, `slug`, `entry_count`, `source_count`, `last_seen` |
+| `thread.tagged` | owner | A user added tags to a story | `added`, `tags`, `tag_ids` |
 
 ### Ransomware
 
 | Event | Audience | When it fires | Payload |
 | --- | --- | --- | --- |
-| `ransomware.disclosure` | all | A leak-site disclosure is recorded | `group_id`, `group_name`, `disclosure_id` |
+| `ransomware.disclosure` | all | A leak-site disclosure is recorded | `group_id`, `group_name`, `disclosure_id`, `victim_name`, `victim_domain`, `sector`, `country_id`, `posted_at` |
 | `ransomware.victim_created` | all | A new victim is recorded | `name`, `sector`, `domain` |
 | `ransomware.group_created` | all | A new group is recorded | `name`, `source` |
 
@@ -271,10 +284,15 @@ All have audience `all` and the payload `source_label`, `related_type`, `related
 
 | Event | Audience | When it fires | Payload |
 | --- | --- | --- | --- |
-| `comment.created` | all | A comment is posted | `comment_id`, `by`, `reply` |
-| `user.mentioned` | owner | A comment mentions the user | `comment_id`, `by`, `mentioned` |
-| `campaign.entry_added` | all | An article was added to a campaign | |
-| `share.created` | admin | A share link was created. The event carries ids, never the link's token | `by`, `kind` |
+| `comment.created` | all | A comment is posted. The event carries the article when the comment is on one | `comment_id`, `by`, `reply` |
+| `user.mentioned` | owner | A comment mentions the user. The event carries the article when the comment is on one | `comment_id`, `by`, `mentioned` |
+| `campaign.entry_added` | all | An article joined a campaign, by any path: added by hand, in bulk, with a tool, or collected by a saved search or a campaign source. At most 50 per campaign in one run; the rest are one `campaign.entries_added` | `origin` (`manual` or `auto`), `added_by` |
+| `campaign.entries_added` | all | A run added more than 50 articles to one campaign (a first sync): the count past the 50 announced one by one | `count`, `total` |
+| `campaign.created` | all | A campaign was created | `name`, `status`, `tlp_marking`, `by_user_id` |
+| `campaign.status_changed` | all | A campaign's status changed, for example to closed | `name`, `from`, `to`, `by_user_id` |
+| `campaign.deleted` | all | A campaign was deleted | `name`, `by_user_id` |
+| `share.created` | admin | A public share link was created, for an article, a note, a report, a story or a copilot conversation. The event carries ids, never the link's token | `kind` (`entry`, `note`, `report`, `story`, `conversation`), `created_by`, `by_user_id` |
+| `share.revoked` | admin | A share link was revoked | `kind`, `created_by`, `by_user_id` |
 
 ### AI and reports
 
@@ -284,6 +302,7 @@ All have audience `all` and the payload `source_label`, `related_type`, `related
 | `daily_summary.generated` | all | The daily summary task wrote a summary | `status`, `day` (the day summarised, `YYYY-MM-DD`), `generated`, and `themes_backfilled` when the run also filled in themes for earlier days |
 | `threat_brief.generated` | all | The Threats brief task wrote at least one brief | `rows`, `generated`, `cached`, `skipped` |
 | `report.generated` | owner | An intel report finished generating | |
+| `report.published`, `report.archived` | owner, or all when the report has no owner | An intel report was published or archived, from the app or a tool | `title`, `template`, `version`, `tlp_marking`, `by_user_id` |
 | `automation.file_created` | owner, or all when the file is shared with all | A flow stored a file | `filename`, `size`, `content_type`, `flow_id`, `download` |
 | `automation.file_link_created` | owner | A public link to a stored file was created | `link_id`, `file_id`, `flow_id`, `node_id`, `expires_at` |
 | `automation.file_link_revoked` | owner | A public link was revoked. Revoking every link at once emits one event, to the admin who did it | `link_id`, `file_id`. For revoke-all: `file_id` (null) and `count` |
@@ -310,10 +329,14 @@ All have audience `admin`.
 | `enrichment.breaker_opened` | A source's circuit breaker opened | `mode`, `seconds` |
 | `enrichment.credential_rejected` | A source turned its key down | `status`, `message` |
 | `feed.auto_paused` | A feed was paused after repeated failures | `title`, `last_error`, `failures` |
-| `feed.recovered` | A failing feed fetched again | `title` |
+| `feed.recovered` | A feed that had failed fetched again. `failures` is how many fetches in a row failed; 1 is a single timeout | `title`, `failures` |
+| `feed.fetch_failed` | A feed's fetch failed after a good one. Once per failure streak, not once per failed fetch | `title`, `feed_type`, `error` (cut to 200 characters, no URL query string) |
+| `feed.created` | A feed was added, by any path: the form, OPML import, a starter pack, a tool, a discovered channel | `title`, `feed_type`, `by_user_id` |
+| `feed.paused`, `feed.resumed` | An admin paused a feed for everyone, or a feed was brought back to fetching (including after an automatic pause) | `title`, `feed_type`, `by_user_id` |
+| `feed.removed` | A feed was archived: removed for everyone, or its last reader left | `title`, `feed_type`, `by_user_id` |
 | `feed.url_auto_updated` | A feed's URL was replaced automatically | `title`, `from`, `to` (scheme, host and path; no query string) |
 | `telegram.channel_discovered` | A link to a new Telegram channel was found (audience `all`) | `handle`, `url` |
-| `ai.budget_exhausted` | The daily AI budget is spent | `spent_today`, `budget` |
+| `ai.budget_exhausted` | The daily AI budget is spent. Once a day per task | `spent_today`, `budget` |
 | `ai_provider.paused` | A provider was paused after failures | `name`, `paused_until` |
 | `adjudication.breaker_tripped` | The adjudicator's breaker stopped it | `mean_ratio`, `runs` |
 | `cli_signin.expired` | A CLI provider's sign-in stopped being valid | |

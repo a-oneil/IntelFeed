@@ -104,14 +104,17 @@ async def add_tags_by_id(
     tag_ids = list(tag_ids)
     if not tag_ids:
         return 0
-    added = 0
+    added = []
     for tag in (await db.execute(select(Tag).where(Tag.id.in_(tag_ids)))).scalars().all():
         if await ensure_assignment(db, entry_id, tag, user_id):
-            added += 1
+            added.append(tag)
     await db.flush()
     if added:
+        from app.services import analyst_events
+
+        await analyst_events.entry_tagged(db, entry_id, user_id, added)
         await sync_entry_tags_to_search(db, [entry_id])
-    return added
+    return len(added)
 
 
 async def load_entry_tags(
