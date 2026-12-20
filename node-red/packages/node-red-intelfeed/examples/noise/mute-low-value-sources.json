@@ -2,8 +2,8 @@
  {
   "id": "if-mute-low-valu",
   "type": "tab",
-  "label": "Mute Low-Value Sources",
-  "info": "Auto-read and tag entries from noisy or low-signal feeds so they stay out of your unread view without unsubscribing. Edit feed_ids to target your marketing/vendor-blog feeds. The placeholder ID matches nothing until you set it."
+  "label": "Mute low-value sources",
+  "info": "Mark articles from chosen feeds as read and tag them muted, so they stay out of the unread view without unsubscribing. Pick the feeds on the filter node. The placeholder feed id matches nothing until you change it."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-mute-low-valu-n1",
   "z": "if-mute-low-valu",
   "x": 120,

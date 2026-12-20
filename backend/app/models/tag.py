@@ -40,7 +40,7 @@ class EntryTag(Base):
     The tag's scope decides who the row belongs to. A global tag has one row
     per entry with `user_id` NULL, visible to everyone. A personal tag has one
     row per (entry, user): whoever applied it — by hand, in bulk, through a
-    tool, or via their automation rule — and only they see it. Read through
+    tool, or from an automation flow they own — and only they see it. Read through
     `app.services.entry_tags.visible_to`; write through `ensure_assignment`.
     """
 

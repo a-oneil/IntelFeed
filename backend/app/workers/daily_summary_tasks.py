@@ -8,9 +8,9 @@ endpoint reads — so when any analyst opens Triage in the morning, yesterday's 
 divider already shows its summary. A briefing of what came in yesterday is far
 more useful than one for a day that has barely started.
 
-The generation itself lives in ``app.services.daily_briefing`` because the
-automation ``use_daily_summary`` action shares it: whichever of the two runs
-first pays for the LLM call and the other reads the same cache row.
+The generation itself lives in ``app.services.daily_briefing``, which every
+caller shares: the first one pays for the LLM call and later ones read the
+same cache row.
 
 Idempotent: skips if a fresh shared summary is already cached for that day, and
 skips gracefully when no AI provider is assigned to the ``daily_summary`` task.
@@ -22,6 +22,7 @@ import time
 
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
 from app.services.daily_briefing import ensure_daily_summary, yesterday_key
+from app.services.outbox import emit_event_standalone
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 
@@ -43,7 +44,9 @@ def generate_daily_summaries(day_key: str | None = None, force: bool = False):
     try:
         result = run_async(_generate_daily_summaries(day_key, force))
         logger.info("Generate daily summaries result: %s", result)
-        run_async(_emit_generated(result))
+        # Cached, skipped and failed runs write no summary and emit nothing.
+        if result.get("generated"):
+            run_async(emit_event_standalone("daily_summary.generated", audience="all", payload=result))
         CELERY_TASKS_TOTAL.labels(task_name="generate_daily_summaries", status="success").inc()
         return result
     except Exception:
@@ -110,16 +113,3 @@ async def _backfill_narrative_themes(db) -> int:
         await record_themes(db, day_key, markdown, force=True)
         parsed += 1
     return parsed
-
-
-async def _emit_generated(result) -> None:
-    from app.services.outbox import emit_event
-
-    async with worker_session() as db:
-        await emit_event(
-            db,
-            "daily_summary.generated",
-            audience="all",
-            payload=result if isinstance(result, dict) else {},
-        )
-        await db.commit()

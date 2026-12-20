@@ -2,8 +2,8 @@
  {
   "id": "if-thread-peak-1",
   "type": "tab",
-  "label": "Story Thread Peak Alert",
-  "info": "When a story thread peaks, coverage of one unfolding story just hit its highest rate, post the story to a channel. The natural sequel to the Breaking Story Detector: that one fires on the first convergence, this one when the story is at full volume."
+  "label": "Story thread peak alert",
+  "info": "When a story thread peaks (coverage hits its highest rate), post the story to a channel. Breaking Story Detector fires when sources first converge; this fires when coverage peaks. Set the webhook URL."
  },
  {
   "id": "if-thread-peak-1-n1",
@@ -21,7 +21,8 @@
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": true,
+  "catchUpMinutes": 60
  },
  {
   "id": "if-thread-peak-1-n2",

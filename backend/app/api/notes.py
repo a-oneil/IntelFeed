@@ -14,6 +14,7 @@ from app.models.note import Note
 from app.models.story_thread import StoryThreadEntry
 from app.models.user import User
 from app.schemas.note import NoteCreate, NoteResponse, NoteUpdate, ThreadNotesResponse
+from app.services import analyst_events
 from app.services.markdown import render_markdown
 
 router = APIRouter()
@@ -288,18 +289,7 @@ async def create_entry_note(
     )
     db.add(note)
     await db.flush()
-    from app.services.outbox import emit_event
-
-    await emit_event(
-        db,
-        "entry.noted",
-        entry_id=entry_id,
-        subject_type="entry",
-        subject_id=entry_id,
-        audience="owner",
-        owner_user_id=user.id,
-        payload={"note_id": str(note.id)},
-    )
+    await analyst_events.entry_noted(db, entry_id, user.id, note.id)
     await db.refresh(note)
     return NoteResponse(
         id=note.id,

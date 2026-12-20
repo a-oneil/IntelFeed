@@ -20,6 +20,7 @@ from app.schemas.tag import (
     TagResponse,
     TagUpdate,
 )
+from app.services import analyst_events
 from app.services.entry_tags import (
     add_tags_by_id,
     ensure_assignment,
@@ -320,18 +321,7 @@ async def add_tags_to_entry(
     """
     added = await add_tags_by_id(db, entry_id, body.tag_ids, user.id)
     if added:
-        from app.services.outbox import emit_event
-
-        await emit_event(
-            db,
-            "entry.tagged",
-            entry_id=entry_id,
-            subject_type="entry",
-            subject_id=entry_id,
-            audience="owner",
-            owner_user_id=user.id,
-            payload={"added": added},
-        )
+        await analyst_events.entry_tagged(db, entry_id, user.id, added)
     return {"added": added}
 
 

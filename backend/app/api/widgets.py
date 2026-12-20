@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import Date, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.automation_editor import require_editor_access
 from app.core.exceptions import AppError
 from app.core.security import get_current_user, get_viewer
 from app.database import get_db
@@ -550,14 +551,16 @@ async def new_detections(
         ) from exc
 
 
+# The path and the response's "logs" key keep their names: saved dashboards
+# hold this widget under the id automation_logs.
 @router.get("/automation-logs")
-async def automation_logs_widget(
+async def automation_activity_widget(
     limit: int = Query(15, ge=1, le=100, description="Maximum number of activity rows to return."),
     status: str | None = Query(None, description="Filter by status (success, error)."),
-    user: User = Depends(get_current_user),
+    _user: User = Depends(require_editor_access),
     db: AsyncSession = Depends(get_db),
 ):
-    """Recent automation flow activity with summary stats for the dashboard widget."""
+    """Recent automation flow activity and 24-hour status counts, for people who may open the flow editor."""
     try:
         last_24h = datetime.now(UTC) - timedelta(hours=24)
         summary_q = (
@@ -575,13 +578,12 @@ async def automation_logs_widget(
         logs = [
             {
                 "id": str(row.id),
-                "rule_id": row.flow_id,
-                "rule_name": row.name,
-                "trigger_type": row.kind,
+                "flow_id": row.flow_id,
+                "name": row.name,
+                "kind": row.kind,
                 "status": row.status,
-                "actions_executed": [],
-                "error_message": row.error,
-                "executed_at": row.created_at.isoformat() if row.created_at else None,
+                "error": row.error,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
             }
             for row in rows
         ]
@@ -589,7 +591,6 @@ async def automation_logs_widget(
             "summary": {
                 "success": summary.get("success", 0),
                 "error": summary.get("error", 0),
-                "skipped": 0,
                 "total_24h": sum(summary.values()),
             },
             "logs": logs,
@@ -597,9 +598,9 @@ async def automation_logs_widget(
     except AppError:
         raise
     except Exception as exc:
-        logger.exception("Error in automation_logs widget")
+        logger.exception("Error in automation activity widget")
         raise AppError(
             code="widget_error",
-            message="Failed to load automation_logs widget",
+            message="Failed to load automation activity widget",
             status_code=500,
         ) from exc

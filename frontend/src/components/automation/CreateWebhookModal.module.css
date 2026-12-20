@@ -1,0 +1,44 @@
+/* What is specific to the webhook dialogs; the shell and form controls are in AutomationModal.module.css. */
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* What the sender must do for the chosen verification; sits directly under the dropdown. */
+.help {
+  margin: calc(-1 * var(--sp-3)) 0 var(--sp-4);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.field {
+  margin-bottom: var(--sp-4);
+}
+
+.fieldLabel {
+  display: block;
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.copyRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-primary);
+}
+
+.value {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

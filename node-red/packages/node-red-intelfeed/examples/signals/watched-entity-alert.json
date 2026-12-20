@@ -2,8 +2,8 @@
  {
   "id": "if-watched-entit",
   "type": "tab",
-  "label": "Alert on Watched Entities",
-  "info": "Tag, prioritize and notify when an entry mentions any entity on your watchlist (signal engine). Covers threat actors, malware, CVEs and anything else you watch: add a name to the watchlist and this flow picks it up, no keyword list to maintain."
+  "label": "Alert on watched entities",
+  "info": "When a new article mentions a watched entity, tag it watched-entity, mark it high priority and notify. This covers threat actors, malware, CVEs and anything else on the watchlist, so there is no keyword list to maintain. Set the webhook URL."
  },
  {
   "id": "if-watched-entit-n1",
@@ -21,7 +21,8 @@
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": true,
+  "catchUpMinutes": 60
  },
  {
   "id": "if-watched-entit-n2",

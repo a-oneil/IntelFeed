@@ -162,7 +162,7 @@ def compute_priority_score(
 # ── The 0–10 scale ──────────────────────────────────────────────────
 #
 # compute_priority_score is an unbounded sum (Entry.priority_raw). What the API,
-# automation rules and thresholds see is Entry.priority_score: that sum placed on
+# automation flows and thresholds see is Entry.priority_score: that sum placed on
 # a 0–10 scale by rank against the trailing 30 days of signal-bearing entries.
 # 0 = nothing fired (or an echo canceled it out); 1–10 spread the rest, top-heavy
 # so a 9 is the top ~5% and a 10 the top 1%. Ordering stays on priority_raw:

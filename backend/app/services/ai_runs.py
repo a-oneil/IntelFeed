@@ -1,18 +1,19 @@
 """The model gateway: queue any Prompts-tab prompt on the ai queue.
 
-POST /api/ai/runs validates up front (the hunt-pack pattern: say no now
-rather than fail later), writes an AIRun row and sends one Celery task to
-the ``ai`` queue — the single-concurrency worker that paces every model
-call. There are no ad-hoc prompts: ``task_name`` must name a built-in or
-custom prompt from AI Configuration > Prompts, so every prompt a flow runs
-is visible, versioned and assigned to a model in one place.
+POST /api/ai/runs validates up front: it refuses a run it cannot start
+instead of queueing one that will fail. It then writes an AIRun row and
+sends one Celery task to the ``ai`` queue, whose single-concurrency worker
+paces every model call. There are no ad-hoc prompts: ``task_name`` must
+name a built-in or custom prompt from AI Configuration > Prompts, so every
+prompt a flow runs is visible, versioned and assigned to a model in one
+place.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.caller import Caller
@@ -24,10 +25,17 @@ logger = structlog.get_logger("app.ai_runs")
 
 RUN_TASK = "app.workers.ai_run_tasks.execute_ai_run"
 
-# Caps mirroring the old batch action: enough for a morning briefing, not a
-# backfill. Bigger jobs belong to the pipeline, not the gateway.
+# Batch caps: enough for a morning briefing, not a backfill. Bigger jobs
+# belong to the pipeline, not the gateway.
 MAX_BATCH_ENTRIES = 200
 BATCH_CONTENT_CHARS = 3000
+
+# A run past these ages has no worker left to finish it. The task's hard
+# time limit is 16 minutes, so 30 minutes of "running" means the worker
+# was killed mid-run. A run still "queued" after a day lost its task (the
+# queue was purged).
+STALE_RUNNING_AFTER = timedelta(minutes=30)
+STALE_QUEUED_AFTER = timedelta(days=1)
 
 
 class GatewayRefused(Exception):
@@ -60,7 +68,7 @@ async def start_run(
     caller = Caller.automation(user_id) if flow_id else Caller.user(user_id)
     try:
         resolved = await ai_engine.resolve_assignment(db, caller, task_name, allowance=False)
-    except Exception as e:  # UserKeyRequired and kin: the worker could not run it either
+    except Exception as e:  # e.g. UserKeyRequired: the worker could not run it either
         raise GatewayRefused("not_available", str(e))
     if resolved is None:
         raise GatewayRefused("not_configured", f"No model is assigned to the task '{task_name}'")
@@ -103,10 +111,11 @@ def _fence_caller_variables(variables: dict) -> dict:
     return out
 
 
-def _entry_app_url(entry_id) -> str:
+def entry_app_url(entry_id) -> str:
+    """The article's page in the app: absolute when ``public_base_url`` is set, else a path."""
     from app.config import settings
 
-    base = (getattr(settings, "site_url", "") or "").rstrip("/")
+    base = (settings.public_base_url or "").rstrip("/")
     return f"{base}/?entry={entry_id}" if base else f"/?entry={entry_id}"
 
 
@@ -122,7 +131,7 @@ def _entry_values(entry: Entry, *, content_cap: int | None = None) -> dict:
         "summary": entry.summary,
         "author": entry.author,
         "url": entry.url,
-        "app_url": _entry_app_url(entry.id),
+        "app_url": entry_app_url(entry.id),
         "published_at": str(entry.published_at) if entry.published_at else "",
     }
 
@@ -131,26 +140,29 @@ async def build_entry_variables(db: AsyncSession, run: AIRun) -> dict:
     """The entry/entries variables for a run, in the shape prompts expect.
 
     Single entry: ``{"entry": {...}}``. A batch folds to one article per
-    story (unless the run opts out) and passes ``entries`` plus counts, like
-    the digest rules did.
+    story (unless the run opts out) and passes ``entries`` plus counts.
     """
     if run.entry_ids:
         ids = [uuid.UUID(str(e)) for e in run.entry_ids]
         entries = list((await db.execute(select(Entry).where(Entry.id.in_(ids)))).scalars().all())
-        entries.sort(key=lambda e: ids.index(e.id) if e.id in ids else 0)
+        entries.sort(key=lambda e: ids.index(e.id))
         total_articles = len(entries)
         coverage: dict = {}
         if run.fold_threads:
             from app.intelligence.story_threads import fold_by_thread
 
             entries, coverage = await fold_by_thread(db, entries)
+        from app.models.feed import Feed
+
+        feed_ids = {e.feed_id for e in entries}
+        feed_titles = dict((await db.execute(select(Feed.id, Feed.title).where(Feed.id.in_(feed_ids)))).all())
         dicts = []
         for e in entries:
             story = coverage.get(e.id, {})
             values = _entry_values(e, content_cap=BATCH_CONTENT_CHARS)
             values.update(
                 {
-                    "feed_title": getattr(e, "_feed_title", "") or "",
+                    "feed_title": feed_titles.get(e.feed_id) or "",
                     "thread_title": story.get("thread_title", ""),
                     "outlet_count": story.get("outlet_count", 0),
                     "also_reported_by": story.get("also_reported_by", 0),
@@ -176,6 +188,7 @@ async def execute_run(db: AsyncSession, run: AIRun) -> None:
     from app.ai.engine import run_task
     from app.services.outbox import emit_event
 
+    run_id = run.id
     run.status = "running"
     run.started_at = datetime.now(UTC)
     db.add(run)
@@ -208,7 +221,12 @@ async def execute_run(db: AsyncSession, run: AIRun) -> None:
         run.status = "failed"
         run.error = str(e)
     except Exception as e:
-        logger.warning("ai run failed", run_id=str(run.id), task=run.task_name, exc_info=True)
+        logger.warning("ai run failed", run_id=str(run_id), exc_info=True)
+        # A database error leaves the session in a failed transaction. Roll
+        # back and re-load the row so the failure can be written.
+        await db.rollback()
+        await db.refresh(run)
+        run.result = None
         run.status = "failed"
         run.error = str(e)[:2000]
     run.completed_at = datetime.now(UTC)
@@ -240,3 +258,27 @@ async def execute_run(db: AsyncSession, run: AIRun) -> None:
             duration_ms=duration,
             entry_id=run.entry_id,
         )
+
+
+async def fail_stale_runs(db: AsyncSession, now: datetime) -> int:
+    """Mark runs no worker will finish as failed, so a caller polling them gets an end.
+
+    The caller commits.
+    """
+    result = await db.execute(
+        update(AIRun)
+        .where(
+            or_(
+                (AIRun.status == "running") & (AIRun.started_at < now - STALE_RUNNING_AFTER),
+                (AIRun.status == "queued") & (AIRun.created_at < now - STALE_QUEUED_AFTER),
+            )
+        )
+        .values(status="failed", error="The AI worker stopped before this run finished.", completed_at=now)
+    )
+    return result.rowcount or 0
+
+
+async def prune_finished_runs(db: AsyncSession, cutoff: datetime) -> int:
+    """Delete completed and failed runs created before ``cutoff``. The caller commits."""
+    result = await db.execute(delete(AIRun).where(AIRun.status.in_(("completed", "failed")), AIRun.created_at < cutoff))
+    return result.rowcount or 0

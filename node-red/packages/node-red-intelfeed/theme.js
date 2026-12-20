@@ -1,10 +1,9 @@
 /**
- * The IntelFeed editor theme. Declaring one scheme turns Node-RED's own
- * light/dark switching off entirely: the editor has one look, driven by
- * theme/intelfeed.css and the --if-* tokens the Automation page injects
- * from the user's active app theme. "dark" keeps the parts the CSS does
- * not reach (Monaco, mermaid, the fringe surfaces) on the palette that
- * fits the IntelFeed default.
+ * The IntelFeed editor theme. theme/intelfeed.css paints the editor from
+ * the --if-* tokens of the user's app theme, and theme/intelfeed-theme.js
+ * (an editor page script) sets those tokens and picks the light or dark
+ * scheme to match. Both schemes are declared so Node-RED switches the
+ * parts the stylesheet does not repaint (Monaco, mermaid diagrams).
  */
 
 "use strict";
@@ -13,7 +12,7 @@ module.exports = function (RED) {
     RED.plugins.registerPlugin("intelfeed-theme", {
         type: "node-red-theme",
         css: ["theme/intelfeed.css"],
-        schemes: ["dark"],
-        monacoOptions: { theme: "vs-dark" },
+        scripts: ["theme/intelfeed-theme.js"],
+        schemes: ["light", "dark"],
     });
 };

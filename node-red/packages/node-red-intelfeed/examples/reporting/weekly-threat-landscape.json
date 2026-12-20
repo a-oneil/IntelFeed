@@ -2,8 +2,8 @@
  {
   "id": "if-weekly-threat",
   "type": "tab",
-  "label": "Weekly Threat Landscape Report",
-  "info": "Every Monday morning, run an AI summary across the last 7 days of entries and push a single landscape digest to your channel, written by the Intelligence Briefing task. Set the webhook.\n\nScheduled runs fire at the cron time only; missed slots are not caught up."
+  "label": "Weekly threat landscape report",
+  "info": "Every Monday at 08:00, the Intelligence Briefing prompt summarizes the last 7 days of articles and the flow posts the summary to a channel as one message. Set the webhook URL.\n\nScheduled runs fire at the cron time only; missed runs are not caught up."
  },
  {
   "type": "inject",
@@ -65,8 +65,8 @@
   "type": "intelfeed-format",
   "name": "",
   "platform": "json",
-  "title": "{{entry.title}}",
-  "link": "{{entry.url}}",
+  "title": "Weekly threat landscape",
+  "link": "",
   "message": "Weekly threat landscape:\n\n{{ai.summary}}",
   "username": "IntelFeed",
   "channel": "",

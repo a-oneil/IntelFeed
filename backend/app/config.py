@@ -419,7 +419,6 @@ class Settings(BaseSettings):
 
     # Detection-rule maintenance — CVEs/rules processed per backfill run.
     rule_attack_backfill_limit: int = 1500
-    # Nightly Threats-board story lines — open rows given a brief per run.
     # Engine bookkeeping retention (job_runs, pipeline runs, AI request rows).
     engine_run_retention_days: int = 30
     # Event outbox retention (outbox_events, the /api/events/stream backlog).
@@ -433,6 +432,15 @@ class Settings(BaseSettings):
     automation_files_dir: str = "./automation_files"
     automation_file_max_mb: int = 25
     automation_file_retention_days: int = 30
+    # The largest request body an inbound webhook accepts, in MB (1 to 50).
+    inbound_webhook_max_body_mb: int = 5
+    # Public links to automation files (GET /api/public/files/{token}).
+    # Off by default: when off, every public link answers 404.
+    automation_public_links_enabled: bool = False
+    # Who may create public links: admins | all_users (their own files only).
+    automation_public_links_who: str = "admins"
+    # Longest a public link may last, in days; 0 allows links that never expire.
+    automation_public_link_max_days: int = 30
 
     # --- Embeddings & Story Threads ---
     # Embeddings are configured on their own rather than through an AI task

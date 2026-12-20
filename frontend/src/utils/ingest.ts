@@ -48,14 +48,6 @@ export function ingestFileUrl(fileId: string, opts: { inline?: boolean } = {}): 
   return `/api/ingest-files/${fileId}${qs ? `?${qs}` : ""}`;
 }
 
-export function formatBytes(n: number | null | undefined): string {
-  if (n == null || !Number.isFinite(n)) return "";
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
-  return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-}
-
 /** Short type label from a MIME type or filename, for chips and table cells. */
 export function fileTypeLabel(contentType?: string | null, filename?: string | null): string {
   const ext = (filename ?? "").match(/\.([A-Za-z0-9]{1,8})$/)?.[1]?.toUpperCase();

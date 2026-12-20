@@ -122,6 +122,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "create_entity_note",
         "create_feed",
         "create_glossary_term",
+        "create_inbound_webhook",
         "create_intel_profile",
         "create_intel_report",
         "create_malware",
@@ -132,6 +133,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "create_share_link",
         "create_threat_actor",
         "decide_proposals",
+        "delete_automation_flow",
         "delete_campaign",
         "delete_detection_rule",
         "delete_entity",
@@ -200,6 +202,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "translate_entry",
         "unlink_entity_from_entry",
         "unwatch_entity",
+        "update_automation_flow",
         "update_campaign",
         "update_detection_rule",
         "update_entity_note",
@@ -392,9 +395,9 @@ TOOLS: dict[str, dict] = {
         "description": (
             "Find the analysts watching one ransomware leak-site disclosure (its victim, group or "
             "sector) and, unless in_app is false, send each the in-app alert. The in-app alert goes "
-            "once per disclosure; a repeat returns already_alerted: true and sends nothing. Returns "
-            "the disclosure and the watchers {user_id, username, reason}, so a flow can route them "
-            "elsewhere too."
+            "at most once per disclosure in 14 days; a repeat inside that time returns "
+            "already_alerted: true and sends nothing. Returns the disclosure and the watchers "
+            "{user_id, username, reason}, so a flow can route them elsewhere too."
         ),
         "params": {
             "disclosure_id": {
@@ -827,10 +830,45 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "create_inbound_webhook": {
+        "description": (
+            "Create an inbound webhook: an address an outside system POSTs to, which IntelFeed "
+            "verifies and turns into a webhook.received event for flows. auth_mode says how requests "
+            "are verified: 'secret' (sender sends the secret in the X-Webhook-Secret or "
+            "X-Gitlab-Token header, or as a Bearer token), 'hmac' (sender signs the body with "
+            "HMAC-SHA256 and sends the hex digest in signature_header, GitHub style), 'slack' (Slack "
+            "request signing; pass the Slack app's signing secret as secret), or 'url' (no secret, "
+            "for senders that cannot set headers). Returns the path and, for secret and hmac, the "
+            "generated secret, which is shown only this once: give it to the user. The sender is "
+            "answered at once (202, or an empty 200 for Slack), so a flow cannot write the HTTP "
+            "response; a Slack flow replies by POSTing to the response_url in the body. The event "
+            "carries delivery_id, not the body: the flow reads the body with GET "
+            "/api/automation/webhooks/deliveries/{delivery_id}. Needs flow editor access."
+        ),
+        "params": {
+            "name": {
+                "type": 'str',
+                "required": True,
+            },
+            "auth_mode": {
+                "type": 'str',
+                "required": True,
+                "enum": ['secret', 'hmac', 'slack', 'url'],
+            },
+            "signature_header": {
+                "type": 'str',
+                "default": None,
+            },
+            "secret": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
     "create_intel_profile": {
         "description": (
             "Create a named intel profile (a customer's or portfolio's scope: countries, sectors, "
-            "window). 409-style error when the name exists."
+            "window). Returns an error with the existing profile's id when the name is taken."
         ),
         "params": {
             "name": {
@@ -851,7 +889,7 @@ TOOLS: dict[str, dict] = {
             },
             "window_days": {
                 "type": 'int',
-                "default": 30,
+                "default": 90,
             },
         },
     },
@@ -1090,6 +1128,23 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "delete_automation_flow": {
+        "description": (
+            "Delete a Node-RED flow (the whole tab and its nodes). REQUIRES user confirmation: the "
+            "first call returns a confirmation_token and what will be deleted; only call again with "
+            "the confirmation_token after the user explicitly approves. Needs flow editor access."
+        ),
+        "params": {
+            "tab_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "confirmation_token": {
+                "type": 'str',
+                "default": None,
+            },
+        },
+    },
     "delete_campaign": {
         "description": (
             "Delete a campaign and its links to entries, entities and saved searches. The linked "
@@ -1127,14 +1182,14 @@ TOOLS: dict[str, dict] = {
     },
     "delete_entity": {
         "description": (
-            "Delete a record: feed, entry, note, detection rule, campaign, automation rule, "
-            "intelligence requirement, intel report, tag, or any intelligence entity (threat actor, "
-            "malware, CVE, TTP, country, tool, vendor, product, mitigation, observable), by id or, "
-            "for an intelligence entity, by name. Intelligence entities get the same cleanup as the "
-            "API delete endpoints: entry links, entity relationships and pending Review proposals are "
-            "removed and the search-index document is dropped. No tombstone is written, so the "
-            "autolinker or extraction pipeline may create the entity again from future articles. Use "
-            "the false-positive workflow if the name must not come back. For an observable, use the "
+            "Delete a record: feed, entry, note, detection rule, campaign, intelligence requirement, "
+            "intel report, tag, or any intelligence entity (threat actor, malware, CVE, TTP, country, "
+            "tool, vendor, product, mitigation, observable), by id or, for an intelligence entity, by "
+            "name. Intelligence entities get the same cleanup as the API delete endpoints: entry "
+            "links, entity relationships and pending Review proposals are removed and the "
+            "search-index document is dropped. No tombstone is written, so the autolinker or "
+            "extraction pipeline may create the entity again from future articles. Use the "
+            "false-positive workflow if the name must not come back. For an observable, use the "
             "never-capture tombstone (deny_observable). REQUIRES user confirmation. The first call "
             "returns a confirmation prompt: show it to the user. Only call again with the "
             "confirmation_token after the user explicitly approves."
@@ -1349,9 +1404,9 @@ TOOLS: dict[str, dict] = {
     "draft_hunt_pack": {
         "description": (
             "Queue a draft (or redraft) of an entity's hunt pack on the AI worker. scope is a board "
-            "window (7d/14d/30d) or 'all'. Returns {status: drafting}; read the pack later with "
-            "get_hunt_pack or the API. Errors: entity not found, nothing to hypothesize from, engine "
-            "stopped, no provider."
+            "window (7d/14d/30d) or 'all'. Returns {status: drafting}; read the finished pack with "
+            "GET /api/hunt-packs/{entity_type}/{entity_key}. Errors: entity not found, nothing to "
+            "hypothesize from, engine stopped, no provider."
         ),
         "params": {
             "entity_type": {
@@ -1375,8 +1430,8 @@ TOOLS: dict[str, dict] = {
     },
     "enrich_entity_now": {
         "description": (
-            "Queue enrichment lookups for one entity on the enrichment queue (cache first, then each "
-            "source's gateway; refused lookups retry on their own). Returns the queued job ids."
+            "Queue enrichment lookups for one entity. Returns the job ids; results appear on the "
+            "entity when each source answers."
         ),
         "params": {
             "entity_type": {
@@ -1665,7 +1720,8 @@ TOOLS: dict[str, dict] = {
             "Queue the shared daily summary (reader day dividers, Morning Briefing, read-aloud) for "
             "one UTC day on the AI worker. Cached per day: a repeat call does nothing new unless "
             "force is true. When it finishes, IntelFeed emits daily_summary.generated; read the text "
-            "with get_daily_summary. Returns {status: queued, day}."
+            "with get_daily_summary. Returns {status: queued, task_id, day}; job.completed carries "
+            "the task_id when it finishes."
         ),
         "params": {
             "day": {
@@ -1738,7 +1794,8 @@ TOOLS: dict[str, dict] = {
         "description": (
             "Queue the two-sentence AI summary for each open Threats and vulnerability row, written "
             "from the articles in its window. Rows whose articles haven't changed keep their cached "
-            "summary. Returns {status: queued}."
+            "summary. Returns {status: queued, task_id}; job.completed carries the task_id when it "
+            "finishes."
         ),
         "params": {
             "limit": {
@@ -1788,7 +1845,8 @@ TOOLS: dict[str, dict] = {
     "get_automation_activity": {
         "description": (
             "What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, "
-            "files."
+            "files, each with its status and error. Use it to check that a flow works. Needs flow "
+            "editor access."
         ),
         "params": {
             "flow_id": {
@@ -1807,9 +1865,24 @@ TOOLS: dict[str, dict] = {
         },
     },
     "get_automation_flow": {
-        "description": "One flow's nodes, read from the Node-RED runtime. Needs editor access (the toggle applies).",
+        "description": (
+            "One flow as the Node-RED runtime holds it: label, info, disabled and every node with its "
+            "settings and wires. Read it before update_automation_flow. Needs flow editor access."
+        ),
         "params": {
             "tab_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
+    "get_automation_template": {
+        "description": (
+            "One starter flow's label, info and nodes. Use it as the model for a new flow, or pass "
+            "its nodes to propose_automation_flow to add it as it is."
+        ),
+        "params": {
+            "template_id": {
                 "type": 'str',
                 "required": True,
             },
@@ -3071,8 +3144,24 @@ TOOLS: dict[str, dict] = {
     },
     "list_automation_flows": {
         "description": (
-            "The Node-RED tabs IntelFeed knows: label, owner (the last editor), enabled state, last "
-            "change."
+            "The Node-RED flows (tabs) on this instance: tab_id, label, owner (the last person who "
+            "changed it), disabled, last change. Needs flow editor access."
+        ),
+        "params": {},
+    },
+    "list_automation_node_types": {
+        "description": (
+            "Every node type installed in this Node-RED, grouped by module: the intelfeed-* nodes and "
+            "the core nodes (inject, function, switch, change, http request, \u2026). A flow may use only "
+            "these."
+        ),
+        "params": {},
+    },
+    "list_automation_templates": {
+        "description": (
+            "The starter flows shipped with IntelFeed: id, name, category, what each does, node "
+            "count. get_automation_template returns one's nodes, a working example of how the "
+            "intelfeed-* nodes are set up."
         ),
         "params": {},
     },
@@ -3310,6 +3399,17 @@ TOOLS: dict[str, dict] = {
                 "default": None,
             },
         },
+    },
+    "list_inbound_webhooks": {
+        "description": (
+            "The inbound webhooks on this instance: id, name, path (/api/hooks/\u2026, appended to the "
+            "instance address), how requests are verified, enabled, and how many were received. A "
+            "flow handles one by listening for webhook.received and testing msg.event.subject_id (the "
+            "id) or msg.event.payload.name. The event carries delivery_id, content_type, size and "
+            "headers, not the body: the flow reads the body with GET "
+            "/api/automation/webhooks/deliveries/{delivery_id}. Needs flow editor access."
+        ),
+        "params": {},
     },
     "list_intel_profiles": {
         "description": (
@@ -3711,8 +3811,9 @@ TOOLS: dict[str, dict] = {
     },
     "pause_feed": {
         "description": (
-            "Pause the caller's own subscription to a feed (no new articles for them; the pool keeps "
-            "fetching). Admin pool-level pause stays on the Feeds UI."
+            "Pause the caller's own subscription to a feed: they get no new articles from it and the "
+            "feed keeps fetching for everyone else. Works only when per-user subscriptions are on. "
+            "Pausing a feed for everyone is an admin action in the Feeds view."
         ),
         "params": {
             "feed_id": {
@@ -3777,13 +3878,23 @@ TOOLS: dict[str, dict] = {
     },
     "post_comment": {
         "description": (
-            "Post a comment (or a reply, via parent_id) on an object: an entry, entity or report. "
-            "@username mentions are recorded and reach the mentioned users."
+            "Post a comment (or a reply, via parent_id) on an object: an entry, entity, rule, "
+            "campaign or report. @username mentions are recorded and reach the mentioned users."
         ),
         "params": {
             "commentable_type": {
                 "type": 'str',
                 "required": True,
+                "enum": [
+                    'detection_rule',
+                    'intel_report',
+                    'campaign',
+                    'entry',
+                    'threat_actor',
+                    'malware',
+                    'cve',
+                    'ttp',
+                ],
             },
             "commentable_id": {
                 "type": 'str',
@@ -3837,10 +3948,13 @@ TOOLS: dict[str, dict] = {
     },
     "propose_automation_flow": {
         "description": (
-            "Create a Node-RED automation flow, DISABLED, as a new tab the user can review and enable "
-            "in the editor. nodes is the flow's node list (intelfeed-* nodes plus core nodes like "
-            "inject and switch); wire ids must reference nodes in the list. The caller becomes the "
-            "tab's owner. Refused when the access toggle keeps them out of the editor."
+            "Create a Node-RED flow as a new tab, DISABLED, for the user to review. nodes is the "
+            "flow's node list without a tab node: any installed type (list_automation_node_types) "
+            "except http in / http response; each node needs an id unique within the list, and wires "
+            "must name ids in the list. Ids are replaced with new ones on creation. env sets the "
+            "tab's environment variables (a template's env goes here). Returns the new tab_id; "
+            "update_automation_flow with enabled=true turns it on. The caller becomes the tab's "
+            "owner. Needs flow editor access."
         ),
         "params": {
             "label": {
@@ -3853,6 +3967,10 @@ TOOLS: dict[str, dict] = {
             },
             "info": {
                 "type": 'str',
+                "default": None,
+            },
+            "env": {
+                "type": 'list[dict]',
                 "default": None,
             },
         },
@@ -4099,7 +4217,10 @@ TOOLS: dict[str, dict] = {
         },
     },
     "resume_feed": {
-        "description": "Resume the caller's own subscription to a feed they paused.",
+        "description": (
+            "Resume the caller's own subscription to a feed they paused. Works only when per-user "
+            "subscriptions are on, and only for a feed the caller is subscribed to."
+        ),
         "params": {
             "feed_id": {
                 "type": 'str',
@@ -4365,7 +4486,7 @@ TOOLS: dict[str, dict] = {
             "Send an email through the SMTP settings in Settings > System. body_format markdown "
             "renders to HTML; text sends plain text; html sends the body as-is. attachment_file_id "
             "attaches a stored automation file (within the mailer's size limit). Pass idempotency_key "
-            "to make retries safe."
+            "to make retries safe. Needs flow editor access."
         ),
         "params": {
             "to": {
@@ -4398,8 +4519,10 @@ TOOLS: dict[str, dict] = {
     "send_webhook": {
         "description": (
             "POST a JSON body to a URL, through IntelFeed's outbound guard (private addresses are "
-            "refused unless the operator allows them). Pass idempotency_key to make retries safe: a "
-            "repeat within 24 hours returns the first result instead of posting again."
+            "refused unless the operator allows them). A response outside 2xx is returned as an error "
+            "with its status_code. Pass idempotency_key to make retries safe: a repeat within 24 "
+            "hours of a delivered send returns that result instead of posting again. Needs flow "
+            "editor access."
         ),
         "params": {
             "url": {
@@ -4469,8 +4592,8 @@ TOOLS: dict[str, dict] = {
     "set_threat_board_state": {
         "description": (
             "Set one threat's state on the Threats board: open, handled, muted or tracked. Tracking "
-            "pins an entity the ranking has not surfaced; handled threats reopen on their own when "
-            "new activity arrives."
+            "pins an entity the ranking has not surfaced; a threat that is not on the 30-day board "
+            "can only be tracked. Handled threats reopen on their own when new activity arrives."
         ),
         "params": {
             "entity_type": {
@@ -4596,6 +4719,42 @@ TOOLS: dict[str, dict] = {
             "entity_id": {
                 "type": 'str',
                 "required": True,
+            },
+        },
+    },
+    "update_automation_flow": {
+        "description": (
+            "Change an existing Node-RED flow: rename it, replace its note, replace its nodes, enable "
+            "or disable it, or replace its environment variables. Pass only what changes. nodes "
+            "replaces the whole node list, so read the flow with get_automation_flow first and send "
+            "back every node you want to keep, with its existing id; a node with any other id is "
+            "added and given a new id. env replaces the whole variable list. The change is deployed "
+            "at once. The caller becomes the tab's owner. Needs flow editor access."
+        ),
+        "params": {
+            "tab_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "label": {
+                "type": 'str',
+                "default": None,
+            },
+            "info": {
+                "type": 'str',
+                "default": None,
+            },
+            "nodes": {
+                "type": 'list[dict]',
+                "default": None,
+            },
+            "enabled": {
+                "type": 'bool',
+                "default": None,
+            },
+            "env": {
+                "type": 'list[dict]',
+                "default": None,
             },
         },
     },

@@ -152,12 +152,6 @@ export function StagePanel({
           </>
         )}
         {(stage === "cooccurrence" || stage === "correlation") && <CorrelationTuningPanel />}
-        {stage === "automate" && (
-          <p className={styles.note}>
-            Automation flows react to the pipeline's events in Node-RED. Manage them on the{" "}
-            <a href="/automation">Automation page</a>.
-          </p>
-        )}
         {["translate", "telegram_links", "requirements"].includes(stage) && (
           <p className={styles.note}>
             {info?.description ?? ""}

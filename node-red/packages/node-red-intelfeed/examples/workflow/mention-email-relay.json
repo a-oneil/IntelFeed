@@ -2,8 +2,8 @@
  {
   "id": "if-mention-rela1",
   "type": "tab",
-  "label": "Mention Email Relay",
-  "info": "Email an analyst when they are mentioned in a comment, so collaboration does not depend on having the app open. Set the recipient; the mention event carries who was mentioned, so a team can also route per user with a filter."
+  "label": "Mention email relay",
+  "info": "Email an analyst when they are mentioned in a comment. The event carries who was mentioned (event.payload.mentioned) and who wrote the comment (event.payload.by). When the comment is on an article, the email names the article and links to it. Set the recipient on the email node. To route per person, add a switch node on msg.event.payload.mentioned."
  },
  {
   "id": "if-mention-rela1-n1",
@@ -12,7 +12,7 @@
   "y": 120,
   "wires": [
    [
-    "if-mention-rela1-n2"
+    "if-mention-rela1-n4"
    ]
   ],
   "type": "intelfeed-in",
@@ -21,12 +21,85 @@
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": false,
+  "catchUpMinutes": 60
+ },
+ {
+  "id": "if-mention-rela1-n4",
+  "z": "if-mention-rela1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-mention-rela1-n5"
+   ],
+   [
+    "if-mention-rela1-n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "comment on an article?",
+  "property": "event.subject_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "entry",
+    "vt": "str"
+   },
+   {
+    "t": "else"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 2
+ },
+ {
+  "id": "if-mention-rela1-n5",
+  "z": "if-mention-rela1",
+  "x": 500,
+  "y": 80,
+  "wires": [
+   [
+    "if-mention-rela1-n6"
+   ]
+  ],
+  "type": "change",
+  "name": "entry id from the event",
+  "rules": [
+   {
+    "t": "set",
+    "p": "entry_id",
+    "pt": "msg",
+    "to": "event.subject_id",
+    "tot": "msg"
+   }
+  ],
+  "action": "",
+  "property": "",
+  "from": "",
+  "to": "",
+  "reg": false
+ },
+ {
+  "id": "if-mention-rela1-n6",
+  "z": "if-mention-rela1",
+  "x": 690,
+  "y": 80,
+  "wires": [
+   [
+    "if-mention-rela1-n2"
+   ]
+  ],
+  "type": "intelfeed-facts",
+  "name": "",
+  "includeContent": false
  },
  {
   "id": "if-mention-rela1-n2",
   "z": "if-mention-rela1",
-  "x": 310,
+  "x": 880,
   "y": 120,
   "wires": [
    [
@@ -35,7 +108,7 @@
   ],
   "type": "function",
   "name": "describe the mention",
-  "func": "const ev = msg.event || {};\nmsg.payload = 'You were mentioned' + (ev.payload && ev.payload.by ? ' by ' + ev.payload.by : '') +\n    (msg.entry ? ' on: ' + msg.entry.title + '\\n' + (msg.entry.app_url || '') : '');\nreturn msg;",
+  "func": "const p = (msg.event && msg.event.payload) || {};\nlet text = 'You were mentioned' + (p.by ? ' by ' + p.by : '') + ' in a comment';\nif (msg.entry) {\n    text += ' on: ' + msg.entry.title + '\\n' + (msg.entry.app_url || '');\n} else {\n    text += ' on ' + msg.event.subject_type + ' ' + msg.event.subject_id + '.';\n}\nmsg.payload = text;\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",
@@ -45,7 +118,7 @@
  {
   "id": "if-mention-rela1-n3",
   "z": "if-mention-rela1",
-  "x": 500,
+  "x": 1070,
   "y": 120,
   "wires": [
    []

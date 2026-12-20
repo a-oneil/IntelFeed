@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.enrichment import gateway
 from app.models.system_setting import SystemSettings
+from app.services.outbox import emit_event
 from app.services.redis_client import get_redis_bytes
 from app.services.system_settings import get_setting, update_settings
 
@@ -79,8 +80,6 @@ async def _write_flag(paused: bool) -> bool:
 async def set_paused(db: AsyncSession, paused: bool) -> None:
     """Store the setting and commit, then copy the stored setting onto the flag."""
     await update_settings(db, {SETTING: paused})
-    from app.services.outbox import emit_event
-
     await emit_event(
         db,
         "enrichment.paused" if paused else "enrichment.resumed",

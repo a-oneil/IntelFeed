@@ -30,6 +30,7 @@ from app.schemas.entity_relationship import (
     RelationshipEvidenceResponse,
     RelationshipReviewOut,
 )
+from app.services import analyst_events
 from app.services import edge_settlement as es
 
 router = APIRouter()
@@ -610,22 +611,7 @@ async def create_entity_relationship(
     )
     db.add(rel)
     await db.flush()
-    from app.services.outbox import emit_event
-
-    await emit_event(
-        db,
-        "relationship.created",
-        subject_type=src_type,
-        subject_id=src_id,
-        audience="all",
-        payload={
-            "relationship_id": str(rel.id),
-            "type": body.relationship_type,
-            "target_type": tgt_type,
-            "target_id": str(tgt_id),
-            "origin": "manual",
-        },
-    )
+    await analyst_events.relationship_created(db, rel)
     await db.refresh(rel)
     await _invalidate_rel_caches(rel)
     return EntityRelationshipResponse.model_validate(rel)

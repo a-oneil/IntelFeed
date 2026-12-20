@@ -32,6 +32,7 @@ from app.models.tag import Tag
 from app.models.threat_actor import ThreatActor
 from app.schemas.intelligence import RULE_TYPE_PATTERN
 from app.schemas.tlp import TLP_VALUES, normalize_tlp
+from app.services import analyst_events
 from app.services.entity_backlink import dispatch_backlink_for_added_aliases
 from app.services.feed_archive import revive_feed
 from app.tools import _tool
@@ -764,6 +765,7 @@ async def _create_note(
     )
     db.add(note)
     await db.flush()
+    await analyst_events.entry_noted(db, eid, user_id, note.id)
     return {"id": str(note.id), "created": True, "title": title}
 
 
@@ -836,6 +838,7 @@ async def _add_tag(db: AsyncSession, user_id: uuid.UUID, entry_id: str, tag_name
         return {"tag_id": str(tag.id), "already_tagged": True}
 
     await db.flush()
+    await analyst_events.entry_tagged(db, entry_uuid, user_id, 1)
     await sync_entry_tags_to_search(db, [entry_uuid])
     return {"tag_id": str(tag.id), "created": True, "tag_name": tag_name}
 
@@ -859,9 +862,10 @@ async def _remove_tag(db: AsyncSession, user_id: uuid.UUID, entry_id: str, tag_n
     from sqlalchemy import delete as sa_delete
 
     from app.models.tag import EntryTag
-    from app.services.entry_tags import sync_entry_tags_to_search, visible_to
+    from app.services.entry_tags import clean_tag_name, sync_entry_tags_to_search, visible_to
 
-    tag = (await db.execute(select(Tag).where(Tag.name == (tag_name or "").strip()))).scalar_one_or_none()
+    tag_name = clean_tag_name(tag_name)
+    tag = (await db.execute(select(Tag).where(Tag.name == tag_name))).scalar_one_or_none()
     if tag is None:
         return {"not_tagged": True, "tag_name": tag_name}
     entry_uuid = uuid.UUID(entry_id)
@@ -905,11 +909,35 @@ async def _track_entry_on_threat_board(db: AsyncSession, user_id: uuid.UUID, ent
             SELECT 'malware', em.malware_family_id::text, 'tracked', 0
             FROM entry_malware em WHERE em.entry_id = :eid
             ON CONFLICT (entity_type, entity_key) DO NOTHING
+            RETURNING entity_type, entity_key
             """
         ),
         {"eid": uuid.UUID(entry_id)},
     )
-    return {"tracked": result.rowcount or 0}
+    tracked = result.all()
+    if tracked:
+        from app.models.user import User
+
+        names = dict(
+            (
+                await db.execute(
+                    sa_text(
+                        """
+                        SELECT id::text, name FROM threat_actors WHERE id::text = ANY(:keys)
+                        UNION ALL
+                        SELECT id::text, name FROM malware_families WHERE id::text = ANY(:keys)
+                        """
+                    ),
+                    {"keys": [key for _, key in tracked]},
+                )
+            ).all()
+        )
+        user = await db.get(User, user_id)
+        for entity_type, entity_key in tracked:
+            await analyst_events.threat_board_tracked(
+                db, entity_type, entity_key, label=names.get(entity_key), by=user.username if user else None
+            )
+    return {"tracked": len(tracked)}
 
 
 @_tool(
@@ -968,6 +996,7 @@ async def _add_to_campaign(
             return {"already_linked": True, "type": "entry", "entry_id": entry_id}
         db.add(CampaignEntry(campaign_id=cid, entry_id=eid, added_by=user_id))
         await db.flush()
+        await analyst_events.campaign_entry_added(db, cid, eid)
         return {"created": True, "type": "entry", "entry_id": entry_id}
     if entity_type and entity_id:
         ent_id = uuid.UUID(entity_id)
@@ -1128,6 +1157,7 @@ async def _link_entities(
     )
     db.add(rel)
     await db.flush()
+    await analyst_events.relationship_created(db, rel)
     from app.api.entity_relationships import _invalidate_rel_caches
 
     await _invalidate_rel_caches(rel)

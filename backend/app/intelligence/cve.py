@@ -20,6 +20,7 @@ from app.intelligence.cve_ids import (  # noqa: F401  (is_plausible_cve_id is re
 from app.models.cve import CVE, EntryCVE
 from app.models.cve_affected import CVEAffected
 from app.models.cwe import CWE, CVEWeakness
+from app.services.outbox import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -593,12 +594,11 @@ async def emit_risk_tier_change(db, cve, before_tier: str) -> str:
     """Emit cve.risk_tier_changed when exploitation evidence moved the tier.
 
     Call with the tier computed before the mutation; returns the new tier.
-    The one event to page on: KEV > EPSS > Metasploit > PoC > CVSS.
+    Tier order: KEV, then EPSS or a Metasploit module, then a public PoC or
+    a high CVSS score or severity (``compute_risk_tier``).
     """
     after = risk_tier_for(cve)
     if after != before_tier:
-        from app.services.outbox import emit_event
-
         await emit_event(
             db,
             "cve.risk_tier_changed",
@@ -704,18 +704,8 @@ async def extract_and_store_cves(
 
             cve_obj = CVE(cve_id=cve_id, created_via="ai_extraction", created_from_entry_id=entry_id)
             db.add(cve_obj)
+            # cve.created is emitted by the created-rows hook (app/models/outbox_hooks.py).
             await db.flush()
-            from app.services.outbox import emit_event
-
-            await emit_event(
-                db,
-                "cve.created",
-                entry_id=entry_id,
-                subject_type="cve",
-                subject_id=cve_obj.cve_id,
-                audience="all",
-                payload={"created_via": "ai_extraction"},
-            )
             if enrich:
                 to_enqueue.append(cve_obj)
 

@@ -54,7 +54,7 @@ function toastError(error: unknown, kind: "query" | "mutation" = "query"): void 
   toast.error(extractErrorMessage(error));
 }
 
-/** Queries that report state on a timer opt out of the global toast via `meta`. */
+/** Queries that report state on a timer, and mutations that show the error inline, opt out of the global toast via `meta`. */
 function silenced(meta: Record<string, unknown> | undefined): boolean {
   return meta?.silenceToast === true;
 }
@@ -80,8 +80,8 @@ export const queryClient = new QueryClient({
     },
   }),
   mutationCache: new MutationCache({
-    onError: (error) => {
-      if (shouldShowToast(error)) {
+    onError: (error, _variables, _context, mutation) => {
+      if (!silenced(mutation.meta) && shouldShowToast(error)) {
         toastError(error, "mutation");
       }
     },

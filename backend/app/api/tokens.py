@@ -29,14 +29,16 @@ def _require_session_auth() -> None:
 
 @router.get("", response_model=list[ApiTokenRead])
 async def list_tokens(
-    all: bool = Query(False, description="Admins: list every account's tokens, not just your own"),
+    all_accounts: bool = Query(
+        False, alias="all", description="Admins: list every account's tokens, not just your own"
+    ),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """Your tokens, newest first. ``?all=true`` lists everyone's (admin only)."""
     _require_session_auth()
     q = select(ApiToken).order_by(ApiToken.created_at.desc())
-    if all:
+    if all_accounts:
         if user.role != "admin":
             raise HTTPException(status_code=403, detail="Admin access required")
     else:
@@ -46,7 +48,7 @@ async def list_tokens(
 
 
 @router.get("/scopes")
-async def list_scopes(user: User = Depends(get_current_user)):
+async def list_scopes(_user: User = Depends(get_current_user)):
     """The scopes a token may carry."""
     return sorted(SCOPES)
 

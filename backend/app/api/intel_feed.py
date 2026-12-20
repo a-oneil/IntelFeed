@@ -19,8 +19,6 @@ from app.models.user import User
 
 router = APIRouter()
 
-_get_feed_user = get_current_user
-
 
 @router.get("/feed")
 async def get_intelligence_feed(
@@ -32,7 +30,7 @@ async def get_intelligence_feed(
     tlp: str | None = Query(None, description="Comma-separated TLP labels (e.g. TLP:GREEN,TLP:CLEAR); not yet applied"),
     limit: int = Query(100, ge=1, le=500, description="Page size (also caps rows fetched per entity type)"),
     offset: int = Query(0, ge=0, description="Number of items to skip after cross-type sorting"),
-    user: User = Depends(_get_feed_user),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """

@@ -2,8 +2,8 @@
  {
   "id": "if-phishing-aitm",
   "type": "tab",
-  "label": "Phishing / AiTM Campaign Alert",
-  "info": "Flag phishing, adversary-in-the-middle, and BEC reports: credential-harvesting kits, MFA-bypass and session-hijack techniques, and phishing-as-a-service toolkits. Extracts the actors behind them and notifies."
+  "label": "Phishing / AiTM campaign alert",
+  "info": "Flag phishing, adversary-in-the-middle and BEC reports: credential-harvesting kits, MFA-bypass and session-hijack techniques, and phishing-as-a-service toolkits. Tags the article, extracts threat actors and notifies. Tune the pattern on the in node and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-phishing-aitm-n1",
   "z": "if-phishing-aitm",
   "x": 120,

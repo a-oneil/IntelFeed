@@ -2,8 +2,8 @@
  {
   "id": "if-entity-boot11",
   "type": "tab",
-  "label": "New Entity Profile Bootstrap",
-  "info": "When a brand-new threat actor or malware family appears, run the enrichment research task so the profile starts with a draft description instead of an empty page. The AI result lands in the usual review surfaces; nothing publishes unreviewed."
+  "label": "New entity profile bootstrap",
+  "info": "When a new threat actor or malware family is created, queue enrichment lookups for it, so its profile starts with data from the enrichment sources. Lookups run on the enrichment queue and follow each source's rate limits. To cover tools, vendors or products as well, add tool.created, vendor.created or product.created to the in node and a rule for that type to the switch node."
  },
  {
   "id": "if-entity-boot11-n1",
@@ -12,27 +12,72 @@
   "y": 120,
   "wires": [
    [
-    "if-entity-boot11-n2"
+    "if-entity-boot11-n3"
    ]
   ],
   "type": "intelfeed-in",
   "name": "",
-  "types": "entity.created",
+  "types": "threat_actor.created,malware.created",
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": false,
+  "catchUpMinutes": 60
  },
  {
-  "id": "if-entity-boot11-n2",
+  "id": "if-entity-boot11-n3",
   "z": "if-entity-boot11",
   "x": 310,
   "y": 120,
   "wires": [
+   [
+    "if-entity-boot11-n2"
+   ],
+   [
+    "if-entity-boot11-n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "threat actor or malware",
+  "property": "event.subject_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "threat_actor",
+    "vt": "str"
+   },
+   {
+    "t": "eq",
+    "v": "malware",
+    "vt": "str"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 2
+ },
+ {
+  "id": "if-entity-boot11-n2",
+  "z": "if-entity-boot11",
+  "x": 520,
+  "y": 120,
+  "wires": [
    []
   ],
-  "type": "intelfeed-ai",
-  "name": "",
-  "task": "entity_enrichment_research"
+  "type": "intelfeed-tool",
+  "name": "queue enrichment",
+  "tool": "enrich_entity_now",
+  "args": "",
+  "params": {
+   "entity_type": {
+    "t": "msg",
+    "v": "event.subject_type"
+   },
+   "entity_id": {
+    "t": "msg",
+    "v": "event.subject_id"
+   }
+  }
  }
 ]

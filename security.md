@@ -39,7 +39,9 @@ configuration they produce.
 Out of scope:
 
 - Findings that require an attacker to already be an authenticated admin. Admins
-  can edit AI prompts, automation rules and system settings by design.
+  can edit AI prompts, automation flows and system settings by design. Anyone
+  allowed into the flow editor can run code in the node-red container and call
+  the API as an admin; that is by design too (see `docs/automation.md`).
 - Vulnerabilities in a dependency with no IntelFeed-specific exploit path —
   report those upstream. The `security` job in
   `.github/workflows/ci.yml` audits dependencies weekly and Dependabot opens the upgrade PRs.

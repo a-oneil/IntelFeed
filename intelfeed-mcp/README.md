@@ -37,7 +37,7 @@ for one kind of question. The server appends each listed tool's signature from t
 registry, so a skill never carries a stale schema. Current skills: search-syntax,
 actor-research, vulnerability-triage, ransomware, detection-coverage, article-analysis,
 daily-briefing, campaigns, iocs, requirements-reports, feeds-sources, platform-admin,
-intelfeed-help, and writes (only when writes are enabled). Adding one is adding a file.
+automation, intelfeed-help, and writes (only when writes are enabled). Adding one is adding a file.
 
 **Safety.**
 - `call_tool` runs a tool only if it is on the server's hand-reviewed `READ_ONLY_TOOLS` list *and*

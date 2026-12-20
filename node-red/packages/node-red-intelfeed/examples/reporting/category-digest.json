@@ -2,8 +2,8 @@
  {
   "id": "if-category-dige",
   "type": "tab",
-  "label": "Category Digest (scoped)",
-  "info": "A digest of one feed category (for example only your ransomware or vendor-advisory feeds), summarized daily and pushed to a channel. Set category_ids to the category you want and paste the webhook. A worked example of scoping a scheduled rule to specific feeds.\n\nScheduled runs fire at the cron time only; missed slots are not caught up."
+  "label": "Category digest (scoped)",
+  "info": "Every day at 08:00, summarize one feed category (for example only the ransomware or vendor-advisory feeds) and post the summary to a channel. Put the category in the entries node's query and set the webhook URL.\n\nScheduled runs fire at the cron time only; missed runs are not caught up."
  },
  {
   "type": "inject",
@@ -65,8 +65,8 @@
   "type": "intelfeed-format",
   "name": "",
   "platform": "json",
-  "title": "{{entry.title}}",
-  "link": "{{entry.url}}",
+  "title": "Category digest",
+  "link": "",
   "message": "Category digest, last 24h:\n\n{{ai.summary}}",
   "username": "IntelFeed",
   "channel": "",

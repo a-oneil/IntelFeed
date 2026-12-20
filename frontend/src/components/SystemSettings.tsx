@@ -309,7 +309,7 @@ function SettingRow({
           >
             {meta.options.map((opt) => (
               <option key={opt} value={opt}>
-                {opt.replace(/_/g, " ")}
+                {meta.option_labels?.[opt] ?? opt.replace(/_/g, " ")}
               </option>
             ))}
           </Select>

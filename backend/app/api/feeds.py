@@ -1421,10 +1421,11 @@ async def refresh_feed(
         raise AppError(code="not_found", message="Feed not found", status_code=404)
 
     # Queue fetch task
+    from app.services.task_runs import queue_task
     from app.workers.feed_tasks import fetch_feed
 
-    fetch_feed.delay(str(feed_id))
-    return {"message": "Feed refresh queued"}
+    task_id = await queue_task(fetch_feed, args=[str(feed_id)], user_id=user.id)
+    return {"message": "Feed refresh queued", "task_id": task_id}
 
 
 @router.get("/{feed_id}/pipeline")
@@ -1601,12 +1602,14 @@ async def full_sync_feed(
             status_code=400,
         )
 
+    from app.services.task_runs import queue_task
     from app.workers.feed_tasks import full_sync_github_feed
 
-    full_sync_github_feed.delay(str(feed_id), str(user.id))
+    task_id = await queue_task(full_sync_github_feed, args=[str(feed_id), str(user.id)], user_id=user.id)
     return {
         "message": f"Full sync queued for {feed.title}",
         "feed_id": str(feed_id),
+        "task_id": task_id,
     }
 
 

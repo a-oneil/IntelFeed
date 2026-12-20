@@ -2,26 +2,52 @@
  {
   "id": "if-detection-con",
   "type": "tab",
-  "label": "Detection Content Harvester",
-  "info": "Bookmark and tag entries that already contain detection logic (Sigma, YARA, queries) so detection engineers can mine them fast. Fires on the detection-content signal."
+  "label": "Detection content harvester",
+  "info": "Bookmark and tag articles that already contain detection logic (Sigma, YARA, queries), so detection engineers can find them. Runs on the detection_content signal. It runs when one of these signals first fires on an article, at ingest or later (a CVE added to the exploited list days after the article arrived)."
  },
  {
   "type": "intelfeed-in",
   "name": "",
-  "types": "entry.scored",
+  "types": "signal.fired",
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-detection-con-n1",
   "z": "if-detection-con",
   "x": 120,
   "y": 120,
   "wires": [
    [
-    "if-detection-con-n2"
+    "if-detection-con-sig"
    ]
   ]
+ },
+ {
+  "id": "if-detection-con-sig",
+  "z": "if-detection-con",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-detection-con-n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "which signal fired",
+  "property": "event.payload.signal_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "detection_content",
+    "vt": "str"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 1
  },
  {
   "type": "intelfeed-filter",
@@ -30,7 +56,7 @@
   "outputs": 2,
   "id": "if-detection-con-n2",
   "z": "if-detection-con",
-  "x": 320,
+  "x": 510,
   "y": 120,
   "wires": [
    [
@@ -45,7 +71,7 @@
   "value": "has-detection",
   "id": "if-detection-con-n3",
   "z": "if-detection-con",
-  "x": 520,
+  "x": 710,
   "y": 120,
   "wires": [
    [
@@ -60,7 +86,7 @@
   "value": "",
   "id": "if-detection-con-n4",
   "z": "if-detection-con",
-  "x": 720,
+  "x": 910,
   "y": 120,
   "wires": [
    []

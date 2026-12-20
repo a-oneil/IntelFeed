@@ -489,7 +489,9 @@ async def test_scan_endpoint_only_dispatches(client, admin_headers, monkeypatch,
     monkeypatch.setattr(tasks.review_duplicate_entities, "apply_async", lambda **kw: sent.append(kw))
     resp = await client.post("/api/admin/hygiene/scan-duplicates", headers=admin_headers)
     assert resp.status_code == 200, resp.text
-    assert resp.json() == {"dispatched": True, "already_running": False} and sent == [{"queue": "ai"}]
+    body = resp.json()
+    assert body["dispatched"] is True and body["already_running"] is False and body["task_id"]
+    assert sent == [{"args": [], "kwargs": None, "task_id": body["task_id"], "queue": "ai"}]
 
     # A run in progress holds the lock: reported, not doubled.
     r = redis.from_url(settings.redis_url)
@@ -499,7 +501,7 @@ async def test_scan_endpoint_only_dispatches(client, admin_headers, monkeypatch,
     finally:
         r.delete(private_lock_key)
         r.close()
-    assert resp.json() == {"dispatched": False, "already_running": True} and len(sent) == 1
+    assert resp.json() == {"dispatched": False, "already_running": True, "task_id": None} and len(sent) == 1
 
 
 def test_worker_runs_one_review_at_a_time(private_lock_key):

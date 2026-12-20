@@ -63,7 +63,7 @@ export const STAGE_COPY: Record<StageId, { label: string; detail: string }> = {
   master: {
     label: "Analyze this feed",
     detail:
-      "When off, articles still arrive, stay searchable, get a priority score, join story threads and run through your automation rules. Nothing is tagged or created from them: no entities, CVEs, indicators or detection rules, regardless of the switches below.",
+      "When off, articles still arrive, stay searchable, get a priority score, join story threads and trigger your automation flows. Nothing is tagged or created from them: no entities, CVEs, indicators or detection rules, regardless of the switches below.",
   },
   autolink: {
     label: "Tag articles with entities you already track",
@@ -218,7 +218,7 @@ export function summarizeStages(values: FeedFormValues, ctx: Context): string {
   const on = (id: StageId) => rows.find((r) => r.id === id)?.on ?? false;
 
   if (!on("master")) {
-    return "Articles still arrive, are cleaned up, stay searchable, get a priority score, join story threads and run through your automation rules. Nothing is pulled out of them: no tagging, no AI, no indicator matching, no CVE lookups or saved rules, and no entity created or linked.";
+    return "Articles still arrive, are cleaned up, stay searchable, get a priority score, join story threads and trigger your automation flows. Nothing is pulled out of them: no tagging, no AI, no indicator matching, no CVE lookups or saved rules, and no entity created or linked.";
   }
 
   const parts: string[] = [];

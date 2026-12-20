@@ -91,6 +91,20 @@ pane. Manual uploads are never shown.
 
 Full details: [Public read-only mode](../public-read-only-mode.md).
 
+## Who may open the automation editor
+
+**Settings → Users → Flow Editor Access** is `admins` by default. Set it to
+`all_users` to let every active account open the flow editor, add templates,
+read the Flows list and the Activity log, manage inbound webhooks and stored
+files, and use the flow tools.
+
+Every flow runs with admin rights, whoever built it. Opening the editor to all
+users therefore lets every account do what an admin can do through a flow. Leave
+it on `admins` unless you trust every account that far. Anyone who can open the
+editor can also read the token Node-RED calls IntelFeed with, so rotate it
+(`scripts/ops/nodered_token.sh`) when someone who had access leaves. See
+[Automation and AI](automation-and-ai.md#automation-flows).
+
 ## What's personal and what's shared
 
 - **Personal:** your read, starred and bookmarked state, the entities you

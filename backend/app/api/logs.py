@@ -76,7 +76,7 @@ async def clear_log(
 
     from app.services.outbox import emit_event_standalone
 
-    # An anti-forensics signal: a durable record that a log was emptied.
+    # Record that a log was emptied, so clearing one leaves a trace.
     await emit_event_standalone("logs.truncated", audience="admin", payload={"file": filename})
     return {"status": "cleared"}
 

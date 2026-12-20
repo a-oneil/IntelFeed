@@ -21,6 +21,7 @@ AI_TASKS = [
     "app.workers.maintenance.generate_threat_briefs",
     "app.workers.daily_summary_tasks.generate_daily_summaries",
     "app.workers.report_tasks.generate_full_report",
+    "app.workers.ai_run_tasks.execute_ai_run",
 ]
 
 

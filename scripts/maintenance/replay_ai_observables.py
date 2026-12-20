@@ -102,7 +102,7 @@ async def main() -> None:
                     r.parsed_result,
                     mode=mode,
                     capture_kinds=kinds,
-                    fire_automations=False,
+                    emit_captured_event=False,
                 )
                 rels = r.parsed_result.get("relationships") or []
                 if rels:

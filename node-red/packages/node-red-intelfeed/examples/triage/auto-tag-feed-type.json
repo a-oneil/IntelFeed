@@ -2,8 +2,8 @@
  {
   "id": "if-auto-tag-feed",
   "type": "tab",
-  "label": "Auto-Tag by Feed Type",
-  "info": "Automatically tag entries based on their source feed type (e.g., tag YouTube entries as 'video', Reddit as 'discussion')."
+  "label": "Auto-tag by feed type",
+  "info": "Tag articles by the type of feed they come from. As shipped, it tags articles from YouTube feeds video-content. Change the feed type on the filter node and the tag on the entry node."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-auto-tag-feed-n1",
   "z": "if-auto-tag-feed",
   "x": 120,

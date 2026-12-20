@@ -2,8 +2,15 @@
  {
   "id": "if-greynoise-flt1",
   "type": "tab",
-  "label": "GreyNoise Noise Filter",
-  "info": "Check new IP observables against GreyNoise and tag the article when the IP is just internet background noise (mass scanners), so nobody chases it as targeted infrastructure. Paste your GreyNoise key in the function node; the free community API works."
+  "label": "GreyNoise noise filter",
+  "info": "Check new IP observables against GreyNoise and tag the article when the IP is just internet background noise (mass scanners), so nobody chases it as targeted infrastructure. The free community API works. Set your GreyNoise key first: double-click the flow's tab in the editor, open Environment variables, and add GREYNOISE_API_KEY. Use the credential type for the secret: it is stored encrypted and is not exported with the flow.",
+  "env": [
+   {
+    "name": "GREYNOISE_API_KEY",
+    "value": "",
+    "type": "cred"
+   }
+  ]
  },
  {
   "id": "if-greynoise-flt1-n1",
@@ -21,7 +28,8 @@
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": true,
+  "catchUpMinutes": 60
  },
  {
   "id": "if-greynoise-flt1-n2",
@@ -35,7 +43,7 @@
   ],
   "type": "function",
   "name": "only IPs, build the request",
-  "func": "const o = (msg.event && msg.event.payload) || {};\nif (o.kind !== 'ipv4' && o.kind !== 'ipv6') return null;\nmsg.url = 'https://api.greynoise.io/v3/community/' + o.value;\nmsg.headers = { key: 'PASTE-YOUR-GREYNOISE-KEY' };\nmsg.observable = o;\nreturn msg;",
+  "func": "const key = env.get('GREYNOISE_API_KEY');\nif (!key) {\n    node.error('Set GREYNOISE_API_KEY in this flow\\'s environment variables (your GreyNoise key)', msg);\n    return null;\n}\nconst o = (msg.event && msg.event.payload) || {};\nif (o.kind !== 'ipv4' && o.kind !== 'ipv6') return null;\nmsg.url = 'https://api.greynoise.io/v3/community/' + o.value;\nmsg.headers = { key: key };\nmsg.observable = o;\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",

@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError
 from app.ai.caller import Caller
 from app.config import settings
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
+from app.services.outbox import emit_event
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, source_job, worker_session
 from app.workers.pipeline_logging import pipeline_stage
@@ -268,6 +269,59 @@ def _reliability_to_weight(rating: str | None) -> float:
     return reliability_to_weight(rating)
 
 
+async def emit_mention_events(db, entry, stored: list[dict]) -> None:
+    """Tell each watcher that an entity they watch, or a product in their stack, was mentioned.
+
+    ``stored`` is the links autolinking just made for ``entry``. Emits one
+    event per watching user. Flows run as an admin and see every user's copy,
+    so each carries ``dedupe_key`` (the same for all copies of one mention)
+    and ``first_for_entry`` (true on exactly one copy). A flow that should
+    act once per article filters on ``first_for_entry``.
+    """
+    import uuid
+
+    from sqlalchemy import select
+
+    from app.models.user_entity_watch import UserEntityWatch
+
+    by_id = {str(link.get("entity_id")): link for link in stored if link.get("entity_id")}
+    if not by_id:
+        return
+    watches = await db.execute(
+        select(
+            UserEntityWatch.created_by,
+            UserEntityWatch.entity_type,
+            UserEntityWatch.entity_id,
+            UserEntityWatch.mode,
+        ).where(
+            UserEntityWatch.entity_id.in_([uuid.UUID(k) for k in by_id]),
+            UserEntityWatch.mode.in_(("watch", "stack")),
+        )
+    )
+    seen: set[tuple[str, str]] = set()
+    for owner_id, etype, eid, mode in watches:
+        link = by_id.get(str(eid), {})
+        event_type = "stack.product_mentioned" if mode == "stack" else "watch.entity_mentioned"
+        first = (event_type, str(eid)) not in seen
+        seen.add((event_type, str(eid)))
+        await emit_event(
+            db,
+            event_type,
+            entry_id=entry.id,
+            feed_id=entry.feed_id,
+            subject_type=etype,
+            subject_id=str(eid),
+            audience="owner",
+            owner_user_id=owner_id,
+            payload={
+                "name": link.get("name") or link.get("matched_name"),
+                "title": entry.title,
+                "dedupe_key": f"{entry.id}:{etype}:{eid}",
+                "first_for_entry": first,
+            },
+        )
+
+
 async def _autolink_entry(entry_id: str):
     import uuid
 
@@ -335,8 +389,6 @@ async def _autolink_entry(entry_id: str):
             summary=entry.summary or "",
             source_confidence_weight=source_weight,
         )
-        from app.services.outbox import emit_event
-
         for link in stored:
             await emit_event(
                 db,
@@ -348,41 +400,7 @@ async def _autolink_entry(entry_id: str):
                 audience="feed",
                 payload={"name": link.get("name") or link.get("matched_name"), "tier": link.get("tier", "auto")},
             )
-        # Per-user fan-out: a watched entity mentioned, or a product in
-        # someone's stack. Owner-audience events, one per (user, entity).
-        if stored:
-            import uuid
-
-            from sqlalchemy import select
-
-            from app.models.user_entity_watch import UserEntityWatch
-
-            by_id = {str(link.get("entity_id")): link for link in stored if link.get("entity_id")}
-            if by_id:
-                watches = await db.execute(
-                    select(
-                        UserEntityWatch.created_by,
-                        UserEntityWatch.entity_type,
-                        UserEntityWatch.entity_id,
-                        UserEntityWatch.mode,
-                    ).where(
-                        UserEntityWatch.entity_id.in_([uuid.UUID(k) for k in by_id]),
-                        UserEntityWatch.mode.in_(("watch", "stack")),
-                    )
-                )
-                for owner_id, etype, eid, mode in watches:
-                    link = by_id.get(str(eid), {})
-                    await emit_event(
-                        db,
-                        "stack.product_mentioned" if mode == "stack" else "watch.entity_mentioned",
-                        entry_id=entry.id,
-                        feed_id=entry.feed_id,
-                        subject_type=etype,
-                        subject_id=str(eid),
-                        audience="owner",
-                        owner_user_id=owner_id,
-                        payload={"name": link.get("name") or link.get("matched_name"), "title": entry.title},
-                    )
+        await emit_mention_events(db, entry, stored)
         await db.commit()
         return stored
 
@@ -556,12 +574,10 @@ async def _scan_entry_observables(entry_id: str):
                     logger.warning("Publisher IOC door failed for entry %s", entry_id, exc_info=True)
 
         if stats.get("publisher_iocs"):
-            from app.services.outbox import emit_event
-
             await emit_event(
                 db,
                 "observable.captured",
-                entry_id=entry_id,
+                entry_id=uuid.UUID(entry_id),
                 audience="feed",
                 payload={"publisher_iocs": stats["publisher_iocs"]},
             )

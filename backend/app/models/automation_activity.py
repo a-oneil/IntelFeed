@@ -11,9 +11,14 @@ from app.database import Base
 class AutomationActivity(Base):
     """One row per action an automation flow took through IntelFeed.
 
-    Written whenever an endpoint runs with X-IntelFeed-Flow set: a tool
-    call, a gateway run, a webhook or email send, a stored file. The
-    Automation page's Activity tab and the triage weight read it.
+    Four endpoints write a row when the Node-RED runtime calls them with
+    X-IntelFeed-Flow set: POST /api/tools/execute (a tool call, which
+    includes webhook and email sends), POST /api/ai/runs (when the run
+    finishes) and POST /api/automation/files (a stored file). A public
+    download of a flow's file also writes one. A flow's call to any other
+    REST route writes no row. The Automation page's Activity tab and the
+    triage weight read it. Rows are deleted after engine_run_retention_days
+    by prune_automation_history.
     """
 
     __tablename__ = "automation_activity"

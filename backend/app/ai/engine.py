@@ -392,7 +392,7 @@ async def site_requests_today(db: AsyncSession, user_id: uuid.UUID) -> int:
 async def enforce_site_allowance(db: AsyncSession, caller: Caller, *, needed: int = 1) -> None:
     """Refuse a person's call once they have used the day's allowance.
 
-    Only ``user`` callers are capped: the pipeline, automation rules and
+    Only ``user`` callers are capped: the pipeline, automation flows and
     share links are the operator's own spend, and a person's own key (once
     one can answer) is not the instance's. Failed calls count — they were
     requests — so a broken provider cannot be retried for free. ``needed``

@@ -1,10 +1,10 @@
 /**
- * Slack, Discord and plain-JSON webhook bodies: the old engine's builders
- * (app/automation/actions.py) ported to JavaScript for the intelfeed
- * format node. Pure functions — no network calls. Each build* returns a
- * LIST of payloads; long briefings split across messages so nothing is
- * silently truncated (Discord: 10 embeds / ~5500 chars per message, 4000
- * per embed; Slack: 48 blocks per message, 2900 chars per section).
+ * Slack, Discord and plain-JSON webhook bodies for the intelfeed format
+ * node. Pure functions with no network calls. buildPayloads returns a list
+ * of bodies: a long message is split across several so nothing is
+ * truncated (Discord: 10 embeds and about 5500 characters per message,
+ * 4000 per embed; Slack: 48 blocks per message, 2900 characters per
+ * section).
  */
 
 "use strict";

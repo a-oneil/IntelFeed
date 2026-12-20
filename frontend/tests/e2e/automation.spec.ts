@@ -1,11 +1,13 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
-// The Automation page end to end: sections, templates, and — when the
-// node-red container is up — the embedded editor itself. The editor
-// checks skip cleanly when node-red is down or has no token yet, so the
-// suite still passes on a stack mid-setup.
+// The Automation page end to end, against the dev stack.
+//
+// The editor and template tests need node-red running with its service
+// token set (scripts/ops/nodered_token.sh) and an account that may open the
+// editor. They skip when node-red does not answer, or when the instance
+// keeps the editor to admins and the test account is not one.
 
-async function registerAndSignIn(page) {
+async function registerAndSignIn(page: Page) {
   await page.goto("/register");
   const email = `e2e-automation-${Date.now()}@test.local`;
   await page.fill('input[name="email"], input[type="email"]', email);
@@ -14,47 +16,93 @@ async function registerAndSignIn(page) {
   await expect(page.locator('[role="main"], #main-content')).toBeVisible({ timeout: 15_000 });
 }
 
+/** Whether node-red answers through the app's proxy. The editor page itself needs no sign-in. */
+async function nodeRedAnswers(page: Page): Promise<boolean> {
+  const probe = await page.request.fetch("/automation/", { method: "HEAD", failOnStatusCode: false });
+  return probe.ok();
+}
+
+/** Open the Automation page; returns whether this account may open the editor. */
+async function openAutomation(page: Page): Promise<boolean> {
+  const config = page.waitForResponse((r) => r.url().includes("/api/automation/editor/runtime-config"));
+  await page.goto("/automation");
+  const res = await config;
+  return res.ok() && Boolean((await res.json()).may_open);
+}
+
+const section = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
 test.describe("Automation", () => {
-  test("page shows its sections and the templates table", async ({ page }) => {
+  test("the page lists its sections", async ({ page }) => {
     await registerAndSignIn(page);
-    await page.goto("/automation");
-
-    // The section sidebar.
-    for (const label of ["Templates", "Flows", "Activity", "Files"]) {
-      await expect(page.getByRole("button", { name: label })).toBeVisible({ timeout: 10_000 });
+    await openAutomation(page);
+    for (const name of ["Editor", "Templates", "Flows", "Activity", "Events", "Files"]) {
+      await expect(section(page, name)).toBeVisible();
     }
-
-    // Templates list all 61 starter flows plus the 3 system flows (needs
-    // node-red up; the page shows an unreachable state otherwise).
-    await page.getByRole("button", { name: "Templates" }).click();
-    const unreachable = page.getByText("Templates are not reachable");
-    const loaded = page.getByText("templates loaded");
-    await expect(unreachable.or(loaded)).toBeVisible({ timeout: 20_000 });
-    if (await unreachable.isVisible()) {
-      test.skip(true, "node-red (compose profile: automation) is not running");
-    }
-    await expect(page.getByText("64 templates loaded")).toBeVisible();
   });
 
-  test("editor loads and a template import lands as a disabled flow", async ({ page }) => {
-    const probe = await page.request.fetch("/automation/", { method: "HEAD", failOnStatusCode: false });
-    test.skip(!probe.ok(), "node-red (compose profile: automation) is not running");
+  test("flow-built endpoints are not served, whatever the letter case", async ({ page }) => {
+    for (const path of ["/automation/hooks/healthz", "/automation/HOOKS/healthz", "/automation/Hooks"]) {
+      const res = await page.request.get(path, { failOnStatusCode: false });
+      expect(res.status(), path).toBe(404);
+    }
+  });
 
+  test("the editor loads signed in", async ({ page }) => {
+    test.skip(!(await nodeRedAnswers(page)), "node-red is not running");
     await registerAndSignIn(page);
-    await page.goto("/automation");
+    test.skip(!(await openAutomation(page)), "this account may not open the editor");
 
-    // The embedded editor comes up signed in (no Node-RED login).
-    const frame = page.frameLocator('iframe[title="Flow editor"]');
-    await expect(frame.locator("#red-ui-workspace")).toBeVisible({ timeout: 30_000 });
+    // No Node-RED login: the workspace comes up inside the embedded editor.
+    const editor = page.frameLocator('iframe[title="Flow editor"]');
+    await expect(editor.locator("#red-ui-workspace")).toBeVisible({ timeout: 30_000 });
+  });
 
-    // Import a starter flow from the Templates section.
-    await page.getByRole("button", { name: "Templates" }).click();
-    await expect(page.getByText("44 templates loaded")).toBeVisible({ timeout: 20_000 });
-    await page.getByRole("button", { name: "Add" }).first().click();
-    await expect(page.getByText(/Added ".+" as a disabled flow/)).toBeVisible({ timeout: 15_000 });
+  test("a template is added as a disabled flow, and can be added twice", async ({ page }) => {
+    test.skip(!(await nodeRedAnswers(page)), "node-red is not running");
+    await registerAndSignIn(page);
+    test.skip(!(await openAutomation(page)), "this account may not open the editor");
 
-    // It shows on the Flows list as disabled.
-    await page.getByRole("button", { name: "Flows" }).click();
-    await expect(page.getByText("disabled").first()).toBeVisible({ timeout: 15_000 });
+    // Pick a template that is not a system flow: a system flow keeps fixed
+    // node ids, so Node-RED holds one copy of it at most.
+    const listed = page.waitForResponse((r) => new URL(r.url()).pathname === "/automation/intelfeed-examples");
+    await section(page, "Templates").click();
+    const templates: { name: string; category: string }[] = await (await listed).json();
+    const template = templates.find((t) => t.category !== "system");
+    expect(template, "the build ships at least one template").toBeTruthy();
+
+    // The Add button in that template's row: the nearest ancestor of its name that holds a button.
+    const add = page
+      .getByText(template!.name, { exact: true })
+      .first()
+      .locator("xpath=ancestor::*[.//button][1]")
+      .getByRole("button", { name: "Add", exact: true });
+    await expect(add).toBeVisible({ timeout: 20_000 });
+
+    // Each Add posts the template to Node-RED, which answers with the new tab's id.
+    const added: string[] = [];
+    try {
+      for (let i = 0; i < 2; i++) {
+        const posted = page.waitForResponse(
+          (r) => new URL(r.url()).pathname === "/automation/flow" && r.request().method() === "POST"
+        );
+        await add.click();
+        const res = await posted;
+        expect(res.ok(), `add ${i + 1} answered ${res.status()}`).toBe(true);
+        added.push((await res.json()).id);
+      }
+      expect(added[0]).not.toBe(added[1]);
+
+      // Node-RED holds both tabs, and both are disabled.
+      for (const id of added) {
+        const flow = await page.request.get(`/automation/flow/${id}`);
+        expect(flow.ok()).toBe(true);
+        expect((await flow.json()).disabled).toBe(true);
+      }
+    } finally {
+      for (const id of added) {
+        await page.request.delete(`/automation/flow/${id}`, { failOnStatusCode: false });
+      }
+    }
   });
 });

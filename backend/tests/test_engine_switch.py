@@ -155,14 +155,13 @@ async def test_queue_depths_are_unknown_without_redis(monkeypatch):
 
 @pytest.mark.committed_db
 async def test_run_now_is_refused_while_stopped(client, admin_headers, db_session, monkeypatch):
-    from app.api import job_schedules
     from app.workers.job_registry import JOB_REGISTRY
 
     job_name = next(iter(JOB_REGISTRY))
     sent = []
-    monkeypatch.setattr(
-        job_schedules.celery_app, "send_task", lambda name: sent.append(name) or SimpleNamespace(id="t1")
-    )
+    from app.workers.celery_app import celery_app
+
+    monkeypatch.setattr(celery_app, "send_task", lambda name, **_kw: sent.append(name) or SimpleNamespace(id="t1"))
     await engine_switch.set_stopped(db_session, True)
     resp = await client.post(f"/api/job-schedules/{job_name}/run", headers=admin_headers)
     assert resp.status_code == 409

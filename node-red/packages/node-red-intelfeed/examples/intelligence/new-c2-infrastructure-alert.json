@@ -2,7 +2,7 @@
  {
   "id": "if-new-c2-infras",
   "type": "tab",
-  "label": "Notify on New C2 Infrastructure",
+  "label": "Notify on new C2 infrastructure",
   "info": "Notify when a reporting source (research write-up, publisher IOC file, analyst promote) captures command-and-control infrastructure. Blocklist mirrors and dual-use VPN or proxy exits never trigger it."
  },
  {
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-new-c2-infras-n1",
   "z": "if-new-c2-infras",
   "x": 120,
@@ -34,9 +35,29 @@
   "y": 120,
   "wires": [
    [
+    "if-new-c2-infras-n5"
+   ],
+   []
+  ]
+ },
+ {
+  "id": "if-new-c2-infras-n5",
+  "z": "if-new-c2-infras",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
     "if-new-c2-infras-n3"
    ]
-  ]
+  ],
+  "type": "function",
+  "name": "list the C2 observables",
+  "func": "// The same test the filter made: C2 role, not denied, no infrastructure tag.\nconst c2 = ((msg.entry && msg.entry.observables) || []).filter(\n    (o) => o.role === 'c2' && !o.denied && !o.infra_tag\n);\nmsg.c2_count = c2.length;\nmsg.c2_list = c2.map((o) => o.kind + ': ' + o.value).join('\\n');\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
  },
  {
   "type": "intelfeed-format",
@@ -44,12 +65,12 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "New C2 ({{event.payload.observables}}): {{entry.title}}\n{observables}\n{{entry.app_url}}",
+  "message": "New C2 infrastructure ({{c2_count}}) in: {{entry.title}}\n{{c2_list}}\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-new-c2-infras-n3",
   "z": "if-new-c2-infras",
-  "x": 520,
+  "x": 720,
   "y": 120,
   "wires": [
    [
@@ -62,7 +83,7 @@
   "name": "webhook (set the URL)",
   "id": "if-new-c2-infras-n4",
   "z": "if-new-c2-infras",
-  "x": 720,
+  "x": 920,
   "y": 120,
   "wires": [
    []

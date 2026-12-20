@@ -19,9 +19,18 @@ from app.database import get_db
 from app.models.user import User
 from app.schemas.auth import AdminUserUpdateRequest, ImpersonationResponse, UserResponse
 from app.services.acting_user import current_impersonator
+from app.services.system_user import is_node_red_runtime
 
 router = APIRouter()
 audit_log = logging.getLogger("app.audit")
+
+
+def _refuse_node_red_change(what: str) -> AppError:
+    return AppError(
+        code="forbidden",
+        message=f"The Node-RED service account runs every automation flow and cannot be {what}",
+        status_code=403,
+    )
 
 
 @router.get("", response_model=list[UserResponse])
@@ -94,6 +103,14 @@ async def update_user(
         raise AppError(code="not_found", message="User not found", status_code=404)
     if user.role == "system":
         raise AppError(code="forbidden", message="The system service account cannot be modified", status_code=403)
+    # Flows stop when the runtime's account is renamed, demoted or deactivated.
+    if is_node_red_runtime(user):
+        if request.username is not None and request.username != user.username:
+            raise _refuse_node_red_change("renamed")
+        if request.role is not None and request.role != user.role:
+            raise _refuse_node_red_change("given another role")
+        if request.is_active is False:
+            raise _refuse_node_red_change("deactivated")
 
     if request.username is not None and request.username != user.username:
         existing = await db.execute(select(func.count()).where(User.username == request.username, User.id != user_id))
@@ -143,6 +160,10 @@ async def update_user(
 
     db.add(user)
     await db.flush()
+    if request.password is not None:
+        from app.api.automation_editor import end_editor_sessions
+
+        await end_editor_sessions(user.id)
     return user
 
 
@@ -166,6 +187,8 @@ async def delete_user(
         raise AppError(code="not_found", message="User not found", status_code=404)
     if user.role == "system":
         raise AppError(code="forbidden", message="The system service account cannot be deleted", status_code=403)
+    if is_node_red_runtime(user):
+        raise _refuse_node_red_change("deleted")
 
     from app.services.outbox import emit_event
 

@@ -16,7 +16,8 @@ import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useUIStore } from "@/stores/uiStore";
 import { Hint, Segmented, Spinner } from "@/components/primitives";
 import { IngestStatusChip } from "./IngestStatusChip";
-import { fileTypeLabel, formatBytes } from "@/utils/ingest";
+import { fileTypeLabel } from "@/utils/ingest";
+import { formatBytes } from "@/utils/format";
 import styles from "./IngestModal.module.css";
 
 type IngestMode = "urls" | "files" | "paste";

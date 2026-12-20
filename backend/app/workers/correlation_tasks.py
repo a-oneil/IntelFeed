@@ -1,10 +1,9 @@
 """The correlation pipeline stage.
 
-detect_correlation_events lives here, apart from the automation engine's
-tasks: it persists correlation events (KEV additions, convergence, shared
-infrastructure and the rest of app/intelligence/correlation_events.py) and
-is part of the entry pipeline, not of automation. Flows consume the
-resulting ``correlation.<type>`` outbox events from the stream.
+detect_correlation_events persists correlation events (KEV additions,
+convergence, shared infrastructure and the rest of
+app/intelligence/correlation_events.py). Automation flows receive them as
+``correlation.<type>`` events on the stream.
 """
 
 import logging

@@ -35,7 +35,7 @@ flowchart TD
     FETCH -. "independent of chord (kind=side)" .-> SIDE["enrich: a new entity queues enrichment_jobs rows; dispatch_enrichment_jobs runs them (enrichment queue)<br/>outbox events feed automation flows via /api/events/stream"]
 
     subgraph OBS["Run logging (workers/pipeline_logging.py)"]
-        LOG["@pipeline_stage decorator on every<br/>Celery stage task (incl. translate, automate, adjudicate):<br/>one entry_pipeline_runs INSERT per<br/>stage completion (success/error/retry)<br/>gated by pipeline_run_logging_enabled"]
+        LOG["@pipeline_stage decorator on every<br/>Celery stage task (incl. translate, adjudicate):<br/>one entry_pipeline_runs INSERT per<br/>stage completion (success/error/retry)<br/>gated by pipeline_run_logging_enabled"]
         LOG --> UI["Settings → Engine: stage cards,<br/>entry processing popover, per-stage retry"]
     end
 

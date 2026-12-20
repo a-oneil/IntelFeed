@@ -142,22 +142,31 @@ TELEGRAM_MEDIA_EVICTED_TOTAL = Counter(
 _SKIP_PATHS = {"/api/health", "/metrics"}
 
 
-def _normalize_path(path: str) -> str:
-    """Normalize path for metric labels to avoid high cardinality.
+# The path label for a request no route matched. A scanner's made-up paths
+# would otherwise each start a new series and grow the registry without bound.
+UNMATCHED_PATH = "unmatched"
 
-    Replaces UUID-like segments with {id}.
+
+def _route_template(request: Request) -> str:
+    """The matched route's path template (``/api/entries/{entry_id}``), never the raw path.
+
+    The raw path would put ids, CVE numbers, share tokens and webhook
+    addresses into label values. The router records the matched route on the
+    request scope while the request is handled, so read this after call_next.
     """
-    parts = path.rstrip("/").split("/")
-    normalized = []
-    for part in parts:
-        # UUID pattern: 8-4-4-4-12 hex chars or 32 hex chars
-        if len(part) == 36 and part.count("-") == 4:
-            normalized.append("{id}")
-        elif len(part) == 32 and all(c in "0123456789abcdef" for c in part.lower()):
-            normalized.append("{id}")
-        else:
-            normalized.append(part)
-    return "/".join(normalized)
+    # A route added with include_router keeps only its own part of the path
+    # ("/{public_id}"); FastAPI records the whole template, prefix included,
+    # on its part of the scope. Read that first, so two routers' "/{id}"
+    # routes do not share a label.
+    fastapi_scope = request.scope.get("fastapi")
+    context = fastapi_scope.get("effective_route_context") if isinstance(fastapi_scope, dict) else None
+    for holder in (getattr(context, "starlette_route", None), context):
+        template = getattr(holder, "path_format", None)
+        if isinstance(template, str) and template:
+            return template
+    route = request.scope.get("route")
+    template = getattr(route, "path_format", None) or getattr(route, "path", None)
+    return template if isinstance(template, str) and template else UNMATCHED_PATH
 
 
 class PrometheusMiddleware(BaseHTTPMiddleware):
@@ -170,12 +179,12 @@ class PrometheusMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         method = request.method
-        normalized = _normalize_path(path)
         start = time.monotonic()
 
         response = await call_next(request)
 
         duration = time.monotonic() - start
+        normalized = _route_template(request)
         status = str(response.status_code)
 
         HTTP_REQUESTS_TOTAL.labels(method=method, path=normalized, status=status).inc()

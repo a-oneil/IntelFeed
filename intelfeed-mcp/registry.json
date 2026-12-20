@@ -202,7 +202,7 @@
  },
  {
   "name": "alert_disclosure_watchers",
-  "description": "Find the analysts watching one ransomware leak-site disclosure (its victim, group or sector) and, unless in_app is false, send each the in-app alert. The in-app alert goes once per disclosure; a repeat returns already_alerted: true and sends nothing. Returns the disclosure and the watchers {user_id, username, reason}, so a flow can route them elsewhere too.",
+  "description": "Find the analysts watching one ransomware leak-site disclosure (its victim, group or sector) and, unless in_app is false, send each the in-app alert. The in-app alert goes at most once per disclosure in 14 days; a repeat inside that time returns already_alerted: true and sends nothing. Returns the disclosure and the watchers {user_id, username, reason}, so a flow can route them elsewhere too.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -842,8 +842,43 @@
   "mutating": true
  },
  {
+  "name": "create_inbound_webhook",
+  "description": "Create an inbound webhook: an address an outside system POSTs to, which IntelFeed verifies and turns into a webhook.received event for flows. auth_mode says how requests are verified: 'secret' (sender sends the secret in the X-Webhook-Secret or X-Gitlab-Token header, or as a Bearer token), 'hmac' (sender signs the body with HMAC-SHA256 and sends the hex digest in signature_header, GitHub style), 'slack' (Slack request signing; pass the Slack app's signing secret as secret), or 'url' (no secret, for senders that cannot set headers). Returns the path and, for secret and hmac, the generated secret, which is shown only this once: give it to the user. The sender is answered at once (202, or an empty 200 for Slack), so a flow cannot write the HTTP response; a Slack flow replies by POSTing to the response_url in the body. The event carries delivery_id, not the body: the flow reads the body with GET /api/automation/webhooks/deliveries/{delivery_id}. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "A short name flows can test, e.g. slack-rfi"
+    },
+    "auth_mode": {
+     "type": "string",
+     "enum": [
+      "secret",
+      "hmac",
+      "slack",
+      "url"
+     ]
+    },
+    "signature_header": {
+     "type": "string",
+     "description": "For hmac: the header carrying the signature (default X-Hub-Signature-256)"
+    },
+    "secret": {
+     "type": "string",
+     "description": "For slack only: the Slack app's signing secret"
+    }
+   },
+   "required": [
+    "name",
+    "auth_mode"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "create_intel_profile",
-  "description": "Create a named intel profile (a customer's or portfolio's scope: countries, sectors, window). 409-style error when the name exists.",
+  "description": "Create a named intel profile (a customer's or portfolio's scope: countries, sectors, window). Returns an error with the existing profile's id when the name is taken.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -869,7 +904,9 @@
     },
     "window_days": {
      "type": "integer",
-     "default": 30
+     "default": 90,
+     "minimum": 1,
+     "maximum": 730
     }
    },
    "required": [
@@ -1185,6 +1222,27 @@
   "mutating": true
  },
  {
+  "name": "delete_automation_flow",
+  "description": "Delete a Node-RED flow (the whole tab and its nodes). REQUIRES user confirmation: the first call returns a confirmation_token and what will be deleted; only call again with the confirmation_token after the user explicitly approves. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "tab_id": {
+     "type": "string",
+     "description": "The tab id from list_automation_flows"
+    },
+    "confirmation_token": {
+     "type": "string",
+     "description": "The token the first call returned"
+    }
+   },
+   "required": [
+    "tab_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "delete_campaign",
   "description": "Delete a campaign and its links to entries, entities and saved searches. The linked entries and entities are NOT deleted. REQUIRES user confirmation. The first call returns a confirmation prompt with link counts. Show it to the user. Only call again with the confirmation_token after the user explicitly approves.",
   "input_schema": {
@@ -1228,7 +1286,7 @@
  },
  {
   "name": "delete_entity",
-  "description": "Delete a record: feed, entry, note, detection rule, campaign, automation rule, intelligence requirement, intel report, tag, or any intelligence entity (threat actor, malware, CVE, TTP, country, tool, vendor, product, mitigation, observable), by id or, for an intelligence entity, by name. Intelligence entities get the same cleanup as the API delete endpoints: entry links, entity relationships and pending Review proposals are removed and the search-index document is dropped. No tombstone is written, so the autolinker or extraction pipeline may create the entity again from future articles. Use the false-positive workflow if the name must not come back. For an observable, use the never-capture tombstone (deny_observable). REQUIRES user confirmation. The first call returns a confirmation prompt: show it to the user. Only call again with the confirmation_token after the user explicitly approves.",
+  "description": "Delete a record: feed, entry, note, detection rule, campaign, intelligence requirement, intel report, tag, or any intelligence entity (threat actor, malware, CVE, TTP, country, tool, vendor, product, mitigation, observable), by id or, for an intelligence entity, by name. Intelligence entities get the same cleanup as the API delete endpoints: entry links, entity relationships and pending Review proposals are removed and the search-index document is dropped. No tombstone is written, so the autolinker or extraction pipeline may create the entity again from future articles. Use the false-positive workflow if the name must not come back. For an observable, use the never-capture tombstone (deny_observable). REQUIRES user confirmation. The first call returns a confirmation prompt: show it to the user. Only call again with the confirmation_token after the user explicitly approves.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -1485,7 +1543,7 @@
  },
  {
   "name": "draft_hunt_pack",
-  "description": "Queue a draft (or redraft) of an entity's hunt pack on the AI worker. scope is a board window (7d/14d/30d) or 'all'. Returns {status: drafting}; read the pack later with get_hunt_pack or the API. Errors: entity not found, nothing to hypothesize from, engine stopped, no provider.",
+  "description": "Queue a draft (or redraft) of an entity's hunt pack on the AI worker. scope is a board window (7d/14d/30d) or 'all'. Returns {status: drafting}; read the finished pack with GET /api/hunt-packs/{entity_type}/{entity_key}. Errors: entity not found, nothing to hypothesize from, engine stopped, no provider.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -1522,7 +1580,7 @@
  },
  {
   "name": "enrich_entity_now",
-  "description": "Queue enrichment lookups for one entity on the enrichment queue (cache first, then each source's gateway; refused lookups retry on their own). Returns the queued job ids.",
+  "description": "Queue enrichment lookups for one entity. Returns the job ids; results appear on the entity when each source answers.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -1880,7 +1938,7 @@
  },
  {
   "name": "generate_daily_summary",
-  "description": "Queue the shared daily summary (reader day dividers, Morning Briefing, read-aloud) for one UTC day on the AI worker. Cached per day: a repeat call does nothing new unless force is true. When it finishes, IntelFeed emits daily_summary.generated; read the text with get_daily_summary. Returns {status: queued, day}.",
+  "description": "Queue the shared daily summary (reader day dividers, Morning Briefing, read-aloud) for one UTC day on the AI worker. Cached per day: a repeat call does nothing new unless force is true. When it finishes, IntelFeed emits daily_summary.generated; read the text with get_daily_summary. Returns {status: queued, task_id, day}; job.completed carries the task_id when it finishes.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -1993,7 +2051,7 @@
  },
  {
   "name": "generate_threat_briefs",
-  "description": "Queue the two-sentence AI summary for each open Threats and vulnerability row, written from the articles in its window. Rows whose articles haven't changed keep their cached summary. Returns {status: queued}.",
+  "description": "Queue the two-sentence AI summary for each open Threats and vulnerability row, written from the articles in its window. Rows whose articles haven't changed keep their cached summary. Returns {status: queued, task_id}; job.completed carries the task_id when it finishes.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -2059,7 +2117,7 @@
  },
  {
   "name": "get_automation_activity",
-  "description": "What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, files.",
+  "description": "What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, files, each with its status and error. Use it to check that a flow works. Needs flow editor access.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -2084,7 +2142,7 @@
  },
  {
   "name": "get_automation_flow",
-  "description": "One flow's nodes, read from the Node-RED runtime. Needs editor access (the toggle applies).",
+  "description": "One flow as the Node-RED runtime holds it: label, info, disabled and every node with its settings and wires. Read it before update_automation_flow. Needs flow editor access.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -2095,6 +2153,23 @@
    },
    "required": [
     "tab_id"
+   ]
+  },
+  "mutating": false
+ },
+ {
+  "name": "get_automation_template",
+  "description": "One starter flow's label, info and nodes. Use it as the model for a new flow, or pass its nodes to propose_automation_flow to add it as it is.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "template_id": {
+     "type": "string",
+     "description": "An id from list_automation_templates, e.g. signals/watched-entity-alert"
+    }
+   },
+   "required": [
+    "template_id"
    ]
   },
   "mutating": false
@@ -3679,7 +3754,25 @@
  },
  {
   "name": "list_automation_flows",
-  "description": "The Node-RED tabs IntelFeed knows: label, owner (the last editor), enabled state, last change.",
+  "description": "The Node-RED flows (tabs) on this instance: tab_id, label, owner (the last person who changed it), disabled, last change. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
+  },
+  "mutating": false
+ },
+ {
+  "name": "list_automation_node_types",
+  "description": "Every node type installed in this Node-RED, grouped by module: the intelfeed-* nodes and the core nodes (inject, function, switch, change, http request, …). A flow may use only these.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
+  },
+  "mutating": false
+ },
+ {
+  "name": "list_automation_templates",
+  "description": "The starter flows shipped with IntelFeed: id, name, category, what each does, node count. get_automation_template returns one's nodes, a working example of how the intelfeed-* nodes are set up.",
   "input_schema": {
    "type": "object",
    "properties": {}
@@ -3965,6 +4058,15 @@
     }
    },
    "required": []
+  },
+  "mutating": false
+ },
+ {
+  "name": "list_inbound_webhooks",
+  "description": "The inbound webhooks on this instance: id, name, path (/api/hooks/…, appended to the instance address), how requests are verified, enabled, and how many were received. A flow handles one by listening for webhook.received and testing msg.event.subject_id (the id) or msg.event.payload.name. The event carries delivery_id, content_type, size and headers, not the body: the flow reads the body with GET /api/automation/webhooks/deliveries/{delivery_id}. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
   },
   "mutating": false
  },
@@ -4476,7 +4578,7 @@
  },
  {
   "name": "pause_feed",
-  "description": "Pause the caller's own subscription to a feed (no new articles for them; the pool keeps fetching). Admin pool-level pause stays on the Feeds UI.",
+  "description": "Pause the caller's own subscription to a feed: they get no new articles from it and the feed keeps fetching for everyone else. Works only when per-user subscriptions are on. Pausing a feed for everyone is an admin action in the Feeds view.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -4560,13 +4662,22 @@
  },
  {
   "name": "post_comment",
-  "description": "Post a comment (or a reply, via parent_id) on an object: an entry, entity or report. @username mentions are recorded and reach the mentioned users.",
+  "description": "Post a comment (or a reply, via parent_id) on an object: an entry, entity, rule, campaign or report. @username mentions are recorded and reach the mentioned users.",
   "input_schema": {
    "type": "object",
    "properties": {
     "commentable_type": {
      "type": "string",
-     "description": "e.g. entry, threat_actor, report"
+     "enum": [
+      "detection_rule",
+      "intel_report",
+      "campaign",
+      "entry",
+      "threat_actor",
+      "malware",
+      "cve",
+      "ttp"
+     ]
     },
     "commentable_id": {
      "type": "string",
@@ -4629,7 +4740,7 @@
  },
  {
   "name": "propose_automation_flow",
-  "description": "Create a Node-RED automation flow, DISABLED, as a new tab the user can review and enable in the editor. nodes is the flow's node list (intelfeed-* nodes plus core nodes like inject and switch); wire ids must reference nodes in the list. The caller becomes the tab's owner. Refused when the access toggle keeps them out of the editor.",
+  "description": "Create a Node-RED flow as a new tab, DISABLED, for the user to review. nodes is the flow's node list without a tab node: any installed type (list_automation_node_types) except http in / http response; each node needs an id unique within the list, and wires must name ids in the list. Ids are replaced with new ones on creation. env sets the tab's environment variables (a template's env goes here). Returns the new tab_id; update_automation_flow with enabled=true turns it on. The caller becomes the tab's owner. Needs flow editor access.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -4642,11 +4753,18 @@
      "items": {
       "type": "object"
      },
-     "description": "Node objects without a tab node; ids only need to be unique within the list"
+     "description": "Node objects, no tab node"
     },
     "info": {
      "type": "string",
-     "description": "A note shown on the tab (optional)"
+     "description": "A note shown on the tab: what the flow does (optional)"
+    },
+    "env": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     },
+     "description": "The tab's environment variables, read in nodes as ${NAME} or env.get('NAME'): [{name, type, value}] with type str, num, bool, json, cred or env. Put API keys and webhook URLs here as type cred, not in node code. Leave value empty for the user to fill in the editor (double-click the tab) unless they gave you the value."
     }
    },
    "required": [
@@ -4964,7 +5082,7 @@
  },
  {
   "name": "resume_feed",
-  "description": "Resume the caller's own subscription to a feed they paused.",
+  "description": "Resume the caller's own subscription to a feed they paused. Works only when per-user subscriptions are on, and only for a feed the caller is subscribed to.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -5271,7 +5389,7 @@
  },
  {
   "name": "send_email",
-  "description": "Send an email through the SMTP settings in Settings > System. body_format markdown renders to HTML; text sends plain text; html sends the body as-is. attachment_file_id attaches a stored automation file (within the mailer's size limit). Pass idempotency_key to make retries safe.",
+  "description": "Send an email through the SMTP settings in Settings > System. body_format markdown renders to HTML; text sends plain text; html sends the body as-is. attachment_file_id attaches a stored automation file (within the mailer's size limit). Pass idempotency_key to make retries safe. Needs flow editor access.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -5316,7 +5434,7 @@
  },
  {
   "name": "send_webhook",
-  "description": "POST a JSON body to a URL, through IntelFeed's outbound guard (private addresses are refused unless the operator allows them). Pass idempotency_key to make retries safe: a repeat within 24 hours returns the first result instead of posting again.",
+  "description": "POST a JSON body to a URL, through IntelFeed's outbound guard (private addresses are refused unless the operator allows them). A response outside 2xx is returned as an error with its status_code. Pass idempotency_key to make retries safe: a repeat within 24 hours of a delivered send returns that result instead of posting again. Needs flow editor access.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -5410,7 +5528,7 @@
  },
  {
   "name": "set_threat_board_state",
-  "description": "Set one threat's state on the Threats board: open, handled, muted or tracked. Tracking pins an entity the ranking has not surfaced; handled threats reopen on their own when new activity arrives.",
+  "description": "Set one threat's state on the Threats board: open, handled, muted or tracked. Tracking pins an entity the ranking has not surfaced; a threat that is not on the 30-day board can only be tracked. Handled threats reopen on their own when new activity arrives.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -5588,6 +5706,49 @@
    "required": [
     "entity_type",
     "entity_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "update_automation_flow",
+  "description": "Change an existing Node-RED flow: rename it, replace its note, replace its nodes, enable or disable it, or replace its environment variables. Pass only what changes. nodes replaces the whole node list, so read the flow with get_automation_flow first and send back every node you want to keep, with its existing id; a node with any other id is added and given a new id. env replaces the whole variable list. The change is deployed at once. The caller becomes the tab's owner. Needs flow editor access.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "tab_id": {
+     "type": "string",
+     "description": "The tab id from list_automation_flows"
+    },
+    "label": {
+     "type": "string",
+     "description": "New name (optional)"
+    },
+    "info": {
+     "type": "string",
+     "description": "New note (optional)"
+    },
+    "nodes": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     },
+     "description": "The full new node list (optional)"
+    },
+    "enabled": {
+     "type": "boolean",
+     "description": "true turns the flow on, false turns it off (optional)"
+    },
+    "env": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     },
+     "description": "The tab's environment variables, read in nodes as ${NAME} or env.get('NAME'): [{name, type, value}] with type str, num, bool, json, cred or env. Put API keys and webhook URLs here as type cred, not in node code. Leave value empty for the user to fill in the editor (double-click the tab) unless they gave you the value. Optional."
+    }
+   },
+   "required": [
+    "tab_id"
    ]
   },
   "mutating": true
@@ -5883,7 +6044,9 @@
      }
     },
     "window_days": {
-     "type": "integer"
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 730
     }
    },
    "required": [

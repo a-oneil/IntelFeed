@@ -1,7 +1,7 @@
 """Outbound email over the instance's SMTP relay (Settings > System > Email).
 
 One relay for the whole instance, configured by an admin. The send_email
-automation action and the settings page's test button are the only senders.
+tool and the settings page's test button are the only senders.
 """
 
 import logging
@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
-# To + Cc together. A rule mails whoever its author typed, so keep a digest
-# from turning into a mailing list.
+# To + Cc together. A flow mails whoever its author typed, so the cap keeps a
+# digest from turning into a mailing list.
 MAX_RECIPIENTS = 20
 
 # No plain-text option: the login and every message would cross the network
@@ -113,8 +113,8 @@ async def _counter_redis():
 async def _reserve_send_slot(limit: int) -> bool:
     """Count one message against this clock hour's instance-wide budget.
 
-    Providers throttle or suspend an account that sends in bursts, and one
-    broad "on new entry" rule can email per article. The counter lives in
+    Providers throttle or suspend an account that sends in bursts, and a
+    flow that runs on every new entry can email per article. The counter lives in
     Redis so every worker shares it. If Redis is down the message goes out:
     losing an alert is worse than one unmetered hour.
     """

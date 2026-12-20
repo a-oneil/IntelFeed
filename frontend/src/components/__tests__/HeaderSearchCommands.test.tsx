@@ -332,6 +332,24 @@ describe("admin gating", () => {
   });
 });
 
+describe("flow editor access", () => {
+  it("hides the Automation commands from an account without flow editor access", () => {
+    setRole("user");
+    const { input } = renderField();
+    type(input, ">");
+
+    expect(screen.queryByText("Automation")).not.toBeInTheDocument();
+    expect(screen.queryByText("Open the flow editor")).not.toBeInTheDocument();
+  });
+
+  it("shows them to admins", () => {
+    const { input } = renderField();
+    type(input, ">");
+    expect(screen.getByText("Automation")).toBeInTheDocument();
+    expect(screen.getByText("Open the flow editor")).toBeInTheDocument();
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Keyboard model
 // ---------------------------------------------------------------------------

@@ -58,9 +58,7 @@ async def list_tasks(
     used = {
         row[0]
         for row in (
-            await db.execute(
-                select(AutomationActivity.name).where(AutomationActivity.kind == "ai_run").distinct()
-            )
+            await db.execute(select(AutomationActivity.name).where(AutomationActivity.kind == "ai_run").distinct())
         ).all()
     }
     out = []

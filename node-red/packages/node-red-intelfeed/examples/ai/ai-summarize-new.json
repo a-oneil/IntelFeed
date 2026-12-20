@@ -2,8 +2,8 @@
  {
   "id": "if-ai-summarize-",
   "type": "tab",
-  "label": "AI Summarize New Entries",
-  "info": "Use AI to summarize every new entry. Great for long-form reports and advisories. Note: this runs the AI task on every entry that finishes the pipeline, so expect provider cost and queue load on a busy instance."
+  "label": "AI summarize new entries",
+  "info": "Use AI to summarize every new article. This runs the AI task on every article that finishes the pipeline, so expect provider cost and queue load on a busy instance."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-ai-summarize--n1",
   "z": "if-ai-summarize-",
   "x": 120,

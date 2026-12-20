@@ -24,6 +24,7 @@ from app.api.extraction import _WINDOW_DAYS, AI_TYPES, Status
 from app.core.exceptions import AppError
 from app.intelligence.correlation import VALID_ENTITY_TYPES
 from app.intelligence.relationship_matrix import ALLOWED_RELATIONSHIPS
+from app.services import analyst_events
 from app.tools import _tool
 
 _LINK_ENTITY_TYPES = sorted(LINK_CONFIGS)
@@ -338,6 +339,14 @@ async def _report_false_positive(
         marked_by=user_id,
     )
     db.add(record)
+    await analyst_events.link_false_positive(
+        db,
+        entity_type=entity_type,
+        entity_id=ent_uuid,
+        entity_value=entity_value,
+        scope=scope,
+        source_entry_id=entry_uuid,
+    )
     await db.flush()
 
     if added_to_fp_list or alias_removed:

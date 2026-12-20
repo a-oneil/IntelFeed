@@ -1,11 +1,19 @@
 """Which user a flow's call acts as.
 
-Endpoints called with the service token and an ``X-IntelFeed-Flow``
-header substitute the tab's owner for per-user facts, attribution,
-billing and the activity log (docs/automation.md). Rights come from the
-calling token, not the owner: the ``node-red`` account is an admin, so
-every flow has admin rights in both editor modes. A header never raises
-a token's rights — naming an admin's tab gains an ordinary token nothing.
+The Node-RED runtime calls IntelFeed with its service token and names the
+tab that made the call in the ``X-IntelFeed-Flow`` header. The tab's owner
+(the last person who changed it) is who the call is attributed to: the
+tags, read state and watches it reads and writes are the owner's, an AI
+run is recorded under the owner's name, and the activity log names the
+owner.
+
+The owner's role is never checked. Rights come from the calling token: the
+``node-red`` account is an admin, so every flow has admin rights and flow
+editor access, whoever owns the tab and whatever Flow Editor Access is
+set to.
+
+The header is honoured only from the ``node-red`` account. Any other caller
+acts as themselves and is not recorded as a flow.
 """
 
 import uuid
@@ -14,17 +22,31 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
+from app.services.system_user import is_node_red_runtime
 
 
-async def flow_acting_user(db: AsyncSession, flow_id: str | None, fallback: User) -> tuple[User, bool]:
-    """Resolve ``(acting user, admin rights)`` for one call.
+def trusted_flow_id(flow_id: str | None, caller: User) -> str | None:
+    """The flow header's tab id when the caller is the Node-RED runtime, else None."""
+    if not is_node_red_runtime(caller):
+        return None
+    return (flow_id or "").strip()[:64] or None
 
-    Without a flow header the caller acts as themselves. With one, the
-    tab's owner acts; admin rights stay the caller's.
+
+async def flow_acting_user(db: AsyncSession, flow_id: str | None, caller: User) -> tuple[User, bool, str | None]:
+    """Resolve ``(acting user, admin rights, flow id)`` for one call.
+
+    From the Node-RED runtime with a flow header, the tab's owner acts and
+    the flow id is returned for the activity log. Every other call acts as
+    the caller, with no flow id. Admin rights are always the caller's.
+
+    The events this call writes are marked as caused by the flow when the
+    request is authenticated (``_mark_flow_call`` in app.core.security),
+    not here.
     """
-    rights = fallback.role == "admin"
+    rights = caller.role == "admin"
+    flow_id = trusted_flow_id(flow_id, caller)
     if not flow_id:
-        return fallback, rights
+        return caller, rights, None
 
     from app.models.automation_flow import AutomationFlow
 
@@ -34,6 +56,4 @@ async def flow_acting_user(db: AsyncSession, flow_id: str | None, fallback: User
         owner = await db.get(User, uuid.UUID(str(flow.owner_user_id)))
         if owner is not None and not owner.is_active:
             owner = None
-    if owner is None:
-        return fallback, rights
-    return owner, rights
+    return owner or caller, rights, flow_id

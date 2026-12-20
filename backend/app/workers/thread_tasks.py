@@ -13,6 +13,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
+from app.services.outbox import emit_event
 from app.services.system_settings import warm_settings_cache
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
@@ -241,14 +242,12 @@ async def _narrate_story_threads(limit: int | None = None) -> dict:
             key = result.get("status", "skipped")
             stats[key] = stats.get(key, 0) + 1
             if key == "narrated":
-                from app.services.outbox import emit_event
-
                 await emit_event(
                     db,
                     "thread.narrated",
                     subject_type="thread",
                     subject_id=thread_id,
-                    audience="feed",
+                    audience="all",
                 )
             # Only a pass that called the model counts against the cap.
             if key in {"narrated", "heuristic", "failed"}:

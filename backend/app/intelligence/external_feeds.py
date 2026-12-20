@@ -12,6 +12,7 @@ from app.intelligence.entity_resolution import gate_aliases, resolve_entity_crea
 from app.models.cve import CVE
 from app.models.malware_family import MalwareFamily
 from app.models.threat_actor import ThreatActor
+from app.services.outbox import emit_event
 from app.services.redis_client import get_redis
 
 logger = logging.getLogger(__name__)
@@ -225,10 +226,8 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
                     severity=cve_obj.severity,
                 )
                 await emit_risk_tier_change(db, cve_obj, before)
-                # Its own event too: a KEV addition on a CVE that was
-                # already critical changes no tier, and flows page on it.
-                from app.services.outbox import emit_event
-
+                # A KEV addition to an already-critical CVE changes no tier,
+                # so it gets its own event.
                 await emit_event(
                     db,
                     "cve.kev_added",

@@ -18,6 +18,7 @@ from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
 from app.models.entry import Entry
 from app.models.feed import Feed
 from app.models.telegram_mention import TelegramChannelMention, TelegramLinkMention
+from app.services.outbox import emit_event
 from app.services.telegram_link_extractor import extract_links, unique_handles
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
@@ -97,13 +98,11 @@ async def _scan_one(entry_id: str) -> dict:
                 db.add(channel)
                 await db.flush()
                 new_channels += 1
-                from app.services.outbox import emit_event
-
                 await emit_event(
                     db,
                     "telegram.channel_discovered",
                     subject_type="telegram_channel",
-                    subject_id=handle[:200],
+                    subject_id=handle,
                     audience="all",
                     payload={"handle": handle[:200], "url": repr_link.url},
                 )

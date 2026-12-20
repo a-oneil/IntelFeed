@@ -18,6 +18,18 @@ SYSTEM_USERNAME = "system"
 NODE_RED_USERNAME = "node-red"
 
 
+def is_node_red_runtime(user: User) -> bool:
+    """True when ``user`` is the Node-RED runtime's service account.
+
+    The name alone is not enough: a person may hold an account named
+    node-red, created before the instance ran Node-RED. Startup does not
+    promote it, because that would hand the person admin rights. While it is
+    not an admin it is not treated as the runtime: its flow headers,
+    credential introspection and deploy reports are refused.
+    """
+    return user.username == NODE_RED_USERNAME and user.role == "admin"
+
+
 async def get_system_user(db: AsyncSession) -> User | None:
     result = await db.execute(select(User).where(User.username == SYSTEM_USERNAME).limit(1))
     user = result.scalar_one_or_none()

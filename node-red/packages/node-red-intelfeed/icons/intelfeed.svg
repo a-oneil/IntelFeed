@@ -1,5 +1,6 @@
 <!-- The IntelFeed mark (scripts/dev/render_icons.cjs, SMALL weights), in
-     white: Node-RED uses node icons as masks, so only the alpha matters. -->
+     white. Node-RED draws a node icon as an image, and theme/intelfeed.css
+     tints it to the theme accent with a filter. -->
 <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none">
 <path d="M12 2L21.2 7.5V16.5L12 22L2.8 16.5V7.5Z" stroke="#ffffff" stroke-width="1.7" stroke-linejoin="round"/>
 <path d="M12 2L21.2 16.5L2.8 16.5Z" stroke="#ffffff" stroke-width="0.85" stroke-linejoin="round" opacity="0.65"/>

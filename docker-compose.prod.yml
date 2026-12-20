@@ -168,6 +168,8 @@ services:
       - ./telegram_media:/app/data/telegram_media
       - ./tts_media:/app/data/tts_media
       - ./ingest_files:/app/data/ingest_files
+      # Files that flows store (the Automation page's Files tab).
+      - ./automation_files:/app/automation_files
       # No CLI here: calls to the CLI providers run on celery-worker-ai, which
       # holds their sign-ins (app/ai/providers/remote_cli.py).
     env_file:
@@ -178,6 +180,8 @@ services:
     networks:
       - backend
       - frontend
+      # The flow tools call Node-RED's admin API at http://node-red:1880.
+      - automation
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
       interval: 30s
@@ -242,6 +246,8 @@ services:
       - ./telegram_media:/app/data/telegram_media
       - ./tts_media:/app/data/tts_media
       - ./ingest_files:/app/data/ingest_files
+      # Files that flows store (the Automation page's Files tab).
+      - ./automation_files:/app/automation_files
     env_file:
       - .env
     environment:
@@ -315,6 +321,8 @@ services:
       # tool-using tasks. It calls the api with a read-only agent token minted
       # per run; the CLI itself gets no shell, file or fetch tools.
       - ./intelfeed-mcp:/opt/intelfeed-mcp:ro
+      # Files that flows store: a tool an AI task runs here can attach one.
+      - ./automation_files:/app/automation_files
     env_file:
       - .env
     environment:
@@ -328,6 +336,9 @@ services:
       # var from .env on the host to make sure it doesn't leak in via env_file.
     networks:
       - backend
+      # A tool an AI task runs here can be a flow tool, which calls
+      # Node-RED's admin API at http://node-red:1880.
+      - automation
     depends_on:
       db:
         condition: service_healthy
@@ -429,9 +440,10 @@ services:
           memory: 128M
 
   # The automation engine (Node-RED): flows run here. Part of every stack.
-  # One IntelFeed service token (scripts/ops/nodered_token.sh), the
-  # automation network only: it reaches the API through the frontend nginx
-  # and never touches Postgres, Redis or Ollama.
+  # It holds one IntelFeed service token (scripts/ops/nodered_token.sh) and
+  # sits on the automation network only: it calls the api through the
+  # frontend nginx and cannot reach Postgres, Redis, Meilisearch or Ollama.
+  # NODE_RED_CREDENTIAL_SECRET has no default: node-red exits without it.
   node-red:
     build:
       context: ./node-red
@@ -439,8 +451,11 @@ services:
     logging: *default-logging
     environment:
       - INTELFEED_API_URL=http://frontend
-      # Soft so `compose config` works before the token is minted; the
-      # healthcheck fails until scripts/ops/nodered_token.sh has run.
+      # Both default to empty so `compose config` works on a new install.
+      # Without the token the container is healthy, but flows cannot call
+      # IntelFeed and the system flows are not installed; run
+      # scripts/ops/nodered_token.sh to set it. Without the credential
+      # secret the container refuses to start (node-red/start.sh).
       - INTELFEED_TOKEN=${NODE_RED_INTELFEED_TOKEN:-}
       - NODE_RED_CREDENTIAL_SECRET=${NODE_RED_CREDENTIAL_SECRET:-}
       - NODE_OPTIONS=--max-old-space-size=384
@@ -452,7 +467,9 @@ services:
     networks:
       - automation
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://localhost:1880/automation/hooks/healthz || exit 1"]
+      # 127.0.0.1, not localhost: in this image localhost is ::1 and Node-RED
+      # listens on IPv4 only.
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:1880/automation/hooks/healthz || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -502,7 +519,9 @@ networks:
     driver: bridge
   frontend:
     driver: bridge
-  # node-red <-> frontend nginx only (the editor proxy and the API path).
+  # Node-RED's only network. The frontend nginx is on it to proxy the editor
+  # and to carry Node-RED's API calls; the api and the AI worker are on it
+  # so the flow tools can reach Node-RED's admin API.
   automation:
     driver: bridge
 

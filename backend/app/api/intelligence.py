@@ -4172,15 +4172,20 @@ async def bulk_extract(
     if not entry_ids:
         entry_ids = await _resolve_bulk_entry_ids(db, body, user)
 
+    from app.services.task_runs import queue_task
     from app.workers.intel_feed_tasks import bulk_extract_intelligence
 
-    task = bulk_extract_intelligence.delay(
-        entry_ids=[str(eid) for eid in entry_ids[: body.limit]],
-        extract_types=body.extract_types,
-        user_id=str(user.id),
-        use_ai=body.use_ai,
+    task_id = await queue_task(
+        bulk_extract_intelligence,
+        kwargs={
+            "entry_ids": [str(eid) for eid in entry_ids[: body.limit]],
+            "extract_types": body.extract_types,
+            "user_id": str(user.id),
+            "use_ai": body.use_ai,
+        },
+        user_id=user.id,
     )
-    return {"task_id": task.id, "entry_count": min(len(entry_ids), body.limit)}
+    return {"task_id": task_id, "entry_count": min(len(entry_ids), body.limit)}
 
 
 @router.post("/intelligence/bulk-translate")
@@ -4289,15 +4294,17 @@ async def autolink_rescan(
     paragraph_indices to existing junction records (preserves metadata).
     """
     if backfill_proximity:
+        from app.services.task_runs import queue_task
         from app.workers.intel_feed_tasks import backfill_paragraph_indices_task
 
-        task = backfill_paragraph_indices_task.delay()
-        return {"status": "queued", "mode": "backfill_proximity", "task_id": task.id}
+        task_id = await queue_task(backfill_paragraph_indices_task, user_id=user.id)
+        return {"status": "queued", "mode": "backfill_proximity", "task_id": task_id}
 
+    from app.services.task_runs import queue_task
     from app.workers.intel_feed_tasks import rescan_recent_entries
 
-    rescan_recent_entries.delay(days=days)
-    return {"status": "queued", "days": days}
+    task_id = await queue_task(rescan_recent_entries, kwargs={"days": days}, user_id=user.id)
+    return {"status": "queued", "days": days, "task_id": task_id}
 
 
 @router.post("/autolink/revalidate")
@@ -4310,10 +4317,11 @@ async def autolink_revalidate(
     whose entity is not found under the updated vocabulary / false-positive rules.
     article_count is corrected for each removed link.  Runs asynchronously via Celery.
     """
+    from app.services.task_runs import queue_task
     from app.workers.intel_feed_tasks import revalidate_autolinks
 
-    task = revalidate_autolinks.delay()
-    return {"status": "queued", "task_id": task.id}
+    task_id = await queue_task(revalidate_autolinks, user_id=user.id)
+    return {"status": "queued", "task_id": task_id}
 
 
 class ScanTextRequest(BaseModel):
@@ -4727,10 +4735,11 @@ async def reset_correlation(
     user: User = Depends(get_admin_user),
 ):
     """Reset the correlation engine: unlink all entities from entries and clear relationships. Admin only."""
+    from app.services.task_runs import queue_task
     from app.workers.intel_feed_tasks import reset_correlation_engine
 
-    task = reset_correlation_engine.delay()
-    return {"status": "queued", "task_id": task.id}
+    task_id = await queue_task(reset_correlation_engine, user_id=user.id)
+    return {"status": "queued", "task_id": task_id}
 
 
 @router.post("/intelligence/rescan-all-extraction")
@@ -4738,10 +4747,11 @@ async def rescan_all_extraction(
     user: User = Depends(get_admin_user),
 ):
     """Re-run regex-based TTP/CVE/mitigation extraction on all entries. Admin only."""
+    from app.services.task_runs import queue_task
     from app.workers.intel_feed_tasks import rescan_all_feeds_extraction
 
-    task = rescan_all_feeds_extraction.delay()
-    return {"status": "queued", "task_id": task.id}
+    task_id = await queue_task(rescan_all_feeds_extraction, user_id=user.id)
+    return {"status": "queued", "task_id": task_id}
 
 
 @router.delete("/intelligence/detection-rules")
@@ -4774,10 +4784,11 @@ async def trigger_mitre_sync(
     user: User = Depends(get_admin_user),
 ):
     """Trigger an immediate MITRE ATT&CK sync to populate/update all TTPs. Admin only."""
+    from app.services.task_runs import queue_task
     from app.workers.enrichment_tasks import run_mitre_attack_sync
 
-    run_mitre_attack_sync.delay()
-    return {"status": "dispatched", "message": "MITRE ATT&CK sync started"}
+    task_id = await queue_task(run_mitre_attack_sync, user_id=user.id)
+    return {"status": "dispatched", "message": "MITRE ATT&CK sync started", "task_id": task_id}
 
 
 @router.post("/sync/cve-backfill")
@@ -4791,10 +4802,11 @@ async def trigger_cve_backfill(
     if count == 0:
         return {"status": "skipped", "message": "All CVEs already have NVD data"}
 
+    from app.services.task_runs import queue_task
     from app.workers.enrichment_tasks import run_cve_nvd_backfill
 
-    run_cve_nvd_backfill.delay()
-    return {"status": "dispatched", "message": f"NVD backfill started for {count} CVEs"}
+    task_id = await queue_task(run_cve_nvd_backfill, user_id=user.id)
+    return {"status": "dispatched", "message": f"NVD backfill started for {count} CVEs", "task_id": task_id}
 
 
 def _ttp_to_response(ttp: TTP) -> TTPResponse:

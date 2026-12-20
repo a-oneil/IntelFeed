@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
+from app.services.outbox import emit_event
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 from app.workers.pipeline_logging import pipeline_stage
@@ -54,7 +55,6 @@ def score_entry_task(self, *_args, entry_id: str = "", **_kwargs):
 
 
 async def _score_entry(entry_id: str) -> float | None:
-    from app.services.outbox import emit_event
     from app.services.system_settings import get_setting
 
     async with _get_worker_session() as db:
@@ -63,7 +63,7 @@ async def _score_entry(entry_id: str) -> float | None:
             await emit_event(db, "entry.pipeline_completed", entry_id=uuid.UUID(entry_id), audience="feed")
             await db.commit()
             return None
-        score = await score_entry(db, uuid.UUID(entry_id))
+        score = await score_entry(db, uuid.UUID(entry_id), announce=True)
         await emit_event(
             db,
             "entry.pipeline_completed",
@@ -89,8 +89,15 @@ async def _score_entry(entry_id: str) -> float | None:
     return score
 
 
-async def score_entry(db: AsyncSession, entry_id: uuid.UUID) -> float | None:
-    """Compute + persist signals and priority score for an entry. Returns the 0–10 score."""
+async def score_entry(db: AsyncSession, entry_id: uuid.UUID, *, announce: bool = False) -> float | None:
+    """Compute + persist signals and priority score for an entry. Returns the 0–10 score.
+
+    ``announce`` emits ``entry.scored``. Only the pipeline's score stage
+    passes it: the rescore jobs go over old articles, and a flow listening
+    for ``entry.scored`` must not run again for each of them.
+    ``signal.fired`` and ``entry.surfaced`` are emitted on every path,
+    because each fires only when its state changes.
+    """
     from sqlalchemy.orm import selectinload
 
     from app.intelligence.signals import (
@@ -165,7 +172,6 @@ async def score_entry(db: AsyncSession, entry_id: uuid.UUID) -> float | None:
     db.add(entry)
 
     from app.intelligence.signals import get_radar_threshold
-    from app.services.outbox import emit_event
 
     for hit in hits:
         if hit.signal_type in previously_fired:
@@ -178,14 +184,15 @@ async def score_entry(db: AsyncSession, entry_id: uuid.UUID) -> float | None:
             audience="feed",
             payload={"signal_type": hit.signal_type, "score": hit.score, "explanation": hit.explanation},
         )
-    await emit_event(
-        db,
-        "entry.scored",
-        entry_id=entry_id,
-        feed_id=entry.feed_id,
-        audience="feed",
-        payload={"priority_score": score, "signals": fired_types},
-    )
+    if announce:
+        await emit_event(
+            db,
+            "entry.scored",
+            entry_id=entry_id,
+            feed_id=entry.feed_id,
+            audience="feed",
+            payload={"priority_score": score, "signals": fired_types},
+        )
     try:
         threshold, _auto = await get_radar_threshold()
     except Exception:

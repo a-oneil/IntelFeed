@@ -56,7 +56,7 @@ async def test_sigma_zip_bomb_refused_before_inflating(client: AsyncClient, auth
 
 
 @pytest.mark.asyncio
-async def test_flow_webhooks_go_through_the_ssrf_gate():
+async def test_flow_webhooks_go_through_the_ssrf_gate(monkeypatch):
     """Flows POST through the send_webhook tool, so the URL a flow author
     typed gets the gate every other webhook path applies. Even with private
     networks allowed (the default, for LAN webhooks), loopback and the cloud
@@ -65,6 +65,10 @@ async def test_flow_webhooks_go_through_the_ssrf_gate():
 
     from app.tools.outbound_actions import _send_webhook
 
+    async def allowed(*_a, **_k):
+        return True
+
+    monkeypatch.setattr("app.tools.outbound_actions._may_send", allowed)
     for url in (
         "http://127.0.0.1:8000/metrics",
         "http://169.254.169.254/latest/meta-data/",

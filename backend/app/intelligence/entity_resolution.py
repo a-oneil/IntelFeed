@@ -46,6 +46,7 @@ from app.models.product import Product
 from app.models.threat_actor import ThreatActor
 from app.models.tool import TOOL_TYPES, Tool
 from app.models.vendor import Vendor
+from app.services.outbox import emit_event
 
 # ENTITY_TYPE_REGISTRY slugs → model for the types resolve_entity_creation
 # handles. Every caller looks a model up by slug, so the order is not used.
@@ -1733,7 +1734,20 @@ async def resolve_entity_creation(
     override: bool = False,
     link_only: bool = False,
 ) -> ResolutionDecision:
-    """Resolve an incoming entity name before creation; blocked decisions emit."""
+    """Resolve an incoming entity name before creation. See ResolutionDecision.
+
+    ``override=True`` is reserved for the manual UI's logged "create anyway" —
+    it bypasses enforced gates (never the matchers) and writes a
+    ``creation_override`` log row. Automated sources must not pass it.
+
+    ``link_only=True`` runs every matcher (exact, normalized, known alias,
+    tombstone, cross-type survivor) but never answers ``create``: where the
+    name would have minted a new entity the decision is ``blocked`` with
+    reason ``creation_disabled``. Used by a feed whose "create records for
+    new tools" switch is off — existing tools still link.
+
+    Emits ``entity.creation_refused`` when the name is blocked.
+    """
     decision = await _resolve_entity_creation(
         db,
         entity_type,
@@ -1745,14 +1759,12 @@ async def resolve_entity_creation(
         link_only=link_only,
     )
     if decision.action == "blocked":
-        from app.services.outbox import emit_event
-
         await emit_event(
             db,
             "entity.creation_refused",
             entry_id=entry_id,
             subject_type=entity_type,
-            subject_id=name[:200],
+            subject_id=name,
             audience="admin",
             payload={"name": name[:200], "reason": decision.reason, "source": source},
         )
@@ -1770,18 +1782,7 @@ async def _resolve_entity_creation(
     override: bool = False,
     link_only: bool = False,
 ) -> ResolutionDecision:
-    """Resolve an incoming entity name before creation. See ResolutionDecision.
-
-    ``override=True`` is reserved for the manual UI's logged "create anyway" —
-    it bypasses enforced gates (never the matchers) and writes a
-    ``creation_override`` log row. Automated sources must not pass it.
-
-    ``link_only=True`` runs every matcher (exact, normalized, known alias,
-    tombstone, cross-type survivor) but never answers ``create``: where the
-    name would have minted a new entity the decision is ``blocked`` with
-    reason ``creation_disabled``. Used by a feed whose "create records for
-    new tools" switch is off — existing tools still link.
-    """
+    """The decision for one name, with no event (see resolve_entity_creation)."""
     model = RESOLVED_MODELS.get(entity_type)
     if model is None:
         return ResolutionDecision(action="create")

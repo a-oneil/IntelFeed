@@ -2,26 +2,52 @@
  {
   "id": "if-dormant-actor",
   "type": "tab",
-  "label": "Dormant Actor Resurgence",
-  "info": "Alert when a threat actor or malware family that had gone quiet is reported again, often the earliest sign of a renewed campaign. Tags and notifies."
+  "label": "Dormant actor resurgence",
+  "info": "When a threat actor or malware family that had gone quiet is reported again, tag the article resurgence and notify. Set the webhook URL. It runs when one of these signals first fires on an article, at ingest or later (a CVE added to the exploited list days after the article arrived)."
  },
  {
   "type": "intelfeed-in",
   "name": "",
-  "types": "entry.scored",
+  "types": "signal.fired",
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-dormant-actor-n1",
   "z": "if-dormant-actor",
   "x": 120,
   "y": 120,
   "wires": [
    [
-    "if-dormant-actor-n2"
+    "if-dormant-actor-sig"
    ]
   ]
+ },
+ {
+  "id": "if-dormant-actor-sig",
+  "z": "if-dormant-actor",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-dormant-actor-n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "which signal fired",
+  "property": "event.payload.signal_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "entity_resurgence",
+    "vt": "str"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 1
  },
  {
   "type": "intelfeed-filter",
@@ -30,7 +56,7 @@
   "outputs": 2,
   "id": "if-dormant-actor-n2",
   "z": "if-dormant-actor",
-  "x": 320,
+  "x": 510,
   "y": 120,
   "wires": [
    [
@@ -45,7 +71,7 @@
   "value": "resurgence",
   "id": "if-dormant-actor-n3",
   "z": "if-dormant-actor",
-  "x": 520,
+  "x": 710,
   "y": 120,
   "wires": [
    [
@@ -64,7 +90,7 @@
   "channel": "",
   "id": "if-dormant-actor-n4",
   "z": "if-dormant-actor",
-  "x": 720,
+  "x": 910,
   "y": 120,
   "wires": [
    [
@@ -77,7 +103,7 @@
   "name": "webhook (set the URL)",
   "id": "if-dormant-actor-n5",
   "z": "if-dormant-actor",
-  "x": 920,
+  "x": 1110,
   "y": 120,
   "wires": [
    []

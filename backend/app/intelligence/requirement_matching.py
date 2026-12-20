@@ -28,6 +28,7 @@ from app.models.malware_family import EntryMalware, MalwareFamily
 from app.models.threat_actor import EntryThreatActor, ThreatActor
 from app.models.ttp import TTP, EntryTTP
 from app.services.content_classification import is_reporting_content
+from app.services.outbox import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -205,8 +206,6 @@ async def match_entry_against_requirements(db: AsyncSession, entry_id: uuid.UUID
         req.match_count += 1
         req.last_matched_at = datetime.now(UTC)
 
-        from app.services.outbox import emit_event
-
         await emit_event(
             db,
             "requirement.matched",
@@ -248,11 +247,6 @@ async def match_entry_against_requirements(db: AsyncSession, entry_id: uuid.UUID
     return matches
 
 
-async def check_requirement_expiry(db: AsyncSession) -> int:
-    """Expire requirements past their expires_at date. Returns count expired."""
-    return len(await expire_due_requirements(db))
-
-
 async def expire_due_requirements(db: AsyncSession) -> list[IntelligenceRequirement]:
     """Expire requirements past their expires_at date; returns the rows changed."""
     now = datetime.now(UTC)
@@ -264,8 +258,6 @@ async def expire_due_requirements(db: AsyncSession) -> list[IntelligenceRequirem
         )
     )
     expired_reqs = result.scalars().all()
-    from app.services.outbox import emit_event
-
     for req in expired_reqs:
         req.status = "expired"
         await emit_event(
@@ -273,7 +265,9 @@ async def expire_due_requirements(db: AsyncSession) -> list[IntelligenceRequirem
             "requirement.expired",
             subject_type="requirement",
             subject_id=req.id,
-            audience="all",
+            # A requirement with an owner is that person's, so only they
+            # (and admins) see the event, as with requirement.matched.
+            audience="owner" if req.created_by else "all",
             owner_user_id=req.created_by,
             payload={
                 "title": (req.title or "")[:200],

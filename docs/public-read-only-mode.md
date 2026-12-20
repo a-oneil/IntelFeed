@@ -46,7 +46,7 @@ request goes to login.
 | Intel panel | Extracted entities, entity graph, glossary, referenced URLs | Extract, campaigns, Navigator, detection rules, observables, insights, PIR matches |
 | Story threads | Threads with a visible article, rebuilt from visible articles | Marking opened or read |
 | Priority sort | System-score ranking | Votes, personal ranking, unread count |
-| Dashboard | Built-in Triage, Intel and CVE tabs, locked, remaining widgets packed without gaps | New tabs, widgets, widget settings; DE and Ransomware Ops tabs; morning briefing, saved-search hits, watchlist pulse, AI usage, feed health, worker queue, automation logs, campaign, Telegram, playbook-drift, ransomware, rules and observables widgets; overview detection and unread tiles; marking correlations read |
+| Dashboard | Built-in Triage, Intel and CVE tabs, locked, remaining widgets packed without gaps | New tabs, widgets, widget settings; DE and Ransomware Ops tabs; morning briefing, saved-search hits, watchlist pulse, AI usage, feed health, worker queue, Automation activity, campaign, Telegram, playbook-drift, ransomware, rules and observables widgets; overview detection and unread tiles; marking correlations read |
 | Workbench | ATT&CK matrix (article heat only), entity lists, glossary | Reports, Rules Library, Telemetry Sources, Threats, Campaigns, Observables, Ransomware, Requirements, Telegram Mentions, Watchlist; glossary add/edit/delete |
 | Documentation | Pages and images | API reference links, docs copilot |
 | Keyboard | j/k, o, w, Escape, ? | Shortcuts that write, open a hidden panel, export, search, or open command mode or the copilot; `?` help lists only what works |

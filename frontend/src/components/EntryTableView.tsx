@@ -13,7 +13,8 @@ import table from "@/components/table/DataTable.module.css";
 import { threadSummaryLine } from "@/utils/threads";
 import { SignalChip } from "./SignalChip";
 import { Chip, Hint } from "@/components/primitives";
-import { fileTypeLabel, formatBytes, ingestFileUrl, originalState, uploadMeta } from "@/utils/ingest";
+import { fileTypeLabel, ingestFileUrl, originalState, uploadMeta } from "@/utils/ingest";
+import { formatBytes } from "@/utils/format";
 import styles from "./EntryTableView.module.css";
 
 /** A row is an article, or a story thread standing in for the articles it folded. The main list serves both, and the API withholds every member of a live thread from it, so a table that only knew about entries would lose the thread row *and* the articles behind it. */

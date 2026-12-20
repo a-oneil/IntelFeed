@@ -4,7 +4,6 @@ Exposes endpoints to execute any registered tool by name and list
 available tools. Used by the IntelFeed CLI to interact with the platform.
 """
 
-import json
 import time
 import uuid
 
@@ -17,6 +16,7 @@ from app.core.security import AGENT_SCOPE_PROPOSE, ToolCaller, get_tool_caller
 from app.database import get_db
 from app.services.api_tokens import SCOPE_API_WRITE, current_token_scopes
 from app.tools import ADMIN_TOOLS, MUTATING_TOOLS, TOOL_DEFINITIONS
+from app.tools.areas import TOOL_AREAS
 from app.tools.gate import (
     auto_approve_tools,
     check_call,
@@ -25,6 +25,7 @@ from app.tools.gate import (
     needs_confirmation,
     stage_tool_call,
     staged_reply,
+    tool_error,
 )
 
 router = APIRouter()
@@ -68,11 +69,13 @@ async def execute_tool_endpoint(
 
     user = caller.user
     name = request.tool_name
-    # A flow's call is recorded as its tab's owner (the last editor);
-    # admin rights come from the token (docs/automation.md).
+    # A call from the Node-RED runtime acts as the tab's owner; admin rights
+    # come from the token. The flow headers are ignored from anyone else.
     from app.services.automation_identity import flow_acting_user
 
-    acting, admin_rights = await flow_acting_user(db, flow_id, user)
+    acting, admin_rights, flow_id = await flow_acting_user(db, flow_id, user)
+    if not flow_id:
+        node_id = None
 
     async def _refused(reason: str):
         # Arguments stay out of the stream: names only.
@@ -128,8 +131,18 @@ async def execute_tool_endpoint(
             status_code=403,
         )
     started = time.monotonic()
-    result = await execute_isolated(db, name, request.args, acting.id)
-    failed = result.startswith('{"error"')
+    if flow_id:
+        # A tool that calls a model (the extract tools, run_ai_task) would
+        # otherwise run as the tab's owner in person: their own provider and
+        # key, their daily allowance. A flow's call is automation's.
+        from app.ai.caller import Caller, caller_scope
+
+        with caller_scope(Caller.automation(acting.id)):
+            result = await execute_isolated(db, name, request.args, acting.id)
+    else:
+        result = await execute_isolated(db, name, request.args, acting.id)
+    error_text = tool_error(result)
+    failed = error_text is not None
     if name in MUTATING_TOOLS:
         # Mutating calls only: reads would flood the audit stream.
         await emit_event(
@@ -146,7 +159,9 @@ async def execute_tool_endpoint(
 
         # A delete a flow ran is its own admin event, on top of the
         # activity row (docs/automation.md: deletes are logged and audited).
-        if not failed and name in confirmation_token_tools():
+        # The first call of a two-step delete only previews and returns the
+        # token; the delete happens on the call that sends the token back.
+        if not failed and name in confirmation_token_tools() and request.args.get("confirmation_token"):
             await emit_event_standalone(
                 "automation.deleted",
                 subject_type="tool",
@@ -156,12 +171,6 @@ async def execute_tool_endpoint(
             )
 
         kind = {"send_webhook": "webhook", "send_email": "email"}.get(name, "tool")
-        error_text = None
-        if failed:
-            try:
-                error_text = json.loads(result).get("error")
-            except ValueError:
-                error_text = result[:500]
         entry_arg = request.args.get("entry_id")
         try:
             entry_uuid = uuid.UUID(str(entry_arg)) if entry_arg else None
@@ -179,15 +188,15 @@ async def execute_tool_endpoint(
             entry_id=entry_uuid,
         )
     if strict and failed:
-        try:
-            detail = json.loads(result).get("error", "tool failed")
-        except ValueError:
-            detail = "tool failed"
-        raise AppError(code="tool_failed", message=str(detail)[:500], status_code=422)
+        raise AppError(code="tool_failed", message=error_text[:500], status_code=422)
     return ToolExecuteResponse(result=result)
 
 
 @router.get("/tools")
 async def list_tools(caller: ToolCaller = Depends(get_tool_caller)):
-    """Return all registered tool definitions (name, description, schema)."""
-    return TOOL_DEFINITIONS
+    """Return all registered tool definitions (name, description, schema).
+
+    Each carries ``area``: the API section (OpenAPI tag) it belongs to, so a
+    client can group tools the way /docs groups the REST operations.
+    """
+    return [{**t, "area": TOOL_AREAS.get(t["name"], "other")} for t in TOOL_DEFINITIONS]

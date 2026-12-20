@@ -462,6 +462,7 @@ class EnrichGapRequest(BaseModel):
 
 class EnrichGapResponse(BaseModel):
     entity_type: str
+    task_id: str | None = Field(None, description="The queued run's id; job.completed carries it when the run finishes")
     field: str
     enqueued: int
     total_missing: int
@@ -522,12 +523,12 @@ async def enrich_gap(
             message="Nothing to enrich: no entity is missing this field.",
         )
 
+    from app.services.task_runs import queue_task
     from app.workers.entity_maintenance_tasks import ai_enrich_gap_batch
 
     try:
-        ai_enrich_gap_batch.apply_async(
-            args=[body.entity_type, body.field, batch],
-            queue="ai",
+        task_id = await queue_task(
+            ai_enrich_gap_batch, args=[body.entity_type, body.field, batch], queue="ai", user_id=user.id
         )
     except Exception as e:  # pragma: no cover  (broker hiccup; best-effort)
         return EnrichGapResponse(
@@ -549,6 +550,7 @@ async def enrich_gap(
         supported=True,
         async_mode=True,
         batch_size=len(batch),
+        task_id=task_id,
     )
 
 
@@ -2034,6 +2036,7 @@ class NameNormalizationRunRequest(BaseModel):
 
 class NameNormalizationRunResponse(BaseModel):
     mode: str
+    task_id: str | None = Field(None, description="The queued run's id; job.completed carries it when the run finishes")
     scanned: int
     proposed: int  # always 0 here — proposals come in asynchronously
     by_type: dict[str, int]
@@ -2080,8 +2083,10 @@ async def run_name_normalization(
         by_type[etype] = int(c)
         total_scanned += int(c)
 
-    kickoff_name_normalization_ai.apply_async(
-        args=[body.entity_type] if body.entity_type else [],
+    from app.services.task_runs import queue_task
+
+    task_id = await queue_task(
+        kickoff_name_normalization_ai, args=[body.entity_type] if body.entity_type else [], user_id=user.id
     )
 
     # Mirror the batching the worker uses so the UI can show how many AI calls
@@ -2099,6 +2104,7 @@ async def run_name_normalization(
         dispatched_batches=dispatched_batches,
         batch_size=BATCH_SIZE,
         async_mode=True,
+        task_id=task_id,
     )
 
 
@@ -3384,8 +3390,12 @@ async def start_bulk_apply(
     job_id = uuid.uuid4().hex
     progress = new_progress(job_id, scope=scope.model_dump(exclude_none=True), total=total)
     await write_progress(progress)
-    bulk_apply_proposals.apply_async(
-        kwargs={"job_id": job_id, "scope": scope.model_dump(), "limit": body.limit, "user_id": str(user.id)}
+    from app.services.task_runs import queue_task
+
+    await queue_task(
+        bulk_apply_proposals,
+        kwargs={"job_id": job_id, "scope": scope.model_dump(), "limit": body.limit, "user_id": str(user.id)},
+        user_id=user.id,
     )
     return BulkApplyProgress(**progress)
 
@@ -4563,6 +4573,7 @@ async def decide_proposals(
 
 class ScanDuplicatesResponse(BaseModel):
     dispatched: bool
+    task_id: str | None = Field(None, description="The queued run's id; job.completed carries it when the run finishes")
     already_running: bool = Field(False, description="A run is in progress on the AI worker; nothing was started")
 
 
@@ -4585,8 +4596,8 @@ async def _merge_review_running() -> bool:
 
 @router.post("/admin/hygiene/scan-duplicates", response_model=ScanDuplicatesResponse)
 async def scan_duplicates(user: User = Depends(get_admin_user)) -> ScanDuplicatesResponse:
-    """Run the duplicate review now (the "Duplicate review" system flow in
-    Node-RED calls this daily at 06:30):
+    """Run the duplicate review now (the Duplicate review system flow in
+    Node-RED calls this on its schedule):
     the most likely duplicate pairs of actors, malware and tools go to the model
     on the AI worker, and each 'same' verdict lands here as a Merge proposal.
     Dispatches the job; the candidate search runs on the AI worker."""
@@ -4601,5 +4612,7 @@ async def scan_duplicates(user: User = Depends(get_admin_user)) -> ScanDuplicate
         )
     if await _merge_review_running():
         return ScanDuplicatesResponse(dispatched=False, already_running=True)
-    review_duplicate_entities.apply_async(queue="ai")
-    return ScanDuplicatesResponse(dispatched=True)
+    from app.services.task_runs import queue_task
+
+    task_id = await queue_task(review_duplicate_entities, queue="ai", user_id=user.id)
+    return ScanDuplicatesResponse(dispatched=True, task_id=task_id)

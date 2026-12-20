@@ -29,6 +29,41 @@ setup_logging()
 _SENTRY_DENY_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"]
 
 
+def _sentry_scrub(event: dict, _hint: dict | None = None) -> dict:
+    """Take webhook addresses and public file link tokens out of a Sentry event.
+
+    Both are credentials carried in the URL path (/api/hooks/<id>,
+    /api/public/files/<token>), which Sentry would otherwise store as the
+    request URL and the transaction name.
+    """
+    from app.core.rate_limit import redact_credential_paths
+
+    request = event.get("request")
+    if isinstance(request, dict) and isinstance(request.get("url"), str):
+        request["url"] = redact_credential_paths(request["url"])
+    if isinstance(event.get("transaction"), str):
+        event["transaction"] = redact_credential_paths(event["transaction"])
+    return event
+
+
+def _sentry_scrub_span(span: dict, _hint: dict | None = None) -> dict:
+    """The same for a trace span: its name and its URL and path attributes.
+
+    SDK 3 sends a request's trace as spans, not as a transaction event, so
+    before_send does not see it.
+    """
+    from app.core.rate_limit import redact_credential_paths
+
+    if isinstance(span.get("name"), str):
+        span["name"] = redact_credential_paths(span["name"])
+    attributes = span.get("attributes")
+    if isinstance(attributes, dict):
+        for key, value in attributes.items():
+            if isinstance(value, str):
+                attributes[key] = redact_credential_paths(value)
+    return span
+
+
 def _sentry_options(dsn: str) -> dict:
     """sentry_sdk.init keyword arguments (SDK 3.x)."""
     from sentry_sdk.integrations.logging import LoggingIntegration
@@ -36,6 +71,8 @@ def _sentry_options(dsn: str) -> dict:
     deny = {"mode": "denylist", "terms": _SENTRY_DENY_TERMS}
     return {
         "dsn": dsn,
+        "before_send": _sentry_scrub,
+        "before_send_span": _sentry_scrub_span,
         "traces_sample_rate": float(settings.get("sentry_traces_sample_rate") or 0.0),
         # Continuous profiling, decided once per process, running while a span is open.
         "profile_session_sample_rate": float(settings.get("sentry_profiles_sample_rate") or 0.0),
@@ -376,13 +413,20 @@ async def _warn_unknown_provider_types() -> None:
 
 
 async def _ensure_automation_service_account() -> None:
-    """The node-red service account exists on every install and is an
-    admin, so flows can call admin routes and see admin events.
-    scripts/ops/nodered_token.sh only has to mint the token. An existing
-    account from before is promoted."""
+    """Create the node-red service account, an admin, when no account has that name.
+
+    Flows call admin routes and receive admin events through it;
+    scripts/ops/nodered_token.sh only has to mint its token.
+
+    An account already named node-red that is not an admin is left alone,
+    and this logs why. See app.services.system_user.is_node_red_runtime for
+    the reason and for what Node-RED cannot do until an admin renames that
+    account or makes it an admin.
+    """
     import secrets as _secrets
 
     from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError
 
     from app.core.security import hash_password
     from app.database import async_session
@@ -395,10 +439,18 @@ async def _ensure_automation_service_account() -> None:
             db.add(
                 User(username=NODE_RED_USERNAME, password_hash=hash_password(_secrets.token_urlsafe(32)), role="admin")
             )
-            await db.commit()
+            try:
+                await db.commit()
+            except IntegrityError:
+                # Another API worker starting at the same moment created it first.
+                await db.rollback()
         elif user.role != "admin":
-            user.role = "admin"
-            await db.commit()
+            logger.error(
+                "An account named %r exists and is not an admin, so Node-RED cannot use it and no flow will run. "
+                "It was not promoted, because it may be a person's account. Rename it (the service account is then "
+                "created at the next start), or make it an admin if it is the service account: Settings > Users.",
+                NODE_RED_USERNAME,
+            )
 
 
 @asynccontextmanager
@@ -504,7 +556,12 @@ _OPENAPI_TAG_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
     (
         "Automation",
         [
-            ("automation", "Automation flows: the editor session, facts, activity, files and events."),
+            ("automation-editor", "Flow editor: sign-in session, runtime config, deploy audit and the flow list."),
+            ("automation-facts", "Entry facts for flow filter nodes, one entry or a batch."),
+            ("automation-activity", "Activity log of what flows did."),
+            ("automation-files", "Files that flows produce: upload, list, download, delete, and public links."),
+            ("public-files", "Download of one automation file by public link token, without sign-in."),
+            ("inbound-webhooks", "Inbound webhooks that start flows: management routes and the public receiver."),
             ("job-schedules", "Celery beat schedule overrides for background jobs."),
             ("events", "Server-sent events stream for live UI updates."),
         ],
@@ -518,6 +575,7 @@ _OPENAPI_TAG_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
             ),
             ("ai-tasks", "AI task definitions and execution."),
             ("ai-prompts", "Prompt templates behind AI tasks."),
+            ("ai-runs", "Queue a prompt run on the AI worker and read its result."),
             ("ai-conversations", "Saved AI copilot conversations."),
             ("ai-results", "Stored AI analysis results."),
             ("ai-copilot", "Interactive AI copilot sessions."),
@@ -535,6 +593,7 @@ _OPENAPI_TAG_GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
         "System & Settings",
         [
             ("auth", "Registration, login, JWT refresh, and account management."),
+            ("tokens", "Personal access tokens: create, list and revoke."),
             ("admin", "Admin user management."),
             ("system-settings", "Runtime system settings stored in the database."),
             ("themes", "UI theme gallery and custom themes."),
@@ -805,7 +864,9 @@ app.add_exception_handler(HTTPException, http_error_handler)
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("Unhandled exception on %s %s", request.method, request.url.path)
+    from app.core.rate_limit import loggable_path
+
+    logger.exception("Unhandled exception on %s %s", request.method, loggable_path(request.url.path))
     return JSONResponse(
         status_code=500,
         content={"error": {"code": "internal_error", "message": "Internal server error", "details": []}},
@@ -825,6 +886,7 @@ from app.api.auth import router as auth_router
 from app.api.automation_activity import router as automation_activity_router
 from app.api.automation_editor import router as automation_editor_router
 from app.api.automation_facts import router as automation_facts_router
+from app.api.automation_file_links import router as automation_file_links_router
 from app.api.automation_files import router as automation_files_router
 from app.api.backup import router as backup_router
 from app.api.campaigns import router as campaigns_router
@@ -855,6 +917,8 @@ from app.api.glossary import router as glossary_router
 from app.api.health import router as health_router
 from app.api.hunt_packs import router as hunt_packs_router
 from app.api.hygiene import router as hygiene_router
+from app.api.inbound_webhooks import receiver as inbound_webhooks_receiver
+from app.api.inbound_webhooks import router as inbound_webhooks_router
 from app.api.ingest import router as ingest_router
 from app.api.ingest_files import router as ingest_files_router
 from app.api.intel_feed import router as intel_feed_router
@@ -870,6 +934,7 @@ from app.api.opml import router as opml_router
 from app.api.playback import router as playback_router
 from app.api.podcasts import router as podcasts_router
 from app.api.proxy import router as proxy_router
+from app.api.public_files import router as public_files_router
 from app.api.public_rss import router as public_rss_router
 from app.api.publish import router as publish_router
 from app.api.ransomware import router as ransomware_router
@@ -909,9 +974,13 @@ app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(tokens_router, prefix="/api/tokens", tags=["tokens"])
 app.include_router(ai_runs_router, prefix="/api/ai/runs", tags=["ai-runs"])
 app.include_router(automation_files_router, prefix="/api/automation/files", tags=["automation-files"])
+app.include_router(automation_file_links_router, prefix="/api/automation/links", tags=["automation-files"])
+app.include_router(public_files_router, prefix="/api/public/files", tags=["public-files"])
 app.include_router(automation_facts_router, prefix="/api/automation", tags=["automation-facts"])
 app.include_router(automation_editor_router, prefix="/api/automation/editor", tags=["automation-editor"])
 app.include_router(automation_activity_router, prefix="/api/automation/activity", tags=["automation-activity"])
+app.include_router(inbound_webhooks_router, prefix="/api/automation/webhooks", tags=["inbound-webhooks"])
+app.include_router(inbound_webhooks_receiver, prefix="/api/hooks", tags=["inbound-webhooks"])
 app.include_router(users_router, prefix="/api/admin/users", tags=["admin"])
 app.include_router(feeds_router, prefix="/api/feeds", tags=["feeds"])
 app.include_router(entries_router, prefix="/api/entries", tags=["entries"])

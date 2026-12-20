@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.public_access import set_viewer_anonymous
+from app.core.rate_limit import AUDIT_PATH_MAX_CHARS, audit_once, loggable_path
 from app.database import get_db
 from app.models.user import User
 from app.services.acting_user import current_impersonator, set_acting_user, set_impersonator
@@ -183,18 +184,46 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    if is_pat(credentials.credentials):
-        user = await _user_from_pat_request(credentials.credentials, db)
+    return await _user_from_bearer(request, credentials.credentials, db)
+
+
+async def _user_from_bearer(request: Request, token: str, db: AsyncSession) -> User:
+    """The signed-in user a bearer token names: a personal access token or a session JWT."""
+    if is_pat(token):
+        user = await _user_from_pat_request(token, db)
         check_request_scope(request.method)
+        _mark_flow_call(request, user)
         return user
     set_token_scopes(None)
-    payload = decode_token(credentials.credentials)
+    payload = decode_token(token)
     if payload.get("type") != "access":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type")
     set_viewer_anonymous(False)
     user = await _user_from_payload(payload, db)
     set_acting_user(user.id)
+    _mark_flow_call(request, user)
     return user
+
+
+def _mark_flow_call(request: Request, user: User) -> None:
+    """Mark a request the Node-RED runtime makes for a flow, on whatever route.
+
+    Events the request writes then carry the flow's tab id and a depth one
+    past the event the flow was reacting to (app.models.outbox_event), which
+    is what stops flows from triggering each other without end. The headers
+    count only from the ``node-red`` account; anyone else sending them is
+    ignored.
+    """
+    from app.models.outbox_event import clear_flow_cause, set_flow_cause
+    from app.services.automation_identity import trusted_flow_id
+
+    flow_id = trusted_flow_id(request.headers.get("x-intelfeed-flow"), user)
+    if not flow_id:
+        clear_flow_cause()
+        return
+
+    depth = request.headers.get("x-intelfeed-event-depth") or ""
+    set_flow_cause(flow_id, int(depth) if depth.isascii() and depth.isdigit() else 0)
 
 
 async def _user_from_pat_request(raw_token: str, db: AsyncSession) -> User:
@@ -218,7 +247,7 @@ async def refuse_while_impersonating(request: Request, _user: User = Depends(get
             subject_type="user",
             subject_id=str(impersonator),
             audience="admin",
-            payload={"path": request.url.path},
+            payload={"path": loggable_path(request.url.path)},
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -289,18 +318,7 @@ async def get_viewer(
             headers={"WWW-Authenticate": "Bearer"},
         )
     if credentials is not None:
-        if is_pat(credentials.credentials):
-            user = await _user_from_pat_request(credentials.credentials, db)
-            check_request_scope(request.method)
-            return user
-        set_token_scopes(None)
-        payload = decode_token(credentials.credentials)
-        if payload.get("type") != "access":
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type")
-        set_viewer_anonymous(False)
-        user = await _user_from_payload(payload, db)
-        set_acting_user(user.id)
-        return user
+        return await _user_from_bearer(request, credentials.credentials, db)
     set_impersonator(None)
     if public_read_only_enabled():
         set_viewer_anonymous(True)
@@ -351,6 +369,7 @@ class ToolCaller:
 
 
 async def get_tool_caller(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> ToolCaller:
@@ -363,6 +382,7 @@ async def get_tool_caller(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Token is missing the {SCOPE_TOOLS_EXECUTE} scope",
             )
+        _mark_flow_call(request, user)
         return ToolCaller(user=user)
     set_token_scopes(None)
     payload = decode_token(credentials.credentials)
@@ -370,6 +390,7 @@ async def get_tool_caller(
     if token_type not in ("access", AGENT_TOKEN_TYPE):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type")
     user = await _user_from_payload(payload, db)
+    _mark_flow_call(request, user)
     if token_type != AGENT_TOKEN_TYPE:
         return ToolCaller(user=user)
     scope = payload.get("scope")
@@ -440,16 +461,17 @@ async def get_current_user_from_query(
     return await user_from_access_token(token, db)
 
 
-async def get_admin_user(request: Request = None, user: User = Depends(get_current_user)) -> User:
+async def get_admin_user(request: Request, user: User = Depends(get_current_user)) -> User:
     if user.role != "admin":
-        from app.services.outbox import emit_event_standalone
-
-        await emit_event_standalone(
+        # One event per user and path per minute: a client retrying a refused
+        # call does not fill the audit stream.
+        path = loggable_path(request.url.path)[:AUDIT_PATH_MAX_CHARS]
+        await audit_once(
+            f"admin_denied:{user.id}:{path}",
             "authz.admin_denied",
+            {"path": path},
             subject_type="user",
             subject_id=str(user.id),
-            audience="admin",
-            payload={"path": request.url.path if request is not None else None},
         )
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     return user

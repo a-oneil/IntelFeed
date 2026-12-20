@@ -20,6 +20,7 @@ from app.models.intelligence_requirement import IntelligenceRequirement, Require
 from app.models.shared_report import SharedReport
 from app.schemas.intelligence import RULE_TYPE_PATTERN
 from app.schemas.tlp import TLP_VALUES, normalize_tlp
+from app.services import analyst_events
 from app.tools import _tool
 from app.tools.delete import _make_token, _verify_token
 
@@ -890,6 +891,7 @@ async def _fulfill_requirement(
     requirement.fulfilled_by_report_id = rid
     db.add(requirement)
     await db.flush()
+    await analyst_events.requirement_fulfilled(db, requirement, rid)
     await db.refresh(requirement)
     return {"fulfilled": True, **_serialize_requirement(requirement)}
 

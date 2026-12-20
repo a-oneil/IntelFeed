@@ -1,16 +1,27 @@
 """Emit outbox events for created rows, from one session hook.
 
-Some Tier-1 events mean "a row of this kind now exists" and have many
+Some events mean "a row of this kind now exists", and such a row has many
 creation paths (a detection rule comes from extraction, GitHub import, the
-editor, AI drafting, conversion…). Rather than thread emit_event through
-each, this before_flush hook watches ``session.new`` and queues the event
-rows in the same flush, the way applied_by.py stamps its logs. Everything
-else — events about state changes, not row creation — calls
-app.services.outbox.emit_event at the site of the change.
+editor, AI drafting, conversion). One before_flush hook watches
+``session.new`` and queues the event rows in the same flush, the way
+applied_by.py stamps its logs, so no creation path has to emit. Events
+about a state change call app.services.outbox.emit_event where the change
+is made. So does a creation path that inserts with SQL and builds no ORM
+object, which this hook cannot see: the autolinker's CVE and technique
+stubs and story_threads._create_thread.
+
+Countries, sectors, weaknesses (CWE) and mitigations are reference data
+loaded by the seeders, not things the platform discovers, and have no
+created event.
 
 The hook assigns the watched row's uuid itself when it is still None (the
 same uuid4 default the column would apply), so the event can name its
 subject before the INSERT happens.
+
+The same hook cuts an event's ``subject_id`` to the column's length and
+takes the outbox writer lock for any flush that inserts an
+outbox row, whoever added it, so the stream can tell when a row with a
+lower id may still be waiting to commit.
 """
 
 from __future__ import annotations
@@ -20,15 +31,19 @@ import uuid
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
+from app.models.cve import CVE
 from app.models.detection_rule import DetectionRule
 from app.models.detection_rule_version import DetectionRuleVersion
 from app.models.entry import Entry
 from app.models.malware_family import MalwareFamily
-from app.models.outbox_event import OutboxEvent
+from app.models.outbox_event import SUBJECT_ID_MAX, WRITER_LOCK, OutboxEvent, past_max_depth
+from app.models.product import Product
 from app.models.ransomware import VictimDisclosure
 from app.models.story_thread import StoryThread
 from app.models.threat_actor import ThreatActor
 from app.models.tool import Tool
+from app.models.ttp import TTP
+from app.models.vendor import Vendor
 
 
 def _entry_created(obj: Entry) -> OutboxEvent:
@@ -78,20 +93,35 @@ def _ransomware_disclosure(obj: VictimDisclosure) -> OutboxEvent:
     )
 
 
+def _cve_created(obj: CVE) -> OutboxEvent:
+    return OutboxEvent(
+        type="cve.created",
+        entry_id=obj.created_from_entry_id,
+        subject_type="cve",
+        subject_id=obj.cve_id,
+        audience="all",
+        # None for a row made by the KEV sync, the profile page or a rule import.
+        payload={"created_via": obj.created_via},
+    )
+
+
 def _thread_created(obj: StoryThread) -> OutboxEvent:
     return OutboxEvent(
         type="thread.created",
-        subject_type="story_thread",
+        subject_type="thread",
         subject_id=str(obj.id),
-        audience="feed",
+        # Every signed-in user can list and open every thread.
+        audience="all",
         payload={"title": obj.title, "slug": obj.slug},
     )
 
 
-def _entity_created(entity_type: str):
+def _entity_created(event_type: str, entity_type: str):
+    """One event type per kind of entity, so a flow can pick the kind by name."""
+
     def build(obj) -> OutboxEvent:
         return OutboxEvent(
-            type="entity.created",
+            type=event_type,
             subject_type=entity_type,
             subject_id=str(obj.id),
             audience="all",
@@ -101,23 +131,45 @@ def _entity_created(entity_type: str):
     return build
 
 
+def _ttp_created(obj: TTP) -> OutboxEvent:
+    return OutboxEvent(
+        type="ttp.created",
+        subject_type="ttp",
+        subject_id=str(obj.id),
+        audience="all",
+        payload={"name": obj.technique_name, "technique_id": obj.technique_id, "entity_type": "ttp"},
+    )
+
+
 _BUILDERS = (
     (Entry, _entry_created),
     (DetectionRule, _rule_created),
     (DetectionRuleVersion, _rule_versioned),
     (VictimDisclosure, _ransomware_disclosure),
     (StoryThread, _thread_created),
-    (ThreatActor, _entity_created("threat_actor")),
-    (MalwareFamily, _entity_created("malware")),
-    (Tool, _entity_created("tool")),
+    (CVE, _cve_created),
+    (ThreatActor, _entity_created("threat_actor.created", "threat_actor")),
+    (MalwareFamily, _entity_created("malware.created", "malware")),
+    (Tool, _entity_created("tool.created", "tool")),
+    (Vendor, _entity_created("vendor.created", "vendor")),
+    (Product, _entity_created("product.created", "product")),
+    (TTP, _ttp_created),
 )
 
 
 @event.listens_for(Session, "before_flush")
 def _emit_created_events(session: Session, _flush_context, _instances) -> None:
     pending: list[OutboxEvent] = []
+    writes_events = False
     for obj in list(session.new):
         if isinstance(obj, OutboxEvent):
+            writes_events = True
+            # A subject id longer than its column would fail the flush and
+            # roll back the change the event describes.
+            if obj.subject_id and len(obj.subject_id) > SUBJECT_ID_MAX:
+                obj.subject_id = obj.subject_id[:SUBJECT_ID_MAX]
+            continue
+        if past_max_depth():
             continue
         for model, build in _BUILDERS:
             if isinstance(obj, model):
@@ -125,9 +177,12 @@ def _emit_created_events(session: Session, _flush_context, _instances) -> None:
                     obj.id = uuid.uuid4()
                 pending.append(build(obj))
                 break
-    if not pending:
+    if not pending and not writes_events:
         return
     for row in pending:
         session.add(row)
-    # Wake the stream listeners on commit.
-    session.connection().exec_driver_sql("SELECT pg_notify('outbox', '')")
+    # The writer lock comes before the INSERT that takes the row's id. The
+    # notification wakes the stream's listeners on commit.
+    session.connection().exec_driver_sql(
+        f"SELECT pg_advisory_xact_lock_shared({WRITER_LOCK[0]}, {WRITER_LOCK[1]}), pg_notify('outbox', '')"
+    )

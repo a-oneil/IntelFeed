@@ -202,9 +202,6 @@
 .gfinal {
   color: var(--success) !important;
 }
-.gside {
-  color: var(--accent-intel) !important;
-}
 .greview {
   color: var(--entity-ttp, var(--accent-dash)) !important;
 }

@@ -2,9 +2,9 @@
 
 One call returns the entry's shared facts (feed, score, signals, CVEs,
 observables, entities) and the caller's own (tags, read/star/bookmark,
-watched entities), so a Node-RED filter can run the old engine's conditions
-in JavaScript without a dozen API round trips. Unlike the old evaluator,
-nothing here swallows errors as "no match": a missing entry is a 404.
+watched entities), so a Node-RED filter node can test its conditions in
+JavaScript without a dozen API round trips. Errors are never reported as
+"no match": a missing entry is a 404.
 """
 
 import uuid
@@ -25,6 +25,7 @@ from app.models.note import Note
 from app.models.tag import EntryTag, Tag
 from app.models.user import User
 from app.models.user_entity_watch import UserEntityWatch
+from app.services.ai_runs import entry_app_url
 from app.services.entry_tags import visible_to
 
 router = APIRouter()
@@ -59,6 +60,8 @@ async def _facts(db: AsyncSession, user: User, entry_ids: list[uuid.UUID], *, in
             "title": e.title,
             "summary": e.summary,
             "url": e.url,
+            # The article's page in this IntelFeed, for links in notifications.
+            "app_url": entry_app_url(e.id),
             "published_at": e.published_at.isoformat() if e.published_at else None,
             "priority_score": e.priority_score,
             "has_note": False,
@@ -115,7 +118,7 @@ async def _facts(db: AsyncSession, user: User, entry_ids: list[uuid.UUID], *, in
 
     observables = await db.execute(
         text(
-            "SELECT eo.entry_id, o.kind, o.value, o.role, o.created_via, o.current_confidence, o.status, "
+            "SELECT eo.entry_id, o.kind, o.value, o.role, eo.source, o.created_via, o.current_confidence, o.status, "
             "o.infra_tag, o.is_denied "
             "FROM entry_observables eo JOIN observables o ON o.id = eo.observable_id WHERE eo.entry_id = ANY(:ids)"
         ),
@@ -127,7 +130,12 @@ async def _facts(db: AsyncSession, user: User, entry_ids: list[uuid.UUID], *, in
                 "kind": r.kind,
                 "value": r.value,
                 "role": r.role,
-                "source": r.created_via,
+                # How this article came to carry the observable: ai, ttp,
+                # manual, publisher or sighting. The filter node's
+                # has_observable condition matches on it.
+                "source": r.source,
+                # How the observable itself was first created.
+                "created_via": r.created_via,
                 "confidence": r.current_confidence,
                 "status": r.status,
                 "infra_tag": r.infra_tag,
@@ -148,6 +156,11 @@ async def _facts(db: AsyncSession, user: User, entry_ids: list[uuid.UUID], *, in
             by_id[r.entry_id]["entities"][etype].append({"id": str(r.id), "name": r.label})
             entity_pairs.add((etype, str(r.id)))
 
+    # has_note is a shared fact: true when any user has a note on the entry.
+    notes = await db.execute(select(Note.entry_id).where(Note.entry_id.in_(ids)))
+    for (entry_id,) in notes:
+        by_id[entry_id]["has_note"] = True
+
     # ── The caller's own facts ───────────────────────────────────────
     states = await db.execute(
         select(UserEntryState).where(UserEntryState.user_id == user.id, UserEntryState.entry_id.in_(ids))
@@ -163,10 +176,6 @@ async def _facts(db: AsyncSession, user: User, entry_ids: list[uuid.UUID], *, in
     )
     for entry_id, tag_name in tags:
         by_id[entry_id]["tags"].append(tag_name)
-
-    notes = await db.execute(select(Note.entry_id).where(Note.entry_id.in_(ids)))
-    for (entry_id,) in notes:
-        by_id[entry_id]["has_note"] = True
 
     if entity_pairs:
         watches = await db.execute(
@@ -198,11 +207,11 @@ async def entry_facts(
     """Everything a flow's filter needs about one entry.
 
     The per-user facts (tags, read state, watches) are the tab owner's
-    when the call carries X-IntelFeed-Flow.
+    when the Node-RED runtime sends X-IntelFeed-Flow, else the caller's.
     """
     from app.services.automation_identity import flow_acting_user
 
-    acting, _ = await flow_acting_user(db, flow_id, user)
+    acting, _, _ = await flow_acting_user(db, flow_id, user)
     facts = await _facts(db, acting, [entry_id], include_content=include_content)
     if not facts:
         raise AppError(code="not_found", message="Entry not found", status_code=404)
@@ -219,5 +228,5 @@ async def entry_facts_batch(
     """Facts for up to 200 entries at once, keyed by entry id. Unknown ids are left out."""
     from app.services.automation_identity import flow_acting_user
 
-    acting, _ = await flow_acting_user(db, flow_id, user)
+    acting, _, _ = await flow_acting_user(db, flow_id, user)
     return await _facts(db, acting, body.entry_ids, include_content=body.include_content)

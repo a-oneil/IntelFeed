@@ -28,6 +28,7 @@ from app.pipeline.plans import feed_runs_extraction
 from app.services.dedup import compute_content_hash, item_key, url_lookup_pattern
 from app.services.feed_fetch_health import record_auto_pause
 from app.services.js_wall import looks_like_js_wall
+from app.services.outbox import emit_event
 from app.services.sanitizer import extract_first_image, extract_og_image, html_to_text, sanitize_html
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
@@ -115,11 +116,28 @@ def _note_fetch_error(feed: Feed, message: str) -> None:
     feed.last_fetched_at = now
 
 
+def _url_without_query(url: str | None) -> str:
+    """Scheme, host and path of ``url``.
+
+    A feed URL's query or userinfo can hold a token, which an event must not carry.
+    """
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url or "")
+    except ValueError:
+        return ""
+    if not parts.hostname:
+        return ""
+    return f"{parts.scheme}://{parts.hostname}{parts.path}"
+
+
 def _note_fetch_success(feed: Feed, db: AsyncSession | None = None) -> None:
     """A clean fetch ends the failure streak.
 
-    With ``db``, a streak that just ended also queues a feed.recovered event
-    on that session (the ops counterpart of correlation.feed_error).
+    With ``db``, emits feed.recovered when a failure streak ends. This
+    function is not async, so it adds the event row itself instead of
+    awaiting emit_event.
     """
     recovered = isinstance(feed.error_count, int) and feed.error_count > 0
     feed.error_count = 0
@@ -160,8 +178,6 @@ async def _auto_pause_dead_feeds(db: AsyncSession, pause_days: int) -> int:
         feed.auto_paused_at = datetime.now(UTC)
         record_auto_pause(feed)
         db.add(feed)
-        from app.services.outbox import emit_event
-
         await emit_event(
             db,
             "feed.auto_paused",
@@ -1037,8 +1053,6 @@ async def _refresh_same_url_entry(db: AsyncSession, feed: Feed, entry_id, parsed
     entry.word_count = len(content_text.split())
     entry.content_hash = content_hash
 
-    from app.services.outbox import emit_event
-
     await emit_event(
         db,
         "entry.content_changed",
@@ -1619,8 +1633,6 @@ async def _probe_telegram_edits_and_deletes(db: AsyncSession, feed: Feed, adapte
             existing_meta["telegram_deleted_at"] = datetime.now(UTC).isoformat()
             entry.metadata_ = existing_meta
             db.add(entry)
-            from app.services.outbox import emit_event
-
             await emit_event(
                 db,
                 "entry.source_deleted",
@@ -1661,8 +1673,6 @@ async def _probe_telegram_edits_and_deletes(db: AsyncSession, feed: Feed, adapte
                 merged_meta[k] = parsed.metadata[k]
         entry.metadata_ = merged_meta
         db.add(entry)
-        from app.services.outbox import emit_event
-
         await emit_event(
             db,
             "entry.source_edited",
@@ -2088,8 +2098,6 @@ async def _attempt_feed_url_autodiscovery(db: AsyncSession, feed: Feed, headers:
                 feed.last_modified = None
                 _note_fetch_success(feed, db)
                 db.add(feed)
-                from app.services.outbox import emit_event
-
                 await emit_event(
                     db,
                     "feed.url_auto_updated",
@@ -2097,7 +2105,11 @@ async def _attempt_feed_url_autodiscovery(db: AsyncSession, feed: Feed, headers:
                     subject_type="feed",
                     subject_id=feed.id,
                     audience="admin",
-                    payload={"title": (feed.title or "")[:200], "from": old_url, "to": candidate},
+                    payload={
+                        "title": (feed.title or "")[:200],
+                        "from": _url_without_query(old_url),
+                        "to": _url_without_query(candidate),
+                    },
                 )
                 await db.commit()
                 logger.info(

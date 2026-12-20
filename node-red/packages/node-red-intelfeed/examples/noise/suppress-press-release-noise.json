@@ -2,8 +2,8 @@
  {
   "id": "if-suppress-pres",
   "type": "tab",
-  "label": "Suppress Press-Release Noise",
-  "info": "Hide press releases, webinar invites, and product announcements from your feed. Tune the keyword pattern to your sources."
+  "label": "Suppress press-release noise",
+  "info": "Hide press releases, webinar invites and product announcements from the article list. Tune the pattern on the filter node to your sources."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-suppress-pres-n1",
   "z": "if-suppress-pres",
   "x": 120,

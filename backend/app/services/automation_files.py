@@ -21,8 +21,10 @@ from app.models.automation_file import AutomationFile
 
 MAX_EMAIL_ATTACHMENT_BYTES = 10 * 1024 * 1024
 
-# Extension -> served content type. The allowlist is the point: no svg, no
-# scripts, nothing a browser would run.
+# Extension -> served content type. Only these extensions are accepted; svg
+# and script types are not. html is allowed because every download is served
+# as an attachment with nosniff (app/api/automation_files.py), so a browser
+# saves it and does not render it.
 ALLOWED_TYPES: dict[str, str] = {
     "csv": "text/csv",
     "tsv": "text/tab-separated-values",

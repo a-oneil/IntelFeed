@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.intelligence.signals import _source_key
+from app.services.outbox import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -572,8 +573,6 @@ async def _add_member(
             "source_key": _source_key(entry.get("url"), entry.get("feed_id"))[:255],
         },
     )
-    from app.services.outbox import emit_event
-
     await emit_event(
         db,
         "thread.entry_added",
@@ -616,9 +615,8 @@ async def refresh_thread(db: AsyncSession, thread_id: uuid.UUID) -> None:
         ),
         {"thread_id": thread_id},
     )
-    # Peak day: the day the story was loudest, used by the spine. The
-    # RETURNING pair lets a *moved* peak emit thread.peaked — the story got a
-    # new loudest day, which is the "it just blew up" moment flows alert on.
+    # Peak day: the day the story was loudest, used by the spine. Emit
+    # thread.peaked when the peak day moves later.
     peak_row = (
         await db.execute(
             text(
@@ -641,14 +639,13 @@ async def refresh_thread(db: AsyncSession, thread_id: uuid.UUID) -> None:
         )
     ).first()
     if peak_row is not None and peak_row[1] is not None and peak_row[0] is not None and peak_row[1] > peak_row[0]:
-        from app.services.outbox import emit_event
-
         await emit_event(
             db,
             "thread.peaked",
-            subject_type="story_thread",
+            subject_type="thread",
             subject_id=str(thread_id),
-            audience="feed",
+            # Every signed-in user can read every thread (GET /api/threads).
+            audience="all",
             payload={
                 "title": peak_row[2],
                 "peak_at": peak_row[1].isoformat(),
@@ -831,6 +828,16 @@ async def _create_thread(db: AsyncSession, origin: dict) -> uuid.UUID:
             """
         ),
         {"id": thread_id, "slug": slug, "title": title},
+    )
+    # An INSERT statement, not an ORM object: the created-rows hook
+    # (app/models/outbox_hooks.py) does not see it.
+    await emit_event(
+        db,
+        "thread.created",
+        subject_type="thread",
+        subject_id=thread_id,
+        audience="all",
+        payload={"title": title, "slug": slug},
     )
     return thread_id
 
@@ -1032,14 +1039,12 @@ async def merge_overlapping(
         # The spine describes a member set that just changed.
         await db.execute(text("UPDATE story_threads SET narrative_hash = NULL WHERE id = :keep"), {"keep": keep_id})
         await refresh_thread(db, keep_id)
-        from app.services.outbox import emit_event
-
         await emit_event(
             db,
             "thread.merged",
             subject_type="thread",
             subject_id=keep_id,
-            audience="feed",
+            audience="all",
         )
         if touched is not None:
             # Every member of the survivor now belongs to a bigger story than

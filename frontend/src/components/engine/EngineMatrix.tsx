@@ -114,7 +114,6 @@ const STAGE_GROUP: Record<string, { key: string; label: string; cls: string }> =
   score: { key: "final", label: "final", cls: styles.gfinal },
   analyze: { key: "ai", label: "ai", cls: styles.greview },
   adjudicate: { key: "ai", label: "ai", cls: styles.greview },
-  automate: { key: "side", label: "post-score", cls: styles.gside },
 };
 
 const SHORT_LABEL: Record<string, string> = {
@@ -476,7 +475,7 @@ export function EngineMatrix({
     return runs ? runs.success + runs.error + runs.retry > 0 : true;
   };
 
-  // The header dot reports stage health in the window, never configuration. Whether a stage can be toggled says nothing about whether it is working: automate is not plan-gated yet runs on every entry, so basing the dot on toggleability would draw a healthy stage the same as a dead one.
+  // The header dot reports stage health in the window, never configuration. Whether a stage can be toggled says nothing about whether it is working, so basing the dot on toggleability would draw a healthy stage the same as a dead one.
   const dotHealth = (st: string): "ok" | "warn" | "err" | "idle" => {
     const r = overviewByStage[st]?.runs_24h;
     if (!r) return "idle";

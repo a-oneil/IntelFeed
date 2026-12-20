@@ -29,7 +29,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import entity_types
 from app.adapters.base import ParsedEntry
 from app.adapters.ransomware_live import RansomwareLiveAdapter, _parse_dt
-from app.api.events import publish_event
 from app.enrichment.gateway import JOB_TOKEN_WAIT, SOURCE_REFUSALS, AuthFailed, GatewayUnavailable, SourceGateway
 from app.intelligence.actor_attributes import country_by_iso
 from app.intelligence.entity_dedup import find_entity_by_name_or_alias
@@ -40,6 +39,7 @@ from app.models.ransomware import RansomwareVictim, VictimDisclosure
 from app.models.threat_actor import ThreatActor
 from app.models.user_entity_watch import UserEntityWatch
 from app.services.claim_provenance import record_claim
+from app.services.outbox import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -172,8 +172,6 @@ async def _resolve_group(
     )
     db.add(actor)
     await db.flush()
-    from app.services.outbox import emit_event
-
     await emit_event(
         db,
         "ransomware.group_created",
@@ -248,8 +246,6 @@ async def _resolve_victim(
         db.add(victim)
         await db.flush()
         new_victim_ids.append(str(victim.id))
-        from app.services.outbox import emit_event
-
         await emit_event(
             db,
             "ransomware.victim_created",
@@ -347,13 +343,16 @@ async def disclosure_alert_record(db: AsyncSession, disclosure_id) -> dict | Non
     }
 
 
-async def disclosure_watchers(db: AsyncSession, disclosures: list[dict]) -> list[tuple[dict, dict[str, str]]]:
+async def disclosure_watchers(
+    db: AsyncSession, disclosures: list[dict], *, raise_on_error: bool = False
+) -> list[tuple[dict, dict[str, str]]]:
     """Who watches each disclosure, and why: ``[(disclosure, {user_id: reason})]``.
 
     A watch on the org, the ransomware group or the victim's sector (all
     per-user UserEntityWatch rows) is the subscription. The reason is the most
-    specific watch: org, then group, then sector. Never raises; a failed
-    lookup returns no watchers.
+    specific watch: org, then group, then sector. A failed lookup returns no
+    watchers, or raises when ``raise_on_error`` is set, for a caller that
+    must tell a failed lookup from a disclosure nobody watches.
     """
     if not disclosures:
         return []
@@ -376,6 +375,8 @@ async def disclosure_watchers(db: AsyncSession, disclosures: list[dict]) -> list
         ).all()
     except Exception:
         logger.exception("ransomware alerts: failed to load watches")
+        if raise_on_error:
+            raise
         return [(d, {}) for d in disclosures]
     for created_by, etype, eid in rows:
         sid = str(eid)
@@ -397,24 +398,6 @@ async def disclosure_watchers(db: AsyncSession, disclosures: list[dict]) -> list
             reason_by_user[uid] = "watched org"
         out.append((d, reason_by_user))
     return out
-
-
-async def emit_watchlist_alerts(db: AsyncSession, new_disclosures: list[dict]) -> int:
-    """Push the in-app (SSE) alert for each disclosure to every watcher.
-
-    The alert_disclosure_watchers tool (run by the "Ransomware watchlist
-    alerts" system flow) does the same for one disclosure, with dedup.
-    Delivered on the same Redis/SSE bus as keyword_match and correlation_event
-    alerts. Never raises — alerting must not fail its caller.
-    """
-    sent = 0
-    for d, reason_by_user in await disclosure_watchers(db, new_disclosures):
-        for uid, reason in reason_by_user.items():
-            publish_event(uid, "ransomware_disclosure", {**d, "reason": reason})
-            sent += 1
-    if sent:
-        logger.info("ransomware alerts: emitted %d watchlist SSE events", sent)
-    return sent
 
 
 async def sync_ransomware_victims(

@@ -401,7 +401,6 @@ PIPELINE_STAGE_LABELS: dict[str, str] = {
     "score": "Signal scoring",
     "analyze": "AI analysis",
     "adjudicate": "AI review",
-    "automate": "Automation rules",
     "translate": "Translation",
 }
 
@@ -409,7 +408,7 @@ PIPELINE_STAGE_LABELS: dict[str, str] = {
 ANALYZE_STAGE = "analyze"
 
 # Stages whose tasks accept a bare entry_id and are safe to re-dispatch.
-# automate (needs feed_id) and translate (needs target language) are excluded.
+# translate (needs target language) is excluded.
 RETRYABLE_STAGE_TASKS: dict[str, str] = {
     "autolink": "app.workers.intel_feed_tasks.autolink_entry_task",
     "observables": "app.workers.intel_feed_tasks.observables_entry_task",
@@ -842,7 +841,7 @@ async def stage_runs(
 @router.post("/entries/{entry_id}/stages/{stage}/retry")
 async def retry_pipeline_stage(
     entry_id: str = Path(..., description="Entry UUID"),
-    stage: str = Path(..., description="Stage to re-dispatch; must be retryable (automate/translate are not)"),
+    stage: str = Path(..., description="Stage to re-dispatch; must be retryable (translate is not)"),
     user: User = Depends(get_current_user),
     db=Depends(get_db),
 ):
@@ -907,7 +906,7 @@ async def retry_pipeline_errors(
     success or retry run supersedes it, so an entry already re-run green is
     left alone. Entries are scoped to the ingest window; ``stage`` narrows to
     one column. Stages that cannot be re-dispatched from a bare entry id
-    (automate, translate) are counted in ``skipped``. The adjudicate stage is
+    (translate) are counted in ``skipped``. The adjudicate stage is
     re-queued the same way the single-entry retry does it. The analyze stage
     writes no pipeline run: its failed queue rows in the window go back in the
     analysis queue, and are not held to ``limit``."""
@@ -1133,7 +1132,6 @@ PROCESSING_STAGE_ORDER: list[str] = [
     "score",
     "analyze",
     "adjudicate",
-    "automate",
 ]
 
 _WINDOW_HOURS: dict[str, int | None] = {"1h": 1, "24h": 24, "7d": 24 * 7, "30d": 24 * 30, "all": None}

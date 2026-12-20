@@ -2,8 +2,8 @@
  {
   "id": "if-rules-to-siem",
   "type": "tab",
-  "label": "Push New Rules to Your SIEM",
-  "info": "When a detection rule is extracted, fetch its content and POST it to your SIEM's rule API (Elastic Detection Rules API, Splunk, Sentinel). The function node shapes the payload: the Elastic shape ships as the example; comments show where Splunk and Sentinel differ. Set the endpoint URL and API key on the webhook node. To deploy only reviewed rules, trigger on rule.status_changed instead and filter on the approved status."
+  "label": "Push new rules to your SIEM",
+  "info": "When a detection rule is extracted, fetch its content and POST it to your SIEM's rule API (Elastic Detection Rules API, Splunk, Sentinel). The function node builds the body for Elastic, and its comments show where Splunk and Sentinel differ. Set the endpoint URL and API key on the webhook out node. To deploy only reviewed rules, trigger on rule.status_changed instead and filter on the approved status."
  },
  {
   "id": "if-rules-to-siem-n1",
@@ -21,7 +21,8 @@
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": true,
+  "catchUpMinutes": 60
  },
  {
   "id": "if-rules-to-siem-n2",
@@ -51,7 +52,7 @@
   ],
   "type": "function",
   "name": "shape the SIEM payload",
-  "func": "// msg.payload is the rule from IntelFeed. Reshape it for your SIEM.\nconst r = msg.payload || {};\n// Elastic Security (POST {kibana}/api/detection_engine/rules):\nmsg.payload = {\n    name: r.title,\n    description: r.description || ('Imported from IntelFeed rule ' + r.id),\n    type: 'query',\n    query: r.content,          // the rule body\n    language: 'kuery',         // match your rule_type\n    severity: (r.severity || 'medium').toLowerCase(),\n    risk_score: 50, enabled: false, interval: '5m', from: 'now-6m',\n    index: ['logs-*']\n};\n// Splunk: POST to services/saved/searches with {name, search: r.content}.\n// Sentinel: PUT an alertRules resource with query: r.content.\nreturn msg;",
+  "func": "// msg.payload is the rule from IntelFeed. Reshape it for your SIEM.\nconst r = msg.payload || {};\n// Elastic Security (POST {kibana}/api/detection_engine/rules):\nmsg.payload = {\n    name: r.title,\n    description: r.description || ('Imported from IntelFeed rule ' + r.id),\n    type: 'query',\n    query: r.rule_content,          // the rule body\n    language: 'kuery',         // match your rule_type\n    severity: (r.severity || 'medium').toLowerCase(),\n    risk_score: 50, enabled: false, interval: '5m', from: 'now-6m',\n    index: ['logs-*']\n};\n// Splunk: POST to services/saved/searches with {name, search: r.rule_content}.\n// Sentinel: PUT an alertRules resource with query: r.rule_content.\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",

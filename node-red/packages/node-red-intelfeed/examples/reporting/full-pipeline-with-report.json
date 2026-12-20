@@ -2,8 +2,8 @@
  {
   "id": "if-full-pipeline",
   "type": "tab",
-  "label": "Full Pipeline: Extract, Detect, Report",
-  "info": "Full intelligence pipeline: extract all entities, generate detection rules, create an intel report, and notify."
+  "label": "Full pipeline: extract, detect, report",
+  "info": "When a new article matches the pattern (CVE, APT, malware, ransomware, exploit, vulnerability), extract TTPs, CVEs, threat actors, malware and detection rules, start an intel report from the article and notify. Tune the pattern on the filter node and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-full-pipeline-n1",
   "z": "if-full-pipeline",
   "x": 120,

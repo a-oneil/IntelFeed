@@ -2,8 +2,8 @@
  {
   "id": "if-ransomware-de",
   "type": "tab",
-  "label": "Ransomware Response Pipeline",
-  "info": "End-to-end response to ransomware coverage: tag and prioritize the entry, extract TTPs, actors and malware, auto-generate detection rules, and compile an intel report, all from one keyword match."
+  "label": "Ransomware response pipeline",
+  "info": "When a new article matches the ransomware pattern, tag it and mark it high priority, extract TTPs, threat actors, malware and detection rules, and start an intel report from it. Tune the pattern on the in node."
  },
  {
   "id": "if-ransomware-de-n1",
@@ -21,7 +21,8 @@
   "keyword": "(ransomware|ransom note|encryptor|decryptor|leak site|double extortion)",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": true,
+  "catchUpMinutes": 60
  },
  {
   "id": "if-ransomware-de-n2",

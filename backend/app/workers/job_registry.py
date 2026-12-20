@@ -27,7 +27,6 @@ CATEGORY_LABELS = {
     "intelligence": "Intelligence",
     "maintenance": "Maintenance",
     "enrichment": "Enrichment",
-    "automation": "Automation",
     "saved_searches": "Saved Searches",
 }
 
@@ -36,7 +35,6 @@ CATEGORY_ORDER = [
     "intelligence",
     "enrichment",
     "maintenance",
-    "automation",
     "saved_searches",
 ]
 
@@ -443,6 +441,16 @@ JOB_REGISTRY: dict[str, dict[str, Any]] = {
             "minute": "40",
             "hour": "4",
         },
+    },
+    "prune-automation-history": {
+        "task": "app.workers.maintenance.prune_automation_history",
+        "description": (
+            "Mark AI runs whose worker stopped as failed, and delete flow activity and finished AI runs "
+            "past the Engine Run Retention window"
+        ),
+        "category": "maintenance",
+        "settings_keys": ["engine_run_retention_days"],
+        "default_schedule": {"type": "crontab", "minute": "45", "hour": "*"},
     },
     # --- Saved Searches ---
     "refresh-saved-search-counts": {

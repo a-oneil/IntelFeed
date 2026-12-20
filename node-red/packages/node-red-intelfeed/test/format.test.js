@@ -9,8 +9,6 @@ const {
     slackBlocksFromText,
     discordEmbedMessages,
 } = require("../lib/format");
-const { render } = require("../lib/template");
-const { refusedPath } = require("../lib/client");
 
 test("markdownToMrkdwn converts links, bold, bullets; keeps fences", () => {
     const md = "**Alert** from [IntelFeed](https://example.com)\n- first\n```\n**raw**\n```";
@@ -75,18 +73,4 @@ test("buildPayloads json carries entries", () => {
     });
     assert.equal(payload.message, "hello");
     assert.equal(payload.entries.length, 1);
-});
-
-test("template render walks paths and renders missing as empty", () => {
-    assert.equal(render("{{entry.title}} ({{entry.feed.title}})", { entry: { title: "T", feed: { title: "F" } } }), "T (F)");
-    assert.equal(render("x{{nope.deep}}y", {}), "xy");
-});
-
-test("api client refuses credential routes", () => {
-    assert.ok(refusedPath("/api/auth/login"));
-    assert.ok(refusedPath("/api/tokens"));
-    assert.ok(refusedPath("/api/tokens/123"));
-    assert.ok(refusedPath("/api/automation/editor/session"));
-    assert.ok(!refusedPath("/api/entries"));
-    assert.ok(!refusedPath("/api/automation/files"));
 });

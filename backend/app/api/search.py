@@ -1446,10 +1446,11 @@ async def sync_entity_indexes(
     user: User = Depends(get_admin_user),
 ):
     """Queue a full entity index sync to Meilisearch. Admin only."""
+    from app.services.task_runs import queue_task
     from app.workers.intel_feed_tasks import sync_entity_indexes as sync_task
 
-    task = sync_task.delay()
-    return {"status": "queued", "task_id": task.id}
+    task_id = await queue_task(sync_task, user_id=user.id)
+    return {"status": "queued", "task_id": task_id}
 
 
 @router.post("/rebuild")
@@ -1457,7 +1458,8 @@ async def rebuild_search_index(
     user: User = Depends(get_admin_user),
 ):
     """Queue a rebuild of the entries search index. Admin only."""
+    from app.services.task_runs import queue_task
     from app.workers.intel_feed_tasks import rebuild_search_index as rebuild_task
 
-    task = rebuild_task.delay(str(user.id))
-    return {"status": "queued", "task_id": task.id}
+    task_id = await queue_task(rebuild_task, args=[str(user.id)], user_id=user.id)
+    return {"status": "queued", "task_id": task_id}

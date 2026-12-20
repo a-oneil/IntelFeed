@@ -8,7 +8,7 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token, hash_password
-from app.intelligence.requirement_matching import check_requirement_expiry, match_entry_against_requirements
+from app.intelligence.requirement_matching import expire_due_requirements, match_entry_against_requirements
 from app.models.entry import Entry
 from app.models.feed import Feed
 from app.models.intelligence_requirement import IntelligenceRequirement
@@ -281,7 +281,7 @@ async def test_auto_match_respects_linked_feeds(db_session: AsyncSession, test_u
     assert len(matches) == 0  # entry is in test_feed, not other_feed
 
 
-async def test_check_requirement_expiry(db_session: AsyncSession, test_user: User):
+async def test_expire_due_requirements(db_session: AsyncSession, test_user: User):
     """Expired requirements should be transitioned to expired status."""
     req = IntelligenceRequirement(
         created_by=test_user.id,
@@ -293,8 +293,8 @@ async def test_check_requirement_expiry(db_session: AsyncSession, test_user: Use
     db_session.add(req)
     await db_session.flush()
 
-    count = await check_requirement_expiry(db_session)
-    assert count >= 1
+    expired = await expire_due_requirements(db_session)
+    assert req.id in {r.id for r in expired}
 
     await db_session.refresh(req)
     assert req.status == "expired"

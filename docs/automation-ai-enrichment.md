@@ -1,11 +1,11 @@
 # AI Providers and Enrichment
 
-For contributors and operators. After reading this you will know how IntelFeed decides which AI model answers a task, and how entities get extra data from outside sources. Automation — the Node-RED flows that react to events and act through the API — has its own page: [automation.md](automation.md).
+For contributors and operators. After reading this you will know how IntelFeed decides which AI model answers a task, and how entities get extra data from outside sources. Automation (the Node-RED flows that react to events and act through the API) has its own page: [automation.md](automation.md).
 
 **Contents**
 
 - [Overview](#overview)
-- [Part 2: AI Provider System](#part-2-ai-provider-system)
+- [AI Provider System](#ai-provider-system)
   - [Provider Abstraction](#provider-abstraction)
   - [Model Configuration](#model-configuration)
   - [AI Tasks](#ai-tasks)
@@ -19,7 +19,7 @@ For contributors and operators. After reading this you will know how IntelFeed d
   - [Error Handling & Retries](#error-handling--retries)
   - [Streaming](#streaming)
   - [One-Pass Entry Analysis](#one-pass-entry-analysis)
-- [Part 3: Enrichment Pipeline](#part-3-enrichment-pipeline)
+- [Enrichment Pipeline](#enrichment-pipeline)
   - [Architecture Overview](#architecture-overview)
   - [Data Models](#data-models)
   - [Source Registry](#source-registry)
@@ -43,11 +43,11 @@ Two backend subsystems feed intelligence without a person clicking:
 1. **AI provider system** (`backend/app/ai/`): one interface over several model backends. A *task* (for example "summarize an article") is assigned to a *provider* (for example your Ollama server). A provider does nothing until a task is assigned to it.
 2. **Enrichment pipeline** (`backend/app/enrichment/`): pulls extra facts about entities (CVEs, actors, malware, IP addresses) from 32 outside sources and stores the results.
 
-Flows built on the Automation page call into both: the gateway `POST /api/ai/runs` runs any saved prompt on the `ai` queue, and enrichment events ride the outbox stream. See [automation.md](automation.md).
+Flows built on the Automation page call into both: `POST /api/ai/runs` runs any saved prompt on the `ai` queue, and enrichment emits events on the event stream. See [automation.md](automation.md).
 
 ---
 
-## Part 2: AI Provider System
+## AI Provider System
 
 ### Provider Abstraction
 
@@ -191,7 +191,7 @@ Every AI call runs for a `Caller` (`backend/app/ai/caller.py:41`): a *kind* plus
 |---|---|---|---|---|
 | `user` | An API route a signed-in person called | That person | Yes | Yes, when the site's provider answers |
 | `system` | Pipeline stages, maintenance jobs, shared output (daily summary, thread timelines, briefs) | The `system` account, or nothing | No | No |
-| `automation` | The model gateway, called from a flow (`X-IntelFeed-Flow`) | The flow's owner | No | No |
+| `automation` | An AI run (`POST /api/ai/runs`) from a flow (`X-IntelFeed-Flow`) | The flow's owner | No | No |
 | `share` | The public share routes | The person who shared | No | No (the link has its own limit) |
 
 When `run_task` gets no `caller=`, it uses the one set by `caller_scope()` (`backend/app/ai/caller.py:97`), or derives one from `user_id` (`derive_caller`, `backend/app/ai/engine.py:413`): a real person is a `user`; the `system` account, the all-zero id some workers pass, and a deleted account are `system`. The model gateway runs flow-started work under `Caller.automation(owner)`, so a flow cannot spend anyone's personal key.
@@ -339,13 +339,13 @@ How an article gets analyzed (switch: `ai_one_pass_enabled`, default on):
 
 Status: `GET /api/engine/extraction/status`.
 
-The same payload also confirms or rejects **pending autolinks** (dictionary-word matches the autolinker holds until the AI agrees) and reports entity relationships. The manual per-type extraction endpoints and the `extract_threat_actors` / `extract_malware` automation actions route through `entry_analysis` too, and the result cache means several per-type calls on one entry share one AI call.
+The same payload also confirms or rejects **pending autolinks** (dictionary-word matches the autolinker holds until the AI agrees) and reports entity relationships. The manual per-type extraction endpoints and the `extract_threat_actors` / `extract_malware` tools, which the intelfeed extract node calls, route through `entry_analysis` too, and the result cache means several per-type calls on one entry share one AI call.
 
 The store path (`backend/app/intelligence/enrichment.py`) guards entity quality: it drops new aliases that `is_junk_alias()` flags, rejects new names that `is_fp_entity_name()` flags (the false-positive denylist plus `*.exe` / `*.dll` / `*.sys` file names), and sends would-be duplicates of a reclassified entity to the surviving one (see [intelligence-engine.md](intelligence-engine.md)). The daily digest gets each article's signal explanations (`priority_signals`), so a briefing can say why an article matters.
 
 ---
 
-## Part 3: Enrichment Pipeline
+## Enrichment Pipeline
 
 ### Architecture Overview
 

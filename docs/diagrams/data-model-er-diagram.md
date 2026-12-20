@@ -13,7 +13,8 @@ erDiagram
     USER ||--o{ SAVED_SEARCH : creates
     USER ||--o{ TAG : creates
     USER ||--o{ DETECTION_RULE : creates
-    USER ||--o{ AUTOMATION_RULE : creates
+    USER ||--o{ API_TOKEN : owns
+    USER ||--o{ AI_RUN : starts
     USER ||--o{ INTELLIGENCE_REQUIREMENT : creates
     USER ||--o{ INTEL_REPORT : creates
     USER ||--o{ CAMPAIGN : creates
@@ -26,7 +27,6 @@ erDiagram
     USER ||--o{ AI_RESULT : "attributed / key owner"
     USER ||--o{ ENRICHMENT_OVERRIDE : creates
     USER ||--o{ TELEMETRY_SOURCE : creates
-    USER ||--o{ WEBHOOK_PRESET : creates
     USER ||--o{ AI_CONVERSATION : owns
     USER ||--o{ USER_ENTITY_WATCH : creates
     USER ||--o{ ENTRY_SIGNAL_FEEDBACK : creates
@@ -120,8 +120,6 @@ erDiagram
     DETECTION_RULE ||--o{ DETECTION_RULE_VERSION : versions
     DETECTION_RULE ||--o{ RULE_COVERAGE : covers
 
-    AUTOMATION_RULE ||--o{ AUTOMATION_LOG : logs
-
     DASHBOARD ||--o{ DASHBOARD_WIDGET : holds
 
     INGEST_BATCH ||--o{ INGEST_BATCH_ITEM : contains
@@ -143,6 +141,29 @@ erDiagram
     AI_TASK ||--o{ USER_AI_ROUTE : routes
     AI_TASK ||--o{ AI_RESULT : results
 
+    AUTOMATION_FLOW {
+        string note "one Node-RED tab: tab_id, label, owner, disabled (no foreign keys)"
+    }
+    AUTOMATION_ACTIVITY {
+        string note "one action a flow took through IntelFeed, by flow_id"
+    }
+    AUTOMATION_FILE {
+        string note "a file a flow stored: sha256, visibility, expires_at"
+    }
+    AUTOMATION_FILE_LINK {
+        string note "a public link to a stored file or a flow node's newest file: token, expires_at, download_count"
+    }
+    AUTOMATION_FILE ||--o{ AUTOMATION_FILE_LINK : links
+    INBOUND_WEBHOOK {
+        string note "an address an outside system posts to: public_id, auth_mode, encrypted secret"
+    }
+    INBOUND_WEBHOOK_DELIVERY {
+        string note "one verified request: content_type, size, headers, raw body"
+    }
+    INBOUND_WEBHOOK ||--o{ INBOUND_WEBHOOK_DELIVERY : receives
+    OUTBOX_EVENT {
+        string note "the event stream: bigserial id cursor, type, audience, payload"
+    }
     ENTITY_FIELD_CLAIM {
         string note "who asserted each entity field value (provenance)"
     }

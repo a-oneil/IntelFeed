@@ -85,9 +85,12 @@ async def update_system_settings_endpoint(
 
     from app.services.outbox import emit_event
 
-    # Keys only; a secret's value never reaches the stream.
+    # A secret's value never reaches the stream: the registered secret
+    # settings, and any key named like a credential.
+    from app.services.system_settings import SECRET_KEYS
+
     changed = {
-        k: ("(changed)" if k.endswith(("_key", "_token", "_secret", "_password", "_code")) else v)
+        k: ("(changed)" if k in SECRET_KEYS or k.endswith(("_key", "_token", "_secret", "_password", "_code")) else v)
         for k, v in body.settings.items()
     }
     await emit_event(

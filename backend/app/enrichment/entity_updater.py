@@ -19,6 +19,7 @@ from app.enrichment.relations import apply_relations
 from app.models.entity_field_claim import EntityFieldClaim
 from app.services.actor_country import analyst_cleared, sync_actor_country
 from app.services.claim_provenance import record_claim, render_value
+from app.services.outbox import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -509,8 +510,6 @@ async def apply_enrichment_results_to_entity(
         )
     written = changed or bool(stamped) or related
     if changed:
-        from app.services.outbox import emit_event
-
         await emit_event(
             db,
             "entity.enriched",

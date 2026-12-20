@@ -289,7 +289,8 @@ TOOLS: dict[str, dict] = {
     "get_automation_activity": {
         "description": (
             "What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, "
-            "files."
+            "files, each with its status and error. Use it to check that a flow works. Needs flow "
+            "editor access."
         ),
         "params": {
             "flow_id": {
@@ -308,9 +309,24 @@ TOOLS: dict[str, dict] = {
         },
     },
     "get_automation_flow": {
-        "description": "One flow's nodes, read from the Node-RED runtime. Needs editor access (the toggle applies).",
+        "description": (
+            "One flow as the Node-RED runtime holds it: label, info, disabled and every node with its "
+            "settings and wires. Read it before update_automation_flow. Needs flow editor access."
+        ),
         "params": {
             "tab_id": {
+                "type": 'str',
+                "required": True,
+            },
+        },
+    },
+    "get_automation_template": {
+        "description": (
+            "One starter flow's label, info and nodes. Use it as the model for a new flow, or pass "
+            "its nodes to propose_automation_flow to add it as it is."
+        ),
+        "params": {
+            "template_id": {
                 "type": 'str',
                 "required": True,
             },
@@ -1382,8 +1398,24 @@ TOOLS: dict[str, dict] = {
     },
     "list_automation_flows": {
         "description": (
-            "The Node-RED tabs IntelFeed knows: label, owner (the last editor), enabled state, last "
-            "change."
+            "The Node-RED flows (tabs) on this instance: tab_id, label, owner (the last person who "
+            "changed it), disabled, last change. Needs flow editor access."
+        ),
+        "params": {},
+    },
+    "list_automation_node_types": {
+        "description": (
+            "Every node type installed in this Node-RED, grouped by module: the intelfeed-* nodes and "
+            "the core nodes (inject, function, switch, change, http request, \u2026). A flow may use only "
+            "these."
+        ),
+        "params": {},
+    },
+    "list_automation_templates": {
+        "description": (
+            "The starter flows shipped with IntelFeed: id, name, category, what each does, node "
+            "count. get_automation_template returns one's nodes, a working example of how the "
+            "intelfeed-* nodes are set up."
         ),
         "params": {},
     },
@@ -1621,6 +1653,17 @@ TOOLS: dict[str, dict] = {
                 "default": None,
             },
         },
+    },
+    "list_inbound_webhooks": {
+        "description": (
+            "The inbound webhooks on this instance: id, name, path (/api/hooks/\u2026, appended to the "
+            "instance address), how requests are verified, enabled, and how many were received. A "
+            "flow handles one by listening for webhook.received and testing msg.event.subject_id (the "
+            "id) or msg.event.payload.name. The event carries delivery_id, content_type, size and "
+            "headers, not the body: the flow reads the body with GET "
+            "/api/automation/webhooks/deliveries/{delivery_id}. Needs flow editor access."
+        ),
+        "params": {},
     },
     "list_intel_profiles": {
         "description": (

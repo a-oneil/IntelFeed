@@ -2,8 +2,8 @@
 
 Each wraps an existing endpoint's core so the intelfeed tool node gets a
 typed schema and the registry's gates, instead of sending flows to the raw
-API. Exposure-report generation stays REST-only (the api node covers it):
-its builder is a page of route logic that should not exist twice.
+API. Exposure-report generation has no tool: a flow calls its REST route
+through the api node.
 """
 
 import uuid
@@ -14,12 +14,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.tools import _tool
 
 
+def _validation_problems(error) -> str:
+    """One line naming each field a Pydantic ValidationError refused."""
+    return "; ".join(f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in error.errors())
+
+
 @_tool(
     name="draft_hunt_pack",
     description=(
         "Queue a draft (or redraft) of an entity's hunt pack on the AI worker. scope is a board window "
-        "(7d/14d/30d) or 'all'. Returns {status: drafting}; read the pack later with get_hunt_pack or "
-        "the API. Errors: entity not found, nothing to hypothesize from, engine stopped, no provider."
+        "(7d/14d/30d) or 'all'. Returns {status: drafting}; read the finished pack with "
+        "GET /api/hunt-packs/{entity_type}/{entity_key}. Errors: entity not found, nothing to hypothesize "
+        "from, engine stopped, no provider."
     ),
     input_schema={
         "properties": {
@@ -53,8 +59,8 @@ async def _draft_hunt_pack(
 @_tool(
     name="enrich_entity_now",
     description=(
-        "Queue enrichment lookups for one entity on the enrichment queue (cache first, then each "
-        "source's gateway; refused lookups retry on their own). Returns the queued job ids."
+        "Queue enrichment lookups for one entity. Returns the job ids; results appear on the entity "
+        "when each source answers."
     ),
     input_schema={
         "properties": {
@@ -100,8 +106,8 @@ async def _enrich_entity_now(
     name="set_threat_board_state",
     description=(
         "Set one threat's state on the Threats board: open, handled, muted or tracked. Tracking pins an "
-        "entity the ranking has not surfaced; handled threats reopen on their own when new activity "
-        "arrives."
+        "entity the ranking has not surfaced; a threat that is not on the 30-day board can only be "
+        "tracked. Handled threats reopen on their own when new activity arrives."
     ),
     input_schema={
         "properties": {
@@ -116,24 +122,34 @@ async def _enrich_entity_now(
 async def _set_threat_board_state(
     db: AsyncSession, user_id: uuid.UUID, entity_type: str, entity_key: str, state: str
 ) -> dict:
-    from sqlalchemy import text as sa_text
+    """Runs the board's own route, so the same checks apply and the same events are written."""
+    from pydantic import ValidationError
 
-    result = await db.execute(
-        sa_text(
-            "INSERT INTO threat_board_state (entity_type, entity_key, state, new_count_at_decision) "
-            "VALUES (:etype, :ekey, :state, 0) "
-            "ON CONFLICT (entity_type, entity_key) DO UPDATE SET state = :state"
-        ),
-        {"etype": entity_type, "ekey": entity_key, "state": state},
-    )
-    return {"state": state, "changed": bool(result.rowcount)}
+    from app.api.threat_board import set_threat_state
+    from app.core.exceptions import AppError
+    from app.models.user import User
+    from app.schemas.threat_board import ThreatStateUpdate
+
+    user = await db.get(User, user_id)
+    if user is None:
+        return {"error": "User not found"}
+    try:
+        body = ThreatStateUpdate(state=state)
+        item = await set_threat_state(
+            entity_type=entity_type, entity_key=entity_key, window="30d", body=body, user=user, db=db
+        )
+    except ValidationError:
+        return {"error": "state must be one of: open, handled, muted, tracked"}
+    except AppError as e:
+        return {"error": e.message}
+    return {"state": item.state, "changed": True, "label": item.label}
 
 
 @_tool(
     name="create_intel_profile",
     description=(
         "Create a named intel profile (a customer's or portfolio's scope: countries, sectors, window). "
-        "409-style error when the name exists."
+        "Returns an error with the existing profile's id when the name is taken."
     ),
     input_schema={
         "properties": {
@@ -141,7 +157,7 @@ async def _set_threat_board_state(
             "description": {"type": "string"},
             "country_ids": {"type": "array", "items": {"type": "string"}, "default": []},
             "sectors": {"type": "array", "items": {"type": "string"}, "default": []},
-            "window_days": {"type": "integer", "default": 30},
+            "window_days": {"type": "integer", "default": 90, "minimum": 1, "maximum": 730},
         },
         "required": ["name"],
     },
@@ -154,22 +170,37 @@ async def _create_intel_profile(
     description: str | None = None,
     country_ids: list[str] | None = None,
     sectors: list[str] | None = None,
-    window_days: int = 30,
+    window_days: int = 90,
 ) -> dict:
+    from pydantic import ValidationError
+
     from app.api.intel_profiles import _normalize_sectors
     from app.models.intel_profile import IntelProfile
+    from app.schemas.intel_profile import IntelProfileCreate
 
+    try:
+        body = IntelProfileCreate(
+            name=name,
+            description=description,
+            country_ids=country_ids or [],
+            sectors=sectors or [],
+            window_days=window_days,
+        )
+    except ValidationError as e:
+        return {"error": f"Invalid intel profile: {_validation_problems(e)}"}
     existing = (
-        (await db.execute(select(IntelProfile).where(func.lower(IntelProfile.name) == name.lower()))).scalars().first()
+        (await db.execute(select(IntelProfile).where(func.lower(IntelProfile.name) == body.name.lower())))
+        .scalars()
+        .first()
     )
     if existing:
-        return {"error": f"A profile named '{name}' already exists", "id": str(existing.id)}
+        return {"error": f"A profile named '{body.name}' already exists", "id": str(existing.id)}
     profile = IntelProfile(
-        name=name,
-        description=description,
-        country_ids=[uuid.UUID(c) for c in country_ids or []],
-        sectors=_normalize_sectors(sectors or []),
-        window_days=window_days,
+        name=body.name,
+        description=body.description,
+        country_ids=body.country_ids,
+        sectors=_normalize_sectors(body.sectors),
+        window_days=body.window_days,
         created_by=user_id,
     )
     db.add(profile)
@@ -187,7 +218,7 @@ async def _create_intel_profile(
             "description": {"type": "string"},
             "country_ids": {"type": "array", "items": {"type": "string"}},
             "sectors": {"type": "array", "items": {"type": "string"}},
-            "window_days": {"type": "integer"},
+            "window_days": {"type": "integer", "minimum": 1, "maximum": 730},
         },
         "required": ["profile_id"],
     },
@@ -203,26 +234,38 @@ async def _update_intel_profile(
     sectors: list[str] | None = None,
     window_days: int | None = None,
 ) -> dict:
+    from pydantic import ValidationError
+
     from app.api.intel_profiles import _normalize_sectors
     from app.models.intel_profile import IntelProfile
+    from app.models.outbox_event import in_flow_call
     from app.models.user import User
+    from app.schemas.intel_profile import IntelProfileUpdate
 
+    try:
+        body = IntelProfileUpdate(
+            name=name, description=description, country_ids=country_ids, sectors=sectors, window_days=window_days
+        )
+    except ValidationError as e:
+        return {"error": f"Invalid intel profile: {_validation_problems(e)}"}
     profile = await db.get(IntelProfile, uuid.UUID(profile_id))
     if profile is None:
         return {"error": "Intel profile not found"}
     caller = await db.get(User, user_id)
-    if profile.created_by not in (None, user_id) and (caller is None or caller.role != "admin"):
+    # A flow's call has the node-red account's admin rights, whoever owns the tab.
+    is_admin = in_flow_call() or (caller is not None and caller.role == "admin")
+    if profile.created_by not in (None, user_id) and not is_admin:
         return {"error": "Only the profile's author or an admin can edit it"}
-    if name is not None:
-        profile.name = name
-    if description is not None:
-        profile.description = description
-    if country_ids is not None:
-        profile.country_ids = [uuid.UUID(c) for c in country_ids]
-    if sectors is not None:
-        profile.sectors = _normalize_sectors(sectors)
-    if window_days is not None:
-        profile.window_days = window_days
+    if body.name is not None:
+        profile.name = body.name
+    if body.description is not None:
+        profile.description = body.description
+    if body.country_ids is not None:
+        profile.country_ids = body.country_ids
+    if body.sectors is not None:
+        profile.sectors = _normalize_sectors(body.sectors)
+    if body.window_days is not None:
+        profile.window_days = body.window_days
     db.add(profile)
     await db.flush()
     return {"id": str(profile.id), "updated": True}
@@ -231,8 +274,9 @@ async def _update_intel_profile(
 @_tool(
     name="pause_feed",
     description=(
-        "Pause the caller's own subscription to a feed (no new articles for them; the pool keeps "
-        "fetching). Admin pool-level pause stays on the Feeds UI."
+        "Pause the caller's own subscription to a feed: they get no new articles from it and the feed "
+        "keeps fetching for everyone else. Works only when per-user subscriptions are on. Pausing a "
+        "feed for everyone is an admin action in the Feeds view."
     ),
     input_schema={
         "properties": {"feed_id": {"type": "string", "description": "Feed UUID"}},
@@ -246,7 +290,10 @@ async def _pause_feed(db: AsyncSession, user_id: uuid.UUID, feed_id: str) -> dic
 
 @_tool(
     name="resume_feed",
-    description="Resume the caller's own subscription to a feed they paused.",
+    description=(
+        "Resume the caller's own subscription to a feed they paused. Works only when per-user "
+        "subscriptions are on, and only for a feed the caller is subscribed to."
+    ),
     input_schema={
         "properties": {"feed_id": {"type": "string", "description": "Feed UUID"}},
         "required": ["feed_id"],
@@ -258,34 +305,61 @@ async def _resume_feed(db: AsyncSession, user_id: uuid.UUID, feed_id: str) -> di
 
 
 async def _set_subscription_pause(db: AsyncSession, user_id: uuid.UUID, feed_id: str, *, paused: bool) -> dict:
-    from app.models.user_feed_subscription import UserFeedSubscription
+    """Write the caller's own pause, as ``is_active`` on PUT /feeds/{id} does.
 
-    fid = uuid.UUID(feed_id)
-    sub = (
-        await db.execute(
-            select(UserFeedSubscription).where(
-                UserFeedSubscription.user_id == user_id, UserFeedSubscription.feed_id == fid
+    With per-user subscriptions off there is no personal pause: the feed's
+    state is ``Feed.is_active``, which only an admin changes.
+    """
+    from app.models.feed import Feed
+    from app.services.feed_visibility import ensure_subscription, get_subscription, subscriptions_enabled
+
+    try:
+        feed = await db.get(Feed, uuid.UUID(feed_id))
+    except ValueError:
+        feed = None
+    if feed is None or feed.archived_at is not None:
+        return {"error": f"Feed {feed_id} not found"}
+    if not await subscriptions_enabled(db):
+        action = "Pausing" if paused else "Resuming"
+        return {
+            "error": (
+                "Per-user subscriptions are off on this instance, so there is no personal pause. "
+                f"{action} a feed for everyone is an admin action in the Feeds view."
             )
-        )
-    ).scalar_one_or_none()
-    if sub is None:
-        sub = UserFeedSubscription(user_id=user_id, feed_id=fid, is_paused=paused)
-        db.add(sub)
-    else:
+        }
+    sub = await get_subscription(db, user_id, feed.id)
+    if sub is not None:
         sub.is_paused = paused
+        db.add(sub)
+    elif paused:
+        await ensure_subscription(db, user_id, feed.id, is_paused=True)
+    else:
+        return {"error": "The caller is not subscribed to this feed, so there is nothing to resume"}
     await db.flush()
-    return {"feed_id": feed_id, "is_paused": paused}
+    return {"feed_id": str(feed.id), "is_paused": paused}
 
 
 @_tool(
     name="post_comment",
     description=(
-        "Post a comment (or a reply, via parent_id) on an object: an entry, entity or report. "
+        "Post a comment (or a reply, via parent_id) on an object: an entry, entity, rule, campaign or report. "
         "@username mentions are recorded and reach the mentioned users."
     ),
     input_schema={
         "properties": {
-            "commentable_type": {"type": "string", "description": "e.g. entry, threat_actor, report"},
+            "commentable_type": {
+                "type": "string",
+                "enum": [
+                    "detection_rule",
+                    "intel_report",
+                    "campaign",
+                    "entry",
+                    "threat_actor",
+                    "malware",
+                    "cve",
+                    "ttp",
+                ],
+            },
             "commentable_id": {"type": "string", "description": "The object's UUID"},
             "content": {"type": "string"},
             "parent_id": {"type": "string", "description": "Reply to this comment (optional)"},
@@ -302,36 +376,30 @@ async def _post_comment(
     content: str,
     parent_id: str | None = None,
 ) -> dict:
-    from app.api.comments import _extract_mentions
-    from app.models.comment import Comment, CommentMention
-    from app.models.user import User
+    """Runs the comments route, so the same checks apply and the same events are written."""
+    from pydantic import ValidationError
 
-    parent_uuid = None
-    if parent_id:
-        parent = await db.get(Comment, uuid.UUID(parent_id))
-        if parent is None:
-            return {"error": "Parent comment not found"}
-        if parent.commentable_type != commentable_type or str(parent.commentable_id) != commentable_id:
-            return {"error": "Parent comment belongs to a different object"}
-        parent_uuid = parent.id
-    comment = Comment(
-        commentable_type=commentable_type,
-        commentable_id=uuid.UUID(commentable_id),
-        user_id=user_id,
-        content=content,
-        parent_id=parent_uuid,
-    )
-    db.add(comment)
-    await db.flush()
-    mentioned = _extract_mentions(content)
-    if mentioned:
-        rows = await db.execute(
-            select(User.id).where(User.username.in_(mentioned), User.role != "system", User.is_active.is_(True))
+    from app.api.comments import _extract_mentions, create_comment
+    from app.core.exceptions import AppError
+    from app.models.user import User
+    from app.schemas.comment import CommentCreate
+
+    user = await db.get(User, user_id)
+    if user is None:
+        return {"error": "User not found"}
+    try:
+        body = CommentCreate(
+            commentable_type=commentable_type,
+            commentable_id=commentable_id,
+            content=content,
+            parent_id=parent_id or None,
         )
-        for row in rows.all():
-            db.add(CommentMention(comment_id=comment.id, mentioned_user_id=row.id))
-        await db.flush()
-    return {"id": str(comment.id), "mentions": len(mentioned)}
+        comment = await create_comment(body=body, user=user, db=db)
+    except ValidationError as e:
+        return {"error": f"Invalid comment: {_validation_problems(e)}"}
+    except AppError as e:
+        return {"error": e.message}
+    return {"id": str(comment.id), "mentions": len(_extract_mentions(content))}
 
 
 @_tool(

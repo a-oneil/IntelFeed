@@ -2,8 +2,8 @@
  {
   "id": "if-trusted-resea",
   "type": "tab",
-  "label": "Trusted Researcher Fast-Track",
-  "info": "Star and prioritize entries authored by researchers or vendors you trust, so their work never gets buried. Edit the authors list to match your go-to sources (substring match)."
+  "label": "Trusted researcher fast track",
+  "info": "Star and mark as high priority the articles written by researchers or vendors you trust. Edit the authors list on the filter node. A name matches when the article's author contains it."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-trusted-resea-n1",
   "z": "if-trusted-resea",
   "x": 120,

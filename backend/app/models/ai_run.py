@@ -11,11 +11,14 @@ from app.database import Base
 class AIRun(Base):
     """One queued prompt run through the model gateway (POST /api/ai/runs).
 
-    The gateway is a thin door onto the Prompts tab: ``task_name`` names any
+    The gateway runs any prompt from the Prompts tab: ``task_name`` names a
     built-in or custom prompt, the worker executes it on the ``ai`` queue
     through app.ai.engine.run_task, and the parsed result lands here. A run
     made by an automation flow carries ``flow_id`` (the X-IntelFeed-Flow
     header) and is billed as Caller.automation(user_id).
+
+    prune_automation_history marks a run no worker will finish as failed
+    and deletes finished runs after engine_run_retention_days.
     """
 
     __tablename__ = "ai_runs"

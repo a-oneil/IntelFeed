@@ -15,7 +15,7 @@ import OverviewWidget from "./OverviewWidget";
 import TrendingEntitiesWidget from "./TrendingEntitiesWidget";
 import SourceReliabilityWidget from "./SourceReliabilityWidget";
 import PIRCoverageWidget from "./PIRCoverageWidget";
-import AutomationLogsWidget from "./AutomationLogsWidget";
+import AutomationActivityWidget from "./AutomationActivityWidget";
 import NewDetectionsWidget from "./NewDetectionsWidget";
 import VendorsTrendingWidget from "./VendorsTrendingWidget";
 import ProductsTrendingWidget from "./ProductsTrendingWidget";
@@ -273,12 +273,13 @@ export const WIDGET_REGISTRY: WidgetDefinition[] = [
     component: AttackHeatmap,
   },
   {
+    // The type id is kept for saved dashboards.
     type: "automation_logs",
-    label: "Automation Logs",
-    description: "Recent automation execution logs with status summary",
+    label: "Automation Activity",
+    description: "Recent calls made by automation flows",
     defaultW: 4,
     defaultH: 4,
-    component: AutomationLogsWidget,
+    component: AutomationActivityWidget,
     configFields: [limitField(100)],
   },
   {

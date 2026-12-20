@@ -132,7 +132,7 @@ flowchart TD
 
         CORR_TASK --> CORR_DETECT["detect_correlation_events()<br/>run all event emitters"]
         CORR_DETECT --> EV_HIGH["🔴 HIGH<br/>coverage_gap · kev_addition ·<br/>exploit_status_change ·<br/>cve_score_change ·<br/>new_exploit_discovered"]
-        CORR_DETECT --> EV_MED["🟡 MEDIUM<br/>trending_entity · campaign_match ·<br/>requirement_match · feed_error ·<br/>new_ttp_for_known_actor ·<br/>new_ttp_for_known_malware ·<br/>new_malware_for_known_actor"]
+        CORR_DETECT --> EV_MED["🟡 MEDIUM<br/>requirement_match · feed_error ·<br/>new_ttp_for_known_actor ·<br/>new_ttp_for_known_malware ·<br/>new_malware_for_known_actor"]
         CORR_DETECT --> EV_LOW["🟢 LOW<br/>feed_stale ·<br/>actor_malware_cooccurrence ·<br/>new_intel_for_rule"]
 
         EV_HIGH --> CORR_AUTO["correlation.&lt;type&gt; outbox event"]

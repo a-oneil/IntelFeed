@@ -2,8 +2,8 @@
  {
   "id": "if-on-demand-dee",
   "type": "tab",
-  "label": "On-Demand Deep Enrichment",
-  "info": "Tag entries with 'investigate' as you read, then run this by hand to batch-work the selection: extract every intelligence entity, generate detection rules, and compile an intel report, then flip the tag to 'reviewed'. To run it over everything recent instead, delete the tag filter."
+  "label": "On-demand deep enrichment",
+  "info": "Tag articles with 'investigate' as you read, then press the inject node's button to work through them: extract TTPs, CVEs, threat actors, malware and detection rules from each one, start an intel report for it, then replace the tag with 'reviewed'. The flow looks at the last 24 hours; change that on the entries node. The tag is read as the flow's owner, the last person who changed the flow."
  },
  {
   "id": "if-on-demand-dee-n1",
@@ -35,20 +35,77 @@
   "y": 120,
   "wires": [
    [
-    "if-on-demand-dee-n3"
+    "if-on-demand-dee-n12"
    ]
   ],
   "type": "intelfeed-entries",
   "name": "",
-  "query": "",
+  "query": "tag:investigate",
   "sinceHours": 24,
   "limit": 100,
   "sort": "newest"
  },
  {
+  "id": "if-on-demand-dee-n12",
+  "z": "if-on-demand-dee",
+  "x": 430,
+  "y": 120,
+  "wires": [
+   [
+    "if-on-demand-dee-n13"
+   ]
+  ],
+  "type": "split",
+  "name": "one message per article",
+  "splt": "\\n",
+  "spltType": "str",
+  "arraySplt": 1,
+  "arraySpltType": "len",
+  "stream": false,
+  "addname": "",
+  "property": "payload"
+ },
+ {
+  "id": "if-on-demand-dee-n13",
+  "z": "if-on-demand-dee",
+  "x": 620,
+  "y": 120,
+  "wires": [
+   [
+    "if-on-demand-dee-n3"
+   ]
+  ],
+  "type": "change",
+  "name": "this article's id",
+  "rules": [
+   {
+    "t": "set",
+    "p": "entry_id",
+    "pt": "msg",
+    "to": "payload.id",
+    "tot": "msg"
+   },
+   {
+    "t": "delete",
+    "p": "entry_ids",
+    "pt": "msg"
+   },
+   {
+    "t": "delete",
+    "p": "entries",
+    "pt": "msg"
+   }
+  ],
+  "action": "",
+  "property": "",
+  "from": "",
+  "to": "",
+  "reg": false
+ },
+ {
   "id": "if-on-demand-dee-n3",
   "z": "if-on-demand-dee",
-  "x": 440,
+  "x": 800,
   "y": 120,
   "wires": [
    [
@@ -64,7 +121,7 @@
  {
   "id": "if-on-demand-dee-n4",
   "z": "if-on-demand-dee",
-  "x": 640,
+  "x": 1000,
   "y": 120,
   "wires": [
    [
@@ -78,7 +135,7 @@
  {
   "id": "if-on-demand-dee-n5",
   "z": "if-on-demand-dee",
-  "x": 800,
+  "x": 1160,
   "y": 120,
   "wires": [
    [
@@ -92,7 +149,7 @@
  {
   "id": "if-on-demand-dee-n6",
   "z": "if-on-demand-dee",
-  "x": 960,
+  "x": 1320,
   "y": 120,
   "wires": [
    [
@@ -106,7 +163,7 @@
  {
   "id": "if-on-demand-dee-n7",
   "z": "if-on-demand-dee",
-  "x": 1120,
+  "x": 1480,
   "y": 120,
   "wires": [
    [
@@ -120,7 +177,7 @@
  {
   "id": "if-on-demand-dee-n8",
   "z": "if-on-demand-dee",
-  "x": 1280,
+  "x": 1640,
   "y": 120,
   "wires": [
    [
@@ -134,7 +191,7 @@
  {
   "id": "if-on-demand-dee-n9",
   "z": "if-on-demand-dee",
-  "x": 1460,
+  "x": 1820,
   "y": 120,
   "wires": [
    [
@@ -151,7 +208,7 @@
  {
   "id": "if-on-demand-dee-n10",
   "z": "if-on-demand-dee",
-  "x": 1660,
+  "x": 2020,
   "y": 120,
   "wires": [
    [
@@ -166,7 +223,7 @@
  {
   "id": "if-on-demand-dee-n11",
   "z": "if-on-demand-dee",
-  "x": 1840,
+  "x": 2200,
   "y": 120,
   "wires": [
    []

@@ -1,5 +1,5 @@
-"""The stateless text-analysis tools: engine pieces over supplied text,
-nothing stored. A flow brings outside data; these return judgment only."""
+"""The text-analysis tools run the autolinker, IOC scanner and rule extractors
+over supplied text. These return matches and store nothing."""
 
 import json
 
@@ -61,12 +61,36 @@ async def test_extract_detection_rules_from_text(db_session, test_user):
 
 
 @pytest.mark.asyncio
-async def test_scan_text_for_entities_empty_vocabulary_is_quiet(db_session, test_user):
-    # A bare test database tracks nothing; the scan answers without error.
+async def test_scan_text_for_entities_finds_a_tracked_actor(db_session, test_user):
+    from app.intelligence.autolinker import refresh_vocabulary
+    from app.models.threat_actor import ThreatActor
+
+    actor = ThreatActor(name="Scanline Bear", aliases=["SL-Bear"])
+    db_session.add(actor)
+    await db_session.commit()
+    await refresh_vocabulary(db_session)
+
     result = json.loads(
         await execute_tool(
-            "scan_text_for_entities", {"text": "LockBit touched CVE-2024-99999 yesterday."}, db_session, test_user.id
+            "scan_text_for_entities",
+            {"text": "Researchers attribute the campaign to Scanline Bear."},
+            db_session,
+            test_user.id,
         )
     )
-    assert "matches" in result
+    found = [m for m in result["matches"] if m["entity_type"] == "threat_actor"]
+    assert [m["entity_id"] for m in found] == [str(actor.id)]
     assert result["match_count"] == len(result["matches"])
+
+
+@pytest.mark.asyncio
+async def test_scan_text_for_entities_without_a_match_returns_an_empty_list(db_session, test_user):
+    from app.intelligence.autolinker import refresh_vocabulary
+
+    await refresh_vocabulary(db_session)
+    result = json.loads(
+        await execute_tool(
+            "scan_text_for_entities", {"text": "Nothing in this sentence is tracked."}, db_session, test_user.id
+        )
+    )
+    assert result == {"matches": [], "match_count": 0}

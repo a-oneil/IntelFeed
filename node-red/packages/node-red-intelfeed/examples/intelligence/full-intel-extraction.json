@@ -2,8 +2,8 @@
  {
   "id": "if-full-intel-ex",
   "type": "tab",
-  "label": "Full Intel Extraction Pipeline",
-  "info": "Extract all intelligence entities (TTPs, CVEs, threat actors, malware) from every new entry. The foundational automation for threat intelligence."
+  "label": "Full intel extraction pipeline",
+  "info": "Extract TTPs, CVEs, threat actors and malware from every new article."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-full-intel-ex-n1",
   "z": "if-full-intel-ex",
   "x": 120,

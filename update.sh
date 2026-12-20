@@ -35,6 +35,88 @@ log() {
 
 cd "$REPO_DIR"
 
+NODERED_SECRETS="$REPO_DIR/scripts/ops/nodered_token.sh"
+
+# Node-RED calls IntelFeed with a service token kept in .env. Without one
+# its flows do nothing, and that includes the four system flows
+# (requirement expiry, daily AI summaries, ransomware watchlist alerts,
+# duplicate review). This mints the token the first time the api is healthy
+# and recreates node-red with it. A token that is already in .env is never
+# replaced, so a deploy does not rotate it; rotating is a manual run of
+# nodered_token.sh.
+#
+# $1 is how many seconds to wait for the api. A failure is logged and the
+# deploy goes on: every later run tries again until .env has a token.
+TOKEN_LOCK="$LOG_DIR/.nodered-token.lock"
+TOKEN_STATE="$LOG_DIR/.nodered-token.state"
+token_lock_held=false
+release_token_lock() {
+    if [ "$token_lock_held" = true ]; then
+        rmdir "$TOKEN_LOCK" 2>/dev/null || true
+        token_lock_held=false
+    fi
+}
+# However the script ends (a failed command under set -e, a signal), the
+# lock goes with it.
+trap release_token_lock EXIT
+
+# Log a token problem once, not on every cron run: $1 names the problem, and
+# the same name is not logged again until a different one, or success, has
+# been recorded.
+log_token_state() {
+    local key="$1" msg="$2" level="${3:-warning}"
+    [ "$(cat "$TOKEN_STATE" 2>/dev/null || true)" = "$key" ] && return 0
+    printf '%s' "$key" > "$TOKEN_STATE" 2>/dev/null || true
+    log "$msg" "$level"
+}
+
+ensure_nodered_token() {
+    if grep -q '^NODE_RED_INTELFEED_TOKEN=.' "$REPO_DIR/.env" 2>/dev/null; then
+        rm -f "$TOKEN_STATE"
+        return 0
+    fi
+    [ -x "$NODERED_SECRETS" ] || return 0
+
+    # One run at a time: two runs minting together would each revoke the
+    # other's token. A lock left by a killed run is dropped after 30 minutes.
+    if [ -d "$TOKEN_LOCK" ] && [ -n "$(find "$TOKEN_LOCK" -maxdepth 0 -mmin +30 2>/dev/null)" ]; then
+        rmdir "$TOKEN_LOCK" 2>/dev/null || true
+    fi
+    mkdir "$TOKEN_LOCK" 2>/dev/null || return 0
+    token_lock_held=true
+
+    local wait_s="${1:-0}" waited=0 api_id state
+    while :; do
+        api_id=$("${COMPOSE[@]}" ps -q api 2>/dev/null | head -n 1 || true)
+        state=""
+        if [ -n "$api_id" ]; then
+            state=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$api_id" 2>/dev/null || true)
+        fi
+        if [ "$state" = "healthy" ] || [ "$state" = "running" ]; then
+            break
+        fi
+        if [ "$waited" -ge "$wait_s" ]; then
+            log_token_state "api-not-healthy" "Node-RED has no service token and the api is not healthy. Every run tries again until the token is set."
+            release_token_lock
+            return 0
+        fi
+        sleep 5
+        waited=$((waited + 5))
+    done
+
+    if COMPOSE_FILE="$COMPOSE_FILE" "$NODERED_SECRETS" --if-missing 2>&1 |
+        while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done; then
+        rm -f "$TOKEN_STATE"
+        log "Recreating node-red with its service token..."
+        "${COMPOSE[@]}" up -d node-red 2>&1 |
+            while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done ||
+            log "Could not recreate node-red. Run: ${COMPOSE[*]} up -d node-red" "error"
+    else
+        log_token_state "mint-failed" "Could not mint the Node-RED service token. Flows and scheduled work stay off until it is set. Every run tries again; to do it by hand run scripts/ops/nodered_token.sh." "error"
+    fi
+    release_token_lock
+}
+
 # Fetch and check for changes
 git fetch origin main --quiet
 
@@ -64,6 +146,7 @@ was_pending=false
 [ -f "$PENDING_MARKER" ] && was_pending=true
 
 if [ "$LOCAL" = "$REMOTE" ] && [ "$was_pending" = false ]; then
+    ensure_nodered_token 0
     log "No changes, skipping." "debug"
     exit 0
 fi
@@ -92,7 +175,7 @@ HEAD_SHA=$(git rev-parse HEAD)
 #
 # So classify instead, and act on the narrowest thing that works:
 #
-#   rebuild   backend/, frontend/, db/, compose          -> build + up -d
+#   rebuild   backend/, frontend/, db/, node-red/, compose -> build + up -d
 #   reload    Caddyfile                                  -> reload caddy in place
 #   none      everything else                            -> pull only
 #
@@ -117,6 +200,7 @@ fi
 
 needs_build=false
 needs_reload=false
+stack_restarted=false
 
 if [ -z "$base" ]; then
     # Mid-retry with no recorded deployment: we cannot know what the running
@@ -146,9 +230,10 @@ fi
 if [ "$needs_build" = true ]; then
     # The api and worker containers write to these bind-mounted dirs as the
     # appuser (uid 1000): read-aloud audio, the originals behind manual uploads,
-    # and the Telegram session and media. Docker creates a missing dir
-    # root-owned, so make sure uid 1000 owns each one (idempotent).
-    for dir in tts_media ingest_files telegram_data telegram_media; do
+    # the files that automation flows store, and the Telegram session and
+    # media. Docker creates a missing dir root-owned, so make sure uid 1000
+    # owns each one (idempotent).
+    for dir in tts_media ingest_files automation_files telegram_data telegram_media; do
         mkdir -p "$REPO_DIR/$dir"
         if [ -n "$(find -H "$REPO_DIR/$dir" ! -user 1000 -print -quit 2>/dev/null)" ]; then
             sudo chown -RH 1000:1000 "$REPO_DIR/$dir" || log "WARN: could not chown $dir" "warning"
@@ -170,8 +255,18 @@ if [ "$needs_build" = true ]; then
         exit 1
     fi
 
+    # The node-red container refuses to start without the key it encrypts
+    # stored credentials with. Write one when .env has none; an existing
+    # one is never changed.
+    if [ -x "$NODERED_SECRETS" ]; then
+        COMPOSE_FILE="$COMPOSE_FILE" "$NODERED_SECRETS" --secret-only 2>&1 |
+            while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done ||
+            log "Could not write NODE_RED_CREDENTIAL_SECRET to .env. node-red will not start without it." "error"
+    fi
+
     log "Restarting stack..."
     "${COMPOSE[@]}" up -d --remove-orphans 2>&1 | while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done
+    stack_restarted=true
 fi
 
 if [ "$needs_reload" = true ]; then
@@ -189,6 +284,12 @@ fi
 
 printf '%s' "$HEAD_SHA" > "$DEPLOYED_MARKER"
 rm -f "$PENDING_MARKER"
+
+# After the markers, so cron runs that start during the wait below see a
+# finished deploy and do not build a second time.
+if [ "$stack_restarted" = true ]; then
+    ensure_nodered_token 300
+fi
 
 log "Waiting for health checks..."
 "${COMPOSE[@]}" ps 2>&1 | while IFS= read -r line; do if [ -n "$line" ]; then log "$line"; fi; done

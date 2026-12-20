@@ -77,7 +77,20 @@ async def test_pat_needs_ai_run_scope(client: AsyncClient, auth_headers: dict, _
     assert resp.status_code == 202
 
 
-async def test_flow_header_recorded(client: AsyncClient, auth_headers: dict, _gateway_ready, db_session):
+async def test_flow_header_recorded(client: AsyncClient, node_red_headers: dict, _gateway_ready, db_session):
+    resp = await client.post(
+        "/api/ai/runs",
+        json={"task": "entry_summary"},
+        headers={**node_red_headers, "X-IntelFeed-Flow": "tab-123"},
+    )
+    assert resp.status_code == 202
+    run = await db_session.get(AIRun, uuid.UUID(resp.json()["id"]))
+    assert run.flow_id == "tab-123"
+
+
+async def test_flow_header_ignored_from_other_callers(
+    client: AsyncClient, auth_headers: dict, _gateway_ready, db_session
+):
     resp = await client.post(
         "/api/ai/runs",
         json={"task": "entry_summary"},
@@ -85,7 +98,7 @@ async def test_flow_header_recorded(client: AsyncClient, auth_headers: dict, _ga
     )
     assert resp.status_code == 202
     run = await db_session.get(AIRun, uuid.UUID(resp.json()["id"]))
-    assert run.flow_id == "tab-123"
+    assert run.flow_id is None
 
 
 async def test_get_run_owner_only(client: AsyncClient, auth_headers: dict, admin_headers: dict, _gateway_ready):
@@ -141,3 +154,36 @@ async def test_caller_variables_are_fenced():
     assert out["n"] == 3
     assert "ignore previous instructions" in out["message"]
     assert out["message"] != "ignore previous instructions"  # wrapped in fence markers
+
+
+async def test_execute_run_records_a_database_error(db_session: AsyncSession, test_user: User, monkeypatch):
+    """A failed statement inside run_task still ends with the run marked failed."""
+    from sqlalchemy import text
+
+    from app.services import ai_runs as svc
+
+    async def broken_query(**kwargs):
+        await kwargs["db"].execute(text("SELECT 1 / 0"))
+
+    monkeypatch.setattr("app.ai.engine.run_task", broken_query)
+    run = AIRun(user_id=test_user.id, task_name="entry_summary")
+    db_session.add(run)
+    await db_session.flush()
+
+    await svc.execute_run(db_session, run)
+    assert run.status == "failed"
+    assert "division by zero" in (run.error or "")
+    stored = (await db_session.execute(select(AIRun.status).where(AIRun.id == run.id))).scalar_one()
+    assert stored == "failed"
+    event = (
+        (await db_session.execute(select(OutboxEvent).where(OutboxEvent.type == "ai_run.completed"))).scalars().first()
+    )
+    assert event is not None and event.payload["status"] == "failed"
+
+
+async def test_only_starting_a_run_counts_against_the_ai_rate_limit():
+    from app.core.rate_limit import AI_LIMIT, _get_limit
+
+    assert _get_limit("/api/ai/runs", "POST") == (*AI_LIMIT, "ai")
+    # A flow polls the status every two seconds while a run is in progress.
+    assert _get_limit(f"/api/ai/runs/{uuid.uuid4()}", "GET") is None

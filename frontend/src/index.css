@@ -142,12 +142,6 @@
   --pir-tactical: #ef4444;
   --pir-technical: #06b6d4;
 
-  /* Automation flow node kinds. Like --rgroup-* and --fmt-*, a node kind is NOT an entity, so these are their own family even though condition/action/branch currently equal --entity-ttp / --entity-rule / --entity-malware. The values match the colors FlowBuilder and NodeStyles used before these tokens existed, so they are themeable without a visual change. */
-  --node-trigger: #f59e0b;
-  --node-condition: #3b82f6;
-  --node-action: #22c55e;
-  --node-branch: #a855f7;
-
   /* Foregrounds for fills that are NOT the accent. --accent-text is derived from --accent and is only correct on the accent; white text on the default --danger, for example, is only 3.35:1.
      --danger-fg is DERIVED at runtime by applyTheme(), because --danger is theme-managed; the value below is contrastText(#f85149), the derived result for the default fill.
      --accent-intel-fg is authored, not derived, because --accent-intel is a static token no theme overrides: contrastText(#58a6ff) is black, and white on it measures 2.53:1. */

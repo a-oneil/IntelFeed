@@ -1,9 +1,8 @@
 /**
- * The old engine's 14 conditions, evaluated over the facts object that
- * GET /api/automation/entries/{id}/facts returns. Same semantics as
- * app/automation/conditions.py, with one deliberate difference: an unknown
- * condition type or a broken config THROWS instead of counting as
- * "no match", so a flow's filter error is visible on the node.
+ * The filter node's conditions, evaluated against the facts object that
+ * GET /api/automation/entries/{id}/facts returns. An unknown condition
+ * type or a broken config throws instead of counting as "no match", so a
+ * filter error shows on the node.
  */
 
 "use strict";
@@ -103,7 +102,7 @@ const EVALUATORS = {
         const kinds = asList(config.kinds);
         const roles = asList(config.roles);
         const sources = asList(config.sources);
-        const allowedSources = sources.length ? sources : ["ai", "ttp", "manual", "publisher", "sighting"];
+        const allowedSources = sources.length ? sources : ["ai", "ttp", "manual", "publisher", "sighting", "adjudicator"];
         const excludeTagged = !["false", "0", "no"].includes(String(config.exclude_infra_tagged ?? "true").toLowerCase());
         const minConf = config.min_confidence === undefined || config.min_confidence === "" ? null : Number(config.min_confidence);
         if (minConf !== null && Number.isNaN(minConf)) throw new Error("has_observable: min_confidence is not a number");
@@ -140,12 +139,12 @@ function evaluate(condition, facts) {
         return { matched: operator !== "OR", decided: `(${operator} group)` };
     }
     const type = condition.type || "";
-    const evaluator = EVALUATORS[type];
-    if (!evaluator) {
+    // hasOwn, so an inherited name such as "constructor" is not a condition.
+    if (!Object.hasOwn(EVALUATORS, type)) {
         throw new Error(`Unknown condition type: ${type}`);
     }
-    const matched = evaluator(facts, condition.config || {});
+    const matched = EVALUATORS[type](facts, condition.config || {});
     return { matched, decided: type };
 }
 
-module.exports = { evaluate, EVALUATORS };
+module.exports = { evaluate };

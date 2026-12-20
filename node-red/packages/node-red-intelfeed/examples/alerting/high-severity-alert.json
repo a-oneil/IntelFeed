@@ -2,8 +2,8 @@
  {
   "id": "if-high-severity",
   "type": "tab",
-  "label": "High Severity Entry Alert",
-  "info": "Notify immediately when entries arrive with high severity (e.g., critical advisories, zero-days)."
+  "label": "High severity entry alert",
+  "info": "Notify when a new article has a CVE with a CVSS score of 7 or higher. Marks the article high priority, stars it and notifies. Change the score on the filter node and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-high-severity-n1",
   "z": "if-high-severity",
   "x": 120,

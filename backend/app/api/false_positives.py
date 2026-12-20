@@ -33,6 +33,7 @@ from app.intelligence.correlation import ENTITY_CONFIG, VALID_ENTITY_TYPES
 from app.intelligence.correlation_cache import invalidate_entity_cache
 from app.models.false_positive_record import FalsePositiveRecord
 from app.models.user import User
+from app.services import analyst_events
 
 router = APIRouter()
 
@@ -182,16 +183,13 @@ async def report_false_positive(
         marked_by=user.id,
     )
     db.add(record)
-    from app.services.outbox import emit_event
-
-    await emit_event(
+    await analyst_events.link_false_positive(
         db,
-        "entity_link.false_positive",
-        entry_id=body.source_entry_id,
-        subject_type=body.entity_type,
-        subject_id=body.entity_id,
-        audience="all",
-        payload={"value": body.entity_value[:200], "scope": body.scope},
+        entity_type=body.entity_type,
+        entity_id=body.entity_id,
+        entity_value=body.entity_value,
+        scope=body.scope,
+        source_entry_id=body.source_entry_id,
     )
     await db.commit()
 

@@ -42,6 +42,7 @@ from app.schemas.campaign import (
     CampaignTimelineEntry,
     CampaignUpdate,
 )
+from app.services import analyst_events
 
 router = APIRouter()
 
@@ -339,16 +340,7 @@ async def add_campaign_entry(
     )
     db.add(entry)
     await db.flush()
-    from app.services.outbox import emit_event
-
-    await emit_event(
-        db,
-        "campaign.entry_added",
-        entry_id=body.entry_id,
-        subject_type="campaign",
-        subject_id=campaign_id,
-        audience="all",
-    )
+    await analyst_events.campaign_entry_added(db, campaign_id, body.entry_id)
     return {"status": "added"}
 
 

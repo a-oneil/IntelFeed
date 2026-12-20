@@ -2,8 +2,8 @@
  {
   "id": "if-cloud-identit",
   "type": "tab",
-  "label": "Cloud & Identity Threat Watch",
-  "info": "Track off-host threats that endpoint-centric feeds bury: cloud and identity-provider abuse, OAuth and token theft, and container and Kubernetes attacks. Extracts entities and notifies. Tune the pattern to your cloud + IdP stack."
+  "label": "Cloud & identity threat watch",
+  "info": "Watch for cloud and identity threats: identity-provider abuse, OAuth and token theft, and container and Kubernetes attacks. Tags the article, extracts threat actors and malware, and notifies. Tune the pattern on the in node to your cloud and identity providers and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-cloud-identit-n1",
   "z": "if-cloud-identit",
   "x": 120,

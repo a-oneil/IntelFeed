@@ -2,8 +2,8 @@
  {
   "id": "if-iocs-to-edr11",
   "type": "tab",
-  "label": "Push IOCs to Your EDR",
-  "info": "When a high-confidence observable is captured, push it to your EDR's custom-indicator API (CrowdStrike indicators, Defender indicators, SentinelOne blocklist). The function node shapes the CrowdStrike body as the example and skips low-confidence kinds; set the endpoint and auth header on the webhook node. Indicators only come from judgment doors (AI, curated feeds, analyst promotes), never raw regex, but keep your EDR action on detect, not block, until you trust the stream."
+  "label": "Push IOCs to your EDR",
+  "info": "When a high-confidence observable is captured, push it to your EDR's custom-indicator API (CrowdStrike indicators, Defender indicators, SentinelOne blocklist). The function node builds the CrowdStrike body as the example and drops kinds the EDR cannot use and observables under 0.7 confidence. Set the endpoint and auth header on the webhook out node. Indicators are observables that the AI, a curated feed or an analyst accepted (never a bare regex match). Keep the EDR action on detect, not block, until you trust the results."
  },
  {
   "id": "if-iocs-to-edr11-n1",
@@ -21,7 +21,8 @@
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": true,
+  "catchUpMinutes": 60
  },
  {
   "id": "if-iocs-to-edr11-n2",
@@ -35,7 +36,7 @@
   ],
   "type": "function",
   "name": "shape the indicator",
-  "func": "const o = (msg.event && msg.event.payload) || {};\n// Only ship kinds your EDR can act on, at decent confidence.\nconst kinds = { ipv4: 'ipv4', domain: 'domain', sha256: 'sha256', md5: 'md5' };\nif (!kinds[o.kind] || (o.confidence || 0) < 0.7) return null;\n// CrowdStrike POST /iocs/entities/indicators/v1:\nmsg.payload = { indicators: [{\n    type: kinds[o.kind], value: o.value,\n    action: 'detect', severity: 'high',\n    description: 'IntelFeed ' + (o.role || 'ioc') + ' via ' + (o.door || 'capture'),\n    applied_globally: true\n}]};\n// Defender: POST /api/indicators with {indicatorValue, indicatorType, action: 'Alert'}.\nreturn msg;",
+  "func": "const o = (msg.event && msg.event.payload) || {};\n// Only ship kinds your EDR can act on, at decent confidence.\nconst kinds = { ipv4: 'ipv4', domain: 'domain', sha256: 'sha256', md5: 'md5' };\nif (!kinds[o.kind] || (o.confidence || 0) < 0.7) return null;\n// CrowdStrike POST /iocs/entities/indicators/v1:\nmsg.payload = { indicators: [{\n    type: kinds[o.kind], value: o.value,\n    action: 'detect', severity: 'high',\n    description: 'IntelFeed ' + (o.role || 'ioc') + ', source ' + (o.door || 'unknown'),\n    applied_globally: true\n}]};\n// Defender: POST /api/indicators with {indicatorValue, indicatorType, action: 'Alert'}.\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",

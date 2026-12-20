@@ -12,20 +12,10 @@
     min-width: 200px;
     padding: var(--sp-4) 0;
     background: var(--nav-bg);
-    border-right: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     overflow-y: auto;
     overflow-x: hidden;
-}
-
-/* The drag handle beside this pane draws the edge line; a border here as
-   well sat 2px from it as a double line. The handle is hidden on phones,
-   so the border stays there. */
-@media (min-width: 768px) {
-    .nav {
-        border-right: none;
-    }
 }
 
 .navCollapsed {
@@ -75,13 +65,13 @@
 
 .navItemActive {
     composes: navItem;
-    background: var(--bg-active);
+    background: var(--bg-hover);
     color: var(--accent);
     font-weight: 500;
 }
 
 .navItemActive:hover {
-    background: var(--bg-active);
+    background: var(--bg-hover);
 }
 
 .navIcon {
@@ -94,6 +84,10 @@
 }
 
 .navFooter {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-1);
     margin-top: auto;
     padding: var(--sp-4) var(--sp-4) 0;
     border-top: 1px solid var(--border);
@@ -149,15 +143,62 @@
     background: var(--bg-primary);
 }
 
-.errorText {
+/* A failed action's error message on one line; the cell's title has it whole. */
+.errorCell {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--danger);
     font-size: var(--fs-base);
 }
 
+/* A flow id with no label to show: data, so mono. */
+.flowId {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--text-muted);
+}
+
+.expiresCell {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* An event's payload as one line of JSON: data, so mono; the cell's title has it whole. */
+.payloadCell {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
 .templateInfo {
+    display: block;
     color: var(--text-secondary);
     font-size: var(--fs-base);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* ─── Mobile ──────────────────────────────────────────── */
+
+@media (max-width: 767px) {
+    /* MobileNavSheet's trigger is a full-width row above the content. */
+    .layout {
+        flex-direction: column;
+    }
+
+    .navItem {
+        padding: var(--sp-3) var(--sp-5);
+        min-height: 44px;
+    }
 }

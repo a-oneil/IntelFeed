@@ -2,8 +2,8 @@
  {
   "id": "if-daily-intel-d",
   "type": "tab",
-  "label": "Daily Intel Digest",
-  "info": "Every morning at 07:00, run an AI summary across the last 24 hours of entries and push a single digest to your channel: the whole day in one message, written by the Intelligence Briefing task. Set the webhook. (Scheduled rules digest the whole time window; use the score-based alert templates for priority-only pings.)\n\nScheduled runs fire at the cron time only; missed slots are not caught up."
+  "label": "Daily intel digest",
+  "info": "Every day at 07:00, the Intelligence Briefing prompt summarizes the last 24 hours of articles and the flow posts the summary to a channel as one message. Set the webhook URL. The digest covers every article in the window. For alerts on high-priority articles only, use the score-based alert flows.\n\nScheduled runs fire at the cron time only; missed runs are not caught up."
  },
  {
   "type": "inject",
@@ -65,8 +65,8 @@
   "type": "intelfeed-format",
   "name": "",
   "platform": "json",
-  "title": "{{entry.title}}",
-  "link": "{{entry.url}}",
+  "title": "Daily intel digest",
+  "link": "",
   "message": "Daily intel digest, last 24h:\n\n{{ai.summary}}",
   "username": "IntelFeed",
   "channel": "",

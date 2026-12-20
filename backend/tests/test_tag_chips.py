@@ -43,7 +43,7 @@ async def other_headers(other_user: User) -> dict:
 
 
 async def _add_tags(db: AsyncSession, entry: Entry, tags: list, user_id):
-    """Stamp tags the way flows do now: the add_tag registry tool, once per name."""
+    """Add tags the way flows do: the add_tag registry tool, once per name."""
     from app.tools.write import _add_tag
 
     added = []

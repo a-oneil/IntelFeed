@@ -5,7 +5,7 @@ Priority scoring factors:
 - High-risk CVEs (KEV / high EPSS / weaponized) linked to the entry
 - High-severity correlation events linked to the entry
 - Feed reliability rating (A-F)
-- Automation rule triggers on the entry
+- Automation activity rows recorded for the entry (what flows did with it)
 - Watched entities (including sectors) boost through the generic watch junctions
 """
 
@@ -142,13 +142,18 @@ async def get_triage_entries(
         .subquery()
     )
 
-    # 3. Automation activity per entry: what the flows did with it
+    # 3. Automation activity per entry: what the flows did with it. A failed
+    # action did nothing, so only successes count.
     auto_sub = (
         select(
             AutomationActivity.entry_id,
             func.count().label("auto_count"),
         )
-        .where(AutomationActivity.entry_id.isnot(None), AutomationActivity.created_at >= cutoff)
+        .where(
+            AutomationActivity.entry_id.isnot(None),
+            AutomationActivity.status == "success",
+            AutomationActivity.created_at >= cutoff,
+        )
         .group_by(AutomationActivity.entry_id)
         .subquery()
     )
@@ -302,7 +307,7 @@ async def get_triage_entries(
         if auto_c > 0:
             components.append(
                 {
-                    "label": f"Automation trigger{'s' if auto_c != 1 else ''}",
+                    "label": "Automation activity",
                     "count": auto_c,
                     "weight": auto_w,
                     "contribution": auto_c * auto_w,

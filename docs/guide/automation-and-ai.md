@@ -6,49 +6,92 @@ provider set up by an admin; flows without AI steps work without one.
 
 ## Automation flows
 
-Click **Automation** in the Reading sidebar. Automation is a visual flow editor
-(Node-RED, embedded on the page): a flow is a line of connected boxes, reading
-left to right — something happens, a filter decides, actions run. The Editor
-tab is where you build; Flows lists every flow with its owner and state;
-Activity shows every action flows took; Files holds what they produced.
+Click **Automation** in the Reading sidebar. The sidebar shows it to admins,
+and to every account when an admin sets **Settings → Users → Flow Editor
+Access** to All users. Automation is a visual flow editor
+(Node-RED, embedded on the page). A flow is a line of connected boxes, read
+left to right: something happens, a filter decides, actions run.
 
-Whether the editor is admin-only or open to all users is a setting
-(**Settings → Users → Automation editor access**). The editor is one shared
-workspace: everyone allowed in sees and can change the same flows.
+The page has seven sections:
+
+- **Editor**: where you build flows. Not shown on phones.
+- **Templates**: ready-made flows for common cases such as alerting, digests,
+  tagging and detection. **Add** creates a disabled copy for you to finish.
+  The built-in system flows show **Installed** while they are in place.
+- **Flows**: every flow, whether it is enabled, and who it acts for.
+- **Activity**: every action flows took.
+- **Events**: what IntelFeed is announcing right now. These are the events a
+  flow can react to.
+- **Webhooks**: addresses an outside system can post to, to start a flow.
+- **Files**: what flows produced. Download, share with everyone or delete.
+
+**Who can use it.** An admin chooses under **Settings → Users → Flow Editor
+Access** whether the editor is for admins only or for all users. The same
+setting covers the Templates, Flows, Activity, Webhooks and Files sections.
+Events is open to everyone.
+
+The editor is one shared workspace. Everyone allowed in sees and can change the
+same flows, and every flow runs with admin rights. The person who last changed
+a flow is its owner, shown as **Acts for** in the Flows list. The owner's tags,
+read state and watches are the ones the flow reads and writes.
 
 **Building a flow.** Drag nodes from the palette (the IntelFeed category has
-the platform's own nodes), wire them, then **Deploy**. Nothing runs until you
-deploy, and a flow can be disabled with its tab's switch. **Import → Examples →
-node-red-intelfeed** lists ready-made flows for the common cases — alerting,
-digests, tagging, detection — grouped by category; import one, change the
-details, deploy.
+the platform's own nodes), wire them, then click **Deploy**. Nothing runs until
+you deploy. A flow can be turned off with its tab's switch.
 
 The usual shape:
 
-- **intelfeed in** — starts the flow when something happens: an article
-  finishes processing, a CVE's risk changes, an IOC appears, a watched entity
-  is mentioned. Pick the event types; optionally filter by keyword or CVE
-  severity right on the node.
-- **intelfeed filter** — the conditions: feed, words in the content, severity,
-  tags, read/starred state, priority score, signals, watched entities,
-  captured IOCs. Two outputs: match and no match.
-- Action nodes — **intelfeed entry** (tag, star, priority, note), **intelfeed
-  extract** (TTPs, CVEs, rules), **intelfeed ai** (run a saved prompt),
-  **intelfeed collect** (threat board, campaign, report), **intelfeed format**
-  then **intelfeed webhook** (Slack, Discord, anything), **intelfeed email**,
-  **intelfeed file**.
-- For schedules, Node-RED's own **inject** node runs a flow on cron — wire it
-  to **intelfeed entries** to gather a window of articles for a digest.
+- **intelfeed in** starts the flow when something happens: an article finishes
+  processing, a CVE's risk changes, an IOC appears, a watched entity is
+  mentioned. Pick the event types. You can also filter by keyword or by minimum
+  CVE severity (low, medium, high, critical) on the node.
+- **intelfeed filter** holds the conditions: feed, words in the content, CVSS
+  score, tags, read or starred state, priority score, signals, watched
+  entities, captured IOCs. It has two outputs: match and no match.
+- Action nodes: **intelfeed entry** (tag, star, priority, note), **intelfeed
+  extract** (TTPs, CVEs, actors, malware, or detection rules already written in
+  the article), **intelfeed ai** (run a saved prompt), **intelfeed collect**
+  (Threats board, campaign, report), **intelfeed format** then **intelfeed
+  webhook out** (Slack, Discord, any URL), **intelfeed email**, **intelfeed
+  file**.
+- For a schedule, Node-RED's own **inject** node runs a flow on a cron
+  schedule. Wire it to **intelfeed entries** to gather a window of articles
+  for a digest.
+
+**Starting a flow from another system.** To let Slack, GitHub or another
+system start a flow, open the **Webhooks** tab and choose **New webhook**.
+Pick how requests are verified, then give the URL (and the secret, which is
+shown once) to the other system. In the editor, start the flow with an
+**intelfeed webhook in** node and pick the webhook from its list. Each request
+the other system posts starts the flow with the request body in `msg.payload`.
+The other system gets a plain "received" answer straight away, so a flow that
+needs to reply sends its own request afterwards. A request may be up to 5 MB
+unless an admin changes the limit. See
+[Inbound webhooks](../automation.md#inbound-webhooks).
 
 ### Worked example
 
-> **Auto-Sigma on critical CVE**
-> intelfeed in (event: entry.pipeline_completed, minimum CVE severity 9.0)
-> → intelfeed extract (detection rules, Sigma)
-> → intelfeed entry (add tag `auto-rules`)
-> → intelfeed format (Slack) → intelfeed webhook
+> **Tell Slack about critical CVEs**
+> intelfeed in (event `entry.pipeline_completed`, Min CVE severity: critical)
+> → intelfeed extract (detection rules)
+> → intelfeed entry (add tag `critical-cve`)
+> → intelfeed format (Slack) → intelfeed webhook out
 
-A critical CVE then gives you a draft rule and a Slack message.
+An article about a critical CVE is then tagged, any detection rules written in
+it are saved, and Slack gets a message.
+
+### Building flows with Claude
+
+With the `intelfeed` skill, or in the copilot, you can ask Claude to build a
+flow. It reads the templates and the installed node types
+(`list_automation_templates`, `list_automation_node_types`), then creates the
+flow as a new, disabled tab (`propose_automation_flow`). Open the tab in the
+editor, check it, fill in anything it needs such as a webhook URL, and enable
+it. Claude can also change, enable, disable or delete a flow
+(`update_automation_flow`, `delete_automation_flow`) and read the activity log
+to check that a flow works (`get_automation_activity`). You need flow editor
+access, and you become the owner of any flow it creates or changes. The skill's
+node reference is `claude/skills/intelfeed/references/automation-flows.md`.
 
 ### Before you enable it
 
@@ -56,9 +99,21 @@ A critical CVE then gives you a draft rule and a Slack message.
 hundred. Deploy with a harmless action first, such as adding a tag, and watch
 the **Activity** tab before wiring up the notification.
 
-**Watch the activity.** The **Activity** tab on the Automation page shows every
-action flows took: the kind, the flow, the time, status and duration. A node
-that fails also shows the error in the editor's debug sidebar.
+**Watch the activity.** The **Activity** tab shows every action flows took: the
+action, the kind, the flow, the time, status and duration. A node that fails
+also shows the error in the editor's debug sidebar.
+
+If the Editor tab is blank or says it is not reachable, see
+[Troubleshooting](troubleshooting.md#the-editor-tab-is-blank-or-says-it-is-not-reachable).
+
+### API tokens
+
+**Settings → Account → API tokens** creates a long-lived key for a script or
+another service, such as a SIEM reading the event stream. Give it a name, pick
+what it may do (read the API, write to the API, read the event stream, run AI
+prompts, run tools) and when it expires (Never, 30 days, 90 days or 1 year).
+The token is shown once, so copy it then. It signs in as your account and can
+never do more than you can. **Revoke** stops it at once.
 
 ## The copilot
 
@@ -87,8 +142,8 @@ public read-only link (see [Notes and sharing](notes-and-sharing.md#share-links)
 "how do I…" questions from the guide and developer docs and cites its page.
 
 Good uses: "what's trending in the last 24 hours", "which CVEs in my feeds are
-known to be exploited". Check numbers,
-attribution, and anything going into a report.
+known to be exploited". Check numbers, attribution, and anything going into a
+report.
 
 ## AI features elsewhere
 

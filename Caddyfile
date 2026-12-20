@@ -19,7 +19,8 @@
 	# ?token= query parameter (a JWT for media/TTS/docs links, or a publish
 	# token) and the share token in /shared/..., /shared/report/...,
 	# /shared/story/..., /shared/copilot/... and /shared/note/... paths (the frontend routes
-	# and /api/shared/...).
+	# and /api/shared/...), the public file link token in /api/public/files/... and the
+	# inbound webhook id in /api/hooks/....
 	# Referer carries the same URLs from the next page, so it gets the same mask.
 	log {
 		output file /var/log/caddy/access.log {
@@ -29,8 +30,8 @@
 			mode 0640
 		}
 		format filter {
-			request>uri regexp "(/shared/(?:report/|story/|copilot/|note/)?)[^/?&#]+|([?&]token=)[^&#]*" "${1}${2}REDACTED"
-			request>headers>Referer regexp "(/shared/(?:report/|story/|copilot/|note/)?)[^/?&#]+|([?&]token=)[^&#]*" "${1}${2}REDACTED"
+			request>uri regexp "(/shared/(?:report/|story/|copilot/|note/)?|/api/public/files/|/api/hooks/)[^/?&#]+|([?&]token=)[^&#]*" "${1}${2}REDACTED"
+			request>headers>Referer regexp "(/shared/(?:report/|story/|copilot/|note/)?|/api/public/files/|/api/hooks/)[^/?&#]+|([?&]token=)[^&#]*" "${1}${2}REDACTED"
 		}
 	}
 }

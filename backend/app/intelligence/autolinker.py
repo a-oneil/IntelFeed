@@ -1497,6 +1497,20 @@ async def store_autolink_matches(
                     )
                     cve_uuid = upsert_result.scalar_one_or_none()
                     is_new_stub = cve_uuid is not None
+                    if is_new_stub:
+                        # An INSERT statement, not an ORM object: the
+                        # created-rows hook does not see it.
+                        from app.services.outbox import emit_event
+
+                        await emit_event(
+                            db,
+                            "cve.created",
+                            entry_id=entry_id,
+                            subject_type="cve",
+                            subject_id=lookup_key,
+                            audience="all",
+                            payload={"created_via": "auto_link"},
+                        )
                     if cve_uuid is None:
                         existing = await db.execute(select(CVE.id).where(CVE.cve_id == lookup_key))
                         cve_uuid = existing.scalar_one()
@@ -1549,6 +1563,20 @@ async def store_autolink_matches(
                 )
                 ttp_uuid = upsert_result.scalar_one_or_none()
                 is_new_stub = ttp_uuid is not None
+                if is_new_stub:
+                    # An INSERT statement, not an ORM object: the
+                    # created-rows hook does not see it.
+                    from app.services.outbox import emit_event
+
+                    await emit_event(
+                        db,
+                        "ttp.created",
+                        entry_id=entry_id,
+                        subject_type="ttp",
+                        subject_id=ttp_uuid,
+                        audience="all",
+                        payload={"name": lookup_key, "technique_id": lookup_key, "entity_type": "ttp"},
+                    )
                 if ttp_uuid is None:
                     existing = await db.execute(select(TTP.id).where(TTP.technique_id == lookup_key))
                     ttp_uuid = existing.scalar_one()

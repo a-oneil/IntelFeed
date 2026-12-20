@@ -2,17 +2,18 @@
  {
   "id": "if-correlation-i",
   "type": "tab",
-  "label": "Intel Report on Correlation Events",
-  "info": "When entities correlate (e.g., same actor appears across feeds), generate an intelligence report automatically."
+  "label": "Intel report on correlation events",
+  "info": "When an article ties a known actor or malware family to something new (a technique it has not used before, a malware family, or the two appearing together), start an intel report from that article and notify. The in node lists the correlation event types it listens for; add or remove types there."
  },
  {
   "type": "intelfeed-in",
-  "name": "every correlation event",
-  "types": "",
+  "name": "entity correlation events",
+  "types": "correlation.new_ttp_for_known_actor,correlation.new_ttp_for_known_malware,correlation.new_malware_for_known_actor,correlation.actor_malware_cooccurrence",
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-correlation-i-n1",
   "z": "if-correlation-i",
   "x": 120,

@@ -2429,17 +2429,13 @@ async def _rolling_breaker(ratio: float, breaker_pct: float) -> bool:
                     len(vals),
                     breaker_pct,
                 )
-                from app.database import async_session
-                from app.services.outbox import emit_event
+                from app.services.outbox import emit_event_standalone
 
-                async with async_session() as event_db:
-                    await emit_event(
-                        db=event_db,
-                        type="adjudication.breaker_tripped",
-                        audience="admin",
-                        payload={"mean_ratio": round(sum(vals) / len(vals), 3), "runs": len(vals)},
-                    )
-                    await event_db.commit()
+                await emit_event_standalone(
+                    "adjudication.breaker_tripped",
+                    audience="admin",
+                    payload={"mean_ratio": round(sum(vals) / len(vals), 3), "runs": len(vals)},
+                )
             return True
     except Exception:
         logger.debug("rolling breaker update failed", exc_info=True)

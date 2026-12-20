@@ -120,7 +120,6 @@ EVENT_CATEGORIES: dict[str, list[str]] = {
         "cve_score_change",
         "new_exploit_discovered",
         "kev_addition",
-        "trending_entity",
     ],
     "feed_health": [
         "feed_stale",
@@ -142,7 +141,6 @@ EVENT_SEVERITY: dict[str, str] = {
     "new_ttp_for_known_malware": "medium",
     "new_malware_for_known_actor": "medium",
     "actor_malware_cooccurrence": "medium",
-    "trending_entity": "medium",
     "feed_stale": "low",
     "feed_error": "low",
 }

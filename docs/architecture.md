@@ -53,7 +53,8 @@ Ports are the dev stack (`docker-compose.dev.yml`). Production (`docker-compose.
 | celery-worker | — | Background tasks on the default queue (fetching, linking, scheduled enrichment syncs) |
 | celery-worker-ai | — | The `ai_interactive` and `ai` queues, one task at a time. AI tasks and CLI calls run here |
 | celery-worker-enrichment | — | The `enrichment` queue, one task at a time: the enrichment dispatcher |
-| celery-beat | — | Scheduler for the 85 jobs in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) |
+| node-red | 1880 (loopback) | Automation flows (Node-RED). Calls the API with a service token; the editor is served at `/automation/` |
+| celery-beat | — | Scheduler for the 82 jobs in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) |
 | telegram-listener | — | Long-running Telegram client |
 | meilisearch | 7700 | Full-text search |
 | libretranslate | 5050 | Article translation |
@@ -129,7 +130,7 @@ For each new entry, `dispatch_entry_pipeline()` (`backend/app/workers/feed_tasks
 | `post` | cooccurrence, correlation, requirements | Together, after the parallel group |
 | `final` | score | Last. Scores the entry and queues its one-pass AI analysis |
 | `post_analysis` | adjudicate | After the AI analysis is saved, minutes to hours later, on the `ai` queue |
-| `side` | automate, enrich | Outside the chord. Automation is started by the fetch task; enrichment when a new entity is created |
+| `side` | enrich | Outside the chord. A new entity queues enrichment lookups |
 
 With pipeline plans on (`pipeline_engine_enabled`), `PipelinePlan` rows can turn stages on or off per feed, per category, or globally. See the [entry pipeline diagram](diagrams/architecture-entry-pipeline.md) and [engine.md](engine.md).
 
@@ -373,8 +374,6 @@ A *correlation event* is a notable finding, such as a new technique for a known 
 | high | `kev_addition` | A CVE was added to CISA KEV |
 | high | `new_exploit_discovered` | First public exploit for a known CVE |
 | high | `cve_score_change` | CVSS or EPSS crossed a tier |
-| medium | `trending_entity` | An entity mentioned unusually often in 24 hours |
-| medium | `campaign_match` | An article matches a campaign |
 | medium | `requirement_match` | An article meets an intelligence requirement |
 | medium | `new_ttp_for_known_actor` | A new technique for a tracked actor |
 | medium | `new_ttp_for_known_malware` | A new technique for tracked malware |
@@ -457,7 +456,7 @@ A campaign opens at `/workbench/campaign/:id` on the same profile page as entiti
 
 ## 10. Automation
 
-Automation is Node-RED, running as the `automation` compose profile and acting through the API. IntelFeed's side is the event outbox (`backend/app/services/outbox.py` + `GET /api/events/stream`), the model gateway (`POST /api/ai/runs`), personal access tokens, the editor auth endpoints (`backend/app/api/automation_editor.py`), the facts endpoint the filter node evaluates (`backend/app/api/automation_facts.py`), the activity log and stored files. The node package and container live in `node-red/`. See [automation.md](automation.md) for the whole platform.
+Automation is Node-RED. The `node-red` service is part of every stack and acts through the API. IntelFeed's side is the event outbox (`backend/app/services/outbox.py` + `GET /api/events/stream`), AI runs (`POST /api/ai/runs`), personal access tokens, the editor auth endpoints (`backend/app/api/automation_editor.py`), the facts endpoint the filter node reads (`backend/app/api/automation_facts.py`), the activity log, stored files and their public links (`backend/app/api/automation_file_links.py`, `backend/app/api/public_files.py`), and inbound webhooks (`backend/app/api/inbound_webhooks.py`: an outside system posts to `/api/hooks/<id>`, and a verified request is stored as a delivery and announced as a `webhook.received` event). The node package and container live in `node-red/`. See [automation.md](automation.md) for the whole platform.
 
 ### Intelligence Requirements
 
@@ -527,7 +526,7 @@ Some examples:
 
 | Family | Examples |
 |--------|----------|
-| Operations | `CorrelationEventsWidget`, `FeedHealthWidget`, `WorkerQueueWidget`, `AutomationLogsWidget` |
+| Operations | `CorrelationEventsWidget`, `FeedHealthWidget`, `WorkerQueueWidget`, `AutomationActivityWidget` |
 | Intelligence | `NewActorsWidget`, `TrendingEntitiesWidget`, `VendorsTrendingWidget`, `RansomwarePulseWidget` |
 | Detection | `DetectionCoverageWidget`, `AttackHeatmap`, `KEVMatchesWidget`, `TelemetryGapsWidget` |
 | Summary | `MorningBriefingWidget`, `WeeklyRecapWidget`, `OverviewWidget`, `IntelVelocityWidget` |
@@ -629,7 +628,7 @@ A setting's value comes from the first of these that has one:
 2. **`.env` or environment variables.**
 3. **Defaults in `config.py`.**
 
-`settings.get(key)` follows that order. 167 of the 218 settings can be edited in the UI; the other 51 are infrastructure and secrets. UI changes reach the API within about 5 seconds and each Celery task when it starts, with no restart.
+`settings.get(key)` follows that order. 190 of the 241 settings can be edited in the UI; the other 51 are infrastructure and secrets. UI changes reach the API within about 5 seconds and each Celery task when it starts, with no restart.
 
 **Every setting is listed in [engine-settings.md](engine-settings.md)** with its default and where to edit it.
 

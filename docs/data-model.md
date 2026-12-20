@@ -490,35 +490,83 @@ Table `telemetry_sources`: log sources the analyst says they collect. Coverage c
 
 ### 5. Automation & Execution
 
-**Tables:** `automation_flows`, `automation_activity`, `automation_files`, `api_tokens`, `outbox_events`, `ai_runs`, `ai_tasks`, `ai_prompt_templates`, `ai_task_assignments`, `user_ai_routes`, `user_ai_preferences`, `ai_results`, `ai_conversations`, `ai_analysis_requests`, `ai_batch_jobs`
+**Tables:** `automation_flows`, `automation_activity`, `automation_files`, `automation_file_links`, `inbound_webhooks`, `inbound_webhook_deliveries`, `api_tokens`, `outbox_events`, `ai_runs`, `ai_tasks`, `ai_prompt_templates`, `ai_task_assignments`, `user_ai_routes`, `user_ai_preferences`, `ai_results`, `ai_conversations`, `ai_analysis_requests`, `ai_batch_jobs`
 
 Automation flow ownership, activity and files, the event outbox, API tokens, AI runs, and AI task routing: which provider answers a task for the whole instance, which answers it for one person, and who each result belongs to. The lookup across these tables is explained in [automation-ai-enrichment.md](automation-ai-enrichment.md#personal-keys--the-lookup).
 
 #### AutomationFlow
-Table `automation_flows`: one Node-RED tab.
-- `flow_id` (the tab's Node-RED id, unique), `label`, `owner_user_id` (the last deployer), `disabled`
-- `updated_at` — the last deploy that touched it
+Table `automation_flows`: IntelFeed's record of one Node-RED tab. Node-RED holds the flow itself.
+- `tab_id` (String 64, primary key) — the tab's Node-RED id
+- `label`, `disabled`
+- `owner_user_id` (UUID, nullable, no FK) — the last person who changed the tab
+- `content_hash` (String 64, nullable) — a hash of the tab's contents as the runtime reports it. A deploy reports every tab; only a tab whose hash changed gets a new owner and `updated_at`
+- `updated_at` — the last deploy that changed the tab
 
 #### AutomationActivity
-Table `automation_activity`: one IntelFeed call a flow made.
-- `flow_id`, `node_id`, `owner_user_id`, `kind` (webhook, email, tool, api, ai_run, file), `name`, `status`, `error`, `duration_ms`, `entry_id` (FK, SET NULL), `created_at`
+Table `automation_activity`: one action a flow took through IntelFeed.
+- `flow_id`, `node_id`, `owner_user_id` (no FK)
+- `kind` — `tool`, `ai_run`, `webhook`, `email` or `file`; `name` — the tool, prompt or file name
+- `status` (`success` or `error`), `error`, `duration_ms`
+- `entry_id` (UUID, nullable, indexed, no FK), `created_at`
+- `prune-automation-history` deletes rows older than `engine_run_retention_days` (default 30), hourly at :45
 
 #### AutomationFile
-Table `automation_files`: a file a flow stored.
-- `filename`, `content_type`, `size`, `sha`, `flow_id`, `node_id`, `owner_user_id`, `visibility`, `pinned`, `created_at`, `expires_at`
+Table `automation_files`: a file a flow stored. The bytes are on disk under the file's id.
+- `filename`, `content_type`, `size`, `sha256`
+- `flow_id`, `node_id`, `owner_user_id` (no FK)
+- `visibility` (`owner` or `all`), `pinned`, `created_at`
+- `expires_at` — NULL while pinned; `prune-automation-files` deletes the file after it
+
+#### AutomationFileLink
+Table `automation_file_links`: a public link to a stored file. See [automation.md](automation.md#webhooks-email-and-files).
+- `token` (String 64, unique, indexed) — the random part of the URL, `/api/public/files/<token>`
+- `file_id` (FK → automation_files, CASCADE, nullable) — the one file the link serves
+- `flow_id`, `node_id` (nullable) — a slot: the link serves the newest unexpired file that flow node saved. Check constraint `ck_automation_file_links_target` requires `file_id`, or both `flow_id` and `node_id`
+- `created_by` (FK → users, SET NULL), `created_at`, `expires_at` (nullable: never expires)
+- `is_active`, `revoked_at`, `revoked_by` (FK → users, SET NULL) — revoked and expired rows are kept
+- `max_downloads` (nullable), `allowed_cidrs` (JSONB, nullable)
+- `download_count`, `last_downloaded_at`, `last_downloaded_ip`
+
+#### InboundWebhook
+Table `inbound_webhooks`: an address an outside system posts to, to start flows. See [automation.md](automation.md#inbound-webhooks).
+- `public_id` (String 64, unique, indexed) — the random part of the URL, `/api/hooks/<public_id>`
+- `name` (String 120) — unique whatever its letter case (unique index `uq_inbound_webhooks_name_lower` on `lower(name)`)
+- `auth_mode` — `secret`, `hmac`, `slack` or `url` (check constraint `ck_inbound_webhooks_auth_mode`)
+- `signature_header` (nullable) — the header that carries the signature; set only for `hmac`
+- `secret_encrypted` (Text, nullable) — the secret, encrypted, because HMAC and Slack verification need its value; NULL for `url`
+- `enabled`
+- `created_by` (FK → users, SET NULL), `created_at`
+- `last_received_at`, `received_count` — updated on each verified request
+
+#### InboundWebhookDelivery
+Table `inbound_webhook_deliveries`: one verified request an inbound webhook received. The `webhook.received` event names the row; the body is read through `GET /api/automation/webhooks/deliveries/{id}`.
+- `webhook_id` (FK → inbound_webhooks, CASCADE, indexed)
+- `received_at` (indexed), `content_type`, `size` (BigInteger, bytes)
+- `headers` (JSONB) — the kept request headers
+- `body` (bytea) — the raw request body
+- `prune-outbox-events` deletes rows older than `outbox_retention_days`
 
 #### ApiToken
 Table `api_tokens`: personal access tokens.
-- `user_id` (FK, CASCADE), `name`, `token_prefix`, `token_hash` (SHA-256, unique), `scopes` (JSONB array), `last_used_at`, `created_at`
+- `user_id` (FK, CASCADE), `name`
+- `token_hash` (SHA-256 of the token, unique) and `prefix` (its first 12 characters, for display); the token itself is never stored
+- `scopes` (String[])
+- `expires_at` (nullable: never expires), `last_used_at`, `revoked_at` (set on revoke; the row stays), `created_at`
 
 #### OutboxEvent
-Table `outbox_events`: the event stream's storage.
-- `id` (bigserial, the stream cursor), `event_type`, `entry_id`, `feed_id`, `subject_type`, `subject_id`, `owner_user_id`, `audience` (feed / owner / admin / all), `payload` (JSONB), `caused_by_flow`, `depth`, `created_at`
-- Pruned nightly to `outbox_retention_days` (default 14)
+Table `outbox_events`: the event stream's storage, one row per event, written in the same transaction as the change.
+- `id` (bigserial) — the stream cursor
+- `type`, `occurred_at`
+- `entry_id`, `feed_id`, `subject_type`, `subject_id` (none are FKs)
+- `audience` — `feed`, `owner`, `admin` or `all`; `owner_user_id` for `owner` events
+- `caused_by_flow` (the tab id of the flow whose call wrote the event, else NULL) and `depth` (0 for an event no flow caused), for [loop protection](automation.md#activity-audit-and-loop-protection)
+- `payload` (JSONB) — ids, labels and scores
+- `prune-outbox-events` deletes rows older than `outbox_retention_days` (default 14) daily at 04:40
 
 #### AIRun
-Table `ai_runs`: one model-gateway run.
-- `user_id` (FK), `task_name` (the prompt), `variables` (JSONB), `entry_id` / `entry_ids`, `fold_threads`, `force`, `flow_id`, `status`, `result`, `error`, `created_at`, `started_at`, `completed_at`
+Table `ai_runs`: one AI run queued through `POST /api/ai/runs`.
+- `user_id` (FK, CASCADE), `task_name` (the prompt), `variables` (JSONB), `entry_id` / `entry_ids`, `fold_threads`, `force`, `flow_id`, `status`, `result`, `error`, `created_at`, `started_at`, `completed_at`
+- `prune-automation-history` (hourly at :45) marks a run failed when it has been `running` for 30 minutes or `queued` for a day, and deletes completed and failed runs older than `engine_run_retention_days` (default 30)
 
 #### AITask
 Table `ai_tasks`: one kind of AI job, for example `entry_analysis`, `entry_adjudication`, `daily_summary` or `copilot`.
@@ -1017,7 +1065,7 @@ Table `user_entity_watches`: a user's watch or mute on an entity. Watching raise
 - `entity_id`, `mode` (`watch` or `mute`), `boost` (default 1.0)
 
 #### JobRun
-Table `job_runs`: one run of a scheduled Celery task (a `JOB_REGISTRY` job), written by Celery signal handlers. Indexed on `(task_name, started_at)`.
+Table `job_runs`: one run of a scheduled Celery task (a `JOB_REGISTRY` job) or a requested run: a task in `REQUESTABLE_TASKS` that the API, a tool or a flow queued, written by Celery signal handlers. Indexed on `(task_name, started_at)`.
 - `task_name`, `job_key`, `celery_task_id`
 - `status` — `success`, `error` or `retry`
 - `started_at`, `finished_at`, `duration_ms`, `error`

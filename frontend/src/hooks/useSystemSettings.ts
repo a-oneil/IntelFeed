@@ -12,6 +12,8 @@ export interface SettingValue {
   group: string;
   /** When present, the setting renders as a select of these values. */
   options?: string[];
+  /** Display text for option values, where the stored value is a slug. */
+  option_labels?: Record<string, string>;
 }
 
 export interface SystemSettingsResponse {

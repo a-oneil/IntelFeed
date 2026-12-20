@@ -2,8 +2,8 @@
  {
   "id": "if-data-breach-l",
   "type": "tab",
-  "label": "Data Breach & Leak Monitor",
-  "info": "Flag breach and data-exposure reports: leaked databases, exposed buckets, credential dumps, and mass PII disclosures. Tags for triage and notifies. Pair with a watchlist of the organizations and partners in your intel profile to catch mentions that matter."
+  "label": "Data breach & leak monitor",
+  "info": "Flag breach and data-exposure reports: leaked databases, exposed buckets, credential dumps and mass PII disclosures. Tags the article breach and needs-review, extracts threat actors and notifies. Tune the pattern on the in node and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-data-breach-l-n1",
   "z": "if-data-breach-l",
   "x": 120,

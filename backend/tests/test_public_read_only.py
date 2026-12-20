@@ -184,9 +184,12 @@ OWN_AUTH_ROUTES = frozenset(
         "GET /api/documentation/assets/{path:path}",
         "GET /api/events",
         "GET /api/health",
+        # The inbound webhook receiver: verifies each request against the webhook's secret.
+        "POST /api/hooks/{public_id}",
         "GET /api/version",
         "GET /api/ingest-files/{file_id}",
         "GET /metrics",
+        "GET /api/public/files/{token}",
         "GET /api/public/rss/{token}.xml",
         "GET /api/public/rss/{token}/categories",
         "GET /api/public/rss/{token}/category/{slug}.xml",
@@ -529,6 +532,13 @@ async def test_visitor_gets_the_trimmed_builtin_dashboards(client: AsyncClient, 
     assert types and not types & HIDDEN_WIDGET_TYPES
     one = (await client.get(f"/api/dashboards/{boards[1]['id']}")).json()
     assert one["name"] == "__triage__/Intel"
+
+
+@pytest.mark.asyncio
+async def test_visitor_never_gets_the_automation_activity_widget(client: AsyncClient, public_mode):
+    """Its endpoint needs flow editor access, so the tile is hidden from a visitor's boards."""
+    assert (await client.get("/api/widgets/automation-logs")).status_code in (401, 403)
+    assert "automation_logs" in HIDDEN_WIDGET_TYPES
 
 
 def test_visitor_boards_have_no_holes():

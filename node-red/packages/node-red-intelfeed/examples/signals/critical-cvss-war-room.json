@@ -2,26 +2,60 @@
  {
   "id": "if-critical-cvss",
   "type": "tab",
-  "label": "Critical CVSS War Room",
-  "info": "Escalate entries carrying a critical-CVSS or high-EPSS signal, the vulnerabilities that need attention first. Prioritizes, stars, and notifies."
+  "label": "Critical CVSS war room",
+  "info": "When an article gets a critical-CVSS or high-EPSS signal, mark it high priority, star it and notify. Set the webhook URL. It runs when one of these signals first fires on an article, at ingest or later (a CVE added to the exploited list days after the article arrived)."
  },
  {
   "type": "intelfeed-in",
   "name": "",
-  "types": "entry.scored",
+  "types": "signal.fired",
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-critical-cvss-n1",
   "z": "if-critical-cvss",
   "x": 120,
   "y": 120,
   "wires": [
    [
-    "if-critical-cvss-n2"
+    "if-critical-cvss-sig"
    ]
   ]
+ },
+ {
+  "id": "if-critical-cvss-sig",
+  "z": "if-critical-cvss",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-critical-cvss-n2"
+   ],
+   [
+    "if-critical-cvss-n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "which signal fired",
+  "property": "event.payload.signal_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "critical_cvss",
+    "vt": "str"
+   },
+   {
+    "t": "eq",
+    "v": "epss_high",
+    "vt": "str"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 2
  },
  {
   "type": "intelfeed-filter",
@@ -30,7 +64,7 @@
   "outputs": 2,
   "id": "if-critical-cvss-n2",
   "z": "if-critical-cvss",
-  "x": 320,
+  "x": 510,
   "y": 120,
   "wires": [
    [
@@ -45,7 +79,7 @@
   "value": "high",
   "id": "if-critical-cvss-n3",
   "z": "if-critical-cvss",
-  "x": 520,
+  "x": 710,
   "y": 120,
   "wires": [
    [
@@ -60,7 +94,7 @@
   "value": "",
   "id": "if-critical-cvss-n4",
   "z": "if-critical-cvss",
-  "x": 720,
+  "x": 910,
   "y": 120,
   "wires": [
    [
@@ -79,7 +113,7 @@
   "channel": "",
   "id": "if-critical-cvss-n5",
   "z": "if-critical-cvss",
-  "x": 920,
+  "x": 1110,
   "y": 120,
   "wires": [
    [
@@ -92,7 +126,7 @@
   "name": "webhook (set the URL)",
   "id": "if-critical-cvss-n6",
   "z": "if-critical-cvss",
-  "x": 1120,
+  "x": 1310,
   "y": 120,
   "wires": [
    []

@@ -521,7 +521,7 @@ class AICallerCostRow(BaseModel):
     """Spend over the trailing 30 days for one principal.
 
     One row per person (``caller_kind == "user"``), plus one each for the
-    pipeline, automation rules and share links, which never bill a person.
+    pipeline, automation flows and share links, which never bill a person.
     Rows written before attribution existed are one ``unattributed`` row.
     """
 

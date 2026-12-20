@@ -1,0 +1,95 @@
+/* What is specific to the public links dialog; the shell and form controls are in AutomationModal.module.css. */
+.empty {
+  margin: 0 0 var(--sp-5);
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+}
+
+.links {
+  list-style: none;
+  margin: 0 0 var(--sp-5);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.link + .link {
+  border-top: 1px solid var(--border);
+}
+
+.linkMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  flex: 1;
+  min-width: 0;
+}
+
+.url {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.textBtn {
+  border: none;
+  background: none;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  font-size: var(--fs-base);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.textBtn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* What a public link allows; sits above the form's first field. */
+.note {
+  margin: 0 0 var(--sp-4);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 767px) {
+  .textBtn { min-height: 44px; }
+}
+
+/* Shown in place of the form when the account may not create links. */
+.off {
+  margin: var(--sp-5) 0 var(--sp-4);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.refusal {
+  margin: var(--sp-4) 0;
+  font-size: var(--fs-base);
+  color: var(--danger);
+}

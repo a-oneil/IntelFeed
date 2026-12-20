@@ -232,7 +232,7 @@ async def refresh(request: RefreshRequest, db: AsyncSession = Depends(get_db)):
 
     jti = payload.get("jti")
     if jti and await is_token_blacklisted(jti):
-        # A rotated-out refresh token coming back is the classic sign of theft.
+        # A revoked refresh token being reused suggests it was stolen.
         from app.services.outbox import emit_event_standalone
 
         await emit_event_standalone(
@@ -293,8 +293,11 @@ async def logout(
         except HTTPException:
             pass  # Refresh token already expired — no need to blacklist
 
+    from app.api.automation_editor import end_editor_sessions
     from app.services.outbox import emit_event_standalone
 
+    if access_payload.get("sub"):
+        await end_editor_sessions(access_payload["sub"])
     await emit_event_standalone(
         "auth.logout",
         subject_type="user",
@@ -374,4 +377,7 @@ async def change_password(
         payload={"username": user.username},
     )
     await db.flush()
+    from app.api.automation_editor import end_editor_sessions
+
+    await end_editor_sessions(user.id)
     return {"message": "Password updated"}

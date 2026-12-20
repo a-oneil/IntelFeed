@@ -122,11 +122,15 @@ jobs:
           # Editing this workflow re-runs everything it gates.
           self='|\.github/workflows/ci\.yml$'
 
-          decide backend  "^(backend/$self)"
+          # test_event_catalogue.py compares the events the backend emits
+          # with the node's event picker and the table in docs/automation.md.
+          decide backend  "^(backend/|node-red/packages/node-red-intelfeed/nodes/intelfeed\.html\$|docs/automation\.md\$$self)"
           decide frontend "^(frontend/$self)"
           decide android  "^(android/$self)"
           decide extension "^(extension/$self)"
-          decide nodered "^(node-red/$self)"
+          # The flow tests read the response schemas the starter flows rely
+          # on, and the theme test reads the storage key the app writes.
+          decide nodered "^(node-red/|backend/app/schemas/intelligence\.py\$|frontend/src/utils/editorTheme\.ts\$$self)"
 
           # Deliberately narrower than backend/**: editing a Python module
           # changes what an image *contains*, not how it *builds*, and the
@@ -654,11 +658,12 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md"
           echo "### Published $tag." >> "$GITHUB_STEP_SUMMARY"
 
-  # The Dockerfiles are the supported install path for a self-hosted deploy, so
-  # The IntelFeed Node-RED package: unit tests on the pure logic (conditions,
-  # formatters, the client's route denylist) with node's own runner, plus a
-  # JSON validation pass over the example flows so a converted template can
-  # never ship unparseable or with an unknown intelfeed node type.
+  # The IntelFeed Node-RED package, tested with node's own runner: the node
+  # logic (conditions, formatters, the client's route denylist, the stream
+  # consumer), the settings file's access checks, and every shipped flow in
+  # examples/ and system/ (valid JSON, node types the runtime has, event
+  # types the node's event picker lists). The backend job's
+  # test_event_catalogue.py checks that picker against what the backend emits.
   nodered:
     name: node-red
     needs: changes
@@ -672,44 +677,11 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Unit tests
-        run: node --test test/
-      - name: Validate example flows
-        run: |
-          node - <<'EOF'
-          const fs = require("fs");
-          const path = require("path");
-          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-          const known = new Set([
-            "tab", "inject", "switch", "change", "template", "link in", "link out",
-            "join", "split", "delay", "debug", "junction", "comment", "catch", "status",
-          ]);
-          // Every type this package registers.
-          const nodeSrc = fs.readFileSync("nodes/intelfeed.js", "utf8");
-          for (const m of nodeSrc.matchAll(/registerType\("([^"]+)"/g)) known.add(m[1]);
-          const dir = "examples";
-          if (!fs.existsSync(dir)) { console.log("no examples yet"); process.exit(0); }
-          let count = 0;
-          const walk = (d) => {
-            for (const f of fs.readdirSync(d, { withFileTypes: true })) {
-              const p = path.join(d, f.name);
-              if (f.isDirectory()) { walk(p); continue; }
-              if (!f.name.endsWith(".json")) continue;
-              const flow = JSON.parse(fs.readFileSync(p, "utf8"));
-              for (const node of flow) {
-                if (!known.has(node.type)) {
-                  console.error(`${p}: unknown node type "${node.type}"`);
-                  process.exit(1);
-                }
-              }
-              count++;
-            }
-          };
-          walk(dir);
-          console.log(`${count} example flow(s) valid`);
-          EOF
+      - name: Tests
+        run: npm test
 
-  # a PR that breaks one breaks the product. All three builds share one job and
+  # The Dockerfiles are the supported install path for a self-hosted deploy, so
+  # a PR that breaks one breaks the product. The four builds share one job and
   # one buildx setup; the gha cache is scoped per image.
   images:
     name: images

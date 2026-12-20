@@ -59,7 +59,6 @@ async def test_expire_requirements_flips_only_past_due(db_session, test_user):
 
 @pytest.mark.asyncio
 async def test_alert_disclosure_watchers_alerts_once(db_session, test_user, monkeypatch):
-    from app.intelligence import ransomware_sync as rs
     from app.services import redis_client
 
     fake = _FakeRedis()
@@ -69,7 +68,7 @@ async def test_alert_disclosure_watchers_alerts_once(db_session, test_user, monk
 
     monkeypatch.setattr(redis_client, "get_redis", _get_redis)
     published: list = []
-    monkeypatch.setattr(rs, "publish_event", lambda uid, ev, data: published.append((uid, ev, data)))
+    monkeypatch.setattr("app.api.events.publish_event", lambda uid, ev, data: published.append((uid, ev, data)))
 
     watcher = User(username="leak-watcher", password_hash="x", role="user")
     victim = RansomwareVictim(name="Acme Corp", first_seen_at=_EPOCH, last_seen_at=_EPOCH, disclosure_count=1)
@@ -110,6 +109,72 @@ async def test_alert_disclosure_watchers_alerts_once(db_session, test_user, monk
 
 
 @pytest.mark.asyncio
+async def test_alert_disclosure_watchers_failed_lookup_does_not_mark_alerted(db_session, test_user, monkeypatch):
+    """A failed watcher lookup returns an error and leaves the alert to be sent by the next call."""
+    from app.intelligence import ransomware_sync
+    from app.services import redis_client
+
+    fake = _FakeRedis()
+
+    async def _get_redis():
+        return fake
+
+    monkeypatch.setattr(redis_client, "get_redis", _get_redis)
+    published: list = []
+    monkeypatch.setattr("app.api.events.publish_event", lambda uid, ev, data: published.append((uid, ev, data)))
+
+    watcher = User(username="leak-watcher-2", password_hash="x", role="user")
+    victim = RansomwareVictim(name="Globex", first_seen_at=_EPOCH, last_seen_at=_EPOCH, disclosure_count=1)
+    db_session.add_all([watcher, victim])
+    await db_session.flush()
+    disclosure = VictimDisclosure(
+        victim_id=victim.id,
+        group_name_raw="qilin",
+        posted_at=datetime.now(UTC),
+        source="ransomware.live",
+        guid=uuid.uuid4().hex,
+    )
+    db_session.add_all(
+        [
+            disclosure,
+            UserEntityWatch(created_by=watcher.id, entity_type="ransomware_victim", entity_id=victim.id, mode="watch"),
+        ]
+    )
+    await db_session.flush()
+    args = {"disclosure_id": str(disclosure.id)}
+
+    real_lookup = ransomware_sync.disclosure_watchers
+
+    async def failing_lookup(db, disclosures, *, raise_on_error=False):
+        assert raise_on_error is True
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(ransomware_sync, "disclosure_watchers", failing_lookup)
+    failed = await _call(db_session, test_user.id, "alert_disclosure_watchers", args)
+    assert "error" in failed
+    assert fake.keys == set() and published == []
+
+    monkeypatch.setattr(ransomware_sync, "disclosure_watchers", real_lookup)
+    sent = await _call(db_session, test_user.id, "alert_disclosure_watchers", args)
+    assert sent["sent"] == 1 and "already_alerted" not in sent
+    assert len(published) == 1
+
+
+@pytest.mark.asyncio
+async def test_disclosure_watchers_failed_lookup_raises_only_when_asked():
+    from app.intelligence import ransomware_sync
+
+    class _BrokenDb:
+        async def execute(self, *_args, **_kwargs):
+            raise RuntimeError("database unavailable")
+
+    disclosure = {"victim_id": str(uuid.uuid4()), "group_id": None, "sector": None}
+    assert await ransomware_sync.disclosure_watchers(_BrokenDb(), [disclosure]) == [(disclosure, {})]
+    with pytest.raises(RuntimeError):
+        await ransomware_sync.disclosure_watchers(_BrokenDb(), [disclosure], raise_on_error=True)
+
+
+@pytest.mark.asyncio
 async def test_alert_disclosure_watchers_unknown_id(db_session, test_user):
     result = await _call(db_session, test_user.id, "alert_disclosure_watchers", {"disclosure_id": str(uuid.uuid4())})
     assert "error" in result
@@ -127,7 +192,7 @@ async def test_summary_tools_queue_their_tasks(db_session, test_user, monkeypatc
     class _Result:
         id = "t-1"
 
-    def _send_task(name, kwargs=None):
+    def _send_task(name, args=None, kwargs=None, **_options):
         sent.append((name, kwargs))
         return _Result()
 
@@ -167,10 +232,9 @@ async def test_summary_tools_refuse_while_engine_stopped(db_session, test_user, 
 
 @pytest.mark.asyncio
 async def test_alert_disclosure_watchers_can_skip_in_app(db_session, test_user, monkeypatch):
-    from app.intelligence import ransomware_sync as rs
 
     published: list = []
-    monkeypatch.setattr(rs, "publish_event", lambda *a: published.append(a))
+    monkeypatch.setattr("app.api.events.publish_event", lambda *a: published.append(a))
     victim = RansomwareVictim(name="Quiet Co", first_seen_at=_EPOCH, last_seen_at=_EPOCH, disclosure_count=1)
     db_session.add(victim)
     await db_session.flush()
@@ -195,3 +259,43 @@ async def test_alert_disclosure_watchers_can_skip_in_app(db_session, test_user, 
     assert result["sent"] == 0
     assert [w["reason"] for w in result["watchers"]] == ["watched org"]
     assert published == []
+
+
+@pytest.mark.asyncio
+async def test_a_disclosure_nobody_watches_can_still_alert_a_later_watcher(db_session, test_user, monkeypatch):
+    from app.services import redis_client
+
+    fake = _FakeRedis()
+
+    async def _get_redis():
+        return fake
+
+    monkeypatch.setattr(redis_client, "get_redis", _get_redis)
+    published: list = []
+    monkeypatch.setattr("app.api.events.publish_event", lambda uid, ev, data: published.append((uid, ev, data)))
+
+    watcher = User(username="late-watcher", password_hash="x", role="user")
+    victim = RansomwareVictim(name="Initech", first_seen_at=_EPOCH, last_seen_at=_EPOCH, disclosure_count=1)
+    group = ThreatActor(name="Akira", actor_type="ransomware")
+    db_session.add_all([watcher, victim, group])
+    await db_session.flush()
+    disclosure = VictimDisclosure(
+        victim_id=victim.id,
+        group_id=group.id,
+        group_name_raw="akira",
+        posted_at=datetime.now(UTC),
+        source="ransomware.live",
+        guid=uuid.uuid4().hex,
+    )
+    db_session.add(disclosure)
+    await db_session.flush()
+    args = {"disclosure_id": str(disclosure.id)}
+
+    unwatched = await _call(db_session, test_user.id, "alert_disclosure_watchers", args)
+    assert unwatched["sent"] == 0 and "already_alerted" not in unwatched
+
+    db_session.add(UserEntityWatch(created_by=watcher.id, entity_type="threat_actor", entity_id=group.id, mode="watch"))
+    await db_session.flush()
+    watched = await _call(db_session, test_user.id, "alert_disclosure_watchers", args)
+    assert watched["sent"] == 1 and "already_alerted" not in watched
+    assert len(published) == 1

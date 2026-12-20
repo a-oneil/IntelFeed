@@ -100,6 +100,12 @@ test("unknown types and broken configs throw instead of counting as no-match", (
     assert.throws(() => evaluate({ type: "priority_score_above", config: { min: "not-a-number" } }, FACTS));
 });
 
+test("a name inherited from Object is not a condition type", () => {
+    for (const type of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+        assert.throws(() => evaluate({ type, config: {} }, FACTS), /Unknown condition type/, type);
+    }
+});
+
 test("is_bookmarked follows the owner's flag and the value switch", () => {
     assert.equal(evaluate({ type: "is_bookmarked", config: {} }, { is_bookmarked: true }).matched, true);
     assert.equal(evaluate({ type: "is_bookmarked", config: {} }, { is_bookmarked: false }).matched, false);

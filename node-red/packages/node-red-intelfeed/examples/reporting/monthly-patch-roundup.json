@@ -2,8 +2,8 @@
  {
   "id": "if-patch-roundup",
   "type": "tab",
-  "label": "Monthly Patch Roundup",
-  "info": "Mid-month, have the AI write a one-pager of the month's vendor advisories and patch news, store it as a Markdown file in automation files, and email it. Set the recipient; tune the search to your vendors."
+  "label": "Monthly patch roundup",
+  "info": "On the 15th of each month at 08:00, the Intelligence Briefing prompt summarizes the last 30 days of patch and advisory coverage. The flow saves the summary as a Markdown file (Automation > Files) and emails it as an attachment. Set the recipient on the email node and change the search on the entries node to your vendors."
  },
  {
   "id": "if-patch-roundup-n1",
@@ -52,17 +52,46 @@
   "y": 120,
   "wires": [
    [
-    "if-patch-roundup-n4"
+    "if-patch-roundup-n6"
    ]
   ],
   "type": "intelfeed-ai",
   "name": "",
-  "task": "intelligence_briefing"
+  "task": "intelligence_briefing",
+  "foldThreads": true,
+  "timeoutSeconds": 300
+ },
+ {
+  "id": "if-patch-roundup-n6",
+  "z": "if-patch-roundup",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   [
+    "if-patch-roundup-n4"
+   ]
+  ],
+  "type": "change",
+  "name": "the summary text",
+  "rules": [
+   {
+    "t": "set",
+    "p": "payload",
+    "pt": "msg",
+    "to": "ai.summary",
+    "tot": "msg"
+   }
+  ],
+  "action": "",
+  "property": "",
+  "from": "",
+  "to": "",
+  "reg": false
  },
  {
   "id": "if-patch-roundup-n4",
   "z": "if-patch-roundup",
-  "x": 690,
+  "x": 880,
   "y": 120,
   "wires": [
    [
@@ -71,12 +100,16 @@
   ],
   "type": "intelfeed-file",
   "name": "",
-  "filename": "patch-roundup.md"
+  "filename": "patch-roundup.md",
+  "visibility": "owner",
+  "pinned": false,
+  "publicLink": "",
+  "publicLinkDays": ""
  },
  {
   "id": "if-patch-roundup-n5",
   "z": "if-patch-roundup",
-  "x": 880,
+  "x": 1070,
   "y": 120,
   "wires": [
    []

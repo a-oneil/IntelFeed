@@ -28,6 +28,7 @@ from app.enrichment.gateway import (
     SourceGateway,
 )
 from app.intelligence.entity_dedup import find_entity_by_name_or_alias
+from app.services.outbox import emit_event
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, source_job, worker_session
 
@@ -182,7 +183,7 @@ async def _run_epss_bulk_sync():
             OR abs(c.epss_percentile - i.pct) >= :pct_step
           )
         RETURNING c.id, c.cve_id, c.epss_previous_score, c.epss_score, c.epss_changed_at = :now AS changed,
-                  c.is_kev, c.metasploit_module
+                  c.is_kev, c.metasploit_module, c.github_poc_count, c.cvss_score, c.severity
         """
     )
     # Upsert enrichment_results set-based: overwrite the existing EPSS row per
@@ -276,12 +277,11 @@ async def _run_epss_bulk_sync():
 
             # Correlation events for significant changes; rescores go out after
             # the commit so the worker reads the new score.
-            from app.intelligence.cve import get_epss_high_risk_threshold
-            from app.services.outbox import emit_event
+            from app.intelligence.cve import compute_risk_tier, get_epss_high_risk_threshold
 
             tier_threshold = get_epss_high_risk_threshold()
             increased = []
-            for cve_uuid, cve_id_str, old_score, new_score, changed, is_kev, msf_module in rows:
+            for cve_uuid, cve_id_str, old_score, new_score, changed, is_kev, msf_module, pocs, cvss, severity in rows:
                 if not changed:
                     continue
                 try:
@@ -302,13 +302,21 @@ async def _run_epss_bulk_sync():
                         payload={"from": old_score, "to": new_score, "threshold": tier_threshold},
                     )
                     if not is_kev and not msf_module:
+                        # The tier before this score: what the same CVE rates on its other evidence.
+                        epss_before_tier = compute_risk_tier(
+                            epss_score=old_score,
+                            github_poc_count=pocs,
+                            cvss_score=float(cvss) if cvss is not None else None,
+                            severity=severity,
+                            epss_threshold=tier_threshold,
+                        )
                         await emit_event(
                             db,
                             "cve.risk_tier_changed",
                             subject_type="cve",
                             subject_id=cve_id_str,
                             audience="all",
-                            payload={"to": "high", "reason": "epss", "epss": new_score},
+                            payload={"from": epss_before_tier, "to": "high", "reason": "epss", "epss": new_score},
                         )
                 if new_score > old_score:
                     increased.append(cve_uuid)
@@ -783,8 +791,6 @@ async def _run_cve_nvd_refresh():
                     old_rank = _cvss_tier_rank(old_cvss)
                     new_rank = _cvss_tier_rank(new_cvss)
                     if new_cvss != old_cvss:
-                        from app.services.outbox import emit_event
-
                         await emit_event(
                             db,
                             "cve.cvss_changed",
@@ -1172,8 +1178,6 @@ async def _run_github_poc_scan():
                             await create_exploit_status_change_event(
                                 db, cve.cve_id, cve.id, old_availability, new_availability
                             )
-                            from app.services.outbox import emit_event
-
                             await emit_event(
                                 db,
                                 "cve.exploit_status_changed",
@@ -1192,8 +1196,6 @@ async def _run_github_poc_scan():
                                 )
                             except Exception:
                                 logger.debug("Failed to create exploit event for %s", cve.cve_id, exc_info=True)
-                            from app.services.outbox import emit_event
-
                             await emit_event(
                                 db,
                                 "cve.poc_published",
@@ -1590,8 +1592,6 @@ async def _run_metasploit_sync():
                 stats["escalated"] += 1
                 rescored.append(cve.id)
                 await create_exploit_status_change_event(db, cve.cve_id, cve.id, old, cve.exploit_availability)
-                from app.services.outbox import emit_event
-
                 await emit_event(
                     db,
                     "cve.exploit_status_changed",

@@ -12,7 +12,7 @@ For a project overview and quickstart, see [`../readme.md`](../readme.md). To in
 
 - **[guide/](guide/README.md)** — The user guide: getting started, reading and triage, search, entities, the Priority sort, the workbench, detection rules, campaigns and reports, automation and the copilot.
 - **[query-language.md](query-language.md)** — The search query syntax used by the search bar and saved searches.
-- **[cli-reference.md](cli-reference.md)** — The `intelfeed_cli.py` tool: 196 tools in the full CLI and 97 in the read-only lite CLI, with arguments, results and examples.
+- **[cli-reference.md](cli-reference.md)** — The `intelfeed_cli.py` tool: 221 tools in the full CLI and 105 in the read-only lite CLI, with arguments, results and examples.
 - **[../intelfeed-mcp/README.md](../intelfeed-mcp/README.md)** — The MCP server for local models (LM Studio and other MCP clients). It offers the same tools behind nine fixed tools, loads task guides on demand and keeps results small to fit a small context window.
 - **[android-app.md](android-app.md)** — The Android app: where to download it, what it does, and how it is built, signed and released.
 - **[browser-extension.md](browser-extension.md)** — The browser extension for Chrome, Edge and Firefox: sending the page you are reading, subscribing to its feed, tracking a GitHub repo, right-click lookup; install, sign-in, what it sends, and releases.
@@ -37,7 +37,7 @@ For a project overview and quickstart, see [`../readme.md`](../readme.md). To in
 | **[adapters.md](adapters.md)** | The feed adapters (RSS, YouTube, podcasts, Reddit, GitHub, NVD, Mastodon, Bluesky, Telegram, ransomware.live, web scraper), the polling loop, dedup, OPML, manual ingest, and how to add an adapter. |
 | **[intelligence-engine.md](intelligence-engine.md)** | The autolinker, correlation engine and relationship strength, ATT&CK, CVE and TTP pipelines, and reporting and export. |
 | **[detection-engineering.md](detection-engineering.md)** | Detection rules: extraction from articles, validation in 9 languages, the rule library, the workbench, coverage, ATT&CK Navigator export, telemetry sources and mitigations. |
-| **[automation.md](automation.md)** | The automation platform: Node-RED flows, the event stream, the IntelFeed nodes, API tokens, the model gateway, files and activity. |
+| **[automation.md](automation.md)** | The automation platform: Node-RED flows, the event stream, the IntelFeed nodes, API tokens, AI runs, inbound webhooks, files and activity. |
 | **[automation-ai-enrichment.md](automation-ai-enrichment.md)** | The AI provider system, prompts, AI task assignments and the enrichment pipeline. |
 | **[engine.md](engine.md)** | Pipeline stages and plans (feed, then category, then global), signal-engine priority scoring, Radar triage, and the Settings → Engine console. |
 | **[engine-settings.md](engine-settings.md)** | Every runtime setting: what it does, its default, where it is edited, which scheduled job it drives, and which settings are env-only. |
@@ -56,7 +56,7 @@ For a project overview and quickstart, see [`../readme.md`](../readme.md). To in
 - **Connecting another tool:** integrations.md → api-reference.md or cli-reference.md.
 - **Adding a feed source:** adapters.md.
 - **Adding an enrichment source or AI task:** automation-ai-enrichment.md.
-- **Adding an automation event or node:** automation.md.
+- **Adding an automation event or node:** automation.md, [Adding an event or a node](automation.md#adding-an-event-or-a-node); the package itself is described in [../node-red/README.md](../node-red/README.md).
 - **Tuning extraction:** intelligence-engine.md.
 - **What a setting does:** engine-settings.md.
 - **Threads grouping the wrong articles:** story-threads.md.

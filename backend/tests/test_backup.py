@@ -446,16 +446,17 @@ async def test_import_tags(client: AsyncClient, admin_headers: dict, admin_user:
 
 @pytest.mark.asyncio
 async def test_import_automation_rules_are_ignored(client: AsyncClient, admin_headers: dict, admin_user: User):
-    """Old exports still import; their automation rules are accepted and dropped
-    (flows live in Node-RED now, and ride its data volume in backups)."""
+    """An export that carries ``automation_rules`` still imports. The key is
+    ignored, with or without a rule name, and is not counted in the result."""
     payload = {
         "automation_rules": [
             {"name": "Flag ransomware", "trigger_type": "on_new_entry", "actions": []},
+            {"description": "No name provided", "trigger_type": "on_new_entry"},
         ],
     }
     resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
     assert resp.status_code == 200
-    assert resp.json()["imported"]["automation_rules"] == 0
+    assert "automation_rules" not in resp.json()["imported"]
 
 
 @pytest.mark.asyncio
@@ -541,7 +542,6 @@ async def test_import_multiple_types_at_once(client: AsyncClient, admin_headers:
     assert resp.status_code == 200
     data = resp.json()
     assert data["imported"]["tags"] == 1
-    assert data["imported"]["automation_rules"] == 0  # accepted and dropped: flows live in Node-RED
     assert data["imported"]["saved_searches"] == 1
     assert data["imported"]["themes"] == 1
     assert data["imported"]["detection_rules"] == 1
@@ -574,7 +574,7 @@ async def test_import_empty_body(client: AsyncClient, admin_headers: dict):
     assert resp.status_code == 200
     data = resp.json()
     # All counts should be zero
-    for key in ["tags", "automation_rules", "saved_searches", "themes", "detection_rules"]:
+    for key in ["tags", "saved_searches", "themes", "detection_rules"]:
         assert data["imported"][key] == 0
 
 
@@ -590,7 +590,7 @@ async def test_import_empty_lists(client: AsyncClient, admin_headers: dict):
     resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
     assert resp.status_code == 200
     data = resp.json()
-    for key in ["tags", "automation_rules", "saved_searches", "themes", "detection_rules"]:
+    for key in ["tags", "saved_searches", "themes", "detection_rules"]:
         assert data["imported"][key] == 0
 
 
@@ -605,23 +605,6 @@ async def test_import_tag_without_name_is_skipped(client: AsyncClient, admin_hea
     resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
     assert resp.status_code == 200
     assert resp.json()["imported"]["tags"] == 0
-
-
-@pytest.mark.asyncio
-async def test_import_automation_rule_without_name_is_skipped(
-    client: AsyncClient, admin_headers: dict, admin_user: User
-):
-    payload = {
-        "automation_rules": [
-            {
-                "description": "No name provided",
-                "trigger_type": "on_new_entry",
-            },
-        ],
-    }
-    resp = await client.post("/api/backup/import", json=payload, headers=admin_headers)
-    assert resp.status_code == 200
-    assert resp.json()["imported"]["automation_rules"] == 0
 
 
 @pytest.mark.asyncio
@@ -1051,7 +1034,6 @@ async def test_round_trip_idempotent_import(
     assert resp1.status_code == 200
     first = resp1.json()["imported"]
     assert first["tags"] == 1
-    assert first["automation_rules"] == 0  # dropped: flows live in Node-RED
     assert first["saved_searches"] == 1
     assert first["themes"] == 1
 
@@ -1061,7 +1043,6 @@ async def test_round_trip_idempotent_import(
     second = resp2.json()["imported"]
 
     assert second["tags"] == 0
-    assert second["automation_rules"] == 0
     assert second["saved_searches"] == 0
     assert second["themes"] == 0
 

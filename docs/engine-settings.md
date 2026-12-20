@@ -2,10 +2,10 @@
 
 This is the list of every IntelFeed setting: what it does, its default, and where you change it. It is for admins tuning an instance and for developers adding a setting. [engine.md](engine.md) explains the systems these settings control.
 
-IntelFeed has **233 settings**:
+IntelFeed has **241 settings**:
 
-- **184** can be changed in the web UI. They are listed in `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:27`). One of them, `registration_invite_code`, lives only in the database.
-- **49** come only from the environment (`.env`). See [Env-only settings](#env-only-settings).
+- **190** can be changed in the web UI. They are listed in `CONFIGURABLE_KEYS` (`backend/app/services/system_settings.py:27`). One of them, `registration_invite_code`, lives only in the database.
+- **51** come only from the environment (`.env`). See [Env-only settings](#env-only-settings).
 - Seven are **secrets**. They are encrypted in the database and never sent back to the browser: `gemini_tts_api_key`, `github_token`, `nvd_api_key`, `observables_publish_token`, `registration_invite_code`, `sentry_dsn`, `smtp_password` (`SECRET_KEYS`, `backend/app/services/system_settings.py:14`).
 
 ---
@@ -33,8 +33,8 @@ A database value that equals the default does nothing useful, and it stops you g
 | Structure | File | Role |
 |---|---|---|
 | `CONFIGURABLE_KEYS` | `backend/app/services/system_settings.py:27` | Which keys the UI can edit, and each value's type |
-| `SETTING_METADATA` | `backend/app/services/system_settings.py:237` | Label, description and group shown in the UI |
-| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1630` | Moves engine keys into the group of the Engine panel that owns them |
+| `SETTING_METADATA` | `backend/app/services/system_settings.py:246` | Label, description and group shown in the UI |
+| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1651` | Moves engine keys into the group of the Engine panel that owns them |
 | `SECRET_KEYS` | `backend/app/services/system_settings.py:14` | Encrypted in the database, hidden on read |
 | `GROUP_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:23` | Which Engine screen shows each group; drives the Engine settings search |
 | `KEY_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:63` | Single keys that live somewhere other than their group's screen |
@@ -316,7 +316,7 @@ Settings → Engine → **Maintenance** (groups `maintenance` and `retention`). 
 
 | Setting | Type / default | What it does |
 |---|---|---|
-| `engine_stopped` | bool, `false` | Stops all background work: feed polling, AI analysis, enrichment, automations and scheduled jobs. Queued work waits. The **Stop engine** button in the Engine top bar sets it. See [Stopping the engine](engine.md#stopping-the-engine). |
+| `engine_stopped` | bool, `false` | Stops all background work in the Celery workers and beat: feed polling, AI analysis, enrichment and scheduled jobs. Queued work waits. Node-RED keeps running; AI runs and the summary tools a flow calls are refused, and other work a flow queues waits. The **Stop engine** button in the Engine top bar sets it. See [Stopping the engine](engine.md#stopping-the-engine). |
 
 ### Adjudicate stage (post-analysis AI review)
 
@@ -373,7 +373,7 @@ It takes `limit` and `since_days` kwargs, passes rows through the same checks, a
 
 ### Duplicate review
 
-Shows the model the catalog's most likely duplicate pairs of threat actors, malware families and tools, and files a Merge proposal on the Review tab for each pair it calls the same thing. The next run asks about the pair again, and a second `same` applies the merge. Code: `backend/app/services/entity_merge_review.py` and `backend/app/workers/entity_maintenance_tasks.py`. Job `review-duplicate-entities`, daily 06:30 UTC, on the `ai` queue; the Review tab's **Review duplicates (AI)** button runs it now (`POST /api/admin/hygiene/scan-duplicates`). Its AI task is `entity_merge_review` (Settings → AI Configuration → Prompts).
+Shows the model the catalog's most likely duplicate pairs of threat actors, malware families and tools, and files a Merge proposal on the Review tab for each pair it calls the same thing. The next run asks about the pair again, and a second `same` applies the merge. Code: `backend/app/services/entity_merge_review.py` and `backend/app/workers/entity_maintenance_tasks.py`. It has no beat job. `POST /api/admin/hygiene/scan-duplicates` queues it on the `ai` queue, and its runs are recorded in job history as `review-duplicates`. Its AI task is `entity_merge_review` (Settings → AI Configuration → Prompts).
 
 It runs daily at 06:30 from the Duplicate review system flow in Node-RED ([automation.md](automation.md#system-flows)) and whenever someone clicks Review duplicates on the Review tab. Its settings are on the Adjudicate stage.
 
@@ -442,8 +442,12 @@ Weekly AI rewrite of the most active threat actor profiles. Job `actor-profile-r
 
 | Setting | Type / default | What it does |
 |---|---|---|
-| `engine_run_retention_days` | int, `30` | Days of engine records kept: `job_runs`, `entry_pipeline_runs`, finished `ai_analysis_requests`, `ai_batch_jobs` and resolved `pending_autolink_matches`. Article signals are kept as long as the article. Job `prune-engine-tables`, daily 02:40 UTC. |
+| `engine_run_retention_days` | int, `30` | Days of engine records kept: `job_runs`, `entry_pipeline_runs`, finished `ai_analysis_requests`, `ai_batch_jobs`, resolved `pending_autolink_matches`, `automation_activity` and finished `ai_runs`. Article signals are kept as long as the article. Jobs `prune-engine-tables`, daily 02:40 UTC, and `prune-automation-history`, hourly at :45. |
 | `telegram_media_ttl_days` | int, `30` | Delete downloaded Telegram media older than this. Articles and their intel stay. Job `evict-old-telegram-media`, daily 04:25 UTC. |
+| `outbox_retention_days` | int, `14` | **Event Stream Retention.** Days of events, and of inbound webhook deliveries, kept for `GET /api/events/stream`. A consumer that reconnects with an older cursor gets a `stream.reset` frame and then the events still kept. Job `prune-outbox-events`, daily 04:40 UTC. See [automation.md](automation.md#the-event-stream). |
+| `inbound_webhook_max_body_mb` | int, `5` | **Inbound Webhook Size Limit.** Largest request body an inbound webhook accepts, in MB, from 1 to 50. A larger request gets a 413. See [automation.md](automation.md#inbound-webhooks). |
+| `automation_file_max_mb` | int, `25` | **Automation File Size Limit.** Largest file an automation flow may store, in MB. |
+| `automation_file_retention_days` | int, `30` | **Automation File Retention.** Days a file stored by a flow is kept. Pinned files stay. Job `prune-automation-files`, daily 04:50 UTC. |
 | `ingest_files_ttl_days` | int, `180` | Delete uploaded original files older than this; `0` keeps them. Articles stay, and the reader says the file was removed. Job `evict-old-ingest-files`, daily 04:35 UTC. |
 | `tts_cache_ttl_days` | int, `30` | Delete read-aloud audio not played within this many days. A shorter per-file limit (such as 24 hours for share links) still applies. |
 | `tts_cache_max_bytes` | int, `2 GB` | Size cap for read-aloud audio; the least recently played files go first. Job `evict-tts-cache`, daily 04:15 UTC. |
@@ -460,6 +464,10 @@ These are editable in the UI too, but live on other Settings pages.
 |---|---|---|
 | `registration_enabled` | bool, `true` | Whether `POST /api/auth/register` accepts new accounts. The first account becomes the admin. |
 | `registration_invite_code` | secret, generated | When set, new accounts need this code. One is created when the first account registers, so a new instance is not open to anyone. Clear it here to allow open sign-up. |
+| `automation_editor_access` | str, `admins` | **Flow Editor Access.** `admins` or `all_users`. Who may open the automation flow editor, add templates, read the Flows list and the Activity log, manage inbound webhooks and stored files, see the Automation activity widget, and use the flow, webhook, `send_email` and `send_webhook` tools. The editor is one shared workspace and every flow runs with admin rights, so with `all_users` every active account can run admin tools through a flow. See [automation.md](automation.md#the-editor-and-who-may-open-it). |
+| `automation_public_links_enabled` | bool, `false` | **Public File Links.** Lets a file stored by a flow be downloaded without signing in, through a link with a random token. Off stops every public link; turning it back on restores links that have not expired. See [automation.md](automation.md#webhooks-email-and-files). |
+| `automation_public_links_who` | str, `admins` | **Who May Create Public File Links.** `admins` or `all_users`. With `all_users`, each user may publish only their own files. |
+| `automation_public_link_max_days` | int, `30` | **Public File Link Maximum Age.** Longest a public file link may last, in days. `0` allows links that never expire. |
 | `public_read_only_enabled` | bool, `false` | Let anyone browse without an account: articles, entity profiles, story threads and the default dashboards. Visitors can't change anything, run AI, or see private pages. See [public-read-only-mode.md](public-read-only-mode.md). |
 
 ### Settings → System
@@ -478,7 +486,7 @@ These are editable in the UI too, but live on other Settings pages.
 | `gemini_tts_model` | `gemini-3.8-flash-lite-tts` \| `gemini-3.8-flash-tts`, default `gemini-3.8-flash-lite-tts` | Speech model. Flash-Lite is fast and cheap and suits read-aloud; Flash sounds better and costs more. |
 | `gemini_tts_voice` | str, `Charon` | A Gemini prebuilt voice name (`Charon`, `Kore`, `Puck`, `Sulafat`, ...) or a custom voice id (`voice_...`) made in Google AI Studio. Model, voice and style are part of the audio cache key, so a change makes new audio on the next listen. |
 | `gemini_tts_style` | str, empty | Optional short direction for the delivery, such as `calm, measured newsreader`. The **Test Voice** row after it plays one sentence with the saved settings. |
-| `sentry_dsn` | secret, empty | Sentry error-reporting address. Empty turns Sentry off. Read when the API starts, so a change needs a restart. Unhandled exceptions and `logger.error` calls become events; users, client IPs, request bodies, AI prompts and outputs and database query values are not sent (`_sentry_options`, `backend/app/main.py:32`). If the SDK refuses the options, the API logs it and starts without Sentry. Tracing needs sentry.io or self-hosted Sentry 26.4.2 or later. |
+| `sentry_dsn` | secret, empty | Sentry error-reporting address. Empty turns Sentry off. Read when the API starts, so a change needs a restart. Unhandled exceptions and `logger.error` calls become events; users, client IPs, request bodies, AI prompts and outputs and database query values are not sent (`_sentry_options`, `backend/app/main.py:67`). If the SDK refuses the options, the API logs it and starts without Sentry. Tracing needs sentry.io or self-hosted Sentry 26.4.2 or later. |
 | `sentry_traces_sample_rate` | float, `0.1` | Share of traces sampled. Read at startup. |
 | `sentry_profiles_sample_rate` | float, `0.1` | Chance that an API process runs the profiler while a trace is open, decided once when the process starts. Read at startup. |
 
@@ -559,16 +567,19 @@ Each job in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) lists the set
 | `evict-old-telegram-media` | 04:25 | `telegram_media_ttl_days` |
 | `evict-old-ingest-files` | 04:35 | `ingest_files_ttl_days` |
 | `prune-engine-tables` | 02:40 | `engine_run_retention_days` |
+| `prune-automation-history` | hourly at :45 | `engine_run_retention_days` |
+| `prune-outbox-events` | 04:40 | `outbox_retention_days` |
+| `prune-automation-files` | 04:50 | `automation_file_retention_days` |
 
 `entity_maintenance_mode` is read by `actor-profile-refresh` but is not in its `settings_keys`, so the Jobs screen doesn't show it there. Edit it on the Maintenance screen.
 
-All 85 jobs, including those with no settings, are in [workers-search-dashboards.md](workers-search-dashboards.md).
+All 82 jobs, including those with no settings, are in [workers-search-dashboards.md](workers-search-dashboards.md).
 
 ---
 
 ## Env-only settings
 
-These 49 are not in `CONFIGURABLE_KEYS`. They come from the environment or `.env`, and a change needs a restart. They are infrastructure and secrets that should not be editable from a web page.
+These 51 are not in `CONFIGURABLE_KEYS`. They come from the environment or `.env`, and a change needs a restart. They are infrastructure and secrets that should not be editable from a web page.
 
 | Area | Keys |
 |---|---|
@@ -578,7 +589,8 @@ These 49 are not in `CONFIGURABLE_KEYS`. They come from the environment or `.env
 | Redis / Meilisearch | `redis_url`, `meili_url`, `meili_master_key`, `meili_timeout` |
 | Auth & crypto | `secret_key`, `access_token_expire_minutes`, `refresh_token_expire_days`, `encryption_key`, `encryption_key_previous` |
 | Networking | `cors_origins`, `public_base_url`, `rate_limit_overrides`, `webhook_allow_private_networks`, `outbound_allow_private_networks`, `trusted_client_ip_header` |
-| Storage paths | `image_proxy_cache_dir`, `tts_media_dir`, `telegram_media_dir`, `telegram_session_path`, `ingest_files_dir` |
+| Storage paths | `image_proxy_cache_dir`, `tts_media_dir`, `telegram_media_dir`, `telegram_session_path`, `ingest_files_dir`, `automation_files_dir` |
+| Automation | `node_red_url` (where the flow tools reach Node-RED's admin API, default `http://node-red:1880`). The node-red container's own variables, `NODE_RED_INTELFEED_TOKEN` and `NODE_RED_CREDENTIAL_SECRET`, are read by Node-RED, not the API; see [automation.md](automation.md#setting-it-up). |
 | GitHub repo adapter | `github_repo_max_file_size_kb`, `github_repo_default_interval_minutes` |
 | Telegram | `telegram_api_id`, `telegram_api_hash`, `telegram_max_media_size_mb`, `telegram_flood_sleep_threshold`, `telegram_ocr_enabled`, `telegram_ocr_min_chars` |
 | Translation sidecar | `libretranslate_url`, `libretranslate_api_key`, `translation_timeout_seconds` |
@@ -591,7 +603,7 @@ Three networking keys need explanation:
 - `webhook_allow_private_networks` (default `true`): the same rule for the `send_webhook` tool (automation webhooks).
 - `trusted_client_ip_header` (default empty): the header your edge proxy uses for the visitor's real IP, such as `CF-Connecting-IP` behind Cloudflare. Set it only when the server accepts traffic from that proxy alone. Empty uses the first `X-Forwarded-For` address.
 
-`postgres_password`, `meili_master_key`, `secret_key` and `encryption_key` are checked at startup. The value `changeme` gives a warning in development and **stops startup** in production (`_reject_insecure_defaults`, `backend/app/config.py:533`). `encryption_key` must also be a valid Fernet key (32 bytes, URL-safe base64).
+`postgres_password`, `meili_master_key`, `secret_key` and `encryption_key` are checked at startup. The value `changeme` gives a warning in development and **stops startup** in production (`_reject_insecure_defaults`, `backend/app/config.py:540`). `encryption_key` must also be a valid Fernet key (32 bytes, URL-safe base64).
 
 ---
 

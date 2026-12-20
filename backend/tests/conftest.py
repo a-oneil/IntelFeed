@@ -78,6 +78,21 @@ async def _engine():
     await engine.dispose()
 
 
+class _CountingSessionMaker:
+    """A session factory that records whether a session was opened."""
+
+    def __init__(self, maker):
+        self._maker = maker
+        self.opened = False
+
+    def __call__(self, *args, **kwargs):
+        self.opened = True
+        return self._maker(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._maker, name)
+
+
 @pytest_asyncio.fixture(autouse=True)
 async def _outbox_sessions_use_test_db(_engine, monkeypatch):
     """Point the module-level session factory at the test database.
@@ -86,15 +101,26 @@ async def _outbox_sessions_use_test_db(_engine, monkeypatch):
     stream open sessions of their own via ``app.database.async_session``,
     which is bound to the live settings URL; without this, a test that trips
     an audit emit would write into the development database.
+
+    Such a session commits on its own connection, outside the transaction
+    ``db_session`` rolls back. A test that opened one has its outbox and
+    automation activity rows deleted afterwards (the two tables such sessions
+    write), so a later test that counts them starts from none.
     """
+    from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     import app.api.events as events_module
     import app.database as database
 
-    maker = async_sessionmaker(_engine, class_=AsyncSession, expire_on_commit=False)
+    maker = _CountingSessionMaker(async_sessionmaker(_engine, class_=AsyncSession, expire_on_commit=False))
     monkeypatch.setattr(database, "async_session", maker)
     monkeypatch.setattr(events_module, "async_session", maker)
+    yield
+    if maker.opened:
+        async with _engine.begin() as conn:
+            await conn.execute(text("DELETE FROM outbox_events"))
+            await conn.execute(text("DELETE FROM automation_activity"))
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -338,6 +364,39 @@ async def admin_user(db_session: AsyncSession) -> User:
 async def admin_headers(admin_user: User) -> dict:
     token = create_access_token(admin_user.id, admin_user.role)
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest_asyncio.fixture
+async def node_red_user(db_session: AsyncSession) -> User:
+    """The Node-RED runtime's service account (an admin)."""
+    from app.services.system_user import NODE_RED_USERNAME
+
+    user = User(username=NODE_RED_USERNAME, password_hash=hash_password("x" * 32), role="admin")
+    db_session.add(user)
+    await db_session.flush()
+    return user
+
+
+@pytest_asyncio.fixture
+async def node_red_headers(node_red_user: User) -> dict:
+    token = create_access_token(node_red_user.id, node_red_user.role)
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def outbox_events(db_session: AsyncSession):
+    """Read the outbox events of one type written in this test: ``await outbox_events("entry.starred")``."""
+    from sqlalchemy import select
+
+    from app.models.outbox_event import OutboxEvent
+
+    async def read(event_type: str) -> list[OutboxEvent]:
+        rows = await db_session.execute(
+            select(OutboxEvent).where(OutboxEvent.type == event_type).order_by(OutboxEvent.id)
+        )
+        return list(rows.scalars().all())
+
+    return read
 
 
 # ── Common entity fixtures ──────────────────────────────────────────

@@ -2,8 +2,8 @@
  {
   "id": "if-high-score-es",
   "type": "tab",
-  "label": "High-Score Auto-Escalation",
-  "info": "When the signal engine scores an entry above your priority threshold, escalate it: mark it high priority, add an analyst note, and notify. Tune `min`: priority_score runs 0\u201310, ranked against the last 30 days, so 9 is about the top 5% and 10 the top 1%."
+  "label": "High-score auto-escalation",
+  "info": "When the signal engine scores an article above the threshold, mark it high priority, add a note and notify. Tune `min` on the filter node: priority_score runs 0\u201310, ranked against the last 30 days, so 9 is about the top 5% and 10 the top 1%. Set the webhook URL. The article is checked once, when it is first scored; one whose score rises later is not sent."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-high-score-es-n1",
   "z": "if-high-score-es",
   "x": 120,
@@ -57,7 +58,7 @@
   "type": "intelfeed-entry",
   "name": "",
   "action": "note",
-  "value": "The signal engine flagged this entry as high priority.\n\n{{entry.summary}}",
+  "value": "The signal engine scored this article as high priority.\n\n{{entry.summary}}",
   "id": "if-high-score-es-n4",
   "z": "if-high-score-es",
   "x": 720,
@@ -74,7 +75,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "High-score entry: {{entry.title}}\n{{entry.app_url}}",
+  "message": "High-score article: {{entry.title}}\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-high-score-es-n5",

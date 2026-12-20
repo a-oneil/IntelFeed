@@ -99,7 +99,6 @@ export default function PromptTable({
   assignments: Record<string, AITaskAssignment> | undefined;
   usage: Record<string, AITaskUsage> | undefined;
   routes: Record<string, PromptGroupRoute> | undefined;
-  /** How many automation rules run a prompt, by task name. */
   actionOrder: Map<string, number>;
   onOpen: (task: AITask) => void;
   onNew: () => void;

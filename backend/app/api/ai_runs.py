@@ -1,12 +1,17 @@
-"""The model gateway API: queue a Prompts-tab prompt, read the result.
+"""AI runs: queue a prompt from the Prompts tab, then read its result.
 
 Auth: a session JWT, or a personal access token with ``ai:run``. A run made
 on behalf of an automation flow carries X-IntelFeed-Flow, is recorded on the
-row and billed as Caller.automation. The route sits under /api/ai/, so the
-shared AI rate limit (20/min per caller) applies.
+row and billed as Caller.automation.
+
+Rate limit: POST /api/ai/runs counts against the AI limit (20 a minute per
+caller). Every flow calls with the node-red account's token, so all flows
+share that one budget. GET /api/ai/runs/{id} is not limited, because a
+caller polls it while a run is in progress.
 """
 
 import uuid
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, ConfigDict, Field
@@ -42,9 +47,9 @@ class AIRunResponse(BaseModel):
     status: str
     result: dict | None = None
     error: str | None = None
-    created_at: object = None
-    started_at: object = None
-    completed_at: object = None
+    created_at: datetime | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -60,10 +65,11 @@ async def create_run(
     """Queue a prompt run on the ai queue; poll GET /api/ai/runs/{id} for the result."""
     if body.entry_id and body.entry_ids:
         raise AppError(code="validation_error", message="Pass entry_id or entry_ids, not both", status_code=400)
-    # A flow's run bills and reports as the tab owner's automation.
+    # A run the Node-RED runtime starts for a flow bills and reports as the
+    # tab owner's automation.
     from app.services.automation_identity import flow_acting_user
 
-    acting, _ = await flow_acting_user(db, (flow_id or "").strip()[:64] or None, user)
+    acting, _, flow_id = await flow_acting_user(db, flow_id, user)
     try:
         run = await start_run(
             db,
@@ -74,7 +80,7 @@ async def create_run(
             entry_ids=body.entry_ids,
             fold_threads=body.fold_threads,
             force=body.force,
-            flow_id=(flow_id or "").strip()[:64] or None,
+            flow_id=flow_id,
         )
     except GatewayRefused as e:
         status = {"engine_stopped": 409, "not_configured": 409, "too_many_entries": 400}.get(e.code, 400)

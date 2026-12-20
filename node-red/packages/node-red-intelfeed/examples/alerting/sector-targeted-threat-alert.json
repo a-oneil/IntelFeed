@@ -2,8 +2,8 @@
  {
   "id": "if-sector-target",
   "type": "tab",
-  "label": "Sector-Targeted Threat Alert",
-  "info": "Get alerted when coverage targets your industry. The default pattern watches healthcare, finance, energy, manufacturing, and government. Replace it with the sector keywords that describe your organization. Tags, prioritizes, and notifies."
+  "label": "Sector-targeted threat alert",
+  "info": "Alert when coverage targets your industry. The default pattern watches healthcare, finance, energy, manufacturing and government. Replace it on the in node with the sector keywords that describe your organization. Tags the article, marks it high priority and notifies. Set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-sector-target-n1",
   "z": "if-sector-target",
   "x": 120,

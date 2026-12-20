@@ -155,9 +155,9 @@ curl -fsS http://localhost:8000/api/health
 Done when `db`, `redis`, `meilisearch` and `api` are healthy and the health call
 answers. The api runs every migration on its first start; give it a minute.
 
-### A4. Admin account, seed, feeds
+### A4. Automation token, admin account, seed, feeds
 
-Same as production steps **B6b** and **B7–B9** below, with `docker-compose.dev.yml` in place of
+Same as production steps **B7–B10** below, with `docker-compose.dev.yml` in place of
 `docker-compose.prod.yml`. The app is at http://localhost:3001.
 
 For development work, seeding the reference data is still worth doing; the starter
@@ -230,8 +230,8 @@ Log out and back in (or `newgrp docker`). Done when `docker ps` works without su
 
 ```bash
 git clone https://github.com/a-oneil/IntelFeed.git ~/intelfeed && cd ~/intelfeed
-mkdir -p logs tts_media ingest_files telegram_data telegram_media
-sudo chown 1000:1000 tts_media ingest_files telegram_data telegram_media   # the containers write here as uid 1000
+mkdir -p logs tts_media ingest_files automation_files telegram_data telegram_media
+sudo chown 1000:1000 tts_media ingest_files automation_files telegram_data telegram_media   # the containers write here as uid 1000
 ```
 
 Run `fill-env.sh` on the server, passing what Caddy should serve as the third argument:
@@ -300,7 +300,7 @@ If the build is killed or the host stops responding, it ran out of memory: add s
   stream as server-sent events, and a buffering proxy holds them until the end.
 - **Private network:** open `http://<name-or-ip>` from another machine on the network.
 
-### B6b. Automation token
+### B7. Automation token
 
 Node-RED (the `node-red` service) runs in every stack and needs a service token
 before its flows can reach IntelFeed. With the api container up, from the repo root:
@@ -310,17 +310,26 @@ scripts/ops/nodered_token.sh                       # writes NODE_RED_INTELFEED_T
 docker compose -f docker-compose.prod.yml up -d node-red
 ```
 
-Done when `node-red` reports healthy. `NODE_RED_CREDENTIAL_SECRET` must already be
-set (`fill-env.sh` does it). The Automation page's Templates section offers the
-starter flows. `docs/automation.md` is the full page.
+Use `up -d`, not `restart`: a restart does not read `.env` again. On the dev
+stack, use `docker-compose.dev.yml` in the same command.
 
-### B7. Create the admin
+`NODE_RED_CREDENTIAL_SECRET` must already be in `.env` on production (`fill-env.sh`
+writes it; the script writes one if it is missing). Without it the node-red
+container exits with a one-line message. Never change it once set.
+
+The container shows "healthy" with or without the token, so that is not the check.
+Done when `docker compose -f docker-compose.prod.yml logs node-red` shows
+`IntelFeed: installed system flow` four times, and, once the admin exists (B8),
+**Automation → Flows** lists the four system flows. `docs/automation.md` is the
+full page.
+
+### B8. Create the admin
 
 The user opens the site and **registers**. The first account becomes the admin; after
 that, registering needs an invite code, which the admin finds under Settings → Users
 (the same page can turn registration off). The onboarding wizard opens next.
 
-### B8. Seed reference data
+### B9. Seed reference data
 
 Don't skip this. Without it, vendors and products never get linked and CVEs can't
 resolve their weaknesses. Four of the seeders download from MITRE and Wikipedia and
@@ -336,7 +345,7 @@ The seeders are idempotent. If one fails, the output prints an `--only …` comm
 the failed and skipped steps; fix the cause and run that. `--offline` skips the
 downloads for a host with no internet access. `--list` names the steps.
 
-### B9. Feeds
+### B10. Feeds
 
 The onboarding wizard's **Start With Recommended Feeds** step offers curated packs
 (Core is pre-selected). From the command line instead:
@@ -350,7 +359,7 @@ The detection-rule repository pack needs a GitHub token (Settings → Engine →
 Enrichment → Keys); without one it uses up GitHub's 60 requests/hour anonymous limit.
 Telegram channels aren't in any pack and need the Telegram extra.
 
-### B10. Verify
+### B11. Verify
 
 ```bash
 cd ~/intelfeed
@@ -364,13 +373,13 @@ articles should show highlighted actors, malware and CVEs. Have the user open a 
 
 | They see                                                       | Likely cause                                             |
 | -------------------------------------------------------------- | -------------------------------------------------------- |
-| Articles arrive but nothing is highlighted, entity pages empty | Seeding (B8) didn't run or failed                        |
+| Articles arrive but nothing is highlighted, entity pages empty | Seeding (B9) didn't run or failed                        |
 | No certificate                                                 | DNS doesn't point at the host yet, or 80/443 are blocked |
 | A feed fails with HTTP 403 but opens in a browser              | The source blocks datacenter IPs. Nothing to fix         |
 | Logged out on every refresh, or API calls blocked              | `CORS_ORIGINS` doesn't match the URL in the browser      |
 | Pages slow, a container near its memory cap in `docker stats`  | Host too small, or no swap (B1)                          |
 
-### B11. Updates and backups
+### B12. Updates and backups
 
 Both are crontab entries for the user who owns the checkout (ask first, adjust paths):
 
@@ -383,11 +392,13 @@ Both are crontab entries for the user who owns the checkout (ask first, adjust p
   is built from; migrations run when the api restarts. It logs to `logs/update.log`.
   Running it often means every change merged upstream reaches them within minutes;
   daily or weekly gives them more control. Let them choose.
-- `backup.sh <dir>` dumps the database and snapshots the search index, keeping 7 days
-  (`RETENTION_DAYS`). `scripts/ops/restore.sh <file>` restores. Backups on the same
+- `backup.sh <dir>` dumps the database, snapshots the search index, and archives the
+  Node-RED flows and the files they stored, keeping 7 days (`RETENTION_DAYS`).
+  `scripts/ops/restore.sh <dump> [--nodered <archive>] [--automation-files <archive>]`
+  restores; the flows' stored credentials need the same `NODE_RED_CREDENTIAL_SECRET`. Backups on the same
   disk die with it: copy them, and `.env`, somewhere else.
 
-Run one backup by hand now and check the file appears.
+Run one backup by hand now and check the dump and the `nodered_*.tar.gz` archive appear.
 
 ## Extras
 

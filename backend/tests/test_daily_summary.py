@@ -223,8 +223,8 @@ async def test_get_daily_summary_ignores_other_users_per_user_row(client, auth_h
 
 
 # --- reuse by flows (the get_daily_summary tool reads the same cache) ---------
-# The Slack/Discord briefing rule reads this same shared row instead of running
-# a second LLM pass over the same day. These lock that reuse path.
+# A flow that posts the daily briefing reads this shared row instead of running
+# a second LLM pass over the same day. These tests cover that path.
 
 
 @pytest.mark.asyncio

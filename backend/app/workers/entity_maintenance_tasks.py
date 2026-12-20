@@ -51,6 +51,7 @@ from app.models.product import EntryProduct, Product
 from app.models.threat_actor import EntryThreatActor, ThreatActor
 from app.models.tool import EntryTool, Tool
 from app.models.vendor import EntryVendor, Vendor
+from app.services.outbox import emit_event
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 
@@ -355,8 +356,6 @@ async def _refresh_actor_async(actor_id: uuid.UUID) -> dict:
 
         if mode == "apply":
             actor.description = new_description
-            from app.services.outbox import emit_event
-
             await emit_event(
                 db,
                 "entity.description_refreshed",

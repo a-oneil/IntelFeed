@@ -73,7 +73,8 @@ Generate real secrets and put them in `.env`:
 ```bash
 openssl rand -hex 32                                                           # SECRET_KEY
 openssl rand -base64 32 | tr '+/' '-_'                                         # ENCRYPTION_KEY (a Fernet key; needs no Python on the host)
-openssl rand -hex 24                                                           # POSTGRES_PASSWORD, REDIS_PASSWORD, MEILI_MASTER_KEY, NODE_RED_CREDENTIAL_SECRET
+openssl rand -hex 24                                                           # POSTGRES_PASSWORD, REDIS_PASSWORD, MEILI_MASTER_KEY
+openssl rand -hex 32                                                           # NODE_RED_CREDENTIAL_SECRET
 ```
 
 To generate the Fernet key with the library instead (it needs `pip install cryptography` on the host): `python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
@@ -109,11 +110,11 @@ That is everything the stack needs to boot. These are optional:
 
 | Variable | Set it when |
 | --- | --- |
-| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | You want Telegram channel ingestion (step 12). Leave `TELEGRAM_API_ID=0` to keep it off. |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | You want Telegram channel ingestion (step 13). Leave `TELEGRAM_API_ID=0` to keep it off. |
 | `PUBLIC_BASE_URL` | You post to Discord or Slack from automation flows and want in-app links in those posts to be absolute. Empty means relative links only. |
 | `INTELFEED_USERNAME`, `INTELFEED_PASSWORD` | You run the skill CLIs or the MCP server from your own shell against this instance. The containers do not use them. |
 | `OUTBOUND_ALLOW_PRIVATE_NETWORKS` | You add feeds that live on your own LAN. By default every user-supplied URL (feeds, linked articles, transcripts, manual ingest, proxied images) must resolve to a public address; loopback and link-local stay refused either way. |
-| `ANTHROPIC_API_KEY` | Emergency fallback for the Claude Code provider if its OAuth token lapses (step 14). |
+| `ANTHROPIC_API_KEY` | Emergency fallback for the Claude Code provider if its OAuth token lapses (step 15). |
 
 Everything else is editable in the web UI and needs no `.env` entry, in the section for the thing it controls:
 
@@ -131,7 +132,7 @@ A few settings are env-only (database and Redis connections, secrets, build stam
 On the server:
 
 ```bash
-mkdir -p tts_media ingest_files telegram_data telegram_media && sudo chown 1000:1000 tts_media ingest_files telegram_data telegram_media   # the containers write here as uid 1000
+mkdir -p tts_media ingest_files automation_files telegram_data telegram_media && sudo chown 1000:1000 tts_media ingest_files automation_files telegram_data telegram_media   # the containers write here as uid 1000
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
@@ -141,18 +142,24 @@ First build takes several minutes. Watch progress:
 docker compose -f docker-compose.prod.yml logs -f
 ```
 
-Once the api is healthy, mint the automation engine's service token. Node-RED runs flows with it and reports unhealthy until it exists:
+## 7. Set up the automation token
+
+Automation flows run in the `node-red` service, which calls IntelFeed with a service token. Once the api is healthy, on the server:
 
 ```bash
 scripts/ops/nodered_token.sh                       # writes NODE_RED_INTELFEED_TOKEN into .env, prints nothing
-docker compose -f docker-compose.prod.yml up -d node-red
+docker compose -f docker-compose.prod.yml up -d node-red   # up -d, not restart: restart does not read .env again
 ```
 
-## 7. Create your user account
+`NODE_RED_CREDENTIAL_SECRET` is already in `.env` from step 5 (the script writes one only when it is missing, and the node-red container exits without it). Never change that value afterwards: Node-RED cannot read its stored webhook credentials with a different one.
+
+Check it after you create your account in the next step: **Automation → Flows** lists four system flows (daily AI summaries, duplicate review, ransomware watchlist alerts, requirement expiry). Until the token is set the container still shows "healthy", but those flows are not installed and the editor does not open. More in [docs/automation.md](docs/automation.md#setting-it-up).
+
+## 8. Create your user account
 
 In your browser: open `https://intelfeed.example.com` and register the first account. It becomes the admin, and from then on registration requires a generated invite code. The code (and the switch to disable registration altogether) is under **Settings → Users** (see [Users and access](docs/guide/users-and-access.md)).
 
-## 8. Seed the reference data
+## 9. Seed the reference data
 
 **Do not skip this.** A fresh install's migrations load 191 countries and a baseline of 703 ATT&CK Enterprise techniques, but no CWE catalog, vendors, products, CPE curation or actor attribution. Most of what the autolinker matches against is missing, so vendors and products never link and CVEs cannot resolve their weaknesses. The onboarding wizard detects the gap and shows the same command. Run it now.
 
@@ -172,7 +179,7 @@ It runs ten seeders in dependency order. Four of them (MITRE ATT&CK, the CWE cat
 
 The full seeder reference is in [scripts/README.md](scripts/README.md#seed--reference-data-for-a-fresh-install).
 
-## 9. Add feeds
+## 10. Add feeds
 
 The onboarding wizard opens on the **Start With Recommended Feeds** step. IntelFeed ships an audited
 list of security sources as selectable packs:
@@ -193,7 +200,7 @@ Nothing is created until you choose. Everything shipped polls hourly at most, be
 install polls the same sources. Two sources are **not** in any pack:
 
 - **Telegram channels**, which need `TELEGRAM_API_ID`/`TELEGRAM_API_HASH` and the interactive login
-  in step 12 below. Without that setup they would fail on every fetch.
+  in step 13 below. Without that setup they would fail on every fetch.
 - **The GitHub repo pack, unless you set a token.** Unauthenticated GitHub API calls are capped at
   60/hour and those 16 repositories use it up. Set `github_token` under **Settings → Engine → Enrichment → Keys**.
 
@@ -215,7 +222,7 @@ The audit runs from the machine you run it on. CISA's advisory feeds return HTTP
 datacenter IP and work from a residential one, so a source that passes on a laptop can still fail
 on the server.
 
-## 10. Verify
+## 11. Verify
 
 In your browser, `https://intelfeed.example.com` should load with a valid TLS certificate. If Caddy cannot obtain one, confirm DNS from your own machine: `dig intelfeed.example.com` should return the host's IP.
 
@@ -236,14 +243,14 @@ docker compose -f docker-compose.prod.yml logs --tail=50 celery-worker
 
 | You see | Likely cause |
 | --- | --- |
-| Articles arrive but entity pages are empty and nothing is highlighted | The reference data is not seeded. Run step 8. |
+| Articles arrive but entity pages are empty and nothing is highlighted | The reference data is not seeded. Run step 9. |
 | Caddy never gets a certificate | DNS does not resolve to this host yet, or `80`/`443` are blocked by a firewall or security group. |
 | The build is killed, or the host stops responding during it | Out of memory. Add swap (see [Memory and swap](#memory-and-swap)) and re-run step 6. |
-| A feed fails with HTTP 403 but opens fine in your browser | The source blocks datacenter IPs (CISA's advisory feeds do). Nothing to fix on your side; see the caveat in step 9. |
+| A feed fails with HTTP 403 but opens fine in your browser | The source blocks datacenter IPs (CISA's advisory feeds do). Nothing to fix on your side; see the caveat in step 10. |
 
 **AI is optional.** The stack runs, polls feeds, links entities and searches without any AI provider. The onboarding wizard has an explicit "run without AI" choice, and the Claude Code CLI step below is only needed if you want that provider. What an AI provider adds is covered in [Automation and AI](docs/guide/automation-and-ai.md).
 
-## 11. (Optional) Migrate local data
+## 12. (Optional) Migrate local data
 
 To bring your existing database over:
 
@@ -262,7 +269,7 @@ docker compose -f docker-compose.prod.yml up -d
 
 > **Important:** if migrating data, reuse the **same `ENCRYPTION_KEY`** you had locally. Otherwise encrypted feed credentials cannot be decrypted.
 
-## 12. (Optional) Set up Telegram channel ingestion
+## 13. (Optional) Set up Telegram channel ingestion
 
 Telegram is a useful source for threat intel. Ransomware leak sites publish victim listings there, hacktivist groups (Killnet, NoName057, Anonymous Sudan) coordinate operations there, and eCrime brokers run announcement channels there. IntelFeed can ingest public (and pre-joined private) Telegram channels alongside RSS, Reddit and the other sources.
 
@@ -303,7 +310,7 @@ Operational notes:
 - **Realtime ingest** (optional): the `telegram-listener` container holds a long-lived MTProto connection and pushes new messages as they arrive. Opt in per feed with the "Realtime ingest" checkbox in Edit Feed (or `adapter_config.realtime: true`). Polling continues, so if the listener stops, entries still arrive on the normal schedule.
 - Ensure the host clock is in sync (`chronyd` / `systemd-timesyncd`); MTProto rejects requests that drift more than ~5 minutes.
 
-## 13. CLI access
+## 14. CLI access
 
 On whatever machine runs the CLI:
 
@@ -313,7 +320,7 @@ export INTELFEED_USERNAME=your-username
 export INTELFEED_PASSWORD=your-password
 ```
 
-## 14. (Optional) Claude Code CLI authentication
+## 15. (Optional) Claude Code CLI authentication
 
 The `claude_code` AI provider runs the Claude Code CLI shipped inside the backend image, signed in with a Claude subscription instead of an API key. Any AI task assigned to it under Settings → AI Configuration, the copilot included (see [docs/copilot.md](docs/copilot.md)), runs on the `celery-worker-ai` service, which keeps the sign-in in a named volume (`claude_cli`) at `/home/appuser/.claude`. Skip this section if every task is assigned to Ollama or an API-key provider.
 
@@ -343,13 +350,13 @@ docker compose -f docker-compose.dev.yml exec -it celery-worker-ai claude /login
 - If the login expires or is revoked at claude.ai, click **Sign in** on the same card. The sign-in is checked every 30 minutes (`refresh_sign_in_status`) and shown there.
 - Emergency fallback: set `ANTHROPIC_API_KEY` in `.env` to switch to pay-per-token billing if the OAuth token lapses. The provider uses the env var when it is present.
 
-## 15. (Optional) Add an AI provider
+## 16. (Optional) Add an AI provider
 
-You do not need one (see step 10). With one, IntelFeed also writes summaries, checks its own entity links, and answers questions in the copilot.
+You do not need one (see step 11). With one, IntelFeed also writes summaries, checks its own entity links, and answers questions in the copilot.
 
 In your browser, go to **Settings → AI Configuration**:
 
-1. **Add a provider.** Ollama (runs on your own GPU), the Claude API, the Claude Code CLI (step 14), or any OpenAI-compatible server (OpenAI, LM Studio, vLLM, llama.cpp, LiteLLM, OpenRouter, Groq).
+1. **Add a provider.** Ollama (runs on your own GPU), the Claude API, the Claude Code CLI (step 15), or any OpenAI-compatible server (OpenAI, LM Studio, vLLM, llama.cpp, LiteLLM, OpenRouter, Groq).
 2. **Assign tasks to it.** A provider does nothing until a task is assigned to it, on the same page.
 
 Field-by-field steps for each provider are in [docs/integrations.md](docs/integrations.md#16-configure-local-ollama).
@@ -360,7 +367,7 @@ Field-by-field steps for each provider are in [docs/integrations.md](docs/integr
 - The model must fit in GPU memory. If it does not, Ollama runs part of it on the CPU without warning and gets about ten times slower. On the Ollama host, `ollama ps` should show `100% GPU`.
 - If Ollama starts before the GPU driver has loaded (common right after a reboot), it falls back to CPU and stays there. Restart Ollama once the driver is up.
 
-## 16. Updates and backups
+## 17. Updates and backups
 
 **Updates.** On the server, `./update.sh` pulls `main` and rebuilds only when the new code changes an image. To update automatically, run it from cron:
 
@@ -368,12 +375,14 @@ Field-by-field steps for each provider are in [docs/integrations.md](docs/integr
 */15 * * * * /home/ubuntu/intelfeed/update.sh   # crontab -e on the server; adjust the path
 ```
 
-Database migrations run by themselves when the API container starts.
+Database migrations run by themselves when the API container starts. `update.sh` also writes the automation token and credential secret to `.env` when they are missing (for example when step 7 was skipped); it never replaces an existing token.
 
-**Backups.** On the server, `scripts/ops/backup.sh` dumps the database and snapshots search, and keeps seven days. Run it nightly from cron:
+An install that still uses automation rules loses them on the update that brings in Node-RED. Read [Upgrading from automation rules](docs/automation.md#upgrading-from-automation-rules) before that update.
+
+**Backups.** On the server, `scripts/ops/backup.sh` dumps the database, snapshots search, archives the automation flows and the files they stored, and keeps seven days. Run it nightly from cron:
 
 ```bash
 0 2 * * * cd /home/ubuntu/intelfeed && scripts/ops/backup.sh backups   # it must run from the repo folder
 ```
 
-Restore with `scripts/ops/restore.sh <file>`. Copy backups off the host too. A backup on the same disk is lost with the disk. More detail is in [docs/operations.md](docs/operations.md#backups--recovery).
+Restore with `scripts/ops/restore.sh <dump> [--nodered <archive>] [--automation-files <archive>]`. Copy backups off the host too. A backup on the same disk is lost with the disk. More detail is in [docs/operations.md](docs/operations.md#backups--recovery).

@@ -2,8 +2,15 @@
  {
   "id": "if-pagerduty-esc1",
   "type": "tab",
-  "label": "Page On-Call for Critical Intel",
-  "info": "Page on-call only for the few events that cannot wait: a CVE added to KEV, or a ransomware leak-site disclosure. The function node builds a PagerDuty Events v2 alert; paste your routing key there and point the webhook at https://events.pagerduty.com/v2/enqueue (no auth header needed). Trim the trigger list so pages stay rare."
+  "label": "Page on-call for critical intel",
+  "info": "Page on-call only for the few events that cannot wait: a CVE added to KEV, or a ransomware leak-site disclosure. The function node builds a PagerDuty Events v2 alert; point the webhook at https://events.pagerduty.com/v2/enqueue (no auth header needed). Set your routing key first: double-click the flow's tab in the editor, open Environment variables, and add PAGERDUTY_ROUTING_KEY. Use the credential type for the secret: it is stored encrypted and is not exported with the flow. Trim the event types on the in node so pages stay rare.",
+  "env": [
+   {
+    "name": "PAGERDUTY_ROUTING_KEY",
+    "value": "",
+    "type": "cred"
+   }
+  ]
  },
  {
   "id": "if-pagerduty-esc1-n1",
@@ -21,7 +28,8 @@
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": true,
+  "catchUpMinutes": 60
  },
  {
   "id": "if-pagerduty-esc1-n2",
@@ -35,7 +43,7 @@
   ],
   "type": "function",
   "name": "build the PagerDuty event",
-  "func": "const ev = msg.event || {};\nmsg.payload = {\n    routing_key: 'PASTE-YOUR-ROUTING-KEY',\n    event_action: 'trigger',\n    dedup_key: 'intelfeed-' + (ev.id || Date.now()),\n    payload: {\n        summary: 'IntelFeed: ' + ev.type + ' ' + (ev.subject_id || ''),\n        source: 'intelfeed', severity: 'critical'\n    }\n};\nreturn msg;",
+  "func": "const key = env.get('PAGERDUTY_ROUTING_KEY');\nif (!key) {\n    node.error('Set PAGERDUTY_ROUTING_KEY in this flow\\'s environment variables (your PagerDuty routing key)', msg);\n    return null;\n}\nconst ev = msg.event || {};\nmsg.payload = {\n    routing_key: key,\n    event_action: 'trigger',\n    dedup_key: 'intelfeed-' + (ev.id || Date.now()),\n    payload: {\n        summary: 'IntelFeed: ' + ev.type + ' ' + (ev.subject_id || ''),\n        source: 'intelfeed', severity: 'critical'\n    }\n};\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",

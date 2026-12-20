@@ -12,7 +12,6 @@ from app.core.security import get_admin_user
 from app.database import get_db
 from app.models.system_setting import SystemSettings
 from app.models.user import User
-from app.workers.celery_app import celery_app
 from app.workers.job_registry import (
     CATEGORY_LABELS,
     CATEGORY_ORDER,
@@ -218,11 +217,13 @@ async def run_job_now(
     if await get_setting(engine_switch.SETTING, db):
         raise AppError(code="engine_stopped", message="The engine is stopped; start it to run a job", status_code=409)
 
+    from app.services.task_runs import queue_task
+
     task_name = JOB_REGISTRY[job_name]["task"]
-    result = celery_app.send_task(task_name)
+    task_id = await queue_task(task_name, user_id=user.id)
 
     return {
         "name": job_name,
-        "task_id": str(result.id),
+        "task_id": task_id,
         "message": f"Job '{job_name}' queued for immediate execution",
     }

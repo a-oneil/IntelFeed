@@ -2,45 +2,30 @@
  {
   "id": "if-slack-rfi-bot",
   "type": "tab",
-  "label": "Slack RFI Bot",
-  "info": "Answer requests for information from chat: a Slack slash command posts here, the flow acknowledges at once, then searches IntelFeed, has the AI write a short brief, and posts it back to the channel via Slack's response_url. Point the slash command at POST https://your-host/automation/hooks/rfi."
+  "label": "Slack RFI bot",
+  "info": "Answer requests for information from chat: a Slack slash command posts to an IntelFeed inbound webhook, and this flow searches IntelFeed for the command's text, has the AI write a short brief, and posts it to the channel through Slack's response_url. Set it up first: under Automation > Webhooks create a webhook named slack-rfi with Slack signing verification, pasting the Slack app's Signing Secret, and put the webhook's URL in the slash command's Request URL. If you name the webhook differently, open the webhook in node and pick it there.\n\nIntelFeed answers Slack at once and the brief arrives when the AI run finishes, so the reply is a second message, not the command's own response."
  },
  {
   "id": "if-slack-rfi-bot-n1",
   "z": "if-slack-rfi-bot",
-  "x": 100,
+  "x": 120,
   "y": 120,
   "wires": [
    [
-    "if-slack-rfi-bot-n2",
     "if-slack-rfi-bot-n3"
    ]
   ],
-  "type": "http in",
+  "type": "intelfeed-webhook-in",
   "name": "",
-  "url": "/rfi",
-  "method": "post",
-  "upload": false,
-  "swaggerDoc": ""
- },
- {
-  "id": "if-slack-rfi-bot-n2",
-  "z": "if-slack-rfi-bot",
-  "x": 300,
-  "y": 60,
-  "wires": [
-   []
-  ],
-  "type": "http response",
-  "name": "ack fast",
-  "statusCode": "200",
-  "headers": {}
+  "webhookId": "",
+  "webhookName": "slack-rfi",
+  "catchUpMinutes": 60
  },
  {
   "id": "if-slack-rfi-bot-n3",
   "z": "if-slack-rfi-bot",
-  "x": 300,
-  "y": 180,
+  "x": 310,
+  "y": 120,
   "wires": [
    [
     "if-slack-rfi-bot-n4"
@@ -48,7 +33,7 @@
   ],
   "type": "function",
   "name": "read the slash command",
-  "func": "// Slack sends application/x-www-form-urlencoded: text + response_url.\nconst p = msg.payload || {};\nif (!p.text || !p.response_url) return null;\nmsg.query = String(p.text).slice(0, 200);\nmsg.reply_url = p.response_url;\nreturn msg;",
+  "func": "// A Slack slash command arrives form-encoded; the webhook in node passes its fields as msg.payload.\nconst body = msg.payload || {};\nif (!body.text || !body.response_url) return null;\n// Reply only to Slack's own response URLs.\nif (!/^https:\\/\\/hooks\\.slack\\.com\\//.test(String(body.response_url))) return null;\nmsg.query = String(body.text).slice(0, 200);\nmsg.reply_url = body.response_url;\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",
@@ -59,14 +44,14 @@
   "id": "if-slack-rfi-bot-n4",
   "z": "if-slack-rfi-bot",
   "x": 500,
-  "y": 180,
+  "y": 120,
   "wires": [
    [
     "if-slack-rfi-bot-n5"
    ]
   ],
   "type": "intelfeed-entries",
-  "name": "search holdings",
+  "name": "search articles",
   "query": "{{query}}",
   "sinceHours": 0,
   "limit": 15,
@@ -75,30 +60,61 @@
  {
   "id": "if-slack-rfi-bot-n5",
   "z": "if-slack-rfi-bot",
-  "x": 700,
-  "y": 180,
+  "x": 690,
+  "y": 120,
   "wires": [
    [
     "if-slack-rfi-bot-n6"
+   ],
+   [
+    "if-slack-rfi-bot-n7"
    ]
   ],
-  "type": "intelfeed-ai",
-  "name": "",
-  "task": "intelligence_briefing"
+  "type": "switch",
+  "name": "any articles?",
+  "property": "entry_ids",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "nempty"
+   },
+   {
+    "t": "else"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 2
  },
  {
   "id": "if-slack-rfi-bot-n6",
   "z": "if-slack-rfi-bot",
-  "x": 900,
-  "y": 180,
+  "x": 880,
+  "y": 80,
   "wires": [
    [
     "if-slack-rfi-bot-n7"
    ]
   ],
+  "type": "intelfeed-ai",
+  "name": "",
+  "task": "intelligence_briefing",
+  "foldThreads": true,
+  "timeoutSeconds": 300
+ },
+ {
+  "id": "if-slack-rfi-bot-n7",
+  "z": "if-slack-rfi-bot",
+  "x": 1070,
+  "y": 120,
+  "wires": [
+   [
+    "if-slack-rfi-bot-n8"
+   ]
+  ],
   "type": "function",
-  "name": "shape the Slack reply",
-  "func": "msg.url = msg.reply_url;\nmsg.payload = { response_type: 'in_channel',\n    text: 'IntelFeed on \"' + msg.query + '\":\\n' + String(msg.payload || 'No holdings found.').slice(0, 2900) };\nreturn msg;",
+  "name": "build the Slack reply",
+  "func": "const ai = msg.ai;\nconst brief = ai && (typeof ai === 'string' ? ai : ai.summary);\nmsg.url = msg.reply_url;\nmsg.headers = { 'Content-Type': 'application/json' };\nmsg.payload = {\n    response_type: 'in_channel',\n    text: 'IntelFeed on \"' + msg.query + '\":\\n' + String(brief || 'No matching articles.').slice(0, 2900),\n};\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",
@@ -106,10 +122,10 @@
   "libs": []
  },
  {
-  "id": "if-slack-rfi-bot-n7",
+  "id": "if-slack-rfi-bot-n8",
   "z": "if-slack-rfi-bot",
-  "x": 1100,
-  "y": 180,
+  "x": 1260,
+  "y": 120,
   "wires": [
    []
   ],

@@ -2,8 +2,8 @@
  {
   "id": "if-priority-alrt",
   "type": "tab",
-  "label": "Slack / Discord Priority Alerts",
-  "info": "Push high-priority entries to a Slack or Discord channel with native formatting. Wired as two tiers: entries above the score threshold go to the high-priority channel, everything else to the firehose channel. For a single channel, delete the lower branch. Set platform to 'slack' or 'discord', paste your webhook URL(s), and tune the threshold."
+  "label": "Slack / Discord priority alerts",
+  "info": "Post scored articles to Slack or Discord in two tiers: articles above the score threshold go to the high-priority channel, and everything else goes to a second channel. For a single channel, delete the lower branch. Pick Slack or Discord and the channel on the format nodes, set the URL on each webhook out node, and tune the threshold on the filter node. The article is checked once, when it is first scored; one whose score rises later is not sent."
  },
  {
   "id": "if-priority-alrt-n1",
@@ -21,7 +21,8 @@
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": true,
+  "catchUpMinutes": 60
  },
  {
   "id": "if-priority-alrt-n2",

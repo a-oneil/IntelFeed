@@ -34,7 +34,7 @@ update: content_text and word_count only), and their existing links'
 paragraph_indices are recomputed against the new paragraphs (the extra breaks
 renumber them; co-occurrence matches on them). ``--rerun`` also queues the
 autolink, observables and extract stages for each changed entry, followed by
-its co-occurrence stage (Celery tasks; no AI call, no automation rules), at
+its co-occurrence stage (Celery tasks; no AI call), at
 most ``--rerun-max`` entries.
 
 ``--refresh-links`` recomputes paragraph_indices for every scanned entry,

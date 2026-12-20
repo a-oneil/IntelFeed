@@ -125,16 +125,22 @@ export default defineConfig({
         target: process.env.VITE_API_URL || "http://localhost:8000",
         changeOrigin: true,
       },
-      // The Node-RED editor (dev: the compose service's published port).
-      // Mirrors the prod nginx location: the if_nr cookie becomes the
-      // X-IntelFeed-Automation header, and any client-supplied copy is
-      // dropped. ws covers the editor's comms socket.
+      // The Node-RED editor. Does what the prod nginx location does: the
+      // if_nr cookie becomes the X-IntelFeed-Automation header, any
+      // client-supplied copy is dropped, and nothing under
+      // /automation/hooks (endpoints a flow builds, which have no login)
+      // is served. ws covers the editor's comms socket.
       // Trailing slash: /automation (no slash) is the SPA's Automation page;
       // only /automation/... belongs to the embedded Node-RED editor.
+      // The target is the compose service in the dev container
+      // (VITE_NODERED_URL) and the published port for a host `pnpm dev`.
       "/automation/": {
         target: process.env.VITE_NODERED_URL || "http://localhost:1880",
         changeOrigin: true,
         ws: true,
+        // Returning false answers 404. The match ignores case because
+        // Node-RED's router does.
+        bypass: (req) => (/^\/automation\/hooks(\/|\?|$)/i.test(req.url || "") ? false : undefined),
         configure: (proxy) => {
           const inject = (proxyReq: { setHeader(name: string, value: string): void }, req: { headers: Record<string, string | string[] | undefined> }) => {
             const cookies = String(req.headers.cookie || "");

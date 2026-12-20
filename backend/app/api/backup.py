@@ -26,8 +26,8 @@ router = APIRouter()
 
 
 class ConfigImportRequest(BaseModel):
-    # Accepted for compatibility with old exports; flows live in Node-RED now
-    # and ride its data volume in backups, so rules are no longer importable.
+    # Accepted and ignored, so older exports still import. Flows are backed
+    # up with the Node-RED data volume (scripts/ops/backup.sh).
     automation_rules: list[dict] = []
     tags: list[dict] = []
     saved_searches: list[dict] = []
@@ -243,7 +243,6 @@ async def import_config(
 ):
     """Import configuration from a backup export. Merges non-destructively. Admin only."""
     imported = {
-        "automation_rules": 0,
         "tags": 0,
         "saved_searches": 0,
         "themes": 0,

@@ -2,26 +2,52 @@
  {
   "id": "if-novel-entity-",
   "type": "tab",
-  "label": "Novel Entity Emergence",
-  "info": "Flag entries that introduce a brand-new threat actor or malware family the platform has not seen before, for tracking emerging threats. Tags and notifies."
+  "label": "Novel entity emergence",
+  "info": "When an article introduces a threat actor or malware family IntelFeed has not seen before, tag it new-entity and notify. Set the webhook URL. It runs when one of these signals first fires on an article, at ingest or later (a CVE added to the exploited list days after the article arrived)."
  },
  {
   "type": "intelfeed-in",
   "name": "",
-  "types": "entry.scored",
+  "types": "signal.fired",
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-novel-entity--n1",
   "z": "if-novel-entity-",
   "x": 120,
   "y": 120,
   "wires": [
    [
-    "if-novel-entity--n2"
+    "if-novel-entity--sig"
    ]
   ]
+ },
+ {
+  "id": "if-novel-entity--sig",
+  "z": "if-novel-entity-",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-novel-entity--n2"
+   ]
+  ],
+  "type": "switch",
+  "name": "which signal fired",
+  "property": "event.payload.signal_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "novel_entity",
+    "vt": "str"
+   }
+  ],
+  "checkall": "false",
+  "repair": false,
+  "outputs": 1
  },
  {
   "type": "intelfeed-filter",
@@ -30,7 +56,7 @@
   "outputs": 2,
   "id": "if-novel-entity--n2",
   "z": "if-novel-entity-",
-  "x": 320,
+  "x": 510,
   "y": 120,
   "wires": [
    [
@@ -45,7 +71,7 @@
   "value": "new-entity",
   "id": "if-novel-entity--n3",
   "z": "if-novel-entity-",
-  "x": 520,
+  "x": 710,
   "y": 120,
   "wires": [
    [
@@ -64,7 +90,7 @@
   "channel": "",
   "id": "if-novel-entity--n4",
   "z": "if-novel-entity-",
-  "x": 720,
+  "x": 910,
   "y": 120,
   "wires": [
    [
@@ -77,7 +103,7 @@
   "name": "webhook (set the URL)",
   "id": "if-novel-entity--n5",
   "z": "if-novel-entity-",
-  "x": 920,
+  "x": 1110,
   "y": 120,
   "wires": [
    []

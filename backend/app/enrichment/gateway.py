@@ -84,6 +84,7 @@ import httpx
 from redis.exceptions import RedisError
 
 from app.config import settings
+from app.services.outbox import emit_event_standalone
 from app.services.redis_client import get_redis_bytes
 
 logger = logging.getLogger(__name__)
@@ -632,8 +633,6 @@ class SourceGateway:
             # One event per source per 5 minutes: every further refusal while
             # the breaker is open trips this path again.
             if await r.set(self._key("breaker_event"), b"1", nx=True, ex=300):
-                from app.services.outbox import emit_event_standalone
-
                 await emit_event_standalone(
                     "enrichment.breaker_opened",
                     subject_type="enrichment_source",
@@ -719,8 +718,6 @@ class SourceGateway:
         await r.expire(key, AUTH_FAILED_TTL)
         await r.hdel(self._key("breaker"), "forbidden")
         logger.warning("Auth failure recorded: %s", message)
-        from app.services.outbox import emit_event_standalone
-
         await emit_event_standalone(
             "enrichment.credential_rejected",
             subject_type="enrichment_source",

@@ -18,7 +18,7 @@ Stage kinds:
 - post_analysis — runs after the entry's one-pass AI analysis has landed
              (minutes to hours after `score`, from the ai queue); dispatched by
              services/entry_adjudication.enqueue_adjudication, never by the chord
-- side     — dispatched independently of the chord (automation)
+- side     — dispatched independently of the chord (enrichment)
 """
 
 from dataclasses import dataclass, field

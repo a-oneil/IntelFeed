@@ -1,13 +1,14 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 
 class ApiTokenCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     scopes: list[str] = Field(min_length=1)
-    expires_at: datetime | None = None
+    # A value without a UTC offset fails validation: it cannot be compared with the current time.
+    expires_at: AwareDatetime | None = None
 
     model_config = ConfigDict(
         json_schema_extra={

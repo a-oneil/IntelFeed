@@ -2,17 +2,18 @@
  {
   "id": "if-watched-actor",
   "type": "tab",
-  "label": "Watched-Actor \u2192 Campaign Rollup",
-  "info": "When a correlation event involves a watchlisted entity, link the entry into a campaign and notify, so the campaign builds up a running record. Set campaign_id on the action to your target campaign first."
+  "label": "Watched-actor campaign rollup",
+  "info": "When an article ties a watched actor or malware family to something new (a technique, a malware family, or the two appearing together), add the article to a campaign and notify. Pick the campaign on the collect node and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
-  "name": "every correlation event",
-  "types": "",
+  "name": "entity correlation events",
+  "types": "correlation.new_ttp_for_known_actor,correlation.new_ttp_for_known_malware,correlation.new_malware_for_known_actor,correlation.actor_malware_cooccurrence",
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-watched-actor-n1",
   "z": "if-watched-actor",
   "x": 120,
@@ -40,7 +41,7 @@
  },
  {
   "type": "intelfeed-collect",
-  "name": "campaign (set the id)",
+  "name": "campaign (pick one)",
   "action": "campaign",
   "campaignId": "",
   "title": "",

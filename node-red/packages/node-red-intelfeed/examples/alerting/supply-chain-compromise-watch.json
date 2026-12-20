@@ -2,8 +2,8 @@
  {
   "id": "if-supply-chain-",
   "type": "tab",
-  "label": "Supply-Chain Compromise Watch",
-  "info": "Catch software supply-chain attacks: malicious packages, typosquats, and dependency confusion across npm / PyPI / RubyGems / NuGet, plus third-party and build-pipeline compromises. Extracts entities, prioritizes, and notifies. Tune the pattern to your ecosystems and set the webhook."
+  "label": "Supply-chain compromise watch",
+  "info": "Catch software supply-chain attacks: malicious packages, typosquats and dependency confusion across npm, PyPI, RubyGems and NuGet, plus third-party and build-pipeline compromises. Tags the article, extracts malware and threat actors, marks it high priority and notifies. Tune the pattern on the in node to your ecosystems and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-supply-chain--n1",
   "z": "if-supply-chain-",
   "x": 120,

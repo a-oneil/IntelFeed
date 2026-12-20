@@ -149,3 +149,50 @@ async def test_rate_limit_identity_for_pat():
     }
     identity = _get_identity(Request(scope))
     assert identity.startswith("pat:")
+
+
+def _token_request(path: str, token: str):
+    from starlette.requests import Request
+
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": path,
+            "headers": [(b"authorization", f"Bearer {token}".encode())],
+            "client": ("203.0.113.9", 1234),
+        }
+    )
+
+
+async def test_made_up_pat_is_rate_limited_by_ip():
+    from app.core.rate_limit import _trusted_identity
+
+    fake = "ift_" + "x" * 40
+    assert await _trusted_identity(_token_request("/api/entries", fake), "/api/entries") == "ip:203.0.113.9"
+    assert await _trusted_identity(_token_request("/api/auth/login", fake), "/api/auth/login") == "ip:203.0.113.9"
+
+
+async def test_real_pat_gets_its_own_bucket_except_on_sign_in(client: AsyncClient, auth_headers: dict):
+    from app.core.rate_limit import _trusted_identity
+
+    token = (await _mint(client, auth_headers, ["api:read"]))["token"]
+    assert (await client.get("/api/auth/me", headers=_bearer(token))).status_code == 200
+    assert (await _trusted_identity(_token_request("/api/entries", token), "/api/entries")).startswith("pat:")
+    assert await _trusted_identity(_token_request("/api/auth/login", token), "/api/auth/login") == "ip:203.0.113.9"
+
+
+async def test_expires_at_needs_a_utc_offset(client: AsyncClient, auth_headers: dict):
+    body = {"name": "naive", "scopes": ["api:read"], "expires_at": "2030-01-01T00:00:00"}
+    resp = await client.post("/api/tokens", json=body, headers=auth_headers)
+    # Request validation errors are 400 on this API.
+    assert resp.status_code == 400
+    assert "expires_at" in resp.text
+
+    body["expires_at"] = "2030-01-01T00:00:00+00:00"
+    resp = await client.post("/api/tokens", json=body, headers=auth_headers)
+    assert resp.status_code == 201, resp.text
+
+    body["expires_at"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    resp = await client.post("/api/tokens", json=body, headers=auth_headers)
+    assert resp.status_code == 422

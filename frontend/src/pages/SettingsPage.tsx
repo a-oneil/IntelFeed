@@ -24,6 +24,7 @@ import { BUILT_IN_TRUSTED_DOMAINS, type ExternalLinkMode } from "@/utils/externa
 import { useUsers, useUpdateUser, useDeleteUser, useImpersonateUser } from "@/hooks/useUsers";
 import { useApiTokens, useCreateApiToken, useRevokeApiToken } from "@/hooks/useApiTokens";
 import { formatDate } from "@/utils/formatDate";
+import { formatBytes } from "@/utils/format";
 import { toast } from "sonner";
 import api from "@/api/client";
 import AISettings from "@/components/AISettings";
@@ -45,6 +46,7 @@ import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
 import { useCollapsiblePane } from "@/hooks/usePaneMotion";
 import { confirmDialog } from "@/utils/dialog";
+import { AsyncStateEmpty } from "@/components/AsyncState";
 
 type SettingsSection =
   | "account"
@@ -487,12 +489,23 @@ const TOKEN_SCOPES: { key: string; label: string; hint: string }[] = [
   },
 ];
 
+const SCOPE_LABELS: Record<string, string> = Object.fromEntries(TOKEN_SCOPES.map((s) => [s.key, s.label]));
+
+/** Token lifetimes offered at creation, in days; "" never expires. */
+const TOKEN_EXPIRY_OPTIONS: { value: string; label: string }[] = [
+  { value: "", label: "Never" },
+  { value: "30", label: "30 days" },
+  { value: "90", label: "90 days" },
+  { value: "365", label: "1 year" },
+];
+
 function ApiTokensCard() {
   const { data: tokens, isLoading } = useApiTokens();
   const createToken = useCreateApiToken();
   const revokeToken = useRevokeApiToken();
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<string[]>(["api:read"]);
+  const [expiryDays, setExpiryDays] = useState("");
   const [minted, setMinted] = useState<{ name: string; token: string } | null>(null);
 
   const toggleScope = (key: string) =>
@@ -500,7 +513,10 @@ function ApiTokensCard() {
 
   const handleCreate = async () => {
     try {
-      const created = await createToken.mutateAsync({ name: name.trim(), scopes });
+      const expires_at = expiryDays
+        ? new Date(Date.now() + Number(expiryDays) * 24 * 60 * 60 * 1000).toISOString()
+        : null;
+      const created = await createToken.mutateAsync({ name: name.trim(), scopes, expires_at });
       setMinted({ name: created.name, token: created.token });
       setName("");
     } catch (err) {
@@ -513,6 +529,7 @@ function ApiTokensCard() {
       title: "Revoke token",
       message: `Revoke "${token.name}"? Anything still using it stops working at once.`,
       confirmLabel: "Revoke",
+      destructive: true,
     });
     if (!ok) return;
     try {
@@ -543,9 +560,13 @@ function ApiTokensCard() {
           <div className={styles.cardActions}>
             <button
               className={styles.btnSecondary}
-              onClick={() => {
-                navigator.clipboard.writeText(minted.token);
-                toast.success("Token copied");
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(minted.token);
+                  toast.success("Token copied");
+                } catch {
+                  toast.error("Could not copy the token");
+                }
               }}
             >
               Copy
@@ -566,7 +587,7 @@ function ApiTokensCard() {
                   {t.name}{" "}
                   {t.scopes.map((s) => (
                     <Chip key={s} size="sm" tone="quiet">
-                      {s}
+                      {SCOPE_LABELS[s] ?? s}
                     </Chip>
                   ))}
                 </span>
@@ -595,6 +616,16 @@ function ApiTokensCard() {
             placeholder="What will use this token?"
             maxLength={100}
           />
+        </div>
+        <div className={styles.field}>
+          <label className={styles.label}>Expires</label>
+          <Select variant="field" className={styles.select} value={expiryDays} onChange={setExpiryDays} aria-label="Expires">
+            {TOKEN_EXPIRY_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
         </div>
       </div>
       {TOKEN_SCOPES.map((s) => (
@@ -1343,14 +1374,6 @@ const LOG_FILE_LABELS: Record<string, { label: string; description: string }> = 
   "update.log": { label: "Updates", description: "Deployment update history" },
 };
 
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
-}
-
 // Fields to omit from the key=value detail section
 const LOG_SKIP_FIELDS = new Set([
   "timestamp", "level", "logger", "event", "exc_info",
@@ -1549,6 +1572,7 @@ function highlightText(text: string, query: string): React.ReactNode {
 
 function LogsSection() {
   const [files, setFiles] = useState<LogFileMeta[]>([]);
+  const [filesLoaded, setFilesLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<string>("");
   const [content, setContent] = useState("");
   const [jobRunLines, setJobRunLines] = useState<ParsedLogLine[]>([]);
@@ -1568,6 +1592,8 @@ function LogsSection() {
       setFiles(res.data.files);
     } catch {
       /* swallow */
+    } finally {
+      setFilesLoaded(true);
     }
   }, []);
 
@@ -1710,6 +1736,7 @@ function LogsSection() {
         </div>
       </div>
 
+      {filesLoaded && files.length === 0 && <AsyncStateEmpty title="No log files yet" />}
 
       {activeFile && (
         <div className={styles.logPanel}>

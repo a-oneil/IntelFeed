@@ -1,10 +1,8 @@
-"""Stateless analysis tools: IntelFeed's engine pieces over supplied text.
+"""Run the autolinker, IOC scanner and rule extractors over text the caller supplies.
 
-These run on data that is not (and need not be) in IntelFeed — a pasted
-advisory, a vendor bulletin a flow pulled from somewhere else, a file —
-and store nothing. A flow brings its own data, borrows the engine's
-judgment, and decides what to do with the answer; anything that should
-persist still goes through ingest, where the full pipeline owns it.
+The text does not have to be in IntelFeed: a pasted advisory, a vendor
+bulletin a flow fetched, a file. Nothing is stored; to keep the results,
+ingest the source.
 """
 
 import asyncio
@@ -15,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.tools import _tool
 
-# Pure-CPU scans run off the event loop; this caps what one call chews on.
+# The scans are CPU-bound and run off the event loop. This limits how much text one call scans.
 MAX_TEXT_CHARS = 400_000
 
 

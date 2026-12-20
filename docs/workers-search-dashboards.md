@@ -14,7 +14,7 @@ This is the technical reference for three parts of the backend: the Celery worke
 
 ## Worker Architecture
 
-IntelFeed runs background work with **Celery** (a Python task queue) and **Redis** (which holds the queue). This covers feed polling, enrichment, intelligence extraction, AI analysis, gateway AI runs, reports and housekeeping.
+IntelFeed runs background work with **Celery** (a Python task queue) and **Redis** (which holds the queue). This covers feed polling, enrichment, intelligence extraction, AI analysis, AI runs (`POST /api/ai/runs`), reports and housekeeping.
 
 ### Celery App Configuration
 
@@ -67,7 +67,7 @@ engine = create_async_engine(
 
 ### Task Catalog and Schedules
 
-`JOB_REGISTRY` (`backend/app/workers/job_registry.py:45`) lists all **85** scheduled jobs. Each has a task, a description, a category, a default schedule and, where it has them, the `settings_keys` that tune it. The Engine → Jobs screen reads it and shows those settings next to the job. Every setting named there is listed in [engine-settings.md](engine-settings.md#setting--scheduled-job).
+`JOB_REGISTRY` (`backend/app/workers/job_registry.py:41`) lists all **82** scheduled jobs. Each has a task, a description, a category, a default schedule and, where it has them, the `settings_keys` that tune it. The Engine → Jobs screen reads it and shows those settings next to the job. Every setting named there is listed in [engine-settings.md](engine-settings.md#setting--scheduled-job).
 
 All times are UTC. "AI" means the job calls an AI provider. "(`ai` queue)" means that work runs on the `ai` worker.
 
@@ -161,6 +161,9 @@ When `sync_cybergeist_feeds` creates new entities, it queues `refresh_autolinker
 | `rollup_targeted_sectors` | Daily 04:20 | Derive actor and malware target-sector claims from the victim sectors on their articles; rebuild the `targeted_sectors` cache |
 | `cleanup_telegram_media` | Sunday 04:20 | Delete Telegram media whose entry is gone |
 | `evict_old_telegram_media` | Daily 04:25 | Delete Telegram media files older than the TTL (entries are kept) |
+| `prune_outbox_events` | Daily 04:40 | Delete event-stream rows older than `outbox_retention_days` |
+| `prune_automation_files` | Daily 04:50 | Delete expired, unpinned files stored by automation flows |
+| `prune_automation_history` | Hourly at :45 | Mark AI runs whose worker stopped as failed. Delete flow activity and finished AI runs older than `engine_run_retention_days` |
 | `evict_old_ingest_files` | Daily 04:35 | Delete original files from manual uploads older than `ingest_files_ttl_days` (entries are kept) |
 | `backfill_rule_data_sources` | Sunday 04:50 | Work out detection rules' `data_sources` from their log sources, for telemetry coverage |
 | `backfill_rule_attack_mappings` | Sunday 05:30 | Re-fetch GitHub-sourced rules to recover ATT&CK mappings, and fill tactics from techniques |
@@ -172,7 +175,7 @@ When `sync_cybergeist_feeds` creates new entities, it queues `refresh_autolinker
 | `retry_untranslated_entries` | Every 30 min | Translate entries missed while the LibreTranslate service was off (auto-translate feeds) |
 | `refresh_sign_in_status` | Every 30 min | Check each CLI provider's sign-in and when it expires (`ai_interactive` queue) |
 
-#### Automation and Saved Searches
+#### Saved searches and campaigns
 
 | Task | Default schedule | What it does |
 |------|------------------|--------------|
@@ -188,11 +191,11 @@ These Celery tasks have no beat entry. The built-in Node-RED flows start them, t
 |------|------------|--------------|
 | `generate_threat_briefs` | Daily AI summaries flow, 04:40 (`generate_threat_briefs` tool) | Write the two-sentence summary for each open Threats and vulnerability row. AI (`ai` queue) |
 | `generate_daily_summaries` | Daily AI summaries flow, 06:00 (`generate_daily_summary` tool) | Write yesterday's shared daily summary shown in Triage. AI (`ai` queue) |
-| `review_duplicate_entities` | Duplicate review flow, 06:30 (`POST /api/admin/hygiene/scan-duplicates`, the Review tab's button) | Show the model the likeliest duplicate actors, malware and tools, and file a Merge proposal on the Review tab for each pair it calls the same. Nothing merges until a person applies it. AI (`ai` queue) |
+| `review_duplicate_entities` | Duplicate review flow, 06:30 (`POST /api/admin/hygiene/scan-duplicates`, the Review tab's button) | Show the model the likeliest duplicate actors, malware and tools, and file a Merge proposal on the Review tab for each pair it calls the same. A pair it calls the same again on a later run is merged; otherwise a merge waits for a person to apply it. AI (`ai` queue) |
 
 ### Beat Schedule and Runtime Overrides
 
-`build_beat_schedule()` (`backend/app/workers/job_registry.py:661`) builds the schedule when beat starts:
+`build_beat_schedule()` (`backend/app/workers/job_registry.py:649`) builds the schedule when beat starts:
 
 1. Read overrides from the Redis key `intelfeed:job_schedule_overrides`.
 2. For each job, skip it if the override disables it, or if it has `enabled_by_default: False` and no override turns it on.
@@ -240,7 +243,7 @@ The stages come from the pipeline registry. See [Pipeline Engine](#pipeline-engi
 
 #### Automation
 
-Automation runs in Node-RED, not Celery: flows consume `GET /api/events/stream` and schedule with Node-RED's inject node. The workers' part is emitting outbox events at each state change and serving the gateway's `execute_ai_run` task on the `ai` queue. See [automation.md](automation.md).
+Automation runs in Node-RED, not Celery: flows consume `GET /api/events/stream` and schedule with Node-RED's inject node. The workers' part is emitting outbox events at each state change and running the `execute_ai_run` task behind `POST /api/ai/runs` on the `ai` queue. See [automation.md](automation.md).
 
 #### Enrichment Pipeline
 
@@ -455,7 +458,7 @@ There are **51 widget types**. Five are **hidden** from the picker but still ren
 | **Actively Exploited CVEs** | `kev_matches` | Recently mentioned CVEs marked as actively exploited |
 | **Actor Activity** | `actor_activity_timeline` | Mentions over time for the top actors |
 | **Analytics Overview** (hidden) | `analytics_overview` | Entity counts and event summary |
-| **Automation Logs** | `automation_logs` | Recent automation runs and their status |
+| **Automation Activity** | `automation_logs` | Recent calls made by automation flows, with 24-hour success and error counts. Only for accounts that Flow Editor Access lets into the editor |
 | **CVE Severity** | `cve_severity` | CVEs by severity |
 | **Campaign Momentum** | `campaign_momentum` | Open campaigns as accelerating, steady or quiet |
 | **Correlation Events** | `correlation_events_feed` | Recent correlation events |
@@ -601,7 +604,8 @@ Built from the `JOB_REGISTRY` defaults. Admins can change any of these in Engine
 04:30 ├─ promote_watchlist_threats · run_wikidata_sync (Thu) · run_d3fend_sync (Sun)
 04:35 ├─ fit_user_signal_weights · evict_old_ingest_files · run_threatfox_sync
 04:45 ├─ archive_correlation_events
-04:50 ├─ backfill_rule_data_sources (Sun)
+04:40 ├─ prune_outbox_events
+04:50 ├─ prune_automation_files · backfill_rule_data_sources (Sun)
 05:00 ├─ run_github_poc_scan
 05:15 ├─ run_endoflife_sync · run_github_repo_sync (Tue)
 05:30 ├─ backfill_rule_attack_mappings (Sun)
@@ -619,7 +623,8 @@ Recurring:
   Every 30 min    sync_ransomware_victims, refresh_autolinker_vocabulary, refresh_sign_in_status,
                   retry_untranslated_entries, submit_analysis_batches
   Hourly          run_cve_nvd_refresh (:00), refresh_correlation_cache (:10), run_cvelist_backfill (:20),
-                  run_cvelist_delta_sync (:40), run_osv_delta_sync (:40), learn_cve_nicknames (:40)
+                  run_cvelist_delta_sync (:40), run_osv_delta_sync (:40), learn_cve_nicknames (:40),
+                  prune_automation_history (:45)
   Every 2 h       rebuild_story_threads
   Every 4 h       build_telegram_forward_relationships (:20), sync_entity_search_indexes (:45),
                   run_ransomware_group_profiles (:50)

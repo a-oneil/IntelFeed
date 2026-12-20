@@ -267,8 +267,8 @@ Regex never adds a value to the observables list. Every value comes from AI anal
 **Example: "Set up monitoring for ransomware campaigns"**
 
 1. `create_requirement '{"title": "Ransomware Campaigns", "keywords": ["ransomware", "extortion", "double extortion"]}'`
-2. `propose_automation_flow '{"label": "Tag ransomware articles", "nodes": [...]}'` — the flow lands DISABLED as a new Node-RED tab for the user to review and enable; intelfeed-* nodes plus core nodes (inject, switch). The editor's Import > Examples holds 44 starting points
-3. `list_automation_flows` / `get_automation_activity '{"flow_id": "<tab id>"}'` — what exists and what it has been doing
+2. Build a flow that tags matching articles: follow [Build an automation flow](#build-an-automation-flow) below, starting from the nearest template in `list_automation_templates`
+3. `get_automation_activity '{"flow_id": "<tab_id>"}'` — once the flow is enabled, what it has been doing
 
 **Example: "This entity is linked to articles it has nothing to do with"**
 
@@ -291,6 +291,32 @@ Regex never adds a value to the observables list. Every value comes from AI anal
 3. `get_documentation_page '{"slug": "story-threads"}'` — read it and cite the page
 
 Answer platform questions from the docs, not from memory.
+
+## Build an automation flow
+
+IntelFeed's automation runs in an embedded Node-RED. A flow is one tab of wired nodes: a trigger (an IntelFeed event or a schedule), optional filters, then actions on IntelFeed or on outside services. The flow tools create, change, enable and delete flows from this CLI, so a user can describe a workflow and have it built without opening the editor.
+
+Node field names, event types, filter conditions and three complete examples are in `<skill>/references/automation-flows.md`. Read it before writing any node JSON. A misspelled field is ignored without an error, so the flow deploys and then does nothing.
+
+1. **Check access and what exists.** `list_automation_flows` returns every tab with its `tab_id`, owner and `disabled` state. An error saying the call needs flow editor access means this account cannot use the flow tools; tell the user and stop. Look for an existing flow that already does the job before adding another.
+2. **Learn the building blocks.** `list_automation_node_types` shows the installed node types. `list_automation_templates` lists the shipped starter flows; pick the nearest one and read it with `get_automation_template '{"template_id": "<category>/<name>"}'`. Start from a template's node JSON and change it. Do not invent field names.
+3. **Design.** Trigger: `intelfeed-in` with exact event type strings from the reference, or the core `inject` node with a cron expression for a schedule. Then `intelfeed-filter` (or `switch` for events that are not about an article). Then action nodes. Check that anything the flow names exists: the tag, the campaign id, the prompt name, the entity's exact name.
+4. **Create.** `propose_automation_flow` with `label`, `info` (what the flow does and anything the user must set) and `nodes`. Write the arguments to a file and pass them with `"$(cat flow.json)"`. The flow is created disabled and the call returns its `tab_id`.
+5. **Report, then enable.** Tell the user what was created: the trigger, the conditions, and every side effect (what gets tagged, who gets mail, which URL receives posts, which prompts run and how often). Name any step they must do in the editor first, such as a webhook URL or an environment variable. When they agree, `update_automation_flow '{"tab_id": "<tab_id>", "enabled": true}'`.
+6. **Verify and fix.** `get_automation_activity '{"flow_id": "<tab_id>"}'` lists each call the flow made with its `status` and `error`. To fix a flow, read it with `get_automation_flow`, edit the returned `nodes`, and send the whole list back with `update_automation_flow`, keeping every existing node id. The reference explains how to trigger a test run.
+7. **Delete only on request.** `delete_automation_flow` returns a prompt and a `confirmation_token` on the first call. Show the prompt, wait for an explicit yes, then repeat the call with the token. To stop a flow without losing it, disable it with `"enabled": false`.
+
+Facts that decide whether a flow is safe and whether it works:
+
+- **Flows run with admin rights.** Every node calls IntelFeed as the `node-red` service account, an admin, whatever the role of the person who built the flow. A flow can call admin tools and admin API routes. Describe the side effects before enabling, and do not build a flow that deletes or merges data unless the user asked for exactly that.
+- **The owner decides whose reader the flow touches.** A tab's owner is the last person who changed it, which is the CLI's account after `propose_automation_flow` or `update_automation_flow`. Tags, stars, read state and the watchlist a flow reads or writes are the owner's. AI runs are recorded under the owner's name but do not use the owner's personal key or daily allowance. The owner's role is never checked.
+- **Outside systems reach a flow through an inbound webhook.** HTTP endpoints built in a flow are not reachable from outside the container, and the tools refuse `http in` and `http response` nodes. To start a flow from an outside system (Slack, GitHub, a SIEM), call `create_inbound_webhook` with a `name` and an `auth_mode`, then start the flow with an `intelfeed-webhook-in` node that names the webhook (`webhookId`, `webhookName`); the request body arrives as `msg.payload`. Give the user the returned `path` (appended to the instance address) and the `secret`, which is returned only once. The sender gets a 202 at once (an empty 200 for a `slack` webhook), so the flow cannot write the HTTP response; it replies with its own `http request`. The reference has the node shapes. When the outside system cannot post, poll it on a schedule with an `http request` node.
+- **Flows can call out.** `intelfeed-webhook` (the palette's "intelfeed webhook out") and `intelfeed-email` send through IntelFeed and are logged. The core `http request` node reaches any outside API directly.
+- **Secrets stay out of the flow.** Put API keys in the tab's environment variables (credential type) and read them with `env.get('NAME')`; never write one into a `function` node's code or any other field. Declare each variable with `env` on `propose_automation_flow` or `update_automation_flow`. Set its value only when the user gave it to you; otherwise leave it empty and ask them to fill it in the editor (double-click the tab, Environment variables) before the flow is enabled. A webhook node's own URL field is a node credential, which the tools cannot set: either the user pastes the URL on the node in the editor, or the flow reads it from a tab variable. The reference shows both.
+- **IntelFeed's own address and token are never in a flow.** The IntelFeed nodes use the container's service token. Do not add a URL or token for IntelFeed to any node.
+- **Loop protection.** A flow never receives an event that its own calls caused, and a chain of flows triggering each other stops at depth 5. A flow that tags an entry will not see its own `entry.tagged` event.
+- **Re-enabling replays.** A flow that was disabled and is enabled again first processes the matching events it missed in the last `catchUpMinutes` minutes (60 by default; empty means all of them). Say so before re-enabling one that notifies people.
+- **Read-only mode.** With `INTELFEED_READ_ONLY` set, the CLI refuses `propose_automation_flow`, `update_automation_flow`, `delete_automation_flow`, `create_inbound_webhook`, `send_webhook` and `send_email`. The read tools still work, so the design can be written out for the user to apply.
 
 ## Available Tools
 
@@ -315,7 +341,7 @@ Everything that creates, changes or deletes data is refused when `INTELFEED_READ
 - **get_entry_story** — Follow-ups and precursors to an entry, chained through shared strong entities in a ±30 day window (entry_id)
 - **get_similar_entries** — Nearest neighbors from the embedding index, falling back to shared-entity overlap when the entry is not embedded (entry_id, limit)
 
-### Workbench Boards (7 tools)
+### Workbench Boards (10 tools)
 
 - **get_threat_board** — The Threats board: actors/malware and exploited CVEs ranked by distinct stories over a window, each with lead headline, cached brief, sources, handled state and, for CVEs, exposure lift and detection state (`blind`, `no_rule`, `defended`) (window: 7d/14d/30d, facet: threats/vulns/all, limit, min_attention, include_handled)
 - **get_coverage_workspace** — One threat's recent articles and extracted behaviors, each with its quote, the telemetry it needs and whether enabled telemetry sees it; `below_line` marks a sourcing gap (entity_type: threat_actor/malware/cve/ttp, entity_key, window)
@@ -324,8 +350,11 @@ Everything that creates, changes or deletes data is refused when `INTELFEED_READ
 - **get_intel_profile** — One intel profile with resolved country names and sector labels (profile_id)
 - **get_profile_threat_surface** — Actors and malware active against a profile's regions x sectors, with why each matched (profile_id, limit)
 - **list_tags** — Every tag with entry counts; shared list, counts as the caller sees them
+- **set_threat_board_state** — Set one threat's state on the Threats board: open, handled, muted or tracked (entity_type, entity_key, state)
+- **track_entry_on_threat_board** — Pin an entry's linked threat actors and malware onto the Threats board as tracked; a threat that already has a board state is left alone (entry_id)
+- **generate_threat_briefs** ⚠ — Queue the two-sentence AI summary for each open Threats and vulnerability row; rows whose articles have not changed keep theirs (limit)
 
-### Entries & Reader State (20 tools)
+### Entries & Reader State (23 tools)
 
 - **get_entry** — Fetch an entry's body (8,000 characters per call) and every extracted entity type, which cover the whole article (entry_id, offset, max_chars). When `truncated` is true, call again with `offset: next_offset`; an entity link can point at a paragraph past the first window
 - **get_feed_entries** — List recent entries from a feed (feed_id, limit)
@@ -347,6 +376,9 @@ Everything that creates, changes or deletes data is refused when `INTELFEED_READ
 - **create_share_link** — Create (or return) this analyst's public share link for an entry (entry_id, ttl_days)
 - **get_share_link** — This analyst's active share link for an entry, or null (entry_id)
 - **revoke_share_link** — Deactivate this analyst's share link (entry_id)
+- **remove_tag** — Remove a tag from an entry by name: the caller's own assignment, or the shared one for a global tag (entry_id, tag_name)
+- **post_comment** — Post a comment or a reply on an entry, threat actor, malware, CVE, TTP, detection rule, campaign or intel report; `@username` mentions reach the mentioned users (commentable_type, commentable_id, content, parent_id)
+- **autolink_entry** — Run the entity auto-linker on one entry; returns how many links it stored (entry_id)
 
 ### Entity Lookups (18 tools)
 
@@ -385,12 +417,13 @@ Everything that creates, changes or deletes data is refused when `INTELFEED_READ
 - **unwatch_entity** — Remove the watch/mute/stack row (entity_type, entity_id)
 - **get_stack_exposure** — The My Stack board: CVEs hitting the user's declared vendors/products, ranked by exposure lift
 
-### Ransomware Landscape (4 tools)
+### Ransomware Landscape (5 tools)
 
 - **get_ransomware_stats** — Leak Watch aggregates over a window: totals with WoW change, weekly series, top groups/sectors/countries (days)
 - **get_ransomware_disclosures** — Reverse-chronological victim disclosures with filters (group, sector, country, watched_only, since, q, sort, limit, offset)
 - **get_ransomware_victim** — One victim org: sector, country, first/last seen, listing groups, every disclosure (victim_id)
 - **get_ransomware_group_victims** — Paginated victims disclosed by one group (actor_id, limit, offset)
+- **alert_disclosure_watchers** ⚠ — Find the analysts watching one leak-site disclosure (its victim, group or sector) and, unless `in_app` is false, send each the in-app alert (disclosure_id, in_app)
 
 ### Glossary (4 tools)
 
@@ -414,7 +447,7 @@ Everything that creates, changes or deletes data is refused when `INTELFEED_READ
 - **remove_from_campaign** — Unlink an entry or entity; the object itself survives (campaign_id, entry_id | entity_type + entity_id)
 - **delete_campaign** 🔒 — Delete a campaign and its links; entries and entities are untouched (campaign_id, confirmation_token)
 
-### Detection Engineering (17 tools)
+### Detection Engineering (22 tools)
 
 Rule formats across the platform: `sigma`, `splunk_spl`, `crowdstrike_ql`, `elastic_ql`, `kql`, `snort_suricata`, `yara`, `nuclei`, `panther`. AI generation covers all but nuclei and panther, which are import/validate-only.
 
@@ -435,8 +468,13 @@ Rule formats across the platform: `sigma`, `splunk_spl`, `crowdstrike_ql`, `elas
 - **get_telemetry_sources** — Configured log/telemetry sources and their coverage
 - **get_attack_layer** — Navigator layer for one entry's TTPs, or for all observed techniques without entry_id (entry_id, title)
 - **export_attack_layer** — Navigator layer JSON for visualization, with per-link confidence and source text (entry_id, title)
+- **extract_rules_from_entry** — Scan an entry's text for embedded detection rules and store what it finds (entry_id)
+- **extract_detection_rules_from_text** — Run the rule extractors over supplied text and return the rules found; stores nothing (text, html, title, source_url)
+- **draft_hunt_pack** — Queue a draft or redraft of an entity's hunt pack on the AI worker; `scope` is a board window (7d/14d/30d) or `all` (entity_type, entity_key, scope, more)
+- **get_telemetry_source_notes** — Notes and saved documentation links about one telemetry source, newest first (source_name, limit)
+- **add_telemetry_source_note** — Save a note, or a documentation link with an optional note, about one telemetry source in the catalog (source_name, content, url, page_title, quote)
 
-### Intelligence Requirements (9 tools)
+### Intelligence Requirements (10 tools)
 
 - **get_requirements** — PIRs and their coverage status (status)
 - **get_requirement_coverage** — Coverage summary by status, priority, category and staleness
@@ -447,8 +485,9 @@ Rule formats across the platform: `sigma`, `splunk_spl`, `crowdstrike_ql`, `elas
 - **fulfill_requirement** — Mark fulfilled, optionally linking the report that fulfilled it (requirement_id, report_id)
 - **add_requirement_match** — Manually match an entry to a PIR (requirement_id, entry_id, relevance)
 - **remove_requirement_match** — Unmatch an entry and decrement the count (requirement_id, entry_id)
+- **expire_requirements** ⚠ — Mark active requirements past their expiry date as expired; each emits `requirement.expired`
 
-### Intelligence Reports (13 tools)
+### Intelligence Reports (15 tools)
 
 Templates: `actor_profile`, `campaign_tracker`, `detection_report`, `exposure_report`, `flash_alert`, `landscape_report`, plus the saved templates `manual`, `ioc_bulletin` and `country_threat_brief` (and any shared or your own) by slug. `manual` has no sections: the report is one markdown `body`, and it cannot be used with `generate_full_report`. TLP 2.0 markings; legacy `TLP:WHITE` is accepted and normalized to `TLP:CLEAR`.
 
@@ -465,6 +504,8 @@ Templates: `actor_profile`, `campaign_tracker`, `detection_report`, `exposure_re
 - **create_report_share_link** — Create (or return) this analyst's public share link for a report; only TLP:CLEAR / TLP:GREEN reports can be shared (report_id, ttl_days)
 - **get_report_share_link** — This analyst's active share link for a report, or null (report_id)
 - **revoke_report_share_link** — Deactivate this analyst's share link for a report (report_id)
+- **create_intel_profile** — Create a named intel profile: a scope of countries, sectors and a time window (name, description, country_ids, sectors, window_days)
+- **update_intel_profile** — Change an intel profile's scope; only the fields passed change, and only the author or an admin may edit (profile_id, name, description, country_ids, sectors, window_days)
 
 ### Notes (8 tools)
 
@@ -477,7 +518,7 @@ Templates: `actor_profile`, `campaign_tracker`, `detection_report`, `exposure_re
 - **update_entity_note** — Update an entity note's content (note_id, content)
 - **delete_entity_note** — Delete an entity note (note_id)
 
-### Feeds & Sources (12 tools)
+### Feeds & Sources (14 tools)
 
 Adapter types: `rss`, `atom`, `youtube`, `podcast`, `reddit`, `github_repo`, `github_releases`, `github_advisories`, `nvd`, `mastodon`, `bluesky`, `telegram`, `web_scraper`.
 
@@ -493,25 +534,40 @@ Adapter types: `rss`, `atom`, `youtube`, `podcast`, `reddit`, `github_repo`, `gi
 - **list_telegram_feeds** — Telegram feeds with adapter config: channel, last_seen_id, session, error state (limit)
 - **discover_telegram_channels** — Channels the bootstrap account has joined, flagged by whether IntelFeed ingests them (session_name, only_unsubscribed)
 - **add_telegram_feed** — Subscribe to a Telegram channel (channel, title, include_media, extract_forwards, session_name, …). Needs server-side Telegram login first
+- **pause_feed** — Pause the caller's own subscription to a feed; the feed keeps fetching for everyone else (feed_id)
+- **resume_feed** — Resume the caller's own paused subscription (feed_id)
 
-### Automation (12 tools)
+### Automation (13 tools)
 
-Trigger types: `on_new_entry`, `on_keyword_match`, `on_cve_detected`, `on_correlation_event`, `on_schedule`, `on_manual`.
+Node-RED flows. All thirteen tools need flow editor access: admins on every instance, and all users where the admin has opened the editor to them. They are not admin-only tools. See [Build an automation flow](#build-an-automation-flow) for the order to use them in.
 
-- **list_automation_flows** — The Node-RED tabs IntelFeed knows: label, owner, enabled, last change
-- **get_automation_flow** — One flow's nodes from the runtime (tab_id); the editor access toggle applies
-- **get_automation_activity** — What flows did through IntelFeed: tools, AI runs, webhooks, emails, files (flow_id, status, limit)
-- **propose_automation_flow** ⚠ — Create a flow DISABLED as a new tab the user reviews and enables (label, nodes, info)
+- **list_automation_flows** — Every flow (tab): tab_id, label, owner (the last person who changed it), disabled, last change
+- **get_automation_flow** — One flow as the runtime holds it: label, info, disabled, and every node with its settings and wires (tab_id). Read it before `update_automation_flow`
+- **list_automation_node_types** — Every installed node type, grouped by module: the intelfeed-* nodes and the core nodes. A flow may use only these
+- **list_automation_templates** — The starter flows shipped with IntelFeed: id, name, category, what each does, node count
+- **get_automation_template** — One starter flow's name, info, environment variables and nodes, as a working model for a new flow (template_id, e.g. `signals/watched-entity-alert`)
+- **get_automation_activity** — What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, files, each with status and error (flow_id, status, limit)
+- **propose_automation_flow** — Create a flow as a new tab, **disabled**. `nodes` is the node list without a tab node; any installed type except `http in` / `http response`; ids unique in the list and replaced on creation; `env` sets the tab's environment variables. Returns the new tab_id (label, nodes, info, env)
+- **update_automation_flow** — Rename a flow, replace its note, replace its nodes, or enable/disable it. Pass only what changes; `nodes` replaces the whole list, so send back every node to keep, with its existing id (a node with any other id is added and given a new id); `env` replaces the whole variable list. Deployed at once (tab_id, label, info, nodes, enabled, env)
+- **delete_automation_flow** 🔒 — Delete a flow: the whole tab and its nodes (tab_id, confirmation_token)
+- **list_inbound_webhooks** — The inbound webhooks: id, name, path (`/api/hooks/…`), how requests are verified, enabled, received count
+- **create_inbound_webhook** — Create an address an outside system POSTs to; IntelFeed verifies each request and emits `webhook.received` for flows. Returns the path and, for `secret` and `hmac`, the secret, shown once (name, auth_mode: secret / hmac / slack / url, signature_header, secret)
+- **send_webhook** — POST a JSON body to a URL through IntelFeed's outbound guard; the tool behind the `intelfeed-webhook` node (url, body, headers, idempotency_key)
+- **send_email** — Send mail through the SMTP settings in Settings > System; the tool behind the `intelfeed-email` node (to, subject, body, body_format, attachment_file_id, idempotency_key)
 
-### Intelligence Extraction & AI Tasks (5 tools)
+### Intelligence Extraction & AI Tasks (9 tools)
 
 - **extract_ttps** — Regex technique matching, plus the `ttp_mapping` AI task when `use_ai` is set (entry_id, use_ai)
 - **extract_cves** — CVE references from an entry, enriched from NVD (entry_id)
 - **extract_threat_actors** — Actors via the consolidated `entry_analysis` task; may return the cached ingest-time analysis (entry_id)
 - **extract_malware** — Malware families via the same consolidated task (entry_id)
 - **run_ai_task** — Run a registered AI task against an entry (task_name, entry_id, force). Tasks include `article_summary`, `threat_assessment`, `detection_rules`, `entry_analysis`
+- **scan_text_for_entities** — Run the autolinker's dictionary over supplied text and return the known entities it names; stores nothing (text)
+- **extract_iocs_from_text** — Run the IOC pattern scanner over supplied text and return the indicator candidates; stores nothing (text, plain_hashes, plain_ips)
+- **enrich_entity_now** — Queue enrichment lookups for one entity; refused lookups retry on their own (entity_type, entity_id, source_types)
+- **generate_daily_summary** ⚠ — Queue the shared daily summary for one UTC day on the AI worker; cached per day unless `force` is set (day, force)
 
-These persist entities as a side effect, so they are gated as writes in read-only mode.
+The entry extraction tools and `run_ai_task` persist entities as a side effect, so they are gated as writes in read-only mode. The two `_from_text` scanners store nothing.
 
 ### Curation & Hygiene (17 tools)
 

@@ -2,8 +2,8 @@
  {
   "id": "if-severity-rout",
   "type": "tab",
-  "label": "Severity-Routed Triage",
-  "info": "Route each new entry down one of two paths: CVE/critical/zero-day items get prioritized, enriched, and alerted; everything else is tagged for later. A worked example of conditional (branch) automation. Edit either path as needed."
+  "label": "Severity-routed triage",
+  "info": "Send each new article down one of two paths. Articles that match the pattern (a CVE id, critical, zero-day, actively exploited, in the wild) are marked high priority, have their CVEs extracted and are sent to the webhook. Everything else is tagged fyi. Tune the pattern on the filter node and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-severity-rout-n1",
   "z": "if-severity-rout",
   "x": 120,

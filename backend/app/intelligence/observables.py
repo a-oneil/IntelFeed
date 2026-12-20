@@ -44,6 +44,7 @@ from app.models.observable import (
     EntryObservable,
     Observable,
 )
+from app.services.outbox import emit_event
 
 # ---------------------------------------------------------------------------
 # Refanging
@@ -1047,8 +1048,6 @@ async def get_or_create_observable(
     obs.label = obs.label or label
     obs.infra_tag = obs.infra_tag or infra_tag
     if inserted.rowcount:
-        from app.services.outbox import emit_event
-
         await emit_event(
             session,
             "observable.created",

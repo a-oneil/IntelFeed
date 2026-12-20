@@ -329,11 +329,17 @@ class TestGetCurrentUser:
 # ---------------------------------------------------------------------------
 
 
+def _request(path: str):
+    from starlette.requests import Request
+
+    return Request({"type": "http", "method": "GET", "path": path, "headers": [], "query_string": b""})
+
+
 class TestGetAdminUser:
     @pytest.mark.asyncio
     async def test_admin_user_allowed(self, admin_user: User):
         """get_admin_user should return the user when their role is 'admin'."""
-        result = await get_admin_user(user=admin_user)
+        result = await get_admin_user(request=None, user=admin_user)
         assert result is admin_user
         assert result.role == "admin"
 
@@ -341,9 +347,33 @@ class TestGetAdminUser:
     async def test_regular_user_rejected(self, test_user: User):
         """get_admin_user should raise 403 for a non-admin user."""
         with pytest.raises(HTTPException) as exc_info:
-            await get_admin_user(user=test_user)
+            await get_admin_user(request=_request("/api/admin-only"), user=test_user)
         assert exc_info.value.status_code == 403
         assert "Admin access required" in exc_info.value.detail
+
+    @pytest.mark.asyncio
+    async def test_repeated_refusals_write_one_audit_event(self, test_user: User, monkeypatch):
+        """One authz.admin_denied event per user and path within the dedup window."""
+        from app.core import rate_limit
+
+        events: list[tuple] = []
+
+        async def record(type, **kwargs):
+            events.append((type, kwargs))
+
+        monkeypatch.setattr("app.services.outbox.emit_event_standalone", record)
+        monkeypatch.setattr(rate_limit, "_audit_recent", {})
+
+        for path in ("/api/admin-only", "/api/admin-only", "/api/admin-only", "/api/other-admin-route"):
+            with pytest.raises(HTTPException):
+                await get_admin_user(request=_request(path), user=test_user)
+
+        assert [(t, kw["payload"]["path"]) for t, kw in events] == [
+            ("authz.admin_denied", "/api/admin-only"),
+            ("authz.admin_denied", "/api/other-admin-route"),
+        ]
+        assert events[0][1]["subject_type"] == "user" and events[0][1]["subject_id"] == str(test_user.id)
+        assert events[0][1]["audience"] == "admin"
 
     @pytest.mark.asyncio
     async def test_admin_endpoint_integration_admin_passes(

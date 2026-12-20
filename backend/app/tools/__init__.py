@@ -31,11 +31,13 @@ _MUTATING_MODULES: frozenset[str] = frozenset({"app.tools.write", "app.tools.del
 MUTATING_TOOLS: set[str] = set()
 
 # Tools that must not run for non-admin users: their HTTP-API equivalents are
-# admin-gated (entity merges, feed pool changes, extraction curation), or the
-# tool handler has no per-row owner check where the API does (automation rule
-# writes). Enforced by the /api/tools/execute endpoint — keep in step with the
+# admin-gated (entity merges, feed pool changes, extraction curation), or they
+# start work for the whole instance (the scheduled jobs the system flows
+# run). Enforced by the /api/tools/execute endpoint; keep in step with the
 # API layer's gates. Every other mutating tool matches what the API already
 # lets any authenticated user do (own read-state, notes, shared workbench).
+# A flow is not limited by this list: the Node-RED runtime calls with its
+# own admin account.
 ADMIN_TOOLS: frozenset[str] = frozenset(
     {
         "delete_entity",
@@ -66,6 +68,13 @@ ADMIN_TOOLS: frozenset[str] = frozenset(
         "decide_proposals",
         "get_extraction_stats",
         "list_extraction_entities",
+        # Instance-wide scheduled work (app.tools.scheduled_work): AI jobs
+        # for every user, a global requirement sweep, and alerts that name
+        # other users' watches.
+        "generate_daily_summary",
+        "generate_threat_briefs",
+        "expire_requirements",
+        "alert_disclosure_watchers",
     }
 )
 
@@ -190,13 +199,14 @@ from app.tools import (  # noqa: E402
     extraction,  # noqa: F401
     feeds_automation,  # noqa: F401
     flow_ops,  # noqa: F401
+    inbound_webhooks,  # noqa: F401
     landscape,  # noqa: F401
     observables,  # noqa: F401
     outbound_actions,  # noqa: F401
     read,  # noqa: F401
     reader_ops,  # noqa: F401
-    search,  # noqa: F401
     scheduled_work,  # noqa: F401
+    search,  # noqa: F401
     sector,  # noqa: F401
     text_analysis,  # noqa: F401
     threads,  # noqa: F401

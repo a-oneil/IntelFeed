@@ -154,10 +154,10 @@ async def test_a_logged_out_token_stops_working_on_the_intel_feed(client: AsyncC
 # ── Login required ──────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("path", ["/api/automation/editor/flows", "/api/automation/files"])
-async def test_automation_routes_need_a_login(client: AsyncClient, auth_headers, path):
+@pytest.mark.parametrize("path", ["/api/automation/editor/flows", "/api/automation/activity", "/api/automation/files"])
+async def test_automation_routes_need_a_login(client: AsyncClient, admin_headers, path):
     assert (await client.get(path)).status_code == 401
-    assert (await client.get(path, headers=auth_headers)).status_code == 200
+    assert (await client.get(path, headers=admin_headers)).status_code == 200
 
 
 # ── What visitors see ───────────────────────────────────────────────

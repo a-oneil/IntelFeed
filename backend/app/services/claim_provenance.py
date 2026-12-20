@@ -23,7 +23,7 @@ import logging
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -179,7 +179,11 @@ async def record_claim(
                 "confidence": stmt.excluded.confidence,
             },
         )
-        await db.execute(stmt)
+        # xmax is 0 for a row this statement inserted, and set for one it updated.
+        is_new = (await db.execute(stmt.returning(literal_column("xmax = 0")))).scalar()
+        if not is_new:
+            # The same source saying the same thing again: no new claim, no event.
+            return True
         from app.services.outbox import emit_event
 
         await emit_event(

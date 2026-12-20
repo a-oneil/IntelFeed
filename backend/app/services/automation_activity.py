@@ -1,19 +1,20 @@
 """The automation activity log: one row per action a flow takes.
 
-Endpoints that can act for a flow read the X-IntelFeed-Flow and
-X-IntelFeed-Node headers and call record_activity. The row is written on
-its own session so it survives whatever happened to the action's
-transaction, and recording never breaks the action it describes.
+The tool, AI run and file endpoints read the X-IntelFeed-Flow and
+X-IntelFeed-Node headers and call record_activity (the model's docstring
+lists them). A flow's call to any other REST route is not recorded. The
+row is written on its own session so it survives whatever happened to the
+action's transaction, and recording never breaks the action it describes.
 """
 
 import uuid
+from datetime import datetime
 
 import structlog
+from sqlalchemy import delete
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger("app.automation_activity")
-
-FLOW_HEADER = "X-IntelFeed-Flow"
-NODE_HEADER = "X-IntelFeed-Node"
 
 
 async def record_activity(
@@ -52,3 +53,11 @@ async def record_activity(
             await db.commit()
     except Exception:
         logger.warning("automation activity write failed", kind=kind, name=name, exc_info=True)
+
+
+async def prune_activity(db: AsyncSession, cutoff: datetime) -> int:
+    """Delete activity rows created before ``cutoff``. The caller commits."""
+    from app.models.automation_activity import AutomationActivity
+
+    result = await db.execute(delete(AutomationActivity).where(AutomationActivity.created_at < cutoff))
+    return result.rowcount or 0

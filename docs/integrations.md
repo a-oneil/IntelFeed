@@ -29,9 +29,11 @@ Recipes for chat alerts, SIEM and firewall feeds, API pulls, AI providers and en
   - [18. Configure Enrichment Sources](#18-configure-enrichment-sources)
   - [19. Image Proxy Configuration](#19-image-proxy-configuration)
 - [Authoring Complex Automation Patterns](#authoring-complex-automation-patterns)
-  - [20. Multi-Step Automation: Extract → Rules → Slack](#20-multi-step-automation-extract--rules--slack)
+  - [20. Multi-step flow: extract, find rules, notify Slack](#20-multi-step-flow-extract-find-rules-notify-slack)
   - [21. Morning Briefing: Scheduled Digest](#21-morning-briefing-scheduled-digest)
   - [22. Watched-Entity Alerts](#22-watched-entity-alerts)
+  - [23. Start a Flow from an Outside System (Inbound Webhook)](#23-start-a-flow-from-an-outside-system-inbound-webhook)
+  - [24. Read the Event Stream with a Token](#24-read-the-event-stream-with-a-token)
 - [Summary Table: Integration Methods](#summary-table-integration-methods)
 - [Troubleshooting](#troubleshooting)
   - [Webhook not firing](#webhook-not-firing)
@@ -45,6 +47,12 @@ Recipes for chat alerts, SIEM and firewall feeds, API pulls, AI providers and en
 An account, your instance URL (such as `https://intelfeed.example.com` or `http://localhost:8000`), and network access between IntelFeed and the other system.
 
 ### Obtain an API Token
+
+There are two kinds of token. Both are sent as `Authorization: Bearer <token>`.
+
+**A personal access token, for scripts and SIEMs.** Create one under **Settings → Account → API tokens**. It starts with `ift_`, is shown once, and expires when chosen: never, or after 30 days, 90 days or 1 year. Its scopes limit what it may do: `api:read` for GET requests, `api:write` for requests that change data, `events:read` for the event stream, `ai:run` for prompt runs and `tools:execute` for the tool registry. A token never has more rights than the account that created it. The recipes below that read data need `api:read`. See [Personal access tokens](automation.md#personal-access-tokens) for what each scope allows.
+
+**A session token, from the login route.** It suits interactive use and the examples that sign in with a username and password:
 
 ```bash
 curl -X POST https://intelfeed.example.com/api/auth/login \
@@ -62,7 +70,6 @@ Response:
 }
 ```
 
-- Send `Authorization: Bearer <access_token>` on every request.
 - Access tokens last 2 hours (`access_token_expire_minutes`, default 120); refresh tokens 7 days (`refresh_token_expire_days`).
 - `POST /api/auth/refresh` with `{"refresh_token": "..."}` returns a new pair; each refresh token works once.
 
@@ -70,13 +77,15 @@ Response:
 
 ## Outbound Integrations: IntelFeed → External Systems
 
-**Automation flows** (sidebar → **Automation**: the Node-RED editor; see [automation.md](automation.md)) send data out with three nodes:
+**Automation flows** send data out. They are built in the Node-RED editor under **Automation → Editor** ([automation.md](automation.md)). Three nodes do the sending:
 
-- **intelfeed format** then **intelfeed webhook** posts a formatted message (`slack`, `discord`, or plain JSON) to any URL, with an optional secret header.
-- **intelfeed email** emails through the instance mail server (recipe 5).
-- **intelfeed file** stores output (CSV, JSON, PDF, …) in IntelFeed for download or email attachment.
+- **intelfeed format** then **intelfeed webhook out** posts a message to a URL. The format node's **Platform** is Slack, Discord or plain JSON.
+- **intelfeed email** sends through the instance mail server (recipe 5).
+- **intelfeed file** stores output (CSV, JSON, PDF and other allowed types) in IntelFeed, for download or as an email attachment.
 
-**Templates** (double braces, in the email node and anywhere `{{…}}` renders): `{{entry.title}}`, `{{entry.url}}`, `{{entry.app_url}}`, `{{entry.summary}}`, `{{payload.*}}` — any path on the message. The format node builds Slack blocks or Discord embeds from markdown and splits at platform limits.
+**The webhook out node.** Its **URL**, **Secret header** and **Header value** are stored as Node-RED credentials, not in the flow. The POST itself is made by IntelFeed's `send_webhook` tool, so the network rules below apply, each send is listed under **Automation → Activity**, and a retried event is not posted twice within 24 hours. The node posts every body in `msg.payloads` (what the format node produces), or `msg.payload` when there is none. A body is JSON, at most 256 KiB, and the receiver has 15 seconds to answer. The node's output is `{"status_code": …, "ok": …}`.
+
+**Templates.** The format node's Title, Link and Message, the email node's To, Subject and Body, and the Path and Body fields of the api node take `{{…}}` placeholders. A placeholder is a path on the message, and a missing path renders as empty text. With **Attach facts** ticked on the in node, `msg.entry` holds the article: `{{entry.title}}`, `{{entry.url}}` (the source article), `{{entry.app_url}}` (the article's page in IntelFeed, absolute when `PUBLIC_BASE_URL` is set), `{{entry.summary}}`, `{{entry.author}}`, `{{entry.published_at}}`, `{{entry.feed.title}}`, `{{entry.priority_score}}`, `{{entry.entry_id}}`. The event is `msg.event`: `{{event.type}}`, `{{event.subject_id}}`, `{{event.payload.…}}`. After an **intelfeed ai** node, `msg.ai` holds the prompt's result.
 
 **Network safety.** Webhook URLs are checked and the connection pinned to the checked address, so DNS changes can't redirect it; redirects aren't followed.
 
@@ -87,18 +96,19 @@ Response:
 ### 1. Slack Notifications
 
 1. At api.slack.com/apps, open an app, turn on **Incoming Webhooks**, **Add New Webhook to Workspace**, pick the channel, copy the URL.
-2. In IntelFeed, **Automation → Editor**: an **intelfeed in** node (event `entry.pipeline_completed`, minimum CVE severity as needed) wired to **intelfeed format** (Slack) and **intelfeed webhook** (paste the URL on the node).
-3. Add **Send Notification**:
-   - Platform: `slack`
-   - Webhook URL: from step 1
-   - Channel, username: optional (app webhooks usually post to the step-1 channel)
-   - Message template: optional, such as `New critical alert: {title}\n{url}\n{ai_summary}`
+2. In **Automation → Editor**, wire three nodes:
+   - **intelfeed in**: Event types `entry.pipeline_completed`. Optionally a **Keyword**, or **Min CVE severity** (`low`, `medium`, `high` or `critical`: a CVE in the article with CVSS of at least 0.1, 4, 7 or 9).
+   - **intelfeed format**: Platform **Slack**, Title `{{entry.title}}`, Link `{{entry.url}}`, Message in markdown, such as `{{entry.summary}}`. Username and Channel are optional (app webhooks post to the channel picked in step 1).
+   - **intelfeed webhook out**: paste the URL from step 1.
+3. Deploy.
 
-**Payload** (per-entry, no template):
+The template **Slack / Discord priority alerts** (Automation → Templates) is this flow with a priority-score filter and two channels.
+
+**Body** the format node builds:
 
 ```json
 {
-  "text": "**Entry Title**\nhttps://example.com/article\n\nSummary text...",
+  "text": "Entry Title",
   "username": "IntelFeed",
   "icon_emoji": ":shield:",
   "unfurl_links": false,
@@ -106,162 +116,156 @@ Response:
   "channel": "#threat-intel",
   "blocks": [
     {"type": "section", "text": {"type": "mrkdwn", "text": "*<https://example.com/article|Entry Title>*"}},
-    {"type": "section", "text": {"type": "mrkdwn", "text": "Summary text..."}},
-    {"type": "section", "fields": [
-      {"type": "mrkdwn", "text": "*Author:* Security Researcher"},
-      {"type": "mrkdwn", "text": "*Source:* IntelFeed"}
-    ]}
+    {"type": "section", "text": {"type": "mrkdwn", "text": "Summary text..."}}
   ]
 }
 ```
 
-`channel` is sent only if set; long AI summaries split across blocks.
-
-Batch mode sends the AI summary or your template, else a list of matched articles under "IntelFeed Digest: N entries", split if long.
+- `channel` is sent only if set.
+- The message's markdown becomes Slack mrkdwn: links, bold, strikethrough and bullets are converted, a heading becomes a header block and `---` a divider.
+- When the message carries `msg.entries` (from an **intelfeed entries** node), each article is added as a linked bullet.
+- A long message is split: 2,900 characters per section, 48 blocks per post, with later posts marked "(continued)".
 
 ---
 
 ### 2. Discord Notifications
 
-In Discord, **Server Settings → Integrations → Webhooks → New Webhook**, pick the channel, copy the URL. Add **Send Notification** with platform `discord` and that URL. Username is optional (default `IntelFeed`); embeds are on by default.
+In Discord, **Server Settings → Integrations → Webhooks → New Webhook**, pick the channel, copy the URL. Build the flow from recipe 1 with the format node's Platform set to **Discord** and that URL on the webhook out node. Username is optional (default `IntelFeed`); Channel is not used.
 
-**Payload** (per-entry, no template):
+**Body** the format node builds:
 
 ```json
 {
-  "content": "**Zero-Day RCE in Product X**\nhttps://example.com/article\n\nSummary text...",
   "username": "IntelFeed",
   "embeds": [
     {
-      "title": "Zero-Day RCE in Product X",
-      "url": "https://example.com/article",
-      "description": "Summary text...",
-      "fields": [
-        {"name": "Author", "value": "Security Researcher", "inline": true},
-        {"name": "Source", "value": "IntelFeed Automation", "inline": true}
-      ],
+      "description": "**[Zero-Day RCE in Product X](https://example.com/article)**\n\nSummary text...",
       "color": 16220518
     }
   ]
 }
 ```
 
-Embed color: always `0xF78166`. Earlier AI output is added as `ai_results`. Batch messages over Discord's limits split into several.
+The title, the message and any `msg.entries` go into the embed description. The color is always `0xF78166`. A long message is split into embeds of 4,000 characters, at most 10 embeds and about 5,500 characters per post.
 
 ---
 
 ### 3. Custom HTTP Webhook (Generic JSON)
 
-**Run Webhook** POSTs JSON to n8n, Zapier or your own service. Set:
+For n8n, Zapier or your own service there are two ways to build the body.
 
-- URL: `https://your-service.example.com/webhook`
-- Headers (optional): `{"Authorization": "Bearer YOUR_TOKEN"}`
-- Payload (optional): a JSON template, such as:
-
-     ```json
-     {
-       "event_type": "entry_ingested",
-       "title": "{title}",
-       "url": "{url}",
-       "summary": "{summary}",
-       "ai_analysis": "{ai_summary}",
-       "timestamp": "{published_at}"
-     }
-     ```
-
-**Default payload** (empty payload field):
+**Plain JSON from the format node.** Set Platform to **plain JSON**. The body is:
 
 ```json
 {
-  "entry_id": "550e8400-e29b-41d4-a716-446655440000",
+  "message": "Rendered Message field",
   "title": "Critical CVE in OpenSSL",
   "url": "https://example.com/cve",
-  "author": "Security Team",
-  "content_text": "First 5,000 characters of the article...",
-  "published_at": "2026-05-03 12:00:00+00:00",
-  "ai_results": {"article_summary": {"summary": "..."}}
+  "channel": "optional",
+  "entries": [{"id": "550e8400-e29b-41d4-a716-446655440000", "title": "…", "url": "…"}]
 }
 ```
 
-`ai_summary` and `ai_results` (keyed by task name) appear only if an earlier action made them.
+`title` and `url` are `null` when the Title and Link fields are empty. `channel` and `entries` appear only when set.
 
-Batch: `{"entry_count", "ai_summary", "ai_results", "entries": [...]}`, each entry with `entry_id`, `title`, `url`, `author`, `content_text` (first 2,000 characters) and `published_at`.
+**Your own shape.** Put a **function** node (Node-RED's own) between the in node and the webhook out node, with no format node, and set `msg.payload` to the object to send:
 
-Platform `custom` **Send Notification** sends `{"message", "entry_id", "title", "url", "author", "published_at"}`, plus `channel`, `ai_summary` and `ai_results` when set.
+```javascript
+const e = msg.entry || {};
+msg.payload = {
+    event_type: msg.event.type,
+    entry_id: e.entry_id,
+    title: e.title,
+    url: e.url,
+    summary: e.summary,
+    author: e.author,
+    published_at: e.published_at,
+    cves: (e.cves || []).map((c) => c.id),
+};
+return msg;
+```
+
+`msg.entry` also carries `feed`, `priority_score`, `signals`, `observables`, `entities` and `tags`. Tick **Include text** on an **intelfeed facts** node to add `content_text` (the first 20,000 characters).
+
+On the webhook out node, set **URL** to `https://your-service.example.com/webhook`. If the service needs a token, set **Secret header** to `Authorization` and **Header value** to `Bearer YOUR_TOKEN`. The node sends one secret header.
 
 ---
 
 ### 4. Microsoft Teams
 
-Use **Run Webhook** with the URL of a Teams channel incoming webhook, and a payload in the MessageCard format of the classic **Incoming Webhook** connector (Teams **Workflows** webhooks expect an Adaptive Card instead):
+Use the function-node shape from recipe 3 with the URL of a Teams channel incoming webhook. The classic **Incoming Webhook** connector takes a MessageCard (Teams **Workflows** webhooks expect an Adaptive Card instead):
 
-   ```json
-   {
-     "@type": "MessageCard",
-     "@context": "https://schema.org/extensions",
-     "summary": "{title}",
-     "themeColor": "E74C3C",
-     "sections": [
-       {
-         "activityTitle": "{title}",
-         "activitySubtitle": "Source: {feed_name}",
-         "facts": [
-           {"name": "Author", "value": "{author}"},
-           {"name": "Published", "value": "{published_at}"}
-         ],
-         "text": "{summary}"
-       }
-     ],
-     "potentialAction": [
-       {"@type": "OpenUri", "name": "View Full Article", "targets": [{"os": "default", "uri": "{url}"}]}
-     ]
-   }
-   ```
+```javascript
+const e = msg.entry || {};
+msg.payload = {
+    "@type": "MessageCard",
+    "@context": "https://schema.org/extensions",
+    summary: e.title,
+    themeColor: "E74C3C",
+    sections: [{
+        activityTitle: e.title,
+        activitySubtitle: "Source: " + ((e.feed && e.feed.title) || ""),
+        facts: [
+            { name: "Author", value: e.author || "" },
+            { name: "Published", value: e.published_at || "" },
+        ],
+        text: e.summary || "",
+    }],
+    potentialAction: [
+        { "@type": "OpenUri", name: "View Full Article", targets: [{ os: "default", uri: e.url }] },
+    ],
+};
+return msg;
+```
 
 ---
 
 ### 5. Email Digest
 
-Set the mail server under **Settings → System** (`smtp_host`, `smtp_port`, `smtp_security`, `smtp_username`, `smtp_password`, `smtp_from_address`; **Send Test Email** checks them). Then add a **Send Email** action: `to` and optional `cc` (comma-separated), `subject_template` (default `[IntelFeed] {title}`), `body_template` with the template variables above, and `body_format` (`markdown` default, `html` or `text`). In a **Schedule (Cron)** rule in **Batch** mode ([recipe 21](#21-morning-briefing-scheduled-digest)) it sends one digest email. At most `smtp_max_per_hour` emails go out per hour across the instance. See [engine-settings.md](engine-settings.md) for the `smtp_*` settings.
+Set the mail server under **Settings → System** (`smtp_host`, `smtp_port`, `smtp_security`, `smtp_username`, `smtp_password`, `smtp_from_address`; **Send Test Email** checks them). Then end a flow with an **intelfeed email** node:
 
-To send through a service instead (Zapier, n8n, AWS SES, SendGrid), use **Run Webhook** to its hook URL with a payload like:
+- **To**: comma-separated addresses.
+- **Subject**: such as `[IntelFeed] {{entry.title}}`.
+- **Body**: markdown with `{{…}}` placeholders. Left empty, the body is `msg.payload`.
+- **Format**: `markdown` (rendered to HTML), `text` or `html`.
 
-```json
-{
-  "to": "security-team@example.com",
-  "subject": "IntelFeed Alert: {title}",
-  "html": "<h2>{title}</h2><p>{summary}</p><p><a href='{url}'>View article</a></p>"
-}
+When the message carries `msg.file_id` (an **intelfeed file** node earlier in the flow), that file is attached. For one digest email instead of one per article, use the scheduled flow in [recipe 21](#21-morning-briefing-scheduled-digest). At most `smtp_max_per_hour` emails go out per hour across the instance. See [engine-settings.md](engine-settings.md) for the `smtp_*` settings.
+
+To send through a service instead (Zapier, n8n, AWS SES, SendGrid), post to its hook URL with the function-node shape from recipe 3:
+
+```javascript
+const e = msg.entry || {};
+msg.payload = {
+    to: "security-team@example.com",
+    subject: "IntelFeed Alert: " + e.title,
+    html: "<h2>" + e.title + "</h2><p>" + (e.summary || "") + "</p><p><a href='" + e.url + "'>View article</a></p>",
+};
+return msg;
 ```
 
 ---
 
 ### 6. SIEM Ingestion
 
-Push articles with **Run Webhook** (6a–6c) or pull indicator files (6d).
+Push articles with a webhook flow (6a–6c) or pull indicator files (6d). To push detection rules instead of articles, start from the template **Push new rules to your SIEM**.
 
 #### 6a. Splunk HTTP Event Collector (HEC)
 
-In Splunk, create a token under **Settings → Data Inputs → HTTP Event Collector**. Add a **Run Webhook** action:
+In Splunk, create a token under **Settings → Data Inputs → HTTP Event Collector**. Build **intelfeed in** → **function** → **intelfeed webhook out**.
 
-- URL: the HEC URL, such as `https://splunk.example.com:8088/services/collector`
-- Headers: `{"Authorization": "Splunk YOUR_HEC_TOKEN"}`
-- Payload:
+- Webhook node **URL**: the HEC URL, such as `https://splunk.example.com:8088/services/collector`
+- **Secret header**: `Authorization`, **Header value**: `Splunk YOUR_HEC_TOKEN`
+- Function node:
 
-```json
-{
-  "event": {
-    "title": "{title}",
-    "url": "{url}",
-    "content": "{summary}",
-    "source": "intelfeed"
-  },
-  "sourcetype": "_json",
-  "source": "intelfeed"
-}
+```javascript
+const e = msg.entry || {};
+msg.payload = {
+    event: { entry_id: e.entry_id, title: e.title, url: e.url, content: e.summary, source: "intelfeed" },
+    sourcetype: "_json",
+    source: "intelfeed",
+};
+return msg;
 ```
-
-There's no `{entry_id}` variable; for the article ID, send the default payload (recipe 3) to a HEC raw endpoint or a relay.
 
 Test HEC by hand:
 
@@ -285,24 +289,17 @@ input {
 }
 ```
 
-IntelFeed **Run Webhook**:
+Webhook node **URL**: `http://logstash.example.com:8080`. Function node:
 
-- URL: `http://logstash.example.com:8080`
-- Payload:
-
-  ```json
-  {
-    "timestamp": "{published_at}",
-    "type": "intelfeed",
-    "title": "{title}",
-    "url": "{url}",
-    "summary": "{summary}"
-  }
-  ```
+```javascript
+const e = msg.entry || {};
+msg.payload = { timestamp: e.published_at, type: "intelfeed", title: e.title, url: e.url, summary: e.summary };
+return msg;
+```
 
 #### 6c. Microsoft Sentinel (Azure Log Analytics)
 
-The HTTP Data Collector API needs requests signed with the workspace's shared key, which a webhook can't do. Send the default payload to a relay (Logic App, Azure Function, n8n) that signs and forwards it:
+The HTTP Data Collector API needs each request signed with the workspace's shared key, which the webhook out node does not do. Post the recipe 3 body to a relay (Logic App, Azure Function, n8n) that signs and forwards it:
 
 ```bash
 curl -X POST "https://YOUR_WORKSPACE.ods.opinsights.azure.com/api/logs?api-version=2016-04-01" \
@@ -347,7 +344,7 @@ TAXII objects are at `/api/taxii2/api/collections/observables/objects/`, with `a
 ### 7. MISP and Other Threat Intel Platforms
 
 - **TAXII 2.1 readers** (OpenCTI and others) pull the collection in [6d](#6d-indicator-feeds-edl-lookup-csv-taxii-21).
-- **MISP** has no connector; script it from anywhere that reaches both:
+- **MISP**: the template **Share IOCs to MISP** posts each new observable to a MISP event as an attribute. To push articles as events instead, script it from anywhere that reaches both:
 
 ```python
 import requests
@@ -398,7 +395,7 @@ GET /api/detection-rules/export?format=zip&rule_ids=ID1,ID2    # only these rule
 
 ZIP files are named by rule title, extension by type (`.yml` Sigma, `.spl` Splunk, `.kql` KQL, `.eql` Elastic, `.cql` CrowdStrike, `.rules` Snort/Suricata, `.yar` YARA).
 
-**To generate rules automatically**, use an automation flow with the **intelfeed extract** node (TTPs, then detection rules, types such as `sigma`); articles without techniques are skipped.
+**To collect rules automatically**, add an **intelfeed extract** node set to **detection rules** to a flow. It scans the article for rules the author published (Sigma, YARA, Elastic EQL and ES|QL, KQL, Snort/Suricata, Splunk) and stores what it finds; it does not write new rules. The template **Commit new rules to a Git repo** pushes each stored rule to a repository as it is created (event `rule.created`).
 
 **GitHub Actions** (`.github/workflows/sync-intelfeed-rules.yml` in your rules repo), with `INTELFEED_URL`, `INTELFEED_USERNAME` and `INTELFEED_PASSWORD` as repository secrets:
 
@@ -480,6 +477,8 @@ for e in data.get('entries', []):
 ---
 
 ## Inbound Integrations: External Systems → IntelFeed
+
+To let an outside system start a flow, see [recipe 23](#23-start-a-flow-from-an-outside-system-inbound-webhook). To read IntelFeed's events from a script or SIEM, see [recipe 24](#24-read-the-event-stream-with-a-token).
 
 ### 10. OPML Import (Bulk Feed Onboarding)
 
@@ -858,40 +857,78 @@ Markdown exports and the public RSS feed restore the original image URLs.
 
 ## Authoring Complex Automation Patterns
 
-The filter node's conditions are fixed types (**Content Contains**, **Severity Above**, **Has Signal Type**, **Watched Entity Mentioned**, …) joined with AND or OR, not the query language. **Import → Examples → node-red-intelfeed** has ready-made flows to start from.
+The filter node has 14 fixed conditions, such as **Content contains**, **CVE severity at least**, **Has a signal** and **Mentions a watched entity**, matched as **every condition** or **any condition**. It does not take the search query language; the **intelfeed entries** node does. The list is in [automation.md](automation.md#filters-the-condition-language). **Automation → Templates** has ready-made flows to start from; the editor's **Import → Examples** menu lists the same files.
 
-### 20. Multi-Step Automation: Extract → Rules → Slack
+### 20. Multi-step flow: extract, find rules, notify Slack
 
-**Goal:** when an article mentions a CVE, extract techniques, generate Sigma rules, and tell a Slack review channel.
+**Goal:** when an article mentions a serious CVE, extract its techniques, store any detection rules the article contains, and tell a Slack review channel.
 
-- **intelfeed in**: event `entry.pipeline_completed`, minimum CVE severity 8.0.
-- **intelfeed extract**: TTPs, then detection rules (`sigma`; skipped with no techniques).
-- **intelfeed format** (Slack) → **intelfeed webhook**: `Rules drafted from {{entry.title}}: {{entry.app_url}}`.
+- **intelfeed in**: Event types `entry.pipeline_completed`, Min CVE severity `high` (CVSS 7 or more). For an exact threshold, leave it off and add an **intelfeed filter** with **CVE severity at least**, Min CVSS `8`.
+- **intelfeed extract**: **TTPs**.
+- **intelfeed extract**: **detection rules**. Each extract node runs one kind, so the two are wired in a row.
+- **intelfeed format** (Slack), Message `Rules checked for {{entry.title}}: {{entry.url}}` → **intelfeed webhook out**.
 
-[Recipe 8](#8-detection-rule-export-to-github--gitlab) moves the rules to Git.
+The template **Detection rules from CVE entries** is the first three steps. [Recipe 8](#8-detection-rule-export-to-github--gitlab) moves the rules to Git.
 
 ---
 
 ### 21. Morning Briefing: Scheduled Digest
 
-**Goal:** an AI briefing of the last 24 hours, posted to Slack at 08:00 UTC each weekday.
+**Goal:** an AI briefing of the last 24 hours, posted to Slack at 08:00 each weekday.
 
-- **inject** (Node-RED's own): cron `0 8 * * 1-5` (UTC).
-- **intelfeed entries**: last 24 hours (optionally a search query to narrow it).
-- **intelfeed ai**: the `intelligence_briefing` prompt, batch over the gathered articles (folded to one article per story).
-- **intelfeed format** (Slack) → **intelfeed webhook** to `#daily-briefing`.
+- **inject** (Node-RED's own): cron `0 8 * * 1-5`. The time is the node-red container's, which is UTC unless `TZ` is set.
+- **intelfeed entries**: Last N hours `24`, optionally a Query to narrow it.
+- **intelfeed ai**: Prompt `intelligence_briefing`. It runs once over the gathered articles; **One per story** keeps one article per story thread.
+- **intelfeed format** (Slack), Message `{{ai.summary}}`, Channel `#daily-briefing` → **intelfeed webhook out**.
 
-For email, swap the last two nodes for **intelfeed email**; to keep a copy, add **intelfeed file**.
+The template **Daily intel digest** is this flow. For email, swap the last two nodes for **intelfeed email**. To keep a copy, add **intelfeed file** (the template **Monthly patch roundup** does both).
 
 ---
 
 ### 22. Watched-Entity Alerts
 
-**Goal:** a message as soon as an article mentions a watched entity.
+**Goal:** a message as soon as an article mentions an entity you watch.
 
 1. Watch the entities from their profiles.
-2. **intelfeed in**: event `watch.entity_mentioned` (fires only for your own watches).
-3. **intelfeed format** → **intelfeed webhook** (platform `discord` or `slack`); optionally **intelfeed entry** adds the tag `watchlist-hit` so hits are searchable with `tag:watchlist-hit`.
+2. **intelfeed in**: Event types `entry.pipeline_completed`.
+3. **intelfeed filter**: **Mentions a watched entity**. It tests the watches of the flow's owner, who is the last person to change the flow.
+4. **intelfeed format** (Slack or Discord) → **intelfeed webhook out**. Optionally an **intelfeed entry** node with Action **add tag** and Value `watchlist-hit`, so hits are searchable with `tag:watchlist-hit`.
+
+The template **Alert on watched entities** is this flow. To alert on every analyst's watches instead, trigger on the event `watch.entity_mentioned` and drop the filter: a flow receives that event for all users, with the entity's name in `{{event.payload.name}}`.
+
+### 23. Start a Flow from an Outside System (Inbound Webhook)
+
+**Goal:** Slack, GitHub, a SIEM or a script posts to IntelFeed and a flow runs.
+
+1. Open **Automation → Webhooks** and choose **New webhook**. Name it and pick how requests are verified: **Secret header** (the sender sends the secret in `X-Webhook-Secret`, in GitLab's `X-Gitlab-Token`, or as a bearer token), **HMAC signature** (GitHub's `X-Hub-Signature-256`), **Slack signing**, or **URL only** for a sender that cannot set headers.
+2. Copy the URL (`https://<host>/api/hooks/<public_id>`) and the secret into the sending system. The secret is shown once.
+3. **intelfeed webhook in**: pick the webhook in the **Webhook** field.
+4. Act on the request body, which is `msg.payload`. The webhook's name and the kept request headers are in `msg.webhook`.
+
+Test a **Secret header** webhook from a shell:
+
+```bash
+curl -X POST https://intelfeed.example.com/api/hooks/PUBLIC_ID \
+  -H "X-Webhook-Secret: YOUR_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "hello"}'
+```
+
+The answer is `202 {"received": true}` as soon as the request is stored, and a `webhook.received` event appears under **Automation → Events**. The event holds the delivery's id and size, not the body. The sender never gets a flow's result in the response. Verification modes, the event's payload and the limits are in [automation.md](automation.md#inbound-webhooks).
+
+### 24. Read the Event Stream with a Token
+
+**Goal:** a SIEM shipper or script receives IntelFeed's events as they happen, without Node-RED.
+
+1. Create a personal access token with the `events:read` and `api:read` scopes ([Obtain an API Token](#obtain-an-api-token)). An admin's token also receives the admin and audit events.
+2. Open the stream. `types` is optional and filters on the server:
+
+```bash
+curl -N "https://intelfeed.example.com/api/events/stream?types=cve.kev_added,auth.login_failed" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+Each event arrives as a server-sent event with an `id:` line, the type on the `event:` line and JSON on the `data:` line. Save the last id and reconnect with `?after=<id>` to receive what was missed. With no cursor the stream starts from the next event. Event types, audiences, retention and the `stream.position` and `stream.reset` frames are in [automation.md](automation.md#the-event-stream).
 
 ---
 
@@ -899,16 +936,16 @@ For email, swap the last two nodes for **intelfeed email**; to keep a copy, add 
 
 | Target | Method | Format | When |
 |---|---|---|---|
-| Slack | Send Notification | Block Kit JSON | Live or scheduled |
-| Discord | Send Notification | Embed JSON | Live or scheduled |
-| Teams | Run Webhook | MessageCard or Adaptive Card | Live |
-| Splunk | Webhook to HEC, or pull lookup CSVs | JSON / CSV | Push or scheduled pull |
-| Elastic | Webhook to Logstash | JSON | Live |
+| Slack | Flow: format (Slack) → webhook | Block Kit JSON | Live or scheduled |
+| Discord | Flow: format (Discord) → webhook | Embed JSON | Live or scheduled |
+| Teams | Flow: function → webhook | MessageCard or Adaptive Card | Live |
+| Splunk | Flow: webhook to HEC, or pull lookup CSVs | JSON / CSV | Push or scheduled pull |
+| Elastic | Flow: webhook to Logstash | JSON | Live |
 | Firewalls | Pull EDL files | Plain text | Scheduled pull |
 | TIPs (TAXII 2.1) | Pull TAXII collection | STIX 2.1 | Scheduled pull |
 | MISP | Script against the REST API | MISP JSON | Scheduled |
 | Git | Pull rule export | ZIP / YAML | Scheduled |
-| Email | Send Email (SMTP), or webhook to an email service | Email / JSON | Live or scheduled |
+| Email | Flow: email node (SMTP), or webhook to an email service | Email / JSON | Live or scheduled |
 | Any tool | REST API | JSON | Polling |
 | Other RSS readers | OPML import / export | XML | One-off |
 
@@ -918,14 +955,17 @@ For email, swap the last two nodes for **intelfeed email**; to keep a copy, add 
 
 ### Webhook not firing
 
-- Is the rule enabled, and do trigger and conditions match the article?
-- **Settings → Logs → Automation** shows each action's result: errors like `Webhook returned 400` come from the receiver; refused URLs show why.
+- Is the flow's tab enabled and deployed? On **Automation → Flows** the flow must not show as disabled, and the in node in the editor should read `connected`.
+- Does the event reach the flow? **Automation → Events** lists the events IntelFeed announced. In the editor, wire a **debug** node after the in node and after the filter, and read the debug sidebar. The filter node's status names the condition that decided.
+- **Automation → Activity** lists every send with its status and error. A refused URL says why (`Refused to call …`). A connection failure reads `Webhook failed: …`.
+- A receiver that answers with an error status (400, 403 and so on) is an error in Activity: `The receiver answered 400`. The send is not remembered under its idempotency key, so a retry posts again.
 - Test the URL with `curl` from the IntelFeed host.
 
 ### API authentication fails
 
-- Access tokens expire after 2 hours: log in again or `/api/auth/refresh` (each refresh token works once).
 - Header format: `Authorization: Bearer <token>`.
+- A session token from `/api/auth/login` expires after 2 hours: log in again or call `/api/auth/refresh` (each refresh token works once). A script that runs unattended should use a personal access token instead ([Obtain an API Token](#obtain-an-api-token)).
+- A personal access token answers 401 when it is revoked or expired, or when its owner is deactivated, and 403 when it lacks the scope the request needs. A GET needs `api:read`, any other method `api:write`. The event stream also needs `events:read`, `POST /api/ai/runs` also needs `ai:run`, and `/api/tools/execute` needs `tools:execute`.
 
 ### Enrichment sources not running
 

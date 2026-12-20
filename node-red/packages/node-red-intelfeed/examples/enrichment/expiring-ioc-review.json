@@ -2,7 +2,7 @@
  {
   "id": "if-ioc-review-sh1",
   "type": "tab",
-  "label": "Expiring IOC Review Sheet",
+  "label": "Expiring IOC review sheet",
   "info": "Once a week, pull the active observables whose confidence has decayed low, write them to a CSV in automation files, and email the sheet, so an analyst can revalidate or retire them before they age out. Set the recipient on the email node."
  },
  {
@@ -56,7 +56,7 @@
   ],
   "type": "function",
   "name": "keep the decayed ones",
-  "func": "const rows = (msg.payload && (msg.payload.items || msg.payload)) || [];\nconst low = (Array.isArray(rows) ? rows : []).filter(o => (o.confidence || 0) < 0.4);\nif (!low.length) return null;\nmsg.payload = 'kind,value,confidence,last_seen\\n' + low.map(o =>\n    [o.kind, '\"' + String(o.value).replace(/\"/g, '\"\"') + '\"', o.confidence, o.last_seen_at || ''].join(',')\n).join('\\n');\nmsg.count = low.length;\nreturn msg;",
+  "func": "const rows = (msg.payload && (msg.payload.items || msg.payload)) || [];\nconst low = (Array.isArray(rows) ? rows : []).filter(o => (o.current_confidence || 0) < 0.4);\nif (!low.length) return null;\nmsg.payload = 'kind,value,confidence,last_seen\\n' + low.map(o =>\n    [o.kind, '\"' + String(o.value).replace(/\"/g, '\"\"') + '\"', o.current_confidence, o.last_seen_at || ''].join(',')\n).join('\\n');\nmsg.count = low.length;\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",

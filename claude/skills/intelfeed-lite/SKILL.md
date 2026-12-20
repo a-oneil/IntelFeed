@@ -322,7 +322,7 @@ Every tool here is read-only. The lite CLI has no tool that creates, changes or 
 - **list_saved_searches** — This user's saved searches with unread/total counts
 - **get_share_link** — This analyst's active public share link for an entry, or null (entry_id)
 
-### Entity Lookups (15 tools)
+### Entity Lookups (17 tools)
 
 - **get_threat_actor** — Actor profile: aliases, type, motivation, origin country, targeted sectors, TTPs, article_count (actor_id)
 - **get_malware** — Malware family profile with aliases, type, sectors, associated actors (malware_id)
@@ -339,6 +339,8 @@ Every tool here is read-only. The lite CLI has no tool that creates, changes or 
 - **export_observables** — A filtered set of observables as EDL lines, CSV rows or JSON, refanged, dual-use infra excluded unless asked (format, kind, role, status, min_confidence, min_reports, include_infra_tagged, query, limit)
 - **get_enrichment_data** — Stored enrichment for a CVE, malware, actor or TTP (entity_type, entity_id)
 - **get_entry_insights** — Detection gaps, campaign and requirement matches, and critical CVEs among an entry's entities (entry_id)
+- **scan_text_for_entities** — Run the autolinker's dictionary over supplied text and return the known entities it names; stores nothing (text)
+- **extract_iocs_from_text** — Run the IOC pattern scanner over supplied text and return the indicator candidates; stores nothing (text, plain_hashes, plain_ips)
 
 ### Correlation & Graphs (6 tools)
 
@@ -375,7 +377,7 @@ Every tool here is read-only. The lite CLI has no tool that creates, changes or 
 - **get_campaign_detection_gaps** — Telemetry-aware coverage: covered, library_only (rule exists but telemetry is missing), gaps (campaign_id)
 - **suggest_campaign_entries** — Entries sharing entities with the campaign but not yet linked (campaign_id, limit)
 
-### Detection Content (7 tools)
+### Detection Content (9 tools)
 
 Rule formats in the library: `sigma`, `splunk_spl`, `crowdstrike_ql`, `elastic_ql`, `kql`, `snort_suricata`, `yara`, `nuclei`, `panther`.
 
@@ -386,6 +388,8 @@ Rule formats in the library: `sigma`, `splunk_spl`, `crowdstrike_ql`, `elastic_q
 - **check_telemetry_feasibility** — Whether rules are runnable given configured telemetry (rule_id)
 - **get_telemetry_sources** — Configured log/telemetry sources and their coverage
 - **get_attack_layer** — Navigator layer for one entry's TTPs, or for all observed techniques without entry_id (entry_id, title)
+- **extract_detection_rules_from_text** — Run the rule extractors over supplied text and return the rules found; stores nothing (text, html, title, source_url)
+- **get_telemetry_source_notes** — Notes and saved documentation links about one telemetry source, newest first (source_name, limit)
 
 ### Intelligence Requirements (3 tools)
 
@@ -413,12 +417,17 @@ Rule formats in the library: `sigma`, `splunk_spl`, `crowdstrike_ql`, `elastic_q
 - **list_telegram_feeds** — Telegram feeds with adapter config: channel, last_seen_id, session, error state (limit)
 - **discover_telegram_channels** — Channels the bootstrap account has joined, flagged by whether IntelFeed ingests them (session_name, only_unsubscribed)
 
-### Automation (read-only) (4 tools)
+### Automation (read-only) (7 tools)
 
-- **get_automation_rules** — List rules, optionally by label (label, limit)
-- **get_automation_templates** — Pre-built rule templates with categories
-- **get_automation_logs** — Recent execution logs (rule_id, limit)
-- **list_webhook_presets** — Saved webhook presets; URLs and header values come back redacted (preset_type, limit)
+IntelFeed's automation is a set of Node-RED flows. These tools read them and need flow editor access: admins on every instance, and all users where the admin has opened the editor to them. Creating, changing, enabling and deleting flows is done with the full skill.
+
+- **list_automation_flows** — Every flow (tab): tab_id, label, owner (the last person who changed it), disabled, last change
+- **get_automation_flow** — One flow as the runtime holds it: label, info, disabled, and every node with its settings and wires (tab_id)
+- **list_automation_node_types** — Every installed node type, grouped by module: the intelfeed-* nodes and the core nodes
+- **list_automation_templates** — The starter flows shipped with IntelFeed: id, name, category, what each does, node count
+- **get_automation_template** — One starter flow's name, info, environment variables and nodes (template_id, e.g. `signals/watched-entity-alert`)
+- **list_inbound_webhooks** — The inbound webhooks: id, name, path (`/api/hooks/…`), how requests are verified, enabled, received count
+- **get_automation_activity** — What flows did through IntelFeed, newest first: tool calls, AI runs, webhooks, emails, files, each with status and error (flow_id, status, limit)
 
 ### Curation & Hygiene (9 tools)
 

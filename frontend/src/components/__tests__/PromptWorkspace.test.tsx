@@ -219,8 +219,21 @@ describe("PromptWorkspace", () => {
     expect(screen.getByText("This prompt is on and runs on ollama / qwen3:14b. When it runs: Article actions #1.")).toBeDefined();
     expect(screen.getByText("Built-in")).toBeDefined();
     expect(screen.getByText(/Custom prompt · v2/)).toBeDefined();
-    // Flows run prompts by name; the Used by line points at the Automation page.
-    expect(screen.getByText("Automation page")).toBeDefined();
+    // No flow runs this prompt, so the Used by line lists article actions alone.
+    expect(screen.queryByText("Automation flows")).toBeNull();
+  });
+
+  it("links to the Automation page from a prompt that a flow runs", async () => {
+    const user = userEvent.setup();
+    const task = tasks[0] as { used_by_flows?: boolean };
+    task.used_by_flows = true;
+    try {
+      renderWorkspace();
+      await openPrompt(user, "Threat Assessment");
+      expect(screen.getByRole("link", { name: "Automation flows" }).getAttribute("href")).toBe("/automation");
+    } finally {
+      delete task.used_by_flows;
+    }
   });
 
   it("keeps the prompt editor with versioned save", async () => {

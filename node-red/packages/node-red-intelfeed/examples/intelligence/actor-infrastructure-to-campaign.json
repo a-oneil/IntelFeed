@@ -2,8 +2,8 @@
  {
   "id": "if-actor-infrast",
   "type": "tab",
-  "label": "Add an Actor's New Infrastructure to Its Campaign",
-  "info": "When an article naming a tracked actor captures observables, link the article to the actor's campaign and attach the captured infrastructure as campaign entities. Set campaign_id and the name of the group you track before enabling."
+  "label": "Add an actor's new infrastructure to its campaign",
+  "info": "When an article naming a tracked actor captures observables, link the article to the actor's campaign and attach the captured infrastructure as campaign entities. Pick the campaign on the collect node and put the name of the group you track in the second filter before enabling."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-actor-infrast-n1",
   "z": "if-actor-infrast",
   "x": 120,
@@ -55,7 +56,7 @@
  },
  {
   "type": "intelfeed-collect",
-  "name": "campaign (set the id)",
+  "name": "campaign (pick one)",
   "action": "campaign",
   "campaignId": "",
   "title": "",

@@ -449,9 +449,6 @@ async def bulk_export_entities(
     Pass explicit `entity_ids`, or `all: true` to export every entity of the
     type (capped at MAX_BULK_ENTITIES, most-referenced first).
     """
-    from app.services.outbox import emit_event_standalone
-
-    await emit_event_standalone("export.bulk", audience="admin", payload={"kind": "entities", "by": str(user.id)})
     from app.intelligence.correlation import ENTITY_CONFIG, VALID_ENTITY_TYPES
 
     if body.entity_type not in VALID_ENTITY_TYPES:
@@ -485,6 +482,10 @@ async def bulk_export_entities(
             message="No entities selected for export",
             status_code=400,
         )
+
+    from app.services.outbox import emit_event_standalone
+
+    await emit_event_standalone("export.bulk", audience="admin", payload={"kind": "entities", "by": str(user.id)})
 
     type_label = ENTITY_TYPE_LABELS.get(body.entity_type, body.entity_type)
     folder = body.entity_type
@@ -561,13 +562,14 @@ async def export_research_bundle(
     URLs + a regex pass for IPv4/hashes), and an ATT&CK Navigator layer for
     the union of referenced techniques — an Obsidian/vault-ready hand-off.
     """
+    if not body.entry_ids:
+        raise AppError(code="no_entries", message="No entries selected", status_code=400)
+
     from app.services.outbox import emit_event_standalone
 
     await emit_event_standalone(
         "export.bulk", audience="admin", payload={"kind": "research_bundle", "by": str(user.id)}
     )
-    if not body.entry_ids:
-        raise AppError(code="no_entries", message="No entries selected", status_code=400)
 
     zip_bytes = await _build_research_bundle_zip(db, body.entry_ids, body.name)
     safe_name = re.sub(r"[^\w\- ]+", "", body.name)[:60] or "intelfeed-research-bundle"

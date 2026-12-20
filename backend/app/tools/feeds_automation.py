@@ -1,9 +1,8 @@
-"""Feed / category / automation / webhook-preset / note / campaign management tools.
+"""Feed, category, note, entity-note and campaign management tools.
 
 Mirrors the corresponding API routers (app/api/feeds.py, categories.py,
-notes.py, entity_notes.py, campaigns.py) so
-the agent CLI can manage these objects with the same semantics and side effects
-as the web UI.
+notes.py, entity_notes.py, campaigns.py) so the agent CLI can manage these
+objects with the same semantics and side effects as the web UI.
 """
 
 import uuid
@@ -392,10 +391,16 @@ async def _refresh_feed(db: AsyncSession, user_id: uuid.UUID, feed_id: str) -> d
     if not feed:
         return {"error": f"Feed not found (id: {feed_id})"}
 
+    from app.services.task_runs import queue_task
     from app.workers.feed_tasks import fetch_feed
 
-    fetch_feed.delay(str(fid))
-    return {"feed_id": feed_id, "title": feed.custom_title or feed.title, "status": "refresh_queued"}
+    task_id = await queue_task(fetch_feed, args=[str(fid)], user_id=user_id)
+    return {
+        "feed_id": feed_id,
+        "title": feed.custom_title or feed.title,
+        "status": "refresh_queued",
+        "task_id": task_id,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -466,7 +471,7 @@ async def _create_category(db: AsyncSession, user_id: uuid.UUID, name: str) -> d
 
 
 # ---------------------------------------------------------------------------
-# Automation rules
+# Notes
 # ---------------------------------------------------------------------------
 
 

@@ -2,8 +2,8 @@
  {
   "id": "if-auto-bookmark",
   "type": "tab",
-  "label": "Auto-Bookmark My-Stack Advisories",
-  "info": "Bookmark and tag any entry mentioning the vendors/products in your environment, so advisories affecting your stack are one click away. Edit the pattern to match your tech."
+  "label": "Auto-bookmark My Stack advisories",
+  "info": "Bookmark and tag articles that mention the vendors and products in your environment. Edit the pattern on the filter node to match your stack."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-auto-bookmark-n1",
   "z": "if-auto-bookmark",
   "x": 120,

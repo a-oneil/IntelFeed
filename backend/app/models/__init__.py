@@ -2,7 +2,7 @@ import app.models.applied_by  # noqa: F401 — registers the applied_by session 
 import app.models.outbox_hooks  # noqa: F401 — emits outbox events for created rows
 from app.models.ai_analysis import AIAnalysisRequest, AIBatchJob
 
-# Phase 4: AI & Threat Intelligence
+# AI and threat intelligence
 from app.models.ai_conversation import AIConversation
 from app.models.ai_prompt_template import AIPromptTemplate
 from app.models.ai_provider import AIProvider
@@ -12,10 +12,10 @@ from app.models.ai_task import AITask
 from app.models.ai_task_assignment import AITaskAssignment
 from app.models.api_token import ApiToken
 from app.models.automation_activity import AutomationActivity
-from app.models.automation_file import AutomationFile
+from app.models.automation_file import AutomationFile, AutomationFileLink
 from app.models.automation_flow import AutomationFlow
 
-# Phase 9-12: Detection Engineering, Threat Intelligence, Enrichment
+# Detection engineering, threat intelligence, enrichment
 from app.models.campaign import Campaign, CampaignEntity, CampaignEntry, CampaignSavedSearch
 from app.models.capec import CAPECPattern
 from app.models.category import Category
@@ -68,6 +68,7 @@ from app.models.feed import Feed
 
 # Glossary
 from app.models.glossary_term import GlossaryTerm
+from app.models.inbound_webhook import InboundWebhook, InboundWebhookDelivery
 from app.models.ingest_batch import IngestBatch, IngestBatchItem, IngestFile
 from app.models.intel_profile import IntelProfile
 from app.models.intel_report import IntelReport, IntelReportVersion
@@ -114,7 +115,7 @@ from app.models.telegram_mention import TelegramChannelMention, TelegramLinkMent
 from app.models.telemetry_source import TelemetrySource
 from app.models.telemetry_source_note import TelemetrySourceNote
 
-# Phase 6: Dashboards & Themes
+# Dashboards and themes
 from app.models.theme import Theme
 from app.models.threat_actor import EntryThreatActor, ThreatActor
 from app.models.threat_board_state import ThreatBoardState
@@ -143,7 +144,7 @@ __all__ = [
     "Tag",
     "EntryTag",
     "ThreadTag",
-    # Phase 4
+    # AI and threat intelligence
     "AIProvider",
     "AITask",
     "AIPromptTemplate",
@@ -194,18 +195,21 @@ __all__ = [
     "VictimDisclosure",
     "DetectionRule",
     "CorrelationEventRecord",
-    # Phase 5
+    # Automation, API tokens, events
     "AIRun",
     "ApiToken",
     "AutomationActivity",
     "AutomationFile",
+    "AutomationFileLink",
     "AutomationFlow",
+    "InboundWebhook",
+    "InboundWebhookDelivery",
     "OutboxEvent",
-    # Phase 6
+    # Dashboards and themes
     "Theme",
     "Dashboard",
     "DashboardWidget",
-    # Phase 9-12
+    # Detection engineering, threat intelligence, enrichment
     "Campaign",
     "CampaignEntry",
     "CampaignEntity",

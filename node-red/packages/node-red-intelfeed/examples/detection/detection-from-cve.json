@@ -2,8 +2,8 @@
  {
   "id": "if-detection-fro",
   "type": "tab",
-  "label": "Detection Rules from CVE Entries",
-  "info": "Generate detection rules when a CVE is detected, then tag the entry as detection-ready."
+  "label": "Detection rules from CVE entries",
+  "info": "When a new article mentions a CVE id and has a CVE with a CVSS score, extract the detection rules in the article and tag it detection-generated. Change the pattern or the minimum CVE severity on the in node."
  },
  {
   "type": "intelfeed-in",
@@ -13,6 +13,7 @@
   "keywordIsRegex": true,
   "severity": "low",
   "attachFacts": true,
+  "catchUpMinutes": 60,
   "id": "if-detection-fro-n1",
   "z": "if-detection-fro",
   "x": 120,

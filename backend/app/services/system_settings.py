@@ -118,6 +118,10 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "automation_editor_access": str,
     "automation_file_max_mb": int,
     "automation_file_retention_days": int,
+    "inbound_webhook_max_body_mb": int,
+    "automation_public_links_enabled": bool,
+    "automation_public_links_who": str,
+    "automation_public_link_max_days": int,
     "tts_cache_ttl_days": int,
     "tts_cache_max_bytes": int,
     "telegram_media_ttl_days": int,
@@ -536,10 +540,10 @@ SETTING_METADATA: dict[str, dict] = {
     "merge_review_batch_size": {
         "label": "Duplicate Review: Pairs Per Run",
         "description": (
-            "Likely-duplicate pairs of existing actors, malware and tools the daily duplicate review sends to the "
-            "model per run (most likely first: similar names, a shared alias). Each pair the model calls the same "
-            "becomes a Merge proposal on the Review tab. Nothing is merged without a person confirming. 0 turns "
-            "the review off."
+            "Likely-duplicate pairs of existing actors, malware and tools the Duplicate review system flow sends to "
+            "the model per run (most likely first: similar names, a shared alias). Each pair the model calls the same "
+            "becomes a Merge proposal on the Review tab. A proposal the model calls the same again on a later run "
+            "is merged; a person can also accept or reject it first. 0 turns the review off."
         ),
         "group": "adjudication",
     },
@@ -1290,7 +1294,10 @@ SETTING_METADATA: dict[str, dict] = {
     },
     "engine_run_retention_days": {
         "label": "Engine Run Retention",
-        "description": "Days of engine bookkeeping kept (job runs, entry pipeline runs, AI request/batch rows)",
+        "description": (
+            "Days of engine bookkeeping kept (job runs, entry pipeline runs, AI request/batch rows, "
+            "flow activity and finished AI runs)"
+        ),
         "group": "retention",
     },
     "outbox_retention_days": {
@@ -1304,11 +1311,13 @@ SETTING_METADATA: dict[str, dict] = {
     "automation_editor_access": {
         "label": "Flow Editor Access",
         "description": (
-            "Who may open the automation flow editor: admins, or all_users (every active account). The "
-            "editor is one shared workspace: with all_users, anyone allowed in can change anyone's flow, "
-            "reuse stored webhook credentials and use every node, and every flow runs with admin rights."
+            "Who may open the automation flow editor and manage flows, webhooks and automation files. "
+            "The editor is one shared workspace. With All users, every active account can change any flow, "
+            "reuse stored webhook credentials and use every node. Every flow runs with admin rights."
         ),
         "group": "security",
+        "options": ["admins", "all_users"],
+        "option_labels": {"admins": "Admins only", "all_users": "All users"},
     },
     "automation_file_max_mb": {
         "label": "Automation File Size Limit",
@@ -1319,6 +1328,37 @@ SETTING_METADATA: dict[str, dict] = {
         "label": "Automation File Retention",
         "description": "Days a flow-produced file is kept before the nightly prune deletes it. Pinned files stay.",
         "group": "retention",
+    },
+    "inbound_webhook_max_body_mb": {
+        "label": "Inbound Webhook Size Limit",
+        "description": (
+            "Largest request body an inbound webhook accepts, in MB (1 to 50). A larger request gets a 413. "
+            "Received bodies are kept for Event Stream Retention days."
+        ),
+        "group": "retention",
+    },
+    "automation_public_links_enabled": {
+        "label": "Public File Links",
+        "description": (
+            "Let automation files be downloaded without signing in, through a link with a random token. "
+            "When off, every public link stops working; turning it back on restores links that haven't expired."
+        ),
+        "group": "security",
+    },
+    "automation_public_links_who": {
+        "label": "Who May Create Public File Links",
+        "description": (
+            "Who may create public links to automation files. With All users, a user can create links "
+            "only for their own files. Creating a link also needs Flow Editor Access."
+        ),
+        "group": "security",
+        "options": ["admins", "all_users"],
+        "option_labels": {"admins": "Admins only", "all_users": "All users"},
+    },
+    "automation_public_link_max_days": {
+        "label": "Public File Link Maximum Age",
+        "description": "Longest a public file link may last, in days. 0 allows links that never expire.",
+        "group": "security",
     },
     "tts_cache_ttl_days": {
         "label": "Read-Aloud Audio TTL",

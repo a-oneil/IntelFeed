@@ -73,6 +73,8 @@ export interface QuickAction {
   special?: SpecialAction;
   /** Hidden from non-admins, since the destination would reject them anyway. */
   adminOnly?: boolean;
+  /** Hidden from an account that may not open the flow editor. */
+  needsEditorAccess?: boolean;
   /** Keyboard shortcut shown on the right of the row, so the command list also teaches the shortcuts. */
   shortcut?: string;
 }
@@ -115,7 +117,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
   { label: "Ingest files, URLs or text", icon: IconFileImport, path: "", category: "create", special: "open-ingest", keywords: ["ingest", "url", "pdf", "upload", "import", "article", "one-off", "paste", "files", "drop", "batch", "docx", "zip", "github", "repo", "manual uploads"] },
   { label: "Create detection rule", icon: IconShieldCode, path: "/workbench/rule/new", category: "create", keywords: ["new", "rule", "sigma", "spl", "kql", "yara", "detection", "add"] },
   { label: "Create campaign", icon: IconFlag, path: "/campaigns?create=true", category: "create", keywords: ["new", "campaign", "track", "add"] },
-  { label: "Open the flow editor", icon: IconBolt, path: "/automation", category: "create", keywords: ["new", "automation", "automate", "flow", "node-red", "add"] },
+  { label: "Open the flow editor", icon: IconBolt, path: "/automation", category: "create", needsEditorAccess: true, keywords: ["new", "automation", "automate", "flow", "node-red", "add"] },
   { label: "Create report", icon: IconReport, path: "/workbench/report/new", category: "create", keywords: ["new", "report", "export", "build", "brief"] },
   { label: "Create exposure report", icon: IconFileAnalytics, path: "/workbench/report/exposure", category: "create", keywords: ["new", "exposure", "report", "intel profile", "surface", "customer", "portfolio"] },
   { label: "Create note", icon: IconNote, path: "/workbench/notes?create=true", category: "create", keywords: ["new", "note", "write", "jot", "memo", "add"] },
@@ -130,7 +132,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
   { label: "Dashboard", icon: IconLayoutDashboard, path: "/workbench/dashboard", category: "navigate", keywords: ["dashboard", "board", "widgets", "overview", "triage", "charts"] },
   { label: "Notes", icon: IconNote, path: "/workbench/notes", category: "navigate", keywords: ["notes", "annotations", "writing", "memo", "pinned"] },
   { label: "Intelligence workbench", icon: IconMicroscope, path: "/workbench/explore", category: "navigate", keywords: ["intel", "intelligence", "analysis", "entities", "workbench"] },
-  { label: "Automation", icon: IconBolt, path: "/automation", category: "navigate", keywords: ["automation", "flows", "schedule", "trigger", "action", "node-red"] },
+  { label: "Automation", icon: IconBolt, path: "/automation", category: "navigate", needsEditorAccess: true, keywords: ["automation", "flows", "schedule", "trigger", "action", "node-red"] },
   { label: "Documentation", icon: IconBooks, path: "/documentation", category: "navigate", keywords: ["docs", "documentation", "handbook", "guide", "manual", "readme"] },
   { label: "Settings", icon: IconSettings, path: "/settings", category: "navigate", keywords: ["config", "configure", "preferences", "options"] },
   { label: "Engine console", icon: IconEngine, path: "/settings?section=engine", category: "navigate", adminOnly: true, keywords: ["engine", "pipeline", "ingest", "stages", "console", "processing"] },

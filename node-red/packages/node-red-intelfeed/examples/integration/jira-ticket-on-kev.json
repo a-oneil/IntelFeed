@@ -2,8 +2,8 @@
  {
   "id": "if-jira-on-kev11",
   "type": "tab",
-  "label": "Jira Ticket on KEV CVEs",
-  "info": "When a CVE is added to CISA's KEV list, open a Jira issue so remediation is tracked. The function node builds the issue; set your project key there, and the Jira URL (/rest/api/3/issue) plus a Basic auth header on the webhook node. For ServiceNow, point the webhook at /api/now/table/incident and reshape the body. To only ticket CVEs that touch your stack, trigger on cve.affects_stack instead."
+  "label": "Jira ticket on KEV CVEs",
+  "info": "When a CVE is added to CISA's KEV list, open a Jira issue so remediation is tracked. The function node builds the issue; set your project key there, and the Jira URL (/rest/api/3/issue) plus a Basic auth header on the webhook out node. For ServiceNow, point the webhook at /api/now/table/incident and reshape the body. To open issues only for CVEs that affect your stack, trigger on cve.affects_stack instead."
  },
  {
   "id": "if-jira-on-kev11-n1",
@@ -21,7 +21,8 @@
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": true,
+  "catchUpMinutes": 60
  },
  {
   "id": "if-jira-on-kev11-n2",

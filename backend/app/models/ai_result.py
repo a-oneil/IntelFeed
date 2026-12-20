@@ -41,7 +41,7 @@ class AIResult(Base):
     cost_estimate: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
     processing_time_ms: Mapped[int | None] = mapped_column(Integer)
     # Who asked and who answered. user_id is the person the call is attributed
-    # to (the clicker, the rule author, the sharer); caller_kind says whether
+    # to (the clicker, the flow owner, the sharer); caller_kind says whether
     # that person actually initiated it — automation and share traffic are
     # billed as pipeline. key_owner_id is whose personal provider answered
     # (NULL = the instance's own). provider_name survives provider renames.

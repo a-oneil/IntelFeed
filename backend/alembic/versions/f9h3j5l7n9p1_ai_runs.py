@@ -36,15 +36,13 @@ def upgrade() -> None:
         sa.Column("status", sa.String(length=12), nullable=False, server_default="queued"),
         sa.Column("result", postgresql.JSONB(), nullable=True),
         sa.Column("error", sa.Text(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_index("ix_ai_runs_user_id", "ai_runs", ["user_id"])
-    op.create_index("ix_ai_runs_status_created", "ai_runs", ["status", "created_at"])
 
 
 def downgrade() -> None:
-    op.drop_index("ix_ai_runs_status_created", table_name="ai_runs")
     op.drop_index("ix_ai_runs_user_id", table_name="ai_runs")
     op.drop_table("ai_runs")

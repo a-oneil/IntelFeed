@@ -5,7 +5,7 @@ Revises: g0i4k6m8o2q3
 Create Date: 2026-12-19
 
 automation_flows mirrors Node-RED's tabs: label, disabled, and the owner
-(the last editor) whose rights and attribution the tab's calls use.
+(the last editor), whose tags, read state and AI allowance the tab's calls use.
 """
 
 import sqlalchemy as sa
@@ -26,7 +26,7 @@ def upgrade() -> None:
         sa.Column("label", sa.String(length=200), nullable=False, server_default=""),
         sa.Column("owner_user_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("disabled", sa.Boolean(), nullable=False, server_default=sa.false()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
 
 

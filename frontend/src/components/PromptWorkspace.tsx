@@ -8,6 +8,7 @@ import {
   useCallback,
   forwardRef,
   useImperativeHandle,
+  type ReactNode,
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { EditorView, keymap, placeholder as cmPlaceholder } from "@codemirror/view";
@@ -233,7 +234,6 @@ function orderedActionTasks(tasks: AITask[]): AITask[] {
     });
 }
 
-
 type DiffLine = { type: "ctx" | "add" | "del" | "gap"; text: string };
 
 /** Simple LCS line diff — prompts are small, so O(n·m) is fine. */
@@ -443,11 +443,11 @@ export default function PromptWorkspace() {
 
 /* ─── Create / duplicate pane ───────────────────────────────────── */
 
-type Trigger = "click" | "rule" | "test";
+type Trigger = "click" | "flow" | "test";
 
 const TRIGGERS: { id: Trigger; title: string; desc: string }[] = [
   { id: "click", title: "When someone clicks", desc: "A button in the reader's AI panel." },
-  { id: "rule", title: "From an automation flow", desc: "A flow's intelfeed ai node runs it by name." },
+  { id: "flow", title: "From an automation flow", desc: "A flow's intelfeed ai node runs it by name." },
   { id: "test", title: "Only when tested", desc: "A draft: it runs from Try it alone." },
 ];
 
@@ -943,6 +943,18 @@ function TaskDetail({
     : null;
   const runProvider = assignment ? providers?.find((p) => p.id === assignment.provider_id) : undefined;
   const providerOff = !!assignment && (!runProvider || !runProvider.is_active || runProvider.cli_disabled);
+  const usedBy: ReactNode[] = [];
+  if (task.used_by_flows) {
+    usedBy.push(
+      <Link to="/automation" className={styles.usedByLink}>
+        Automation flows
+      </Link>,
+    );
+  }
+  if (isActionEligible(task)) {
+    usedBy.push(actionPosition >= 0 ? `Article actions #${actionPosition + 1}` : "Hidden from article actions");
+  }
+  if (task.name === "entry_qa") usedBy.push("Copilot");
   const runSentence = !runTarget
     ? "Not assigned, so it doesn't run. Choose a model under Settings."
     : providerOff
@@ -972,11 +984,6 @@ function TaskDetail({
               Deprecated
             </Chip>
           )}
-          {task.used_by_flows && (
-            <Chip pill tone="quiet" className={styles.badge}>
-              Used by flows
-            </Chip>
-          )}
           <span className={styles.spacer} />
           <button className={styles.ghostBtn} onClick={handleDuplicate}>
             Duplicate as custom
@@ -1002,24 +1009,17 @@ function TaskDetail({
         </div>
         <p className={styles.runSentence}>{runSentence}</p>
         {task.description && <div className={styles.workDesc}>{task.description}</div>}
-        <div className={styles.usedBy}>
-          <b>Used by:</b>{" "}
-          <span>
-            flows run prompts by name from the{" "}
-            <Link to="/automation" className={styles.usedByLink}>
-              Automation page
-            </Link>
-          </span>
-          {isActionEligible(task) && (
-            <span>
-              {" · "}
-              {actionPosition >= 0
-                ? `Article actions #${actionPosition + 1}`
-                : "Hidden from article actions"}
-            </span>
-          )}
-          {task.name === "entry_qa" && <span> · Copilot</span>}
-        </div>
+        {usedBy.length > 0 && (
+          <div className={styles.usedBy}>
+            <b>Used by:</b>{" "}
+            {usedBy.map((part, i) => (
+              <span key={i}>
+                {i > 0 && " · "}
+                {part}
+              </span>
+            ))}
+          </div>
+        )}
       </header>
 
       <nav className={styles.tabBar} role="tablist">

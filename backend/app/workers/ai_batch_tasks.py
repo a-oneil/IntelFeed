@@ -20,6 +20,7 @@ from sqlalchemy import func, select, update
 
 from app.ai.caller import Caller
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
+from app.services.outbox import emit_event
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 
@@ -206,8 +207,6 @@ async def _submit_analysis_batches() -> dict | None:
             est_cost = 0.0  # local inference costs nothing, so the daily budget must not cap the batch
         max_requests = min(int(remaining / est_cost), max_batch) if est_cost > 0 else max_batch
         if max_requests <= 0:
-            from app.services.outbox import emit_event
-
             await emit_event(
                 db,
                 "ai.budget_exhausted",
@@ -449,8 +448,6 @@ async def _ingest_batch_results(db, client, job, task, provider_model) -> dict:
                     request_row.batch_id = None
                 else:
                     request_row.status = "failed"
-                    from app.services.outbox import emit_event
-
                     await emit_event(
                         db,
                         "entry.analysis_failed",
@@ -569,8 +566,6 @@ async def _run_entry_analysis(entry_id_str: str, force: bool = False):
             request_row.error = (result or {}).get("_error") if isinstance(result, dict) else None
             db.add(request_row)
             if request_row.status == "failed":
-                from app.services.outbox import emit_event
-
                 await emit_event(
                     db,
                     "entry.analysis_failed",

@@ -128,29 +128,32 @@ export function useDetectionCoverage(params?: DateRangeParams) {
   });
 }
 
-export interface AutomationLogItem {
+/** One call a flow made, as GET /api/widgets/automation-logs returns it. */
+export interface AutomationActivityItem {
   id: string;
-  rule_id: string;
-  rule_name: string;
-  trigger_type: string;
+  flow_id: string;
+  name: string;
+  kind: string;
   status: string;
-  actions_executed: Array<{ type?: string; status?: string; [key: string]: unknown }>;
-  error_message: string | null;
-  executed_at: string | null;
+  error: string | null;
+  created_at: string | null;
 }
 
-export interface AutomationLogsWidgetData {
-  summary: { success: number; error: number; skipped: number; total: number };
-  logs: AutomationLogItem[];
+export interface AutomationActivityWidgetData {
+  /** Counts over the last 24 hours. */
+  summary: { success: number; error: number; total_24h: number };
+  /** The API names the rows "logs". */
+  logs: AutomationActivityItem[];
 }
 
-export function useAutomationLogsWidget(
-  params?: { limit?: number; status?: string } & DateRangeParams,
-) {
+export function useAutomationActivityWidget(params?: { limit?: number; status?: string }, enabled = true) {
   return useQuery({
     queryKey: ["widgets", "automation-logs", params],
+    enabled,
+    // The widget shows its own error state.
+    meta: { silenceToast: true },
     queryFn: async () => {
-      const res = await api.get<AutomationLogsWidgetData>("/widgets/automation-logs", { params });
+      const res = await api.get<AutomationActivityWidgetData>("/widgets/automation-logs", { params });
       return res.data;
     },
     refetchInterval: 30_000,

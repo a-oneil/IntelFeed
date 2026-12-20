@@ -102,7 +102,7 @@ def _load_model(model_path: str):
 @_tool(
     name="delete_entity",
     description=(
-        "Delete a record: feed, entry, note, detection rule, campaign, automation rule, "
+        "Delete a record: feed, entry, note, detection rule, campaign, "
         "intelligence requirement, intel report, tag, or any intelligence entity (threat actor, "
         "malware, CVE, TTP, country, tool, vendor, product, mitigation, observable), by id or, for an "
         "intelligence entity, by name. Intelligence entities get "

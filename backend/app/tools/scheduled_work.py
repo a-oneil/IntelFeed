@@ -1,9 +1,9 @@
 """Work the default system flows start (node-red/packages/node-red-intelfeed/system/).
 
-These used to be beat jobs. The work itself stays here, next to the data
-and the AI queue; Node-RED owns when it runs and what it reacts to. Every
-tool is safe to call twice: the summaries and briefs are cached, expiry is
-a status check, and a disclosure alerts its watchers once.
+Node-RED decides when each tool runs; the work runs here. Each tool is
+admin-only (ADMIN_TOOLS) and safe to call twice: summaries and briefs are
+cached, expiry touches only active requirements, and a disclosure alerts
+its watchers at most once in 14 days.
 """
 
 import uuid
@@ -17,14 +17,14 @@ _ALERTED_TTL_SECONDS = 14 * 24 * 3600
 _ALERTED_PREFIX = "ransomware_alerted:"
 
 
-async def _queue(task_name: str, **kwargs) -> dict:
+async def _queue(task_name: str, user_id: uuid.UUID | None = None, **kwargs) -> dict:
     from app.services import engine_switch
-    from app.workers.celery_app import celery_app
+    from app.services.task_runs import queue_task
 
     if await engine_switch.is_stopped_async():
         return {"error": "The engine is stopped; start it to run this"}
-    result = celery_app.send_task(task_name, kwargs=kwargs or None)
-    return {"status": "queued", "task_id": str(result.id)}
+    task_id = await queue_task(task_name, kwargs=kwargs or None, user_id=user_id)
+    return {"status": "queued", "task_id": task_id}
 
 
 @_tool(
@@ -33,7 +33,7 @@ async def _queue(task_name: str, **kwargs) -> dict:
         "Queue the shared daily summary (reader day dividers, Morning Briefing, read-aloud) for one UTC "
         "day on the AI worker. Cached per day: a repeat call does nothing new unless force is true. "
         "When it finishes, IntelFeed emits daily_summary.generated; read the text with get_daily_summary. "
-        "Returns {status: queued, day}."
+        "Returns {status: queued, task_id, day}; job.completed carries the task_id when it finishes."
     ),
     input_schema={
         "properties": {
@@ -65,7 +65,7 @@ async def _generate_daily_summary(
         except ValueError:
             return {"error": f"Invalid day '{day}': use yesterday, today or YYYY-MM-DD"}
     result = await _queue(
-        "app.workers.daily_summary_tasks.generate_daily_summaries", day_key=day_key, force=bool(force)
+        "app.workers.daily_summary_tasks.generate_daily_summaries", user_id, day_key=day_key, force=bool(force)
     )
     if "error" not in result:
         result["day"] = day_key
@@ -77,7 +77,7 @@ async def _generate_daily_summary(
     description=(
         "Queue the two-sentence AI summary for each open Threats and vulnerability row, written from the "
         "articles in its window. Rows whose articles haven't changed keep their cached summary. "
-        "Returns {status: queued}."
+        "Returns {status: queued, task_id}; job.completed carries the task_id when it finishes."
     ),
     input_schema={
         "properties": {
@@ -94,7 +94,7 @@ async def _generate_daily_summary(
 )
 async def _generate_threat_briefs(db: AsyncSession, user_id: uuid.UUID, limit: int = 30) -> dict:
     limit = max(1, min(int(limit), 200))
-    return await _queue("app.workers.maintenance.generate_threat_briefs", limit=limit)
+    return await _queue("app.workers.maintenance.generate_threat_briefs", user_id, limit=limit)
 
 
 @_tool(
@@ -137,9 +137,10 @@ async def _expire_requirements(db: AsyncSession, user_id: uuid.UUID) -> dict:
     name="alert_disclosure_watchers",
     description=(
         "Find the analysts watching one ransomware leak-site disclosure (its victim, group or sector) "
-        "and, unless in_app is false, send each the in-app alert. The in-app alert goes once per "
-        "disclosure; a repeat returns already_alerted: true and sends nothing. Returns the disclosure "
-        "and the watchers {user_id, username, reason}, so a flow can route them elsewhere too."
+        "and, unless in_app is false, send each the in-app alert. The in-app alert goes at most once "
+        "per disclosure in 14 days; a repeat inside that time returns already_alerted: true and sends "
+        "nothing. Returns the disclosure and the watchers {user_id, username, reason}, so a flow can "
+        "route them elsewhere too."
     ),
     input_schema={
         "properties": {
@@ -170,19 +171,27 @@ async def _alert_disclosure_watchers(
     record = await ransomware_sync.disclosure_alert_record(db, did)
     if record is None:
         return {"error": f"Disclosure {disclosure_id} not found"}
-    [(_, reasons)] = await ransomware_sync.disclosure_watchers(db, [record])
+    try:
+        [(_, reasons)] = await ransomware_sync.disclosure_watchers(db, [record], raise_on_error=True)
+    except Exception:
+        # Returned before the "alerted" key is set, so the next call can still send the alert.
+        return {"error": f"Could not look up the watchers of disclosure {disclosure_id}"}
     names = {}
     if reasons:
         ids = [uuid.UUID(u) for u in reasons]
         names = {str(k): v for k, v in (await db.execute(select(User.id, User.username).where(User.id.in_(ids)))).all()}
     watchers = [{"user_id": uid, "username": names.get(uid), "reason": why} for uid, why in sorted(reasons.items())]
     out = {"disclosure": record, "watchers": watchers, "sent": 0}
-    if not in_app:
+    # With no watchers nothing is sent, and the disclosure stays unalerted so
+    # someone who starts watching later is still told.
+    if not in_app or not watchers:
         return out
     redis = await get_redis()
     if not await redis.set(f"{_ALERTED_PREFIX}{did}", "1", nx=True, ex=_ALERTED_TTL_SECONDS):
         return {**out, "already_alerted": True}
+    from app.api import events
+
     for w in watchers:
-        ransomware_sync.publish_event(w["user_id"], "ransomware_disclosure", {**record, "reason": w["reason"]})
+        events.publish_event(w["user_id"], "ransomware_disclosure", {**record, "reason": w["reason"]})
     out["sent"] = len(watchers)
     return out

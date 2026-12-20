@@ -52,7 +52,7 @@ export function runGroup(task: AITask): RunGroup {
   return "click";
 }
 
-/** The scheduled job that runs a prompt. A prompt's switch turns its job on and off as well, so one switch stops it. Two prompts can share one job (both Threat Board summaries). */
+/** The scheduled job that runs a prompt. A prompt's switch turns its job on and off as well, so one switch stops it. Prompts run by a system flow have no job here; WHEN_OF names the flow. */
 export const JOB_OF: Record<string, string> = {
   relationship_review: "review-relationships",
   story_thread_spine: "narrate-story-threads",
@@ -69,10 +69,10 @@ const WHEN_OF: Record<string, string> = {
   entry_qa: "Reader side panel",
   copilot: "Every message",
   intelligence_briefing: "Automation flows",
-  threat_brief: "Daily at 04:40 (system flow)",
-  cve_brief: "Daily at 04:40 (system flow)",
-  daily_summary: "Daily at 06:00 (system flow)",
-  entity_merge_review: "Daily at 06:30 (system flow)",
+  threat_brief: "Run by the Daily AI summaries system flow",
+  cve_brief: "Run by the Daily AI summaries system flow",
+  daily_summary: "Run by the Daily AI summaries system flow",
+  entity_merge_review: "Run by the Duplicate review system flow",
 };
 
 export function whenItRuns(

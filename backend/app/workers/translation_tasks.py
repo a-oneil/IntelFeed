@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
 from app.models.entry import Entry
 from app.services import translation
+from app.services.outbox import emit_event
 from app.services.sanitizer import sanitize_html
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
@@ -156,8 +157,6 @@ async def _translate_one(entry_id: str, target_lang: str, requeue_autolink: bool
         if effective_source and not entry.language:
             entry.language = effective_source
         db.add(entry)
-        from app.services.outbox import emit_event
-
         await emit_event(
             db,
             "entry.translated",

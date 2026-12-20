@@ -2,8 +2,8 @@
  {
   "id": "if-ops-loginwat1",
   "type": "tab",
-  "label": "Failed Login Watch",
-  "info": "Email the operator on failed sign-in attempts, the earliest sign of someone poking at the instance. Set the recipient on the email node; add a filter in front if a user mistyping their password twice is more noise than signal for you."
+  "label": "Failed login watch",
+  "info": "Email the operator on failed sign-in attempts, an early sign of someone trying to get in. Set the recipient on the email node. To cut mail from users who mistype a password, add a filter before the email node."
  },
  {
   "id": "if-ops-loginwat1-n1",
@@ -21,7 +21,8 @@
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
-  "attachFacts": true
+  "attachFacts": true,
+  "catchUpMinutes": 60
  },
  {
   "id": "if-ops-loginwat1-n2",

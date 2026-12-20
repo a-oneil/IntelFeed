@@ -1,0 +1,3 @@
+# Kept out of the image: tests and anything npm installed on the host.
+packages/*/test/
+**/node_modules/

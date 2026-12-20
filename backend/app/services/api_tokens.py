@@ -4,17 +4,19 @@ A token is ``ift_`` + 32 random bytes, base64url. Only its SHA-256 hash is
 stored, so verification is one indexed lookup. Scopes cap what the token may
 do beneath its owner's role:
 
-  events:read    read the event stream (/api/events/stream)
   api:read       GET on the ordinary API
   api:write      every other method on the ordinary API
-  ai:run         the model gateway (/api/ai/runs)
+  events:read    the event stream (GET /api/events/stream); the token also
+                 needs api:read
+  ai:run         queue a run on the model gateway (POST /api/ai/runs); the
+                 token also needs api:write. Reading a run needs api:read only
   tools:execute  the tool registry (/api/tools/execute); mutating tools
                  also need api:write
 
 A session JWT carries no scopes and is never capped here: the request-scoped
 ``current_token_scopes()`` is None for one, and a frozenset for a PAT.
 Token management itself (mint, revoke) always needs a session JWT, so a
-leaked token can't breed more tokens.
+leaked token can't mint more tokens.
 """
 
 import hashlib
@@ -67,6 +69,42 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+# How long a token that just authenticated keeps its own rate-limit bucket.
+_VERIFIED_TTL_SECONDS = 600
+
+
+def rate_limit_identity(raw_token: str) -> str:
+    """The rate limiter's name for a token: ``pat:`` + the start of its hash."""
+    return f"pat:{hash_token(raw_token)[:16]}"
+
+
+def _verified_key(identity: str) -> str:
+    return f"ratelimit:verified:{identity}"
+
+
+async def _mark_verified(raw_token: str) -> None:
+    """Record that this token authenticated, so the rate limiter trusts it."""
+    from app.services.redis_client import get_redis
+
+    try:
+        r = await get_redis()
+        await r.set(_verified_key(rate_limit_identity(raw_token)), "1", ex=_VERIFIED_TTL_SECONDS)
+    except Exception:
+        # Without the marker the token is rate-limited by client IP.
+        pass
+
+
+async def is_verified_identity(identity: str) -> bool:
+    """True when a token with this rate-limit identity authenticated recently."""
+    from app.services.redis_client import get_redis
+
+    try:
+        r = await get_redis()
+        return bool(await r.exists(_verified_key(identity)))
+    except Exception:
+        return False
+
+
 def mint_token() -> tuple[str, str, str]:
     """Return (token, token_hash, prefix). The token is shown once and never stored."""
     token = PAT_PREFIX + secrets.token_urlsafe(32)
@@ -99,6 +137,7 @@ async def user_from_pat(raw_token: str, db: AsyncSession) -> tuple[User, ApiToke
         await db.execute(update(ApiToken).where(ApiToken.id == row.id).values(last_used_at=now))
         await db.commit()
 
+    await _mark_verified(raw_token)
     set_token_scopes(frozenset(row.scopes or ()))
     return user, row
 

@@ -2,8 +2,8 @@
  {
   "id": "if-victimology11",
   "type": "tab",
-  "label": "Weekly Ransomware Victimology",
-  "info": "Every Monday, have the AI summarize the week's ransomware coverage, who was hit, by which groups, in which sectors, and post the digest to a channel. Leak-site listings are claims, not confirmations, and the summary should read that way."
+  "label": "Weekly ransomware victimology",
+  "info": "Every Monday at 07:00, the Intelligence Briefing prompt summarizes the week's ransomware coverage and the flow posts the summary to a channel. Set the webhook URL. The search is the word 'ransomware' over the last 7 days; change it on the entries node. Leak-site listings are claims, not confirmations."
  },
  {
   "id": "if-victimology11-n1",
@@ -57,7 +57,9 @@
   ],
   "type": "intelfeed-ai",
   "name": "",
-  "task": "intelligence_briefing"
+  "task": "intelligence_briefing",
+  "foldThreads": true,
+  "timeoutSeconds": 300
  },
  {
   "id": "if-victimology11-n4",
@@ -74,7 +76,7 @@
   "platform": "json",
   "title": "Weekly ransomware victimology",
   "link": "",
-  "message": "{{payload}}",
+  "message": "{{ai.summary}}",
   "username": "IntelFeed",
   "channel": ""
  },

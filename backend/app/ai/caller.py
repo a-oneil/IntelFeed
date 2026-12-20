@@ -2,13 +2,13 @@
 
 Every AI result records the *kind* of caller alongside the user it is
 attributed to. A bare user id can't carry that distinction: automation
-rules run as their author, share links run as the sharer, and workers
+flows run as their owner, share links run as the sharer, and workers
 run as the ``system`` account or a sentinel UUID — but none of those is a
 person clicking a button, and per-user provider routing must never treat
 them as one.
 
 Build a ``Caller`` at the boundary that knows the answer (the API route,
-the Celery task, the automation engine) and pass it down. ``run_task``
+the Celery task, the AI runs gateway for a flow's call) and pass it down. ``run_task``
 derives ``Caller.user`` from a bare ``user_id`` when no caller is given,
 with the all-zero sentinel UUID mapping to ``system``.
 """
@@ -42,7 +42,7 @@ class Caller:
     """The principal an AI call runs for.
 
     ``user_id`` is who the work is attributed to: the human for ``user``,
-    the rule author for ``automation``, the sharer for ``share``, and the
+    the flow owner for ``automation``, the sharer for ``share``, and the
     ``system`` account (or nothing) for ``system``. Only ``user`` callers
     are eligible for a personal provider.
     """
@@ -63,9 +63,9 @@ class Caller:
         return cls("system", _real(user_id))
 
     @classmethod
-    def automation(cls, rule_author: uuid.UUID | None) -> Caller:
-        """An automation rule running as its author. Billed as pipeline."""
-        return cls("automation", _real(rule_author))
+    def automation(cls, flow_owner: uuid.UUID | None) -> Caller:
+        """An automation flow's call, acting as the flow's owner. Billed as pipeline."""
+        return cls("automation", _real(flow_owner))
 
     @classmethod
     def share(cls, sharer: uuid.UUID | None) -> Caller:
@@ -88,8 +88,9 @@ class Caller:
 
 #: The caller every ``run_task`` call in the current context runs for when
 #: the call site names none. Set at a boundary that owns the answer for
-#: everything beneath it — the automation dispatcher — so a new action can't
-#: bill its rule's author as a person by forgetting a keyword argument.
+#: everything beneath it (POST /api/tools/execute, for a call a flow makes),
+#: so a tool can't bill the flow's owner as a person by forgetting a keyword
+#: argument.
 current_caller: ContextVar[Caller | None] = ContextVar("current_caller", default=None)
 
 
