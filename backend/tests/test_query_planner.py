@@ -290,6 +290,39 @@ class TestWildcards:
         assert to_sql_pattern("a_b") == r"%a\_b%"
 
 
+class TestRelativeDates:
+    """`date:>24h`, `date:7d`, `date:<2w`: ages measured back from now."""
+
+    def _cutoff(self, plan):
+        (clause,) = [f for f in plan.meili_filters if f.startswith("published_at")]
+        op, value = clause.split(" ")[1:]
+        return op, float(value)
+
+    def test_newer_than_hours(self):
+        import time
+
+        op, value = self._cutoff(plan_for("date:>24h"))
+        assert op == ">="
+        assert abs(value - (time.time() - 24 * 3600)) < 60
+
+    def test_bare_age_means_within(self):
+        import time
+
+        op, value = self._cutoff(plan_for("date:7d"))
+        assert op == ">="
+        assert abs(value - (time.time() - 7 * 86400)) < 60
+
+    def test_older_than_weeks(self):
+        import time
+
+        op, value = self._cutoff(plan_for("date:<2w"))
+        assert op == "<"
+        assert abs(value - (time.time() - 14 * 86400)) < 60
+
+    def test_relative_date_alone_asks_for_entries(self):
+        assert plan_for("date:>24h").has_entry_queries
+
+
 class TestDateSpans:
     """Every `date:` literal names a span, not an instant."""
 

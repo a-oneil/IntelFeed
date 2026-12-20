@@ -73,8 +73,8 @@ else
     echo "[backup] ERROR: Meilisearch snapshot request failed (HTTP $HTTP_CODE)" >&2
 fi
 
-# Back up the Node-RED data volume (flows, credentials, context) when the
-# automation profile is running. Flows are code the editor holds nowhere
+# Back up the Node-RED data volume (flows, credentials, context) when
+# node-red is running. Flows are code the editor holds nowhere
 # else, so they ride every backup; the optional automation_files volume
 # (generated output) is included only with BACKUP_AUTOMATION_FILES=true.
 if "${COMPOSE[@]}" ps --status running node-red 2>/dev/null | grep -q node-red; then

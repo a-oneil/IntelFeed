@@ -36,6 +36,7 @@ from app.schemas.auth import (
     UserSettingsPatch,
     UserUpdateRequest,
 )
+from app.services.system_user import NODE_RED_USERNAME
 
 logger = logging.getLogger(__name__)
 
@@ -136,8 +137,11 @@ async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db))
         raise AppError(code="conflict", message="Username already taken", status_code=409)
 
     # The first HUMAN account on a fresh install becomes the admin — the
-    # migration-seeded `system` service account must not count.
-    any_user = await db.execute(select(User.id).where(User.role != "system").limit(1))
+    # migration-seeded `system` account and the node-red account (seeded at
+    # api startup) must not count.
+    any_user = await db.execute(
+        select(User.id).where(User.role != "system", User.username != NODE_RED_USERNAME).limit(1)
+    )
     is_first_user = any_user.scalar_one_or_none() is None
 
     user = User(

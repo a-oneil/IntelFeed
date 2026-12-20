@@ -34,7 +34,7 @@
   "query": "",
   "sinceHours": 168,
   "limit": 200,
-  "sort": "date_desc",
+  "sort": "newest",
   "id": "if-weekly-threat-n2",
   "z": "if-weekly-threat",
   "x": 320,

@@ -6,9 +6,9 @@
 # container up. Idempotent: a re-run revokes nothing, it mints a fresh
 # token and replaces the .env line (restart node-red to pick it up).
 #
-# The account is an ordinary user named "node-red": the editor mode caps
-# what the token may do on every call, so the account's own role stays
-# "user" and is never promoted.
+# The account is named "node-red" and is an admin, so flows can call admin
+# routes and receive admin events. Tools a flow runs still act as the
+# flow's owner (X-IntelFeed-Flow).
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -40,10 +40,12 @@ async def main() -> None:
             user = User(
                 username="node-red",
                 password_hash=hash_password(secrets.token_urlsafe(32)),
-                role="user",
+                role="admin",
             )
             db.add(user)
             await db.flush()
+        elif user.role != "admin":
+            user.role = "admin"
         row, token = await create_token(
             db,
             user_id=user.id,

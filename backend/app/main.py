@@ -376,9 +376,10 @@ async def _warn_unknown_provider_types() -> None:
 
 
 async def _ensure_automation_service_account() -> None:
-    """The node-red service account exists on every install, so
-    scripts/ops/nodered_token.sh only has to mint the token. Role stays
-    "user": the editor-access toggle is the ceiling, never the account."""
+    """The node-red service account exists on every install and is an
+    admin, so flows can call admin routes and see admin events.
+    scripts/ops/nodered_token.sh only has to mint the token. An existing
+    account from before is promoted."""
     import secrets as _secrets
 
     from sqlalchemy import select
@@ -386,11 +387,17 @@ async def _ensure_automation_service_account() -> None:
     from app.core.security import hash_password
     from app.database import async_session
     from app.models.user import User
+    from app.services.system_user import NODE_RED_USERNAME
 
     async with async_session() as db:
-        exists = (await db.execute(select(User.id).where(User.username == "node-red"))).scalar_one_or_none()
-        if exists is None:
-            db.add(User(username="node-red", password_hash=hash_password(_secrets.token_urlsafe(32)), role="user"))
+        user = (await db.execute(select(User).where(User.username == NODE_RED_USERNAME))).scalar_one_or_none()
+        if user is None:
+            db.add(
+                User(username=NODE_RED_USERNAME, password_hash=hash_password(_secrets.token_urlsafe(32)), role="admin")
+            )
+            await db.commit()
+        elif user.role != "admin":
+            user.role = "admin"
             await db.commit()
 
 

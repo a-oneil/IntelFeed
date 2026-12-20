@@ -250,6 +250,11 @@ async def match_entry_against_requirements(db: AsyncSession, entry_id: uuid.UUID
 
 async def check_requirement_expiry(db: AsyncSession) -> int:
     """Expire requirements past their expires_at date. Returns count expired."""
+    return len(await expire_due_requirements(db))
+
+
+async def expire_due_requirements(db: AsyncSession) -> list[IntelligenceRequirement]:
+    """Expire requirements past their expires_at date; returns the rows changed."""
     now = datetime.now(UTC)
     result = await db.execute(
         select(IntelligenceRequirement).where(
@@ -269,11 +274,15 @@ async def check_requirement_expiry(db: AsyncSession) -> int:
             subject_type="requirement",
             subject_id=req.id,
             audience="all",
-            payload={"title": (req.title or "")[:200]},
+            owner_user_id=req.created_by,
+            payload={
+                "title": (req.title or "")[:200],
+                "owner_user_id": str(req.created_by) if req.created_by else None,
+            },
         )
 
     if expired_reqs:
         await db.flush()
         logger.info("Expired %d intelligence requirements", len(expired_reqs))
 
-    return len(expired_reqs)
+    return list(expired_reqs)

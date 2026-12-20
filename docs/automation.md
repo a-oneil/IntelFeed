@@ -5,7 +5,7 @@ For users, operators and contributors. IntelFeed's automation is Node-RED: flows
 **Contents**
 
 - [How it fits together](#how-it-fits-together)
-- [Enabling it](#enabling-it)
+- [Setting it up](#setting-it-up)
 - [The editor and who may open it](#the-editor-and-who-may-open-it)
 - [Identity: whose rights a flow uses](#identity-whose-rights-a-flow-uses)
 - [The event stream](#the-event-stream)
@@ -16,6 +16,7 @@ For users, operators and contributors. IntelFeed's automation is Node-RED: flows
 - [Personal access tokens](#personal-access-tokens)
 - [The Automation page](#the-automation-page)
 - [Activity, audit and loop protection](#activity-audit-and-loop-protection)
+- [System flows](#system-flows)
 - [Example flows](#example-flows)
 - [Operations](#operations)
 
@@ -34,16 +35,16 @@ browser ──► frontend nginx ──► /automation/ ──► node-red:1880
 
 Every change IntelFeed makes writes a row to `outbox_events` in the same transaction (`app/services/outbox.py`), and `GET /api/events/stream` replays those rows by id, so a flow that restarts picks up where it left off. Actions flow the other way: the nodes call the tool registry and the REST API with one service token, capped by the access toggle and attributed to the flow's owner.
 
-## Enabling it
+## Setting it up
 
-Node-RED ships as the compose profile `automation`, off by default in a fresh install.
+The `node-red` service runs in every stack, dev and prod. It needs two values in `.env`:
 
-1. `scripts/ops/nodered_token.sh` — creates the `node-red` service account (an ordinary user) and writes `NODE_RED_INTELFEED_TOKEN` into `.env` without printing it.
-2. Set `NODE_RED_CREDENTIAL_SECRET` in `.env` to a long random string (it encrypts the webhook credentials flows store).
-3. Set `COMPOSE_PROFILES=automation` in `.env` — `update.sh` passes no `--profile` flags, so the profile has to come from the environment.
-4. Bring the stack up. The healthcheck polls `/automation/hooks/healthz`.
+1. `NODE_RED_CREDENTIAL_SECRET`: a long random string (it encrypts the webhook credentials flows store). `fill-env.sh` in the new-install skill generates it.
+2. `NODE_RED_INTELFEED_TOKEN`: run `scripts/ops/nodered_token.sh` with the api container up. It creates the `node-red` service account (an admin, so flows can call admin API routes and receive admin events; the api also creates and promotes it at startup) and writes the token into `.env` without printing it. Then `docker compose up -d node-red` to pick it up.
 
-Without the profile, the Automation page's Editor tab says the editor is not reachable; Flows, Activity and Files still work.
+The healthcheck polls `/automation/hooks/healthz`. Until the token is in place node-red reports unhealthy and its flows can't reach IntelFeed; the Automation page's Editor tab says the editor is not reachable, while Flows, Activity and Files still work.
+
+Flow context is stored on disk (`/data/context` in the `nodered_data` volume) by default, so state a flow keeps between runs survives a restart. A flow can still pick the `memory` store for scratch values.
 
 ## The editor and who may open it
 
@@ -53,21 +54,21 @@ The editor is embedded on the Automation page (an iframe of `/automation/`, same
 2. The frontend nginx copies that cookie into the `X-IntelFeed-Automation` header on every proxied editor request (and drops any client-supplied copy).
 3. Node-RED's `adminAuth.tokens()` sends the header's value to `POST /api/automation/editor/introspect` (cached 30s), which answers `{username, permissions}` or 404. Revoking an account or flipping the toggle therefore locks the editor within half a minute.
 
-The setting is `automation_editor_access` (Settings > Users): `admins` (default) or `all_users`. The editor is **one shared workspace** — with `all_users`, anyone allowed in can change anyone's flow and reuse any stored webhook credential, and the code nodes (`function`, `exec`, `file`, `file in`, `watch`) are excluded from the palette (`node-red/start.sh` reads the mode before launch; the runtime plugin restarts the process when it changes). Palette installs, uploads, projects and diagnostics are off in every mode.
+The setting is `automation_editor_access` (Settings > Users): `admins` (default) or `all_users`. The mode decides only who may open the editor; everything else is the same in both modes. The editor is **one shared workspace**: anyone allowed in can change anyone's flow, reuse any stored webhook credential and use every node, code nodes (`function`, `exec`, `file`) included, and every flow runs with the `node-red` account's admin rights. Palette installs, uploads, projects and diagnostics are off.
 
 ## Identity: whose rights a flow uses
 
 - The container holds **one service token** (`NODE_RED_INTELFEED_TOKEN`), a personal access token of the `node-red` account. Every IntelFeed call a node makes uses it.
-- The access toggle is the ceiling: in `all_users` mode, admin tools and admin endpoints are refused whatever the token.
+- The `node-red` account is an admin, in both editor modes. Every flow therefore has admin rights: admin tools, admin API routes (the `intelfeed-api` node) and admin events. The editor mode only decides who may open the editor.
 - A tab's **owner is the last person who deployed a change to it**: the editor's audit hook reports each deploy to `POST /api/automation/editor/audit`, which records it in `automation_flows`. Owner attribution drives per-user facts, the activity log and AI cost attribution (`Caller.automation(owner)`).
-- Known limit: a flow author who copies the token out of the environment can attribute calls to another tab. That gains nothing beyond the ceiling.
+- Known limit: a flow author who copies the token out of the environment can attribute calls to another tab.
 
 ## The event stream
 
 `GET /api/events/stream` (SSE). Auth: a session JWT, or a PAT with `events:read`.
 
 - Every event carries an `id:`; resume with `?after=<id>` or `Last-Event-ID`. No cursor starts from now; `?after=0` replays everything retained.
-- `?types=a,b` filters server-side. Events are filtered by audience: `feed` events by the caller's feed visibility, `owner` events to their owner, `admin` events to admins (and the service account).
+- `?types=a,b` filters server-side. Events are filtered by audience: `feed` events by the caller's feed visibility, `owner` events to their owner, `admin` events to admins (the `node-red` account included).
 - Retention is `outbox_retention_days` (default 14, Settings > System). A cursor older than the kept rows gets a `stream.reset` event first.
 - Payloads carry ids, labels and scores — never article bodies or secret values.
 
@@ -98,7 +99,7 @@ The edit forms read this instance's configuration instead of asking anyone to re
 
 Flows are not limited to what IntelFeed tracks. A flow can pull outside material in with Node-RED's own nodes (http request, inject, a webhook) and run IntelFeed's judgment over it with nothing stored: the ai node runs any prompt over arbitrary message content (the gateway needs no entry), and the stateless analysis tools — `scan_text_for_entities` (the autolinker's dictionary), `extract_iocs_from_text` (the IOC pattern scanner, with known values marked) and `extract_detection_rules_from_text` (the rule extractors, validated) — answer from supplied text alone. Anything that should persist still goes through ingest, where the full pipeline owns it.
 
-Import > Examples lists the 44 converted starter flows, grouped by category.
+Import > Examples lists the 61 starter flows, grouped by category.
 
 ## Filters: the condition language
 
@@ -123,8 +124,8 @@ Settings > Account > API tokens mints `ift_…` tokens (shown once, stored hashe
 Five sections on a collapsible sidebar, like Settings:
 
 - **Editor** — the embedded editor (session minted automatically, refreshed while the page is open), with pop out. Users the toggle shuts out see an empty state; phones get the tables only. The editor has one theme, driven by the app: the page injects the active theme's tokens into the frame (`--if-*` variables the theme CSS reads), so it follows whichever theme the user runs; the pop-out tab falls back to the IntelFeed default look.
-- **Templates** — the 44 starter flows that ship in the node package (the same files as the editor's Import > Examples menu), listed with category and description. Add puts one in as a disabled tab owned by the clicking user; enable it in the editor after filling in anything its nodes need. Needs editor access, since adding a template deploys a flow.
-- **Flows** — every tab with its owner, state and last change.
+- **Templates** — the 61 starter flows that ship in the node package plus the built-in system flows (the same files as the editor's Import > Examples menu), listed alphabetically with category and description. Add puts one in as a disabled tab owned by the clicking user; enable it in the editor after filling in anything its nodes need. Needs editor access, since adding a template deploys a flow.
+- **Flows** — every tab with its owner, state and last change; click one to open it in the editor. The list is IntelFeed's record of Node-RED's tabs: a full deploy and each Node-RED start send the whole tab list and rows for tabs that are gone are dropped, and adding, changing or removing a single tab (Templates, system flows) reports just that tab. Only the `node-red` service account or an admin may report to `POST /api/automation/editor/audit`.
 - **Activity** — every IntelFeed call flows made: kind, name, status, duration, entry.
 - **Files** — stored flow output: download, share with all, delete.
 
@@ -133,6 +134,21 @@ Five sections on a collapsible sidebar, like Settings:
 - Every endpoint that acts for a flow (`X-IntelFeed-Flow` / `X-IntelFeed-Node` headers) writes an `automation_activity` row; the triage weight counts those rows per entry.
 - The deploy audit (`automation.flow_deployed`), the editor session events and the whole admin audit family ride the outbox stream.
 - Events caused by a flow's own calls carry `caused_by_flow` and a `depth`; emits stop past depth 5, like the old engine's chain guard, and the in node skips its own flow's events by default.
+
+## System flows
+
+Some of IntelFeed's own scheduled work runs as Node-RED flows rather than beat jobs, so it can be retimed or extended in the editor. They ship in `node-red/packages/node-red-intelfeed/system/` and the runtime plugin (`plugin.js`) deploys each one **enabled, once**: after the runtime starts, it adds every system flow not yet recorded in `/data/intelfeed-system-flows.json`, retrying every minute until the service token works. This covers a new install and an update of an existing one alike.
+
+| Flow | Trigger | What it runs |
+|---|---|---|
+| Ransomware watchlist alerts | each `ransomware.disclosure` event | `alert_disclosure_watchers`: the in-app alert to every analyst watching the victim, the group or the victim's sector. Each disclosure alerts once (Redis key, 14 days). It returns the disclosure and the watchers (`user_id`, `username`, `reason`), so nodes after it can route the same alert elsewhere; `in_app: false` skips the in-app alert |
+| Requirement expiry | daily 00:30 | `expire_requirements`: active requirements past `expires_at` become `expired`, each emitting `requirement.expired` with its owner. It returns the expired requirements with their owners, for a node that tells them |
+| Daily AI summaries | daily 04:40 and 06:00 | `generate_threat_briefs` (limit 30, after the Threats ranking at 04:20), then `generate_daily_summary` (`day`: yesterday, `force`: false). A second row, disabled as shipped, listens for `daily_summary.generated`, reads the text with `get_daily_summary` and posts it to a webhook |
+| Duplicate review | daily 06:30 | The `intelfeed-api` node calls `POST /api/admin/hygiene/scan-duplicates`, the same as the Review tab's Review duplicates button: the likeliest duplicate actors, malware and tools go to the model on the AI worker, and each pair it calls the same becomes a Merge proposal on the Review tab. It answers `already_running` when a run is in progress, and a 400 when `merge_review_batch_size` is 0. The settings are on the Adjudicate stage. |
+
+Times are container time: UTC unless `TZ` is set. The two summary tools only queue work on the AI worker and refuse while the engine is stopped. The summaries feed shared parts of the app (day dividers, Morning Briefing, read-aloud, Threats rows), so their inputs are fixed; for a digest shaped your own way, build one from the entries and ai nodes (the Daily Intel Digest template). A flow edited before an update keeps its own copy: a change to a system flow's file reaches only installs that have not added it yet. Turning a prompt off under Settings > AI Configuration still stops its summaries.
+
+Once recorded, a system flow belongs to whoever edits it: changing a time, adding nodes after a tool node, disabling the tab or deleting it all survive restarts and updates. Node ids are fixed (`if-sys-<name>-n<i>`), so a flow already present is recognised rather than added twice. A deleted one can be added back from the Templates section (category `system`). While Node-RED is down, or before its token exists, this work does not run.
 
 ## Example flows
 

@@ -146,6 +146,16 @@ export function AutomationPage() {
   // The editor needs a desktop-sized canvas; phones get the three tables.
   const isMobile = useIsMobile();
   const [tab, setTab] = useState<Tab>(isMobile ? "flows" : "editor");
+  // The tab the editor opens on, when a row in the Flows list was clicked.
+  const [openFlowId, setOpenFlowId] = useState<string | null>(null);
+  const openFlow = (tabId: string) => {
+    if (isMobile) {
+      window.open(`/automation/#flow/${encodeURIComponent(tabId)}`, "_blank", "noreferrer");
+      return;
+    }
+    setOpenFlowId(tabId);
+    setTab("editor");
+  };
   const { data: config, isLoading: configLoading } = useEditorRuntimeConfig();
 
   // The same collapse-and-resize rail as the Settings and Documentation
@@ -172,7 +182,10 @@ export function AutomationPage() {
           <li key={key}>
             <button
               className={tab === key ? styles.navItemActive : styles.navItem}
-              onClick={() => setTab(key)}
+              onClick={() => {
+                if (key === "editor") setOpenFlowId(null);
+                setTab(key);
+              }}
             >
               <Icon size={14} stroke={1.75} className={styles.navIcon} aria-hidden />
               <span>{label}</span>
@@ -199,7 +212,7 @@ export function AutomationPage() {
         (configLoading ? (
           <AsyncStateLoading label="Checking editor access" />
         ) : config?.may_open ? (
-          <EditorTab />
+          <EditorTab flowId={openFlowId} />
         ) : (
           <AsyncStateEmpty
             title="The flow editor is admin-only on this instance"
@@ -217,7 +230,7 @@ export function AutomationPage() {
             description="Adding a template deploys a flow, so it needs editor access. An admin can open it to every account under Settings > Users > Flow Editor Access."
           />
         ))}
-      {tab === "flows" && <FlowsTab />}
+      {tab === "flows" && <FlowsTab onOpen={openFlow} />}
       {tab === "activity" && <ActivityTab />}
       {tab === "files" && <FilesTab />}
     </>
@@ -256,7 +269,7 @@ export function AutomationPage() {
   );
 }
 
-function EditorTab() {
+function EditorTab({ flowId }: { flowId: string | null }) {
   const openSession = useOpenEditorSession();
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -314,7 +327,7 @@ function EditorTab() {
     return (
       <AsyncStateEmpty
         title="The editor is not reachable"
-        description="The Node-RED service may be off. It ships as the compose profile named automation; docs/automation.md covers enabling it."
+        description="The node-red service may be down, or its token not set up yet. docs/automation.md covers setting it up."
       />
     );
   }
@@ -324,7 +337,7 @@ function EditorTab() {
       <iframe
         ref={frameRef}
         className={styles.editorFrame}
-        src="/automation/"
+        src={flowId ? `/automation/#flow/${encodeURIComponent(flowId)}` : "/automation/"}
         title="Flow editor"
         onLoad={() => frameRef.current && pushThemeIntoEditor(frameRef.current)}
       />
@@ -365,7 +378,7 @@ function TemplatesTab() {
         width: 110,
         choices: [
           { value: "all", label: "Any category" },
-          ...["alerting", "ai", "detection", "integration", "intelligence", "noise", "reporting", "signals", "triage", "workflow"].map(
+          ...["ai", "alerting", "detection", "enrichment", "integration", "intelligence", "noise", "ops", "reporting", "signals", "system", "triage", "workflow"].map(
             (c) => ({ value: c, label: c })
           ),
         ],
@@ -422,7 +435,7 @@ function TemplatesTab() {
     return (
       <AsyncStateEmpty
         title="Templates are not reachable"
-        description="The Node-RED service may be off. It ships as the compose profile named automation; docs/automation.md covers enabling it."
+        description="The node-red service may be down, or its token not set up yet. docs/automation.md covers setting it up."
       />
     );
   }
@@ -442,7 +455,7 @@ function TemplatesTab() {
   );
 }
 
-function FlowsTab() {
+function FlowsTab({ onOpen }: { onOpen: (tabId: string) => void }) {
   const { data, isLoading } = useAutomationFlows();
   const columns: DataTableColumn<AutomationFlowRow>[] = useMemo(
     () => [
@@ -494,6 +507,7 @@ function FlowsTab() {
         isLoading={isLoading}
         noun="flow"
         topBorder
+        onRowClick={(f) => onOpen(f.tab_id)}
         emptyMessage="No flows yet. Build one in the editor; deployed tabs are listed here."
       />
     </div>

@@ -276,7 +276,6 @@ async def _ingest_posting(
     stats: dict,
     new_group_ids: list[str],
     new_victim_ids: list[str],
-    new_disclosures: list[dict],
     catalog: dict[str, dict],
 ) -> None:
     md = entry.metadata
@@ -324,43 +323,44 @@ async def _ingest_posting(
         victim.first_seen_at = posted_at
     stats["new_disclosures"] += 1
 
-    # Capture the fields watchlist alerting needs (JSON-serializable, no post-commit
-    # lazy loads). Emitted once every source has committed.
-    new_disclosures.append(
-        {
-            "disclosure_id": str(disclosure.id),
-            "victim_id": str(victim.id),
-            "victim_name": victim.name,
-            "group_id": str(group.id) if group is not None else None,
-            "group_name": group.name if group is not None else group_name,
-            "sector": sector,
-            "sector_label": sector_label(sector) if sector else None,
-            "country_id": str(country_id) if country_id else None,
-            "posted_at": posted_at.isoformat(),
-            "leak_site_url": md.get("claim_url"),
-            "source": source,
-        }
-    )
+
+async def disclosure_alert_record(db: AsyncSession, disclosure_id) -> dict | None:
+    """The fields a watchlist alert carries for one stored disclosure, or None."""
+    disclosure = await db.get(VictimDisclosure, disclosure_id)
+    if disclosure is None:
+        return None
+    victim = await db.get(RansomwareVictim, disclosure.victim_id)
+    group = await db.get(ThreatActor, disclosure.group_id) if disclosure.group_id else None
+    sector = disclosure.sector
+    return {
+        "disclosure_id": str(disclosure.id),
+        "victim_id": str(disclosure.victim_id),
+        "victim_name": victim.name if victim is not None else None,
+        "group_id": str(disclosure.group_id) if disclosure.group_id else None,
+        "group_name": group.name if group is not None else disclosure.group_name_raw,
+        "sector": sector,
+        "sector_label": sector_label(sector) if sector else None,
+        "country_id": str(disclosure.country_id) if disclosure.country_id else None,
+        "posted_at": disclosure.posted_at.isoformat() if disclosure.posted_at else None,
+        "leak_site_url": disclosure.leak_site_url,
+        "source": disclosure.source,
+    }
 
 
-async def emit_watchlist_alerts(db: AsyncSession, new_disclosures: list[dict]) -> int:
-    """Push a real-time SSE alert for each fresh disclosure that hits a watched org,
-    watched ransomware group, or a watched sector (my_sectors).
+async def disclosure_watchers(db: AsyncSession, disclosures: list[dict]) -> list[tuple[dict, dict[str, str]]]:
+    """Who watches each disclosure, and why: ``[(disclosure, {user_id: reason})]``.
 
-    This is the disclosure-level counterpart to the entry-pipeline `entity_watchlisted`
-    automation condition — the automation engine is Entry-typed and can't see
-    VictimDisclosure rows, so a watch here IS the subscription (no rule to configure).
-    Org, group and sector watches are all per-user (UserEntityWatch → publish_event(user)).
-    Delivered via the same Redis/SSE bus as keyword_match and correlation_event alerts.
-    Never raises — alerting must not fail a sync.
+    A watch on the org, the ransomware group or the victim's sector (all
+    per-user UserEntityWatch rows) is the subscription. The reason is the most
+    specific watch: org, then group, then sector. Never raises; a failed
+    lookup returns no watchers.
     """
-    if not new_disclosures:
-        return 0
+    if not disclosures:
+        return []
 
-    victim_ids = {d["victim_id"] for d in new_disclosures}
-    group_ids = {d["group_id"] for d in new_disclosures if d["group_id"]}
-
-    sector_ids = {sector_uuid(d["sector"]): d["sector"] for d in new_disclosures if d.get("sector")}
+    victim_ids = {d["victim_id"] for d in disclosures}
+    group_ids = {d["group_id"] for d in disclosures if d["group_id"]}
+    sector_ids = {sector_uuid(d["sector"]): d["sector"] for d in disclosures if d.get("sector")}
 
     watchers_by_victim: dict[str, set[str]] = defaultdict(set)
     watchers_by_group: dict[str, set[str]] = defaultdict(set)
@@ -376,7 +376,7 @@ async def emit_watchlist_alerts(db: AsyncSession, new_disclosures: list[dict]) -
         ).all()
     except Exception:
         logger.exception("ransomware alerts: failed to load watches")
-        return 0
+        return [(d, {}) for d in disclosures]
     for created_by, etype, eid in rows:
         sid = str(eid)
         if etype == "ransomware_victim" and sid in victim_ids:
@@ -386,9 +386,8 @@ async def emit_watchlist_alerts(db: AsyncSession, new_disclosures: list[dict]) -
         elif etype == "sector" and eid in sector_ids:
             watchers_by_sector[sector_ids[eid]].add(str(created_by))
 
-    sent = 0
-    for d in new_disclosures:
-        # One event per user; the reason is the most specific watch: org, then group, then sector.
+    out = []
+    for d in disclosures:
         reason_by_user: dict[str, str] = {}
         for uid in watchers_by_sector.get(d.get("sector") or "", ()):
             reason_by_user[uid] = "watched sector"
@@ -396,6 +395,20 @@ async def emit_watchlist_alerts(db: AsyncSession, new_disclosures: list[dict]) -
             reason_by_user[uid] = "watched group"
         for uid in watchers_by_victim.get(d["victim_id"], ()):
             reason_by_user[uid] = "watched org"
+        out.append((d, reason_by_user))
+    return out
+
+
+async def emit_watchlist_alerts(db: AsyncSession, new_disclosures: list[dict]) -> int:
+    """Push the in-app (SSE) alert for each disclosure to every watcher.
+
+    The alert_disclosure_watchers tool (run by the "Ransomware watchlist
+    alerts" system flow) does the same for one disclosure, with dedup.
+    Delivered on the same Redis/SSE bus as keyword_match and correlation_event
+    alerts. Never raises — alerting must not fail its caller.
+    """
+    sent = 0
+    for d, reason_by_user in await disclosure_watchers(db, new_disclosures):
         for uid, reason in reason_by_user.items():
             publish_event(uid, "ransomware_disclosure", {**d, "reason": reason})
             sent += 1
@@ -421,12 +434,10 @@ async def sync_ransomware_victims(
         "new_groups": 0,
         "skipped_existing": 0,
         "errors": 0,
-        "watchlist_alerts": 0,
         "stopped": None,
     }
     new_group_ids: list[str] = []
     new_victim_ids: list[str] = []
-    new_disclosures: list[dict] = []
 
     from app.enrichment.pipeline import gateway_for
 
@@ -459,14 +470,11 @@ async def sync_ransomware_victims(
 
         for entry in entries:
             try:
-                await _ingest_posting(db, entry, stats, new_group_ids, new_victim_ids, new_disclosures, catalog)
+                await _ingest_posting(db, entry, stats, new_group_ids, new_victim_ids, catalog)
             except Exception:
                 logger.exception("ransomware sync: failed to ingest posting from source=%s", source)
                 stats["errors"] += 1
         await db.commit()
-
-    # Real-time watchlist alerts for the freshly-committed disclosures.
-    stats["watchlist_alerts"] = await emit_watchlist_alerts(db, new_disclosures)
 
     logger.info(
         "ransomware sync: %d disclosures, %d new victims, %d updated, %d new groups, %d skipped, %d errors",

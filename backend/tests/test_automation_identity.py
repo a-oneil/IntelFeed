@@ -1,5 +1,5 @@
-"""A flow's call acts as its tab's owner (docs/automation.md): facts,
-attribution and the admin ceiling all follow the owner, not the token."""
+"""A flow's call acts as its tab's owner (docs/automation.md): facts and
+attribution follow the owner; admin rights follow the token."""
 
 import uuid
 
@@ -32,26 +32,31 @@ async def test_tool_call_attributes_to_tab_owner(client, admin_headers, test_use
 
 
 @pytest.mark.asyncio
-async def test_ceiling_blocks_admin_tools_for_user_owned_tab(client, admin_headers, test_user, db_session):
+async def test_admin_token_keeps_admin_tools_on_a_user_owned_tab(client, admin_headers, test_user, db_session):
     flow_id = f"tab{uuid.uuid4().hex[:12]}"
     db_session.add(AutomationFlow(tab_id=flow_id, label="t", owner_user_id=test_user.id))
     await db_session.commit()
 
-    # merge_threat_actors is in ADMIN_TOOLS; the tab's owner is a plain
-    # user, so the flow call is refused even though the token is an admin's.
+    # Rights follow the token (the node-red account is an admin), not the
+    # tab's owner: merge_entities is in ADMIN_TOOLS and is not refused.
     resp = await client.post(
         "/api/tools/execute",
         json={"tool_name": "merge_entities", "args": {}},
         headers={**admin_headers, "X-IntelFeed-Flow": flow_id},
     )
-    assert resp.status_code == 403
+    assert resp.status_code != 403, resp.text
 
 
 @pytest.mark.asyncio
-async def test_unknown_tab_never_gets_admin_rights(client, admin_headers, db_session):
+async def test_flow_header_never_raises_a_token(client, auth_headers, admin_user, db_session):
+    flow_id = f"tab{uuid.uuid4().hex[:12]}"
+    db_session.add(AutomationFlow(tab_id=flow_id, label="t", owner_user_id=admin_user.id))
+    await db_session.commit()
+
+    # Naming an admin's tab gains an ordinary token nothing.
     resp = await client.post(
         "/api/tools/execute",
         json={"tool_name": "merge_entities", "args": {}},
-        headers={**admin_headers, "X-IntelFeed-Flow": f"tab{uuid.uuid4().hex[:12]}"},
+        headers={**auth_headers, "X-IntelFeed-Flow": flow_id},
     )
     assert resp.status_code == 403

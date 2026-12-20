@@ -23,7 +23,7 @@ See diagram: [Entry lifecycle](diagrams/entries-lifecycle.md)
 | Requirements | `match_requirements_task` (`intel_feed_tasks.py`), `backend/app/intelligence/requirement_matching.py` | Matches against intelligence requirements (PIRs), writes `requirement_matches`, raises a `requirement_match` event. |
 | Scoring and triage | `score_entry_task` (`backend/app/workers/signal_tasks.py`), `backend/app/intelligence/signals.py`, `backend/app/services/triage.py` | Writes signals and `priority_score`, then queues AI analysis. Triage and the Priority sort rank unread entries by score; story threads by their best article, read or not. |
 | Automation | `backend/app/services/outbox.py`, `node-red/` | Flows trigger on outbox events (`entry.pipeline_completed`, `entry.scored`, `observable.captured`, …) and act through the API. See [automation.md](automation.md). |
-| Daily summaries | `backend/app/services/daily_briefing.py` | `ensure_daily_summary` writes one shared daily summary with entity links, shown in reader day dividers, the Morning Briefing widget and read-aloud audio. The `generate-daily-summaries` job (06:00 UTC) and `use_daily_summary` action share the cached row, so each day is generated once. |
+| Daily summaries | `backend/app/services/daily_briefing.py` | `ensure_daily_summary` writes one shared daily summary with entity links, shown in reader day dividers, the Morning Briefing widget and read-aloud audio. The Daily AI summaries system flow (06:00) and the `use_daily_summary` action share the cached row, so each day is generated once. |
 
 ### Autolinking
 

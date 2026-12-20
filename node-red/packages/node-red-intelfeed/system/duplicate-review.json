@@ -1,0 +1,52 @@
+[
+ {
+  "id": "if-sys-duplicate-review",
+  "type": "tab",
+  "label": "Duplicate review",
+  "info": "Built-in flow, on by default. Every day at 06:30 (container time, UTC unless TZ is set), runs Review duplicates: the catalog's most likely duplicate actors, malware and tools go to the model on the AI worker, and each pair it calls the same lands on the Engine's Review tab as a Merge proposal. Nothing is merged until a person applies it. The settings (pairs per run, pairs per call, similarity, confidence, retry days) are on the Engine console's Adjudicate stage. Same as the Review tab's Review duplicates button.",
+  "env": [
+   {
+    "name": "INTELFEED_SYSTEM_FLOW",
+    "value": "duplicate-review",
+    "type": "str"
+   }
+  ]
+ },
+ {
+  "id": "if-sys-duplicate-review-n1",
+  "z": "if-sys-duplicate-review",
+  "type": "inject",
+  "name": "daily 06:30",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "30 06 * * *",
+  "once": false,
+  "x": 130,
+  "y": 100,
+  "wires": [
+   [
+    "if-sys-duplicate-review-n2"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-duplicate-review-n2",
+  "z": "if-sys-duplicate-review",
+  "type": "intelfeed-api",
+  "name": "Review duplicates",
+  "method": "POST",
+  "path": "/api/admin/hygiene/scan-duplicates",
+  "body": "{}",
+  "x": 380,
+  "y": 100,
+  "wires": [
+   []
+  ]
+ }
+]

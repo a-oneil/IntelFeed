@@ -4585,7 +4585,8 @@ async def _merge_review_running() -> bool:
 
 @router.post("/admin/hygiene/scan-duplicates", response_model=ScanDuplicatesResponse)
 async def scan_duplicates(user: User = Depends(get_admin_user)) -> ScanDuplicatesResponse:
-    """Run the daily duplicate review now (the `review-duplicate-entities` job):
+    """Run the duplicate review now (the "Duplicate review" system flow in
+    Node-RED calls this daily at 06:30):
     the most likely duplicate pairs of actors, malware and tools go to the model
     on the AI worker, and each 'same' verdict lands here as a Merge proposal.
     Dispatches the job; the candidate search runs on the AI worker."""

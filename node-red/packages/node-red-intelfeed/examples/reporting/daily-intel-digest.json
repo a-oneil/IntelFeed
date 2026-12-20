@@ -34,7 +34,7 @@
   "query": "",
   "sinceHours": 24,
   "limit": 200,
-  "sort": "date_desc",
+  "sort": "newest",
   "id": "if-daily-intel-d-n2",
   "z": "if-daily-intel-d",
   "x": 320,

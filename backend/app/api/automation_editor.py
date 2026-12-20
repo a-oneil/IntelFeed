@@ -12,10 +12,11 @@ can't send, so the editor gets a session of its own:
    value here (authenticated with its own service token) and gets
    {username, permissions} or 404. Revoking access or flipping the toggle
    therefore takes effect within Node-RED's 30s cache.
-3. GET /runtime-config — the mode, for the sidebar and for the editor's
-   mode watcher.
+3. GET /runtime-config — the mode, for the sidebar.
 4. POST /audit — the editor's logging hook reports deploys: which user
    saved which tabs. The owner of a tab is the last person who changed it.
+   A full deploy and the runtime's startup sync also prune rows for tabs
+   Node-RED no longer has, so the Flows list matches the runtime.
 """
 
 import hashlib
@@ -25,7 +26,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -167,8 +168,15 @@ class AuditTab(BaseModel):
 
 
 class AuditDeploy(BaseModel):
-    username: str = Field(max_length=100)
-    tabs: list[AuditTab] = Field(default_factory=list, max_length=200)
+    # None: a sync, not a change by anyone; existing owners stay.
+    username: str | None = Field(default=None, max_length=100)
+    tabs: list[AuditTab] = Field(default_factory=list, max_length=500)
+    # True when ``tabs`` is every tab the runtime has: drop the other rows.
+    prune: bool = False
+    removed: list[str] = Field(default_factory=list, max_length=500)
+
+
+SERVICE_ACCOUNT = "node-red"
 
 
 @router.post("/audit")
@@ -177,8 +185,16 @@ async def record_editor_deploy(
     _caller: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Record a deploy: the named user becomes owner of each changed tab."""
-    owner = (await db.execute(select(User).where(User.username == body.username))).scalar_one_or_none()
+    """Record a deploy: the named user becomes owner of each changed tab.
+
+    Only the Node-RED service account (or an admin) reports deploys.
+    """
+    if _caller.role != "admin" and _caller.username != SERVICE_ACCOUNT:
+        raise AppError(code="forbidden", message="Only the Node-RED runtime reports deploys", status_code=403)
+    sync = body.username is None
+    owner = None
+    if not sync:
+        owner = (await db.execute(select(User).where(User.username == body.username))).scalar_one_or_none()
     for tab in body.tabs:
         stmt = pg_insert(AutomationFlow).values(
             tab_id=tab.tab_id,
@@ -186,16 +202,20 @@ async def record_editor_deploy(
             disabled=tab.disabled,
             owner_user_id=owner.id if owner else None,
         )
-        stmt = stmt.on_conflict_do_update(
-            index_elements=["tab_id"],
-            set_={
-                "label": tab.label,
-                "disabled": tab.disabled,
-                "owner_user_id": owner.id if owner else None,
-            },
-        )
+        changes = {"label": tab.label, "disabled": tab.disabled}
+        if not sync:
+            changes["owner_user_id"] = owner.id if owner else None
+        stmt = stmt.on_conflict_do_update(index_elements=["tab_id"], set_=changes)
         await db.execute(stmt)
+    gone = set(body.removed)
+    if gone:
+        await db.execute(delete(AutomationFlow).where(AutomationFlow.tab_id.in_(gone)))
+    if body.prune:
+        await db.execute(delete(AutomationFlow).where(AutomationFlow.tab_id.not_in([t.tab_id for t in body.tabs])))
     await db.flush()
+    if sync:
+        await db.commit()
+        return {"recorded": len(body.tabs), "synced": True}
 
     from app.services.outbox import emit_event
 

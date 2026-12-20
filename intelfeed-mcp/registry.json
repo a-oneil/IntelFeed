@@ -201,6 +201,28 @@
   "mutating": true
  },
  {
+  "name": "alert_disclosure_watchers",
+  "description": "Find the analysts watching one ransomware leak-site disclosure (its victim, group or sector) and, unless in_app is false, send each the in-app alert. The in-app alert goes once per disclosure; a repeat returns already_alerted: true and sends nothing. Returns the disclosure and the watchers {user_id, username, reason}, so a flow can route them elsewhere too.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "disclosure_id": {
+     "type": "string",
+     "description": "VictimDisclosure UUID (ransomware.disclosure payload)"
+    },
+    "in_app": {
+     "type": "boolean",
+     "default": true,
+     "description": "Send the in-app alert. False only returns the watchers."
+    }
+   },
+   "required": [
+    "disclosure_id"
+   ]
+  },
+  "mutating": true
+ },
+ {
   "name": "archive_intel_report",
   "description": "Archive an intel report. Its status becomes 'archived'. The report is kept, not deleted.",
   "input_schema": {
@@ -1527,6 +1549,15 @@
   "mutating": true
  },
  {
+  "name": "expire_requirements",
+  "description": "Mark active intelligence requirements past their expiry date as expired (each emits requirement.expired, carrying its owner). Returns {expired: n, requirements: [{id, title, owner_user_id, owner}]}.",
+  "input_schema": {
+   "type": "object",
+   "properties": {}
+  },
+  "mutating": true
+ },
+ {
   "name": "export_attack_layer",
   "description": "Export MITRE ATT&CK Navigator layer JSON for visualization. With entry_id, uses the entry's linked techniques with real tactic and per-link confidence/source text; without it, covers observed techniques (linked to at least one entry, non-deprecated, top 500 by article count).",
   "input_schema": {
@@ -1848,6 +1879,26 @@
   "mutating": true
  },
  {
+  "name": "generate_daily_summary",
+  "description": "Queue the shared daily summary (reader day dividers, Morning Briefing, read-aloud) for one UTC day on the AI worker. Cached per day: a repeat call does nothing new unless force is true. When it finishes, IntelFeed emits daily_summary.generated; read the text with get_daily_summary. Returns {status: queued, day}.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "day": {
+     "type": "string",
+     "default": "yesterday",
+     "description": "yesterday, today, or a YYYY-MM-DD date"
+    },
+    "force": {
+     "type": "boolean",
+     "default": false,
+     "description": "Write it again even if cached"
+    }
+   }
+  },
+  "mutating": true
+ },
+ {
   "name": "generate_detection_rules",
   "description": "Generate detection rules from an entry's TTPs via the detection_rules AI task and store them as drafts. Supported formats: aql, crowdstrike_ql, elastic_ql, kql, nuclei, panther, sigma, snort_suricata, splunk_spl, sql, sumo, yara, yaral.",
   "input_schema": {
@@ -1937,6 +1988,23 @@
     "template_type",
     "entry_ids"
    ]
+  },
+  "mutating": true
+ },
+ {
+  "name": "generate_threat_briefs",
+  "description": "Queue the two-sentence AI summary for each open Threats and vulnerability row, written from the articles in its window. Rows whose articles haven't changed keep their cached summary. Returns {status: queued}.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "limit": {
+     "type": "integer",
+     "default": 30,
+     "minimum": 1,
+     "maximum": 200,
+     "description": "Rows per board half to summarize"
+    }
+   }
   },
   "mutating": true
  },

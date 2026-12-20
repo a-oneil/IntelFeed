@@ -428,20 +428,19 @@ services:
         limits:
           memory: 128M
 
-  # The automation flow editor. Enable with COMPOSE_PROFILES=automation in
-  # .env (update.sh passes no --profile flags). One IntelFeed service token,
-  # the automation network only: it reaches the API through the frontend
-  # nginx and never touches Postgres, Redis or Ollama.
+  # The automation engine (Node-RED): flows run here. Part of every stack.
+  # One IntelFeed service token (scripts/ops/nodered_token.sh), the
+  # automation network only: it reaches the API through the frontend nginx
+  # and never touches Postgres, Redis or Ollama.
   node-red:
-    profiles: ["automation"]
     build:
       context: ./node-red
     restart: unless-stopped
     logging: *default-logging
     environment:
       - INTELFEED_API_URL=http://frontend
-      # Interpolation runs even with the profile off, so these stay soft;
-      # start.sh and the healthcheck fail fast when the token is missing.
+      # Soft so `compose config` works before the token is minted; the
+      # healthcheck fails until scripts/ops/nodered_token.sh has run.
       - INTELFEED_TOKEN=${NODE_RED_INTELFEED_TOKEN:-}
       - NODE_RED_CREDENTIAL_SECRET=${NODE_RED_CREDENTIAL_SECRET:-}
       - NODE_OPTIONS=--max-old-space-size=384

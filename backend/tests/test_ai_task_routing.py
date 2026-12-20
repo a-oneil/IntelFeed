@@ -20,7 +20,6 @@ AI_TASKS = [
     "app.workers.thread_tasks.narrate_story_threads",
     "app.workers.maintenance.generate_threat_briefs",
     "app.workers.daily_summary_tasks.generate_daily_summaries",
-    "app.workers.reddit_digest_tasks.generate_reddit_digest",
     "app.workers.report_tasks.generate_full_report",
 ]
 

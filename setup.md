@@ -73,7 +73,7 @@ Generate real secrets and put them in `.env`:
 ```bash
 openssl rand -hex 32                                                           # SECRET_KEY
 openssl rand -base64 32 | tr '+/' '-_'                                         # ENCRYPTION_KEY (a Fernet key; needs no Python on the host)
-openssl rand -hex 24                                                           # POSTGRES_PASSWORD, REDIS_PASSWORD, MEILI_MASTER_KEY
+openssl rand -hex 24                                                           # POSTGRES_PASSWORD, REDIS_PASSWORD, MEILI_MASTER_KEY, NODE_RED_CREDENTIAL_SECRET
 ```
 
 To generate the Fernet key with the library instead (it needs `pip install cryptography` on the host): `python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
@@ -92,6 +92,7 @@ REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0
 
 MEILI_URL=http://meilisearch:7700
 MEILI_MASTER_KEY=<generated>
+NODE_RED_CREDENTIAL_SECRET=<generated>
 
 SECRET_KEY=<generated>
 CORS_ORIGINS=["https://intelfeed.example.com"]
@@ -138,6 +139,13 @@ First build takes several minutes. Watch progress:
 
 ```bash
 docker compose -f docker-compose.prod.yml logs -f
+```
+
+Once the api is healthy, mint the automation engine's service token. Node-RED runs flows with it and reports unhealthy until it exists:
+
+```bash
+scripts/ops/nodered_token.sh                       # writes NODE_RED_INTELFEED_TOKEN into .env, prints nothing
+docker compose -f docker-compose.prod.yml up -d node-red
 ```
 
 ## 7. Create your user account
@@ -215,7 +223,7 @@ Then on the server:
 
 ```bash
 docker compose -f docker-compose.prod.yml ps
-# every service Up; the ones with healthchecks (db, redis, meilisearch, api, frontend) show "healthy"
+# every service Up; the ones with healthchecks (db, redis, meilisearch, api, frontend, node-red) show "healthy"
 
 docker compose -f docker-compose.prod.yml exec api curl -fsS http://localhost:8000/api/health
 # the API answers

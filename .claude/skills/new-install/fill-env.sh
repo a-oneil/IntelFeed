@@ -41,7 +41,7 @@ fill SECRET_KEY        "$(openssl rand -hex 32)"
 fill ENCRYPTION_KEY    "$(openssl rand -base64 32 | tr '+/' '-_')"
 fill POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 fill MEILI_MASTER_KEY  "$(openssl rand -hex 24)"
-# For the automation profile (Node-RED); unused until it is enabled.
+# Node-RED's credential store (webhook secrets flows keep).
 fill NODE_RED_CREDENTIAL_SECRET "$(openssl rand -hex 24)"
 
 if [ "$mode" = prod ]; then

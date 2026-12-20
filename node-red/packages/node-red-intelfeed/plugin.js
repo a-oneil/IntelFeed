@@ -2,10 +2,7 @@
  * The IntelFeed runtime plugin:
  *
  * - /automation/hooks/healthz for the compose healthcheck;
- * - the mode watcher: the access toggle (admins | all_users) decides
- *   nodesExcludes, which Node-RED reads only at startup, so when the mode
- *   changes this exits the process and compose restarts it into the new
- *   mode;
+ * - the system flows installer (system/*.json, on by default, once each);
  */
 
 "use strict";
@@ -13,39 +10,12 @@
 module.exports = function (RED) {
     const API = process.env.INTELFEED_API_URL || "http://frontend";
     const TOKEN = process.env.INTELFEED_TOKEN || "";
-    const startedLockedDown = (process.env.INTELFEED_NODES_EXCLUDES || "") !== "";
 
     RED.plugins.registerPlugin("intelfeed-runtime", { type: "intelfeed" });
 
     RED.httpNode.get("/healthz", function (_req, res) {
-        res.json({ ok: true, locked_down: startedLockedDown });
+        res.json({ ok: true });
     });
-
-    async function currentMode() {
-        const resp = await fetch(`${API}/api/automation/editor/runtime-config`, {
-            headers: { Authorization: `Bearer ${TOKEN}` },
-            signal: AbortSignal.timeout(5000),
-        });
-        if (!resp.ok) return null;
-        return (await resp.json()).mode || null;
-    }
-
-    const interval = setInterval(async () => {
-        try {
-            const mode = await currentMode();
-            if (mode === null) return;
-            const shouldLockDown = mode === "all_users";
-            if (shouldLockDown !== startedLockedDown) {
-                RED.log.warn(`IntelFeed editor mode changed to ${mode}; restarting to apply it`);
-                clearInterval(interval);
-                setTimeout(() => process.exit(0), 500);
-            }
-        } catch (err) {
-            RED.log.debug("mode watch failed: " + err);
-        }
-    }, 60 * 1000);
-    interval.unref();
-
 
     // Live instance configuration for the node edit forms: AI prompts,
     // registry tools, feeds, campaigns and the REST operations, read with
@@ -126,7 +96,10 @@ module.exports = function (RED) {
     function readExample(id) {
         if (!EXAMPLE_ID.test(id)) return null;
         try {
-            const raw = fs.readFileSync(path.join(EXAMPLES_DIR, id + ".json"), "utf8");
+            // system/ holds the built-in flows; listing them here lets someone
+            // who deleted one add it back.
+            const dir = id.startsWith("system/") ? __dirname : EXAMPLES_DIR;
+            const raw = fs.readFileSync(path.join(dir, id + ".json"), "utf8");
             const nodes = JSON.parse(raw);
             const tab = nodes.find((n) => n.type === "tab") || {};
             return {
@@ -163,7 +136,16 @@ module.exports = function (RED) {
                 if (ex) out.push({ id: ex.id, name: ex.name, category: ex.category, info: ex.info, node_count: ex.nodes.length });
             }
         }
-        out.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+        try {
+            for (const file of fs.readdirSync(path.join(__dirname, "system"))) {
+                if (!file.endsWith(".json")) continue;
+                const ex = readExample(`system/${file.slice(0, -5)}`);
+                if (ex) out.push({ id: ex.id, name: ex.name, category: ex.category, info: ex.info, node_count: ex.nodes.length });
+            }
+        } catch (err) {
+            // no system flows shipped
+        }
+        out.sort((a, b) => a.name.localeCompare(b.name));
         res.json(out);
     });
 
@@ -175,6 +157,124 @@ module.exports = function (RED) {
         }
         res.json(ex);
     });
+
+    // ── System flows: installed once, on by default ─────────────────────
+    // system/*.json are the flows IntelFeed itself depends on (they replace
+    // what used to be beat jobs). Each is deployed enabled the first time
+    // this runtime sees it, on a new install and on an update alike, then
+    // recorded in /data so an edit, a disable or a delete sticks: a later
+    // start never puts one back. Node ids are fixed, so a flow that is
+    // already there (state file lost, restored backup) is recognised and
+    // left alone.
+    const SYSTEM_DIR = path.join(__dirname, "system");
+    const STATE_FILE = path.join(RED.settings.userDir || "/data", "intelfeed-system-flows.json");
+    const INSTALL_RETRY_MS = 60 * 1000;
+
+    function readState() {
+        try {
+            return JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+        } catch (err) {
+            return { installed: {} };
+        }
+    }
+
+    function writeState(state) {
+        fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 1) + "\n");
+    }
+
+    function systemFlows() {
+        let files = [];
+        try {
+            files = fs.readdirSync(SYSTEM_DIR).filter((f) => f.endsWith(".json")).sort();
+        } catch (err) {
+            return [];
+        }
+        return files.map((file) => {
+            const nodes = JSON.parse(fs.readFileSync(path.join(SYSTEM_DIR, file), "utf8"));
+            const tab = nodes.find((n) => n.type === "tab") || {};
+            return {
+                key: file.slice(0, -5),
+                flow: {
+                    label: tab.label,
+                    info: tab.info || "",
+                    env: tab.env || [],
+                    disabled: false,
+                    nodes: nodes.filter((n) => n.type !== "tab").map(({ z, ...rest }) => rest),
+                },
+            };
+        });
+    }
+
+    async function installSystemFlows() {
+        const pending = systemFlows().filter((s) => !(s.key in readState().installed));
+        if (pending.length === 0) return true;
+        const base = `http://127.0.0.1:${RED.settings.uiPort || 1880}${RED.settings.httpAdminRoot || "/"}`;
+        const headers = { "x-intelfeed-automation": TOKEN, "Content-Type": "application/json" };
+        const resp = await fetch(`${base}flows`, { headers, signal: AbortSignal.timeout(10000) });
+        if (!resp.ok) throw new Error(`reading flows: HTTP ${resp.status}`);
+        const body = await resp.json();
+        const existing = new Set((Array.isArray(body) ? body : body.flows || []).map((n) => n.id));
+        for (const s of pending) {
+            const state = readState();
+            if (s.flow.nodes.some((n) => existing.has(n.id))) {
+                state.installed[s.key] = { at: new Date().toISOString(), found: true };
+                writeState(state);
+                continue;
+            }
+            const add = await fetch(`${base}flow`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify(s.flow),
+                signal: AbortSignal.timeout(10000),
+            });
+            if (!add.ok) throw new Error(`adding ${s.key}: HTTP ${add.status} ${await add.text()}`);
+            const { id } = await add.json();
+            state.installed[s.key] = { at: new Date().toISOString(), tab_id: id };
+            writeState(state);
+            RED.log.info(`IntelFeed: installed system flow "${s.flow.label}"`);
+        }
+        return true;
+    }
+
+    // The Flows list on the Automation page is IntelFeed's record of the
+    // tabs. On every start, send the tabs this runtime really has, with no
+    // user (owners stay), so rows for tabs that are gone get dropped.
+    async function syncFlowList() {
+        const base = `http://127.0.0.1:${RED.settings.uiPort || 1880}${RED.settings.httpAdminRoot || "/"}`;
+        const resp = await fetch(`${base}flows`, {
+            headers: { "x-intelfeed-automation": TOKEN },
+            signal: AbortSignal.timeout(10000),
+        });
+        if (!resp.ok) throw new Error(`reading flows: HTTP ${resp.status}`);
+        const body = await resp.json();
+        const tabs = (Array.isArray(body) ? body : body.flows || [])
+            .filter((n) => n.type === "tab")
+            .map((n) => ({ tab_id: n.id, label: n.label || "", disabled: !!n.disabled }));
+        const sync = await fetch(`${API}/api/automation/editor/audit`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ username: null, tabs, prune: true }),
+            signal: AbortSignal.timeout(10000),
+        });
+        if (!sync.ok) throw new Error(`flow list sync: HTTP ${sync.status}`);
+    }
+
+    // After the runtime's own flows have started; retried until the token
+    // works (a fresh install before nodered_token.sh has run).
+    let installTimer = null;
+    function scheduleInstall(delay) {
+        clearTimeout(installTimer);
+        installTimer = setTimeout(() => {
+            installSystemFlows()
+                .then(syncFlowList)
+                .catch((err) => {
+                    RED.log.warn("IntelFeed: system flow install or list sync failed, retrying: " + (err.message || err));
+                    scheduleInstall(INSTALL_RETRY_MS);
+                });
+        }, delay);
+        installTimer.unref();
+    }
+    RED.events.once("flows:started", () => scheduleInstall(2000));
 
     RED.httpAdmin.get(
         "/intelfeed-options/:kind",

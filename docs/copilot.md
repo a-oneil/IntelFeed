@@ -168,7 +168,7 @@ When the user presses Stop or leaves, the api closes the stream, which sets `cli
 `celery-worker-ai` runs one task at a time (`--concurrency=${CLAUDE_CODE_CONCURRENCY:-1} --prefetch-multiplier=1`), from two queues (`task_routes` in `backend/app/workers/celery_app.py`):
 
 - **`ai_interactive`**: work someone is waiting on. CLI calls from outside the worker and the provider Test (`cli_tasks`), and sign-in (`cli_signin_tasks`).
-- **`ai`**: background AI tasks. One-pass entry analysis, adjudication, actor refresh, name normalization, AI gap enrichment, duplicate review, thread timelines, and the written products (threat briefs, daily summaries, the Reddit digest, full reports).
+- **`ai`**: background AI tasks. One-pass entry analysis, adjudication, actor refresh, name normalization, AI gap enrichment, duplicate review, thread timelines, and the written products (threat briefs, daily summaries, full reports).
 
 The worker takes turns between the two queues, so a copilot turn waits for the call already running, not for the whole article backlog.
 

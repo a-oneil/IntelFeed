@@ -133,6 +133,8 @@ module.exports = function (RED) {
     RED.nodes.registerType("intelfeed-facts", IntelFeedFactsNode);
 
     // ── entries: window query for digests ─────────────────────────────
+    // Older flows saved sorts search_entries never accepted; map them.
+    const ENTRY_SORTS = { newest: "newest", oldest: "oldest", relevance: "relevance", date_desc: "newest", priority: "newest" };
     function IntelFeedEntriesNode(config) {
         RED.nodes.createNode(this, config);
         const node = this;
@@ -147,7 +149,7 @@ module.exports = function (RED) {
                 const result = await client.tool("search_entries", {
                     query: parts.join(" AND ") || "date:>24h",
                     limit: Number(config.limit || 50),
-                    sort: config.sort || "date_desc",
+                    sort: ENTRY_SORTS[config.sort] || "newest",
                 });
                 const entries = (result && (result.results || result.entries)) || [];
                 msg.entries = entries;
@@ -206,7 +208,7 @@ module.exports = function (RED) {
         read: (c, m) => c.tool("mark_entry_read", { entry_id: m }),
         star: (c, m) => c.tool("star_entry", { entry_id: m }),
         bookmark: (c, m) => c.tool("bookmark_entry", { entry_id: m }),
-        hide: (c, m) => c.tool("hide_entry", { entry_id: m }),
+        hide: (c, m) => c.tool("bulk_entry_action", { entry_ids: [m], action: "hide" }),
         note: (c, m, cfg, msg) => c.tool("create_note", { entry_id: m, content: render(cfg.value, msg) }),
     };
 
@@ -317,6 +319,7 @@ module.exports = function (RED) {
                 } else if (config.action === "intel_report") {
                     msg.payload = await client.tool("create_intel_report", {
                         title: render(config.title || "Automation report", msg),
+                        template_type: config.template || "manual",
                         entry_ids: [entryId],
                     });
                 } else if (config.action === "threat_board") {

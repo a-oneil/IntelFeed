@@ -1815,9 +1815,10 @@ async def _promote_watchlist_threats() -> dict:
 
 @celery_app.task(name="app.workers.maintenance.generate_threat_briefs", soft_time_limit=1800, time_limit=1860)
 def generate_threat_briefs(limit: int | None = None):
-    """Nightly AI brief for each of the board's open rows.
+    """AI brief for each of the board's open rows.
 
-    Runs after rank_threat_board. Each brief is built only from the row's own
+    Queued by the generate_threat_briefs tool, which the "Daily AI
+    summaries" system flow runs at 04:40, after rank_threat_board. Each brief is built only from the row's own
     window entries (plus stored CVE facts for vulnerability rows) and cached in
     ai_results keyed by a hash of that entry set, so an unchanged entry set
     regenerates nothing. The board reads the cache and falls back to the lead
@@ -1853,7 +1854,7 @@ async def _generate_threat_briefs(limit: int | None = None) -> dict:
     async with _get_worker_session() as db:
         await warm_settings_cache(db)
         if limit is None:
-            limit = int(settings.get("threat_brief_limit") or 30)
+            limit = 30
         # Both halves of the board get briefs: threat rows from
         # build_threat_board and vulnerability rows from build_cve_board.
         # Without the second call every CVE row falls back to its lead headline.

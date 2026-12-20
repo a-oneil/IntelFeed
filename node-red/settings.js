@@ -8,11 +8,8 @@
  * IntelFeed's introspect endpoint who that is. Flipping the access toggle or
  * revoking the account takes effect within the cache below.
  *
- * Lockdown: palette installs, uploads, projects and diagnostics are off in
- * every mode. In all_users mode the code nodes (function, exec, file, file
- * in, watch) are excluded too — the mode is read once at startup from
- * runtime-config, and the mode watcher (the IntelFeed plugin) exits the
- * process when it changes, so compose restarts into the new mode.
+ * Lockdown: palette installs, uploads, projects and diagnostics are off.
+ * The full palette is available to everyone allowed into the editor.
  */
 
 "use strict";
@@ -78,11 +75,47 @@ function reportDeploy() {
                     "Content-Type": "application/json",
                     Authorization: `Bearer ${TOKEN}`,
                 },
-                body: JSON.stringify({ username, tabs }),
+                // A full deploy carries every tab, so rows for the rest go.
+                body: JSON.stringify({ username, tabs, prune: true }),
                 signal: AbortSignal.timeout(5000),
             });
         })
         .catch((err) => console.log("deploy audit failed: " + err));
+}
+
+// A single tab added or changed through the admin API's /flow routes
+// (Templates' Add, the system flows installer) reports just that tab, so
+// adding one never reassigns the owner of every other tab.
+function reportRemoved(username, tabId) {
+    if (!tabId) return;
+    fetch(`${API}/api/automation/editor/audit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` },
+        body: JSON.stringify({ username: username || null, tabs: [], removed: [tabId] }),
+        signal: AbortSignal.timeout(5000),
+    }).catch((err) => console.log("flow audit failed: " + err));
+}
+
+function reportTab(username, tabId) {
+    if (!username || !tabId) return;
+    const base = `http://127.0.0.1:${module.exports.uiPort}${module.exports.httpAdminRoot}`;
+    fetch(`${base}flow/${encodeURIComponent(tabId)}`, { headers: { "x-intelfeed-automation": TOKEN } })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then((flow) =>
+            fetch(`${API}/api/automation/editor/audit`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${TOKEN}`,
+                },
+                body: JSON.stringify({
+                    username,
+                    tabs: [{ tab_id: flow.id, label: flow.label || "", disabled: !!flow.disabled }],
+                }),
+                signal: AbortSignal.timeout(5000),
+            })
+        )
+        .catch((err) => console.log("flow audit failed: " + err));
 }
 
 module.exports = {
@@ -106,16 +139,12 @@ module.exports = {
     },
     functionExternalModules: false,
 
-    // Filled by start.sh from IntelFeed's runtime-config: in all_users mode
-    // the code nodes stay out of the palette.
-    nodesExcludes: (process.env.INTELFEED_NODES_EXCLUDES || "")
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-
+    // Context persists to /data by default, so a flow's saved state (last
+    // snapshot, counters) survives a restart; "memory" is there for scratch.
     contextStorage: {
-        default: { module: "memory" },
+        default: "file",
         file: { module: "localfilesystem" },
+        memory: { module: "memory" },
     },
 
     editorTheme: {
@@ -137,7 +166,17 @@ module.exports = {
             audit: true,
             handler: function () {
                 return function (msg) {
-                    if (!msg || !msg.event || String(msg.event).indexOf("flows.set") !== 0) return;
+                    if (!msg || !msg.event || msg.error) return;
+                    const event = String(msg.event);
+                    if (event === "flow.add" || event === "flow.update") {
+                        reportTab(msg.user && msg.user.username, msg.id);
+                        return;
+                    }
+                    if (event === "flow.remove") {
+                        reportRemoved(msg.user && msg.user.username, msg.id);
+                        return;
+                    }
+                    if (event.indexOf("flows.set") !== 0) return;
                     auditUser = (msg.user && msg.user.username) || auditUser;
                     clearTimeout(auditTimer);
                     auditTimer = setTimeout(reportDeploy, 1000);

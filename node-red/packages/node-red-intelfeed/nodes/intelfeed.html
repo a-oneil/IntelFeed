@@ -286,8 +286,12 @@
             if (!def.label) {
                 def.label = function () { return this.name || type.replace("intelfeed-", "intelfeed "); };
             }
+            // No Server field on the forms: every node talks to this
+            // instance (INTELFEED_API_URL) with the container's one token,
+            // so there is nothing to set up. The property stays so flows
+            // saved with an intelfeed-config node still load and use it.
             if (def.defaults && !def.defaults.server && type !== "intelfeed-config") {
-                def.defaults.server = { type: "intelfeed-config", required: false };
+                def.defaults.server = { value: "", type: "intelfeed-config", required: false };
             }
             RED.nodes.registerType(type, def);
         }
@@ -343,7 +347,7 @@
                 query: { value: "" },
                 sinceHours: { value: 24 },
                 limit: { value: 50 },
-                sort: { value: "date_desc" },
+                sort: { value: "newest" },
             },
             inputs: 1,
             outputs: 1,
@@ -476,6 +480,7 @@
                 action: { value: "threat_board" },
                 campaignId: { value: "" },
                 title: { value: "" },
+                template: { value: "manual" },
             },
             inputs: 1,
             outputs: 1,
@@ -486,7 +491,7 @@
                 var toggle = function () {
                     var action = $("#node-input-action").val();
                     $("#intelfeed-collect-campaign").toggle(action === "campaign");
-                    $("#intelfeed-collect-title").toggle(action === "intel_report");
+                    $(".intelfeed-collect-report").toggle(action === "intel_report");
                 };
                 $("#node-input-action").on("change", toggle);
                 toggle();
@@ -624,7 +629,9 @@
     <div class="form-row"><label for="node-config-input-baseUrl">Base URL</label><input type="text" id="node-config-input-baseUrl" placeholder="uses INTELFEED_API_URL when empty"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-config">
-    <p>Where IntelFeed's API is. Every IntelFeed node points at one of these.</p>
+    <p>An older way to point a node at IntelFeed's API. New nodes need none:
+    they use this instance's <code>INTELFEED_API_URL</code>. A flow saved with
+    one still uses its base URL.</p>
     <h3>Details</h3>
     <p>The only field is the base URL. The service token always comes from the
     container's <code>INTELFEED_TOKEN</code> environment variable; it is never
@@ -640,7 +647,6 @@
         <select id="node-input-severity"><option value="">(off)</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="critical">critical</option></select>
     </div>
     <div class="form-row"><label for="node-input-attachFacts">Attach facts</label><input type="checkbox" id="node-input-attachFacts" style="width:auto"></div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-in">
@@ -670,7 +676,6 @@
 
 <script type="text/html" data-template-name="intelfeed-facts">
     <div class="form-row"><label for="node-input-includeContent">Include text</label><input type="checkbox" id="node-input-includeContent" style="width:auto"></div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-facts">
@@ -703,9 +708,8 @@
     <div class="form-row"><label for="node-input-sinceHours">Last N hours</label><input type="number" id="node-input-sinceHours"></div>
     <div class="form-row"><label for="node-input-limit">Limit</label><input type="number" id="node-input-limit"></div>
     <div class="form-row"><label for="node-input-sort">Sort</label>
-        <select id="node-input-sort"><option value="date_desc">newest first</option><option value="relevance">relevance</option><option value="priority">priority</option></select>
+        <select id="node-input-sort"><option value="newest">newest first</option><option value="oldest">oldest first</option><option value="relevance">relevance</option></select>
     </div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-entries">
@@ -738,7 +742,6 @@
     <div id="intelfeed-filter-rows"></div>
     <div class="form-row intelfeed-filter-builder"><label for="intelfeed-filter-add">Condition</label><select id="intelfeed-filter-add"></select></div>
     <div class="form-row" id="intelfeed-filter-raw" style="display:none"><label for="node-input-conditions">Conditions</label><input type="text" id="node-input-conditions"></div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-filter">
@@ -769,13 +772,12 @@
     <div class="form-row"><label for="node-input-action">Action</label>
         <select id="node-input-action">
             <option value="tag">add tag</option><option value="untag">remove tag</option>
-            <option value="priority">set priority tag</option><option value="read">mark read</option>
+            <option value="priority">add priority tag</option><option value="read">mark read</option>
             <option value="star">star</option><option value="bookmark">bookmark</option>
             <option value="hide">hide</option><option value="note">add note</option>
         </select>
     </div>
-    <div class="form-row"><label for="node-input-value">Value</label><input type="text" id="node-input-value" placeholder="tag name, priority level, or note text ({{…}} over msg)"></div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row"><label for="node-input-value">Value</label><input type="text" id="node-input-value" placeholder="tag name, priority level (adds a priority-&lt;level&gt; tag), or note text ({{…}} over msg)"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-entry">
@@ -807,7 +809,6 @@
             <option value="detection_rules">detection rules</option>
         </select>
     </div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-extract">
@@ -836,7 +837,6 @@
     <div class="form-row"><label></label><a href="/settings?section=ai" target="_blank" rel="noreferrer">New prompt (Settings &gt; AI Configuration)</a></div>
     <div class="form-row"><label for="node-input-foldThreads">Fold stories</label><input type="checkbox" id="node-input-foldThreads" style="width:auto"></div>
     <div class="form-row"><label for="node-input-timeoutSeconds">Timeout (s)</label><input type="number" id="node-input-timeoutSeconds"></div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-ai">
@@ -877,8 +877,8 @@
         </select>
     </div>
     <div class="form-row" id="intelfeed-collect-campaign"><label for="node-input-campaignId">Campaign</label><select id="node-input-campaignId"></select></div>
-    <div class="form-row" id="intelfeed-collect-title"><label for="node-input-title">Report title</label><input type="text" id="node-input-title"></div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+    <div class="form-row intelfeed-collect-report"><label for="node-input-title">Report title</label><input type="text" id="node-input-title"></div>
+    <div class="form-row intelfeed-collect-report"><label for="node-input-template">Template</label><select id="node-input-template"><option value="manual">manual (no sections)</option><option value="flash_alert">flash alert</option><option value="detection_report">detection report</option><option value="actor_profile">actor profile</option><option value="campaign_tracker">campaign tracker</option><option value="landscape_report">landscape report</option><option value="exposure_report">exposure report</option></select></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-collect">
@@ -938,7 +938,6 @@
     <div class="form-row"><label for="node-input-url">URL</label><input type="text" id="node-input-url"></div>
     <div class="form-row"><label for="node-input-headerName">Secret header</label><input type="text" id="node-input-headerName" placeholder="e.g. Authorization (optional)"></div>
     <div class="form-row"><label for="node-input-headerValue">Header value</label><input type="password" id="node-input-headerValue"></div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-webhook">
@@ -958,8 +957,8 @@
     </dl>
     <h3>Details</h3>
     <p>The URL and secret header are node credentials: saved once, not shown
-    again, and never exported with the flow. In all-users mode any editor can
-    reuse this node and so post to its URL. Messages triggered by a stream
+    again, and never exported with the flow. Anyone who can open the editor
+    can reuse this node and so post to its URL. Messages triggered by a stream
     event carry an idempotency key, so a replayed event is not sent twice.</p>
 </script>
 
@@ -970,7 +969,6 @@
     <div class="form-row"><label for="node-input-bodyFormat">Format</label>
         <select id="node-input-bodyFormat"><option value="markdown">markdown</option><option value="text">text</option><option value="html">html</option></select>
     </div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-email">
@@ -1000,7 +998,6 @@
         <select id="node-input-visibility"><option value="owner">owner</option><option value="all">all users</option></select>
     </div>
     <div class="form-row"><label for="node-input-pinned">Keep past retention</label><input type="checkbox" id="node-input-pinned" style="width:auto"></div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-file">
@@ -1031,7 +1028,6 @@
     <div class="form-tips" id="intelfeed-tool-tip" style="display:none"></div>
     <div class="form-tips" id="intelfeed-tool-danger" style="display:none; color: var(--red-ui-text-color-error);">This tool deletes or merges data. Every run is logged and audited, and admin-only tools stay admin-only.</div>
     <div id="intelfeed-tool-params"></div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-tool">
@@ -1055,8 +1051,9 @@
     <p>The tool list and each tool's parameters are read live from this
     instance, so a tool added to IntelFeed shows up here with its form. Each
     parameter takes a message property, a literal or JSON. Tool failures are
-    node errors. Admin tools stay admin-only, tools act as the flow's owner,
-    and tools that delete are logged and audited by IntelFeed.</p>
+    node errors. Every tool is available, admin tools included; calls are
+    recorded under the flow's owner, and tools that delete are logged and
+    audited by IntelFeed.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-api">
@@ -1067,7 +1064,6 @@
     </div>
     <div class="form-row"><label for="node-input-path">Path</label><input type="text" id="node-input-path" placeholder="/api/…  ({{…}} over msg)"></div>
     <div class="form-row"><label for="node-input-body">Body</label><input type="text" id="node-input-body" placeholder="JSON; empty uses msg.payload"></div>
-    <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-api">

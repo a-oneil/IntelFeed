@@ -1,0 +1,46 @@
+[
+ {
+  "id": "if-sys-ransomware-alerts",
+  "type": "tab",
+  "label": "Ransomware watchlist alerts",
+  "info": "Built-in flow, on by default. For each new ransomware leak-site disclosure, sends the in-app alert to every analyst watching the victim, the group or the victim's sector. A watch is the subscription; nothing to set up per analyst.\n\nAdd nodes after the tool node to also post somewhere else. Disable the tab to stop the alerts.",
+  "env": [
+   {
+    "name": "INTELFEED_SYSTEM_FLOW",
+    "value": "ransomware-alerts",
+    "type": "str"
+   }
+  ]
+ },
+ {
+  "id": "if-sys-ransomware-alerts-n1",
+  "z": "if-sys-ransomware-alerts",
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "ransomware.disclosure",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": false,
+  "x": 140,
+  "y": 100,
+  "wires": [
+   [
+    "if-sys-ransomware-alerts-n2"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-ransomware-alerts-n2",
+  "z": "if-sys-ransomware-alerts",
+  "type": "intelfeed-tool",
+  "name": "",
+  "tool": "alert_disclosure_watchers",
+  "args": "{\"disclosure_id\": \"{{event.payload.disclosure_id}}\"}",
+  "x": 420,
+  "y": 100,
+  "wires": [
+   []
+  ]
+ }
+]

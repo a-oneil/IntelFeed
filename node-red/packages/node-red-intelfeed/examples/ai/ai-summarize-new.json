@@ -3,7 +3,7 @@
   "id": "if-ai-summarize-",
   "type": "tab",
   "label": "AI Summarize New Entries",
-  "info": "Use AI to summarize every new entry. Great for long-form reports and advisories."
+  "info": "Use AI to summarize every new entry. Great for long-form reports and advisories. Note: this runs the AI task on every entry that finishes the pipeline, so expect provider cost and queue load on a busy instance."
  },
  {
   "type": "intelfeed-in",

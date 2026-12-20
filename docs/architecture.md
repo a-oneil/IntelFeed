@@ -511,7 +511,7 @@ The **Dashboard** (`/workbench/dashboard`, `frontend/src/pages/DashboardPage.tsx
 
 **Priority** is a sort of the reader's main list (every feed, no folder), chosen in the list's sort menu. The list goes a day at a time, newest day first: under each day the rows that clear the priority threshold, highest score first, then that day's lower-priority rows, newest first, under the heading "Lower priority". Each story thread is a single row, ranked when its best article clears the threshold. The reader shows a card explaining why an article ranked (`WhyRankedCard.tsx`). The server assembles the list (`GET /api/entries/reading-list`, `build_reading_list`, `backend/app/api/entries.py:2035`); a day's ranked rows follow the rule and order of `GET /api/entries/priority-queue` (`build_priority_queue`, `backend/app/api/entries.py:1596`). The same endpoint serves the main list sorted by date, with stories placed by their newest article. `/priority-queue` opens the main list with the Priority sort chosen (`PriorityQueueRedirect`, `frontend/src/App.tsx:161`).
 
-**Daily summaries** are AI recaps of each day, shown on the day dividers in the entry list and shared by all users. The `generate-daily-summaries` job (daily 06:00 UTC, `backend/app/workers/daily_summary_tasks.py`) writes yesterday's summary ahead of time.
+**Daily summaries** are AI recaps of each day, shown on the day dividers in the entry list and shared by all users. The Daily AI summaries system flow ([automation.md](automation.md#system-flows)) runs the `generate_daily_summary` tool at 06:00, which queues `backend/app/workers/daily_summary_tasks.py` to write yesterday's summary ahead of time.
 
 ### Telegram Mentions
 

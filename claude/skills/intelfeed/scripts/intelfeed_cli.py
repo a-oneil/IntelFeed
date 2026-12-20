@@ -106,6 +106,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "add_telegram_feed",
         "add_telemetry_source_note",
         "add_to_campaign",
+        "alert_disclosure_watchers",
         "archive_intel_report",
         "autolink_entry",
         "bookmark_entry",
@@ -145,6 +146,7 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "deny_observable",
         "draft_hunt_pack",
         "enrich_entity_now",
+        "expire_requirements",
         "export_report",
         "extract_cves",
         "extract_malware",
@@ -153,8 +155,10 @@ WRITE_TOOLS: frozenset[str] = frozenset(
         "extract_ttps",
         "fulfill_requirement",
         "generate_campaign_report",
+        "generate_daily_summary",
         "generate_detection_rules",
         "generate_full_report",
+        "generate_threat_briefs",
         "ingest_batch",
         "ingest_file",
         "ingest_text",
@@ -381,6 +385,25 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "default": 'related',
                 "enum": ['primary', 'secondary', 'related'],
+            },
+        },
+    },
+    "alert_disclosure_watchers": {
+        "description": (
+            "Find the analysts watching one ransomware leak-site disclosure (its victim, group or "
+            "sector) and, unless in_app is false, send each the in-app alert. The in-app alert goes "
+            "once per disclosure; a repeat returns already_alerted: true and sends nothing. Returns "
+            "the disclosure and the watchers {user_id, username, reason}, so a flow can route them "
+            "elsewhere too."
+        ),
+        "params": {
+            "disclosure_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "in_app": {
+                "type": 'bool',
+                "default": True,
             },
         },
     },
@@ -1370,6 +1393,14 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "expire_requirements": {
+        "description": (
+            "Mark active intelligence requirements past their expiry date as expired (each emits "
+            "requirement.expired, carrying its owner). Returns {expired: n, requirements: [{id, "
+            "title, owner_user_id, owner}]}."
+        ),
+        "params": {},
+    },
     "export_attack_layer": {
         "description": (
             "Export MITRE ATT&CK Navigator layer JSON for visualization. With entry_id, uses the "
@@ -1629,6 +1660,24 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "generate_daily_summary": {
+        "description": (
+            "Queue the shared daily summary (reader day dividers, Morning Briefing, read-aloud) for "
+            "one UTC day on the AI worker. Cached per day: a repeat call does nothing new unless "
+            "force is true. When it finishes, IntelFeed emits daily_summary.generated; read the text "
+            "with get_daily_summary. Returns {status: queued, day}."
+        ),
+        "params": {
+            "day": {
+                "type": 'str',
+                "default": 'yesterday',
+            },
+            "force": {
+                "type": 'bool',
+                "default": False,
+            },
+        },
+    },
     "generate_detection_rules": {
         "description": (
             "Generate detection rules from an entry's TTPs via the detection_rules AI task and store "
@@ -1682,6 +1731,19 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "default": 'TLP:GREEN',
                 "enum": ['TLP:CLEAR', 'TLP:GREEN', 'TLP:AMBER', 'TLP:AMBER+STRICT', 'TLP:RED', 'TLP:WHITE'],
+            },
+        },
+    },
+    "generate_threat_briefs": {
+        "description": (
+            "Queue the two-sentence AI summary for each open Threats and vulnerability row, written "
+            "from the articles in its window. Rows whose articles haven't changed keep their cached "
+            "summary. Returns {status: queued}."
+        ),
+        "params": {
+            "limit": {
+                "type": 'int',
+                "default": 30,
             },
         },
     },

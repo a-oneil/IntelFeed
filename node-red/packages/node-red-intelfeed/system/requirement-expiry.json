@@ -1,0 +1,51 @@
+[
+ {
+  "id": "if-sys-requirement-expiry",
+  "type": "tab",
+  "label": "Requirement expiry",
+  "info": "Built-in flow, on by default. Every day at 00:30 (container time, UTC unless TZ is set), marks active intelligence requirements past their expiry date as expired. Each one emits requirement.expired, which other flows can react to.",
+  "env": [
+   {
+    "name": "INTELFEED_SYSTEM_FLOW",
+    "value": "requirement-expiry",
+    "type": "str"
+   }
+  ]
+ },
+ {
+  "id": "if-sys-requirement-expiry-n1",
+  "z": "if-sys-requirement-expiry",
+  "type": "inject",
+  "name": "daily 00:30",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "30 00 * * *",
+  "once": false,
+  "x": 130,
+  "y": 100,
+  "wires": [
+   [
+    "if-sys-requirement-expiry-n2"
+   ]
+  ]
+ },
+ {
+  "id": "if-sys-requirement-expiry-n2",
+  "z": "if-sys-requirement-expiry",
+  "type": "intelfeed-tool",
+  "name": "",
+  "tool": "expire_requirements",
+  "args": "{}",
+  "x": 380,
+  "y": 100,
+  "wires": [
+   []
+  ]
+ }
+]

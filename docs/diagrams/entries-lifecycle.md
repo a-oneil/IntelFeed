@@ -160,8 +160,8 @@ flowchart TD
         SIG_SCORE --> PQ["Ranked queue<br/>GET /entries/priority-queue —<br/>radar-ranked unread with open<br/>story threads folded in as rows"]
     end
 
-    subgraph DAILY["⑭ Daily Summaries (Celery Beat)"]
-        DS_BEAT[/"generate_daily_summaries<br/>daily 06:00 UTC"/]
+    subgraph DAILY["⑭ Daily Summaries (system flow)"]
+        DS_BEAT[/"Daily AI summaries flow<br/>generate_daily_summary tool, 06:00"/]
         DS_BEAT --> DS_GEN["One shared AI summary per day<br/>(GLOBAL_SUMMARY_USER sentinel,<br/>idempotent) with inline entity links"]
         DS_GEN --> DS_UI["Reader day dividers +<br/>daily summary panel<br/>(same content for all users)"]
     end

@@ -158,10 +158,6 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "thread_min_sources": int,
     "thread_narrate_limit": int,
     "thread_signals_enabled": bool,
-    # Content-generation jobs
-    "threat_brief_limit": int,
-    "reddit_digest_min_entries": int,
-    "reddit_digest_max_entries": int,
     "correlation_cache_ttl_seconds": int,
     "relationship_min_confidence": str,
     "relationship_specificity_weight": float,
@@ -1310,7 +1306,7 @@ SETTING_METADATA: dict[str, dict] = {
         "description": (
             "Who may open the automation flow editor: admins, or all_users (every active account). The "
             "editor is one shared workspace: with all_users, anyone allowed in can change anyone's flow, "
-            "reuse stored webhook credentials, and a tab acts with its last editor's rights."
+            "reuse stored webhook credentials and use every node, and every flow runs with admin rights."
         ),
         "group": "security",
     },
@@ -1417,11 +1413,6 @@ SETTING_METADATA: dict[str, dict] = {
         "label": "Default Translation Target",
         "description": "Language code translated into when a feed does not set its own target (e.g. en)",
         "group": "translation",
-    },
-    "threat_brief_limit": {
-        "label": "Threat Briefs Per Run",
-        "description": "Open Threats board rows given an AI-written summary per nightly run.",
-        "group": "content",
     },
     # Embeddings have their own group, rendered on AI Configuration → Embeddings
     # (next to the providers they call) rather than in an Engine stage panel.
@@ -1571,16 +1562,6 @@ SETTING_METADATA: dict[str, dict] = {
         ),
         "group": "threads",
     },
-    "reddit_digest_min_entries": {
-        "label": "Reddit Digest: Minimum Posts",
-        "description": "Skip the daily digest when fewer than this many qualifying posts were collected",
-        "group": "content",
-    },
-    "reddit_digest_max_entries": {
-        "label": "Reddit Digest: Maximum Posts",
-        "description": "Cap on posts fed into the digest prompt",
-        "group": "content",
-    },
     "ai_est_cost_per_request": {
         "label": "Estimated Cost Per Request",
         "description": (
@@ -1607,7 +1588,6 @@ GROUP_LABELS: dict[str, str] = {
     "retention": "Retention & Eviction",
     "translation": "Translation",
     "read_aloud": "Read Aloud",
-    "content": "Content Generation",
     "threads": "Story Threads",
     "embeddings": "Embeddings",
     "plans": "Pipeline Plans",

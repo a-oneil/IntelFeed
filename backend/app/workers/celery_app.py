@@ -27,7 +27,6 @@ celery_app = Celery(
         "app.workers.enrichment_dispatch_tasks",
         "app.workers.report_tasks",
         "app.workers.hunt_pack_tasks",
-        "app.workers.reddit_digest_tasks",
         "app.workers.telegram_link_tasks",
         "app.workers.translation_tasks",
         "app.workers.telegram_backfill_tasks",
@@ -90,7 +89,6 @@ celery_app.conf.update(
         # AI worker instead of holding a default-worker slot for minutes.
         "app.workers.maintenance.generate_threat_briefs": {"queue": "ai"},
         "app.workers.daily_summary_tasks.generate_daily_summaries": {"queue": "ai"},
-        "app.workers.reddit_digest_tasks.generate_reddit_digest": {"queue": "ai"},
         "app.workers.report_tasks.generate_full_report": {"queue": "ai"},
         # Hunt packs: drafted on an analyst's request, who may leave the page while it runs.
         "app.workers.hunt_pack_tasks.draft_hunt_pack": {"queue": "ai"},

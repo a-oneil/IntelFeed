@@ -1,13 +1,11 @@
 """Which user a flow's call acts as.
 
-A Node-RED tab acts with its last editor's rights (docs/automation.md):
-endpoints called with the service token and an ``X-IntelFeed-Flow``
+Endpoints called with the service token and an ``X-IntelFeed-Flow``
 header substitute the tab's owner for per-user facts, attribution,
-billing and the activity log. The editor-access toggle stays the
-ceiling — in ``all_users`` mode a tab never acts with admin rights,
-whoever owns it. A header naming an unknown tab falls back to the
-calling account with no admin rights: the service token alone must not
-be a side door.
+billing and the activity log (docs/automation.md). Rights come from the
+calling token, not the owner: the ``node-red`` account is an admin, so
+every flow has admin rights in both editor modes. A header never raises
+a token's rights — naming an admin's tab gains an ordinary token nothing.
 """
 
 import uuid
@@ -22,12 +20,11 @@ async def flow_acting_user(db: AsyncSession, flow_id: str | None, fallback: User
     """Resolve ``(acting user, admin rights)`` for one call.
 
     Without a flow header the caller acts as themselves. With one, the
-    tab's owner acts, capped at the toggle's ceiling.
+    tab's owner acts; admin rights stay the caller's.
     """
-    from app.api.automation_editor import MODE_ALL_USERS, editor_mode
-
+    rights = fallback.role == "admin"
     if not flow_id:
-        return fallback, fallback.role == "admin"
+        return fallback, rights
 
     from app.models.automation_flow import AutomationFlow
 
@@ -38,5 +35,5 @@ async def flow_acting_user(db: AsyncSession, flow_id: str | None, fallback: User
         if owner is not None and not owner.is_active:
             owner = None
     if owner is None:
-        return fallback, False
-    return owner, owner.role == "admin" and editor_mode() != MODE_ALL_USERS
+        return fallback, rights
+    return owner, rights

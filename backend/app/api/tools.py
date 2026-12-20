@@ -68,8 +68,8 @@ async def execute_tool_endpoint(
 
     user = caller.user
     name = request.tool_name
-    # A flow's call acts as its tab's owner, capped at the toggle's
-    # ceiling (docs/automation.md: the owner is the last editor).
+    # A flow's call is recorded as its tab's owner (the last editor);
+    # admin rights come from the token (docs/automation.md).
     from app.services.automation_identity import flow_acting_user
 
     acting, admin_rights = await flow_acting_user(db, flow_id, user)

@@ -876,13 +876,29 @@ def _handle_words_filter(value: str, plan: ExecutionPlan) -> None:
 def _handle_date_filter(value: str, plan: ExecutionPlan) -> None:
     """Convert `date:` comparisons to Meilisearch timestamp filters.
 
+    A relative age (`24h`, `7d`, `2w`) is measured back from now.
+
     Every accepted form names a *span*, not an instant: `2026` is a year,
     `2026-08` is a month, `2026-08-15` is a day. Comparisons are resolved
     against the right end of that span, so `date:2026-08` covers all of August,
     not only the 1st, and `date:a..b` includes every entry published on `b`.
     """
+    import re
     from calendar import monthrange
     from datetime import datetime
+
+    # Relative ages: `date:>24h` (newer than 24 hours), `date:7d` (same),
+    # `date:<2w` (older than two weeks). Units: h, d, w.
+    rel = re.fullmatch(r"(>=|<=|>|<)?(\d{1,5})([hdw])", value.strip().lower())
+    if rel:
+        op, amount, unit = rel.groups()
+        hours = int(amount) * {"h": 1, "d": 24, "w": 168}[unit]
+        cutoff = (datetime.now(UTC) - timedelta(hours=hours)).timestamp()
+        if op in ("<", "<="):
+            plan.meili_filters.append(f"published_at < {cutoff}")
+        else:
+            plan.meili_filters.append(f"published_at >= {cutoff}")
+        return
 
     def span(date_str: str) -> tuple[float, float] | None:
         """(inclusive start, exclusive end) timestamps for a date literal."""

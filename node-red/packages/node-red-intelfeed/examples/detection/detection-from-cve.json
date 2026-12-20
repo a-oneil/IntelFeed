@@ -9,7 +9,7 @@
   "type": "intelfeed-in",
   "name": "",
   "types": "entry.pipeline_completed",
-  "keyword": "",
+  "keyword": "CVE-\\d{4}-\\d+",
   "keywordIsRegex": true,
   "severity": "low",
   "attachFacts": true,

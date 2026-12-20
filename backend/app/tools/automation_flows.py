@@ -120,7 +120,7 @@ async def _propose_automation_flow(
                 content=json.dumps({"label": label[:200], "info": info or "", "disabled": True, "nodes": nodes}),
             )
     except httpx.HTTPError as e:
-        return {"error": f"Node-RED is not reachable ({e.__class__.__name__}); is the automation profile on?"}
+        return {"error": f"Node-RED is not reachable ({e.__class__.__name__}); is the node-red container running?"}
     if resp.status_code not in (200, 204):
         return {"error": f"Node-RED refused the flow: HTTP {resp.status_code} {resp.text[:200]}"}
     body = resp.json() if resp.text else {}
@@ -173,7 +173,7 @@ async def _get_automation_flow(db: AsyncSession, user_id: uuid.UUID, tab_id: str
                 headers={"x-intelfeed-automation": token},
             )
     except httpx.HTTPError as e:
-        return {"error": f"Node-RED is not reachable ({e.__class__.__name__}); is the automation profile on?"}
+        return {"error": f"Node-RED is not reachable ({e.__class__.__name__}); is the node-red container running?"}
     if resp.status_code != 200:
         return {"error": f"Flow {tab_id} not found (HTTP {resp.status_code})"}
     return resp.json()

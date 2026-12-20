@@ -375,6 +375,8 @@ It takes `limit` and `since_days` kwargs, passes rows through the same checks, a
 
 Shows the model the catalog's most likely duplicate pairs of threat actors, malware families and tools, and files a Merge proposal on the Review tab for each pair it calls the same thing. The next run asks about the pair again, and a second `same` applies the merge. Code: `backend/app/services/entity_merge_review.py` and `backend/app/workers/entity_maintenance_tasks.py`. Job `review-duplicate-entities`, daily 06:30 UTC, on the `ai` queue; the Review tab's **Review duplicates (AI)** button runs it now (`POST /api/admin/hygiene/scan-duplicates`). Its AI task is `entity_merge_review` (Settings → AI Configuration → Prompts).
 
+It runs daily at 06:30 from the Duplicate review system flow in Node-RED ([automation.md](automation.md#system-flows)) and whenever someone clicks Review duplicates on the Review tab. Its settings are on the Adjudicate stage.
+
 A pair is a candidate when the names are trigram-similar or when one side's name or alias equals the other's; the two signals run as two index-backed queries, and the pair's shared-article count is shown to the model and breaks ties, but never makes a pair on its own (two well-known entities reported together is normal, not a sign of a duplicate). Pairs an analyst marked not-duplicate, pairs with a pending Merge proposal from the adjudicator, pairs judged within the retry window and pairs with two different MITRE IDs are skipped. The model sees both profiles (name, aliases, description, article count, origin, MITRE ID) and the signals, including each shared name and where it came from: an alias from an enrichment source, a reference feed, seed data or an analyst names its source, and an alias with no recorded source is marked UNSOURCED. AI extraction records no source for the aliases it adds, so an unsourced alias is a hint the model must back with its own knowledge, never proof. The model answers `same` (with which side to keep), `different` or `unsure`. A `same` at or above the floor becomes an `adjudication_merge` row (`after.origin = merge_review`) that applies through the merge engine; `different` and `unsure` are logged as `merge_review_distinct` (visible in History as "Not duplicates") so the pair is not asked again for the retry window. Dismissing a filed merge records the pair as not-duplicate for good. Two merges that cannot both be right (one entity into two targets, or into an entity that is itself being merged away) are not filed: the review's own conflicting proposals are withdrawn and both pairs are logged as unsure. When the model names the shared alias that made a pair look alike as wrong, it files an alias trim (`alias_collision`, `after.origin = merge_review`) on the Review tab; applying it removes the alias and unlinks the articles it alone matched.
 
 The review's own pending rows settle themselves. A pair holding one of its merges or alias trims is asked again on the next run, ahead of new pairs (the retry window does not apply while an alias trim is pending). A second `same` at the floor applies the merge, in the direction the first answer filed it. Any other answer withdraws it, and the answer is logged like any other. An alias trim is applied when the second answer names the same alias on the same side, and closed otherwise. A pending row whose pair no longer comes up as a candidate is closed: a merge is logged as unsure, and an alias trim is deleted. The run's result counts `merged`, `withdrawn`, `aliases_trimmed`, `aliases_closed` and `closed_unmatched`.
@@ -524,16 +526,6 @@ Rules for people using their own AI keys. Everything here depends on the first s
 | `public_rss_per_feed_limit` | int, `100` | Items per feed in the output. |
 | `public_rss_full_content` | bool, `true` | Include the full article instead of a summary. |
 
-### Content generation (Engine → Jobs)
-
-The `content` group has no screen of its own, and the Engine settings search does not find it. Edit these on Settings → Engine → **Jobs**, under the job that uses each one.
-
-| Setting | Type / default | What it does |
-|---|---|---|
-| `threat_brief_limit` | int, `30` | Threats-board rows given an AI summary per nightly run. Job `generate-threat-briefs`, daily 04:40 UTC. |
-| `reddit_digest_min_entries` | int, `3` | Skip the daily Reddit digest if fewer posts than this were collected. |
-| `reddit_digest_max_entries` | int, `20` | Most posts in the digest. Job `generate-reddit-digest`, daily 07:00 UTC. |
-
 ---
 
 ## Setting → scheduled job
@@ -554,12 +546,8 @@ Each job in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) lists the set
 | `signal-rescore-recent` | every 6 h at :35 | `signal_engine_shadow`, `signal_engine_surface` |
 | `signal-rescore-all` | Sun 03:00 (off by default) | `signal_engine_shadow`, `signal_engine_surface` |
 | `backfill-entity-assessments` | 05:45 | every `assessment_*` |
-| `review-duplicate-entities` | 06:30 | every `merge_review_*` |
 | `actor-profile-refresh` | Mon 03:00 | every `actor_refresh_*` |
 | `relationship-confidence-decay` | Sun 03:45 | `relationship_recency_half_life_days` |
-| `generate-daily-summaries` | 06:00 | `narrative_themes_enabled` |
-| `generate-threat-briefs` | 04:40 | `threat_brief_limit` |
-| `generate-reddit-digest` | 07:00 | `reddit_digest_min_entries`, `reddit_digest_max_entries` |
 | `decay-observable-confidence` | 02:20 | `observables_decay_enabled` |
 | `reenrich-cve-nvd` | 03:05 | `cve_reenrich_batch_size` |
 | `github-poc-scan` | 05:00 | `github_poc_batch_limit`, `github_poc_rescan_days` |

@@ -228,7 +228,7 @@ The API is `backend/app/api/hygiene.py`, under `/api/admin/hygiene/*` and admin-
 | `POST /bulk-apply`, `GET /bulk-apply/{job_id}` | Apply all, in the background |
 | `POST /decisions` | Apply a reviewed batch of decisions (`apply`, `dismiss` or `reclassify:<type>`), one result per row |
 | `POST /reclassify-groups/apply` | Convert an entity to a proposed type (the row's type chips) |
-| `POST /scan-duplicates` | Run the duplicate review (`review-duplicate-entities`) now |
+| `POST /scan-duplicates` | Run the duplicate review now (the Duplicate review system flow calls it daily) |
 | `POST /orphans/prune` | Delete entities with `article_count = 0` |
 | `/enrichment-gaps/enrich`, `/run-name-normalization`, `/scan-alias-hygiene`, `/scan-vendor-autolink`, `/scan-id-hygiene` | On-demand scanners with shadow/apply flows |
 | `GET /api/entities/{type}/{id}/cascade-preview` | What deleting an entity would remove. Any signed-in user |

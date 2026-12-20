@@ -1193,31 +1193,6 @@ async def _match_requirements(entry_id: str):
         return matches
 
 
-@celery_app.task(name="app.workers.intel_feed_tasks.check_requirement_expiry_task", soft_time_limit=120, time_limit=180)
-def check_requirement_expiry_task():
-    """Daily check for expired intelligence requirements."""
-    start = time.monotonic()
-    try:
-        count = run_async(_check_requirement_expiry())
-        logger.info("Expired %d requirements", count)
-        CELERY_TASKS_TOTAL.labels(task_name="check_requirement_expiry_task", status="success").inc()
-    except Exception:
-        CELERY_TASKS_TOTAL.labels(task_name="check_requirement_expiry_task", status="error").inc()
-        logger.exception("Requirement expiry check failed")
-        raise
-    finally:
-        CELERY_TASK_DURATION_SECONDS.labels(task_name="check_requirement_expiry_task").observe(time.monotonic() - start)
-
-
-async def _check_requirement_expiry():
-    from app.intelligence.requirement_matching import check_requirement_expiry
-
-    async with _get_worker_session() as db:
-        count = await check_requirement_expiry(db)
-        await db.commit()
-        return count
-
-
 # --- Entity Profile Rebuild Tasks ---
 
 

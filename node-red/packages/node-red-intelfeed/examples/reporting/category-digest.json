@@ -34,7 +34,7 @@
   "query": "",
   "sinceHours": 24,
   "limit": 100,
-  "sort": "date_desc",
+  "sort": "newest",
   "id": "if-category-dige-n2",
   "z": "if-category-dige",
   "x": 320,

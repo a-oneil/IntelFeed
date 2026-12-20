@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 
 // The Automation page end to end: sections, templates, and — when the
-// node-red container is up (compose profile `automation`) — the embedded
-// editor itself. The editor checks skip cleanly when the profile is off,
-// so the suite still passes on a stack without it.
+// node-red container is up — the embedded editor itself. The editor
+// checks skip cleanly when node-red is down or has no token yet, so the
+// suite still passes on a stack mid-setup.
 
 async function registerAndSignIn(page) {
   await page.goto("/register");
@@ -24,8 +24,8 @@ test.describe("Automation", () => {
       await expect(page.getByRole("button", { name: label })).toBeVisible({ timeout: 10_000 });
     }
 
-    // Templates list all 44 starter flows (needs node-red up; the page
-    // shows an unreachable state otherwise).
+    // Templates list all 61 starter flows plus the 3 system flows (needs
+    // node-red up; the page shows an unreachable state otherwise).
     await page.getByRole("button", { name: "Templates" }).click();
     const unreachable = page.getByText("Templates are not reachable");
     const loaded = page.getByText("templates loaded");
@@ -33,7 +33,7 @@ test.describe("Automation", () => {
     if (await unreachable.isVisible()) {
       test.skip(true, "node-red (compose profile: automation) is not running");
     }
-    await expect(page.getByText("44 templates loaded")).toBeVisible();
+    await expect(page.getByText("64 templates loaded")).toBeVisible();
   });
 
   test("editor loads and a template import lands as a disabled flow", async ({ page }) => {

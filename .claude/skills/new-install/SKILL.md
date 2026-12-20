@@ -157,7 +157,7 @@ answers. The api runs every migration on its first start; give it a minute.
 
 ### A4. Admin account, seed, feeds
 
-Same as production steps **B7–B9** below, with `docker-compose.dev.yml` in place of
+Same as production steps **B6b** and **B7–B9** below, with `docker-compose.dev.yml` in place of
 `docker-compose.prod.yml`. The app is at http://localhost:3001.
 
 For development work, seeding the reference data is still worth doing; the starter
@@ -300,6 +300,20 @@ If the build is killed or the host stops responding, it ran out of memory: add s
   stream as server-sent events, and a buffering proxy holds them until the end.
 - **Private network:** open `http://<name-or-ip>` from another machine on the network.
 
+### B6b. Automation token
+
+Node-RED (the `node-red` service) runs in every stack and needs a service token
+before its flows can reach IntelFeed. With the api container up, from the repo root:
+
+```bash
+scripts/ops/nodered_token.sh                       # writes NODE_RED_INTELFEED_TOKEN into .env, prints nothing
+docker compose -f docker-compose.prod.yml up -d node-red
+```
+
+Done when `node-red` reports healthy. `NODE_RED_CREDENTIAL_SECRET` must already be
+set (`fill-env.sh` does it). The Automation page's Templates section offers the
+starter flows. `docs/automation.md` is the full page.
+
 ### B7. Create the admin
 
 The user opens the site and **registers**. The first account becomes the admin; after
@@ -394,13 +408,6 @@ All optional; each can be added once the instance is running. Details are in
   `docker compose -f docker-compose.prod.yml exec -it api python scripts/telegram/telegram_login.py`.
   The resulting `telegram_data/telegram.session` is a credential: back it up and
   `chmod 600` it.
-- **Automation (Node-RED flows).** Ships as the compose profile `automation`, off by
-  default. To enable: run `scripts/ops/nodered_token.sh` from the repo root with the
-  api container up (mints the service token into `.env` without printing it), make
-  sure `NODE_RED_CREDENTIAL_SECRET` is set (`fill-env.sh` generates it), add
-  `COMPOSE_PROFILES=automation` to `.env`, and `up -d`. The Automation page's
-  Templates section then offers 44 starter flows. `docs/automation.md` is the full
-  page.
 - **GitHub token.** Settings → Engine → Enrichment → Keys. Needed for the rule
   repository pack and GitHub repository tracking.
 - **Translation.** `docker compose -f docker-compose.prod.yml --profile translate up -d libretranslate`.

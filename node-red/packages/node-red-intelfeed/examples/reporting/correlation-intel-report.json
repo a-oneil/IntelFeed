@@ -37,7 +37,8 @@
    [
     "if-correlation-i-n3"
    ]
-  ]
+  ],
+  "template": "manual"
  },
  {
   "type": "intelfeed-format",

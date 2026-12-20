@@ -153,7 +153,7 @@ Built-in tasks are seeded at startup from `backend/app/ai/prompts/defaults.py`:
 
 Every task's templates also receive `query_language` and `query_language_name`: the calling user's preferred query language (Settings › Reading, stored as `query_language` in `users.settings`; the vocabulary and the default rule formats it implies are in `backend/app/ai/query_language.py`). `run_task` adds them to the variables the caller passed, so a prompt that writes queries or detection logic uses `{{ query_language_name }}` and nothing else changes; `detection_engineering_summary`, `entry_qa`, `copilot`, `report_section` and `hunt_pack` do. The copilot route adds the same two keys itself. When a template names `telemetry_notes`, `run_task` also adds the analysts' text notes on the enabled telemetry sources (`get_telemetry_notes_for_prompt()` in `backend/app/intelligence/telemetry_context.py`, up to 600 characters per source and 3,000 in all); the `hunt_pack`, `threat_assessment` and `detection_rules` defaults use it. See [detection-engineering.md](detection-engineering.md#notes-and-links-per-source).
 | `story_thread_spine` | analysis | The written timeline of a story thread ([story-threads.md](story-threads.md)) |
-| `video_transcript_summary`, `reddit_digest` | analysis | Source-specific summaries |
+| `video_transcript_summary` | analysis | Source-specific summary |
 | `entry_qa` | analysis | The per-entry "Ask Agent" chat |
 | `copilot` | analysis | The global copilot ([copilot.md](copilot.md)) |
 | `detection_rules` | generation | Detection rules from an entry and its TTPs |
@@ -177,7 +177,7 @@ Two functions decide who answers:
 
 ### The `ai` queue
 
-Every Celery task that calls an AI provider is routed to the `ai` queue (`task_routes` in `backend/app/workers/celery_app.py`): entry analysis, adjudication and its backfill, actor profile refresh, name normalization, AI gap enrichment, duplicate review, thread timelines, the written products (threat briefs, daily summaries, the Reddit digest, full reports). CLI calls from other processes, the provider Test and CLI sign-in go to `ai_interactive`. Only the `celery-worker-ai` service reads these two queues, at concurrency 1 (`CLAUDE_CODE_CONCURRENCY`), so AI calls run one at a time, which paces a single Ollama GPU. It is also the only container that mounts the CLI volumes (`claude_cli`, `agy_cli`).
+Every Celery task that calls an AI provider is routed to the `ai` queue (`task_routes` in `backend/app/workers/celery_app.py`): entry analysis, adjudication and its backfill, actor profile refresh, name normalization, AI gap enrichment, duplicate review, thread timelines, the written products (threat briefs, daily summaries, full reports). CLI calls from other processes, the provider Test and CLI sign-in go to `ai_interactive`. Only the `celery-worker-ai` service reads these two queues, at concurrency 1 (`CLAUDE_CODE_CONCURRENCY`), so AI calls run one at a time, which paces a single Ollama GPU. It is also the only container that mounts the CLI volumes (`claude_cli`, `agy_cli`).
 
 **A new task that calls a provider must be added to `task_routes`.** Left on the default queue, a slow AI call can fill the default worker and stop feed polling.
 

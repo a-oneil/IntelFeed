@@ -589,6 +589,17 @@ Source: `backend/app/tools/feeds_automation.py`.
 | `delete_campaign` | Delete a campaign (not its articles or entities). Needs confirmation. | **`campaign_id`**, `confirmation_token` | write |
 | `remove_from_campaign` | Unlink an article or entity from a campaign. | **`campaign_id`**, `entry_id`, `entity_type`, `entity_id` | write |
 
+### Scheduled work
+
+Source: `backend/app/tools/scheduled_work.py`. The built-in system flows run these ([automation.md](automation.md#system-flows)); each is safe to call again.
+
+| Tool | What it does | Arguments | Kind |
+|---|---|---|---|
+| `generate_daily_summary` | Queue the shared daily summary for one UTC day on the AI worker. Cached per day unless `force`; `daily_summary.generated` follows. | `day`, `force` | write |
+| `generate_threat_briefs` | Queue the AI summary for each open Threats and vulnerability row. Unchanged rows keep their cached summary. | `limit` | write |
+| `expire_requirements` | Mark active intelligence requirements past their expiry date as expired; returns each one with its owner. | none | write |
+| `alert_disclosure_watchers` | Find the analysts watching one ransomware disclosure's victim, group or sector, and send them the in-app alert (once per disclosure). Returns the disclosure and the watchers with their reason. | **`disclosure_id`**, `in_app` | write |
+
 ### Curation: links, relationships, extraction review
 
 Source: `backend/app/tools/curation.py`.

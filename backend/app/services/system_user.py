@@ -13,6 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user import User
 
 SYSTEM_USERNAME = "system"
+# The Node-RED runtime's account (role admin, seeded at api startup). A
+# service account, not a person: it never counts as the first human.
+NODE_RED_USERNAME = "node-red"
 
 
 async def get_system_user(db: AsyncSession) -> User | None:

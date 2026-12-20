@@ -22,7 +22,6 @@ const GROUP_OF: Record<string, RunGroup> = {
   cve_brief: "scheduled",
   daily_summary: "scheduled",
   story_thread_spine: "scheduled",
-  reddit_digest: "scheduled",
   actor_profile_refresh: "scheduled",
   entity_name_normalization: "scheduled",
   entity_enrichment_research: "scheduled",
@@ -56,12 +55,7 @@ export function runGroup(task: AITask): RunGroup {
 /** The scheduled job that runs a prompt. A prompt's switch turns its job on and off as well, so one switch stops it. Two prompts can share one job (both Threat Board summaries). */
 export const JOB_OF: Record<string, string> = {
   relationship_review: "review-relationships",
-  entity_merge_review: "review-duplicate-entities",
-  threat_brief: "generate-threat-briefs",
-  cve_brief: "generate-threat-briefs",
-  daily_summary: "generate-daily-summaries",
   story_thread_spine: "narrate-story-threads",
-  reddit_digest: "generate-reddit-digest",
   actor_profile_refresh: "actor-profile-refresh",
 };
 
@@ -74,7 +68,11 @@ const WHEN_OF: Record<string, string> = {
   hunt_pack: "Threats page",
   entry_qa: "Reader side panel",
   copilot: "Every message",
-  intelligence_briefing: "Automation rules",
+  intelligence_briefing: "Automation flows",
+  threat_brief: "Daily at 04:40 (system flow)",
+  cve_brief: "Daily at 04:40 (system flow)",
+  daily_summary: "Daily at 06:00 (system flow)",
+  entity_merge_review: "Daily at 06:30 (system flow)",
 };
 
 export function whenItRuns(

@@ -278,11 +278,10 @@ services:
     depends_on:
       - api
 
-  # The automation flow editor. Off by default: enable with
-  # COMPOSE_PROFILES=automation (or --profile automation). It holds one
-  # IntelFeed service token and reaches only the API; flows run here.
+  # The automation engine (Node-RED): flows run here. Part of every stack.
+  # It holds one IntelFeed service token (scripts/ops/nodered_token.sh) and
+  # reaches only the API.
   node-red:
-    profiles: ["automation"]
     build:
       context: ./node-red
     restart: unless-stopped

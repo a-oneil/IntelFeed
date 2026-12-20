@@ -122,7 +122,8 @@
    [
     "if-full-pipeline-n9"
    ]
-  ]
+  ],
+  "template": "manual"
  },
  {
   "type": "intelfeed-format",

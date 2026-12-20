@@ -58,8 +58,6 @@ DEFAULT_MODEL_ASSIGNMENTS: dict[str, str] = {
     # Generation → Opus (report_section runs on Sonnet)
     "detection_rules": "claude-opus-5-5",
     "report_section": "claude-sonnet-5-5",
-    # Digest → Sonnet
-    "reddit_digest": "claude-sonnet-5-5",
     # Conversational → Opus
     "entry_qa": "claude-opus-5-5",
     # Global copilot (streaming, tool-calling) → Sonnet on the CLI; uses
@@ -1653,61 +1651,6 @@ Write the section now per the guidance above and the style rules in your instruc
                 "content": {
                     "type": "string",
                     "description": "The section's markdown text itself, not a note saying it was written.",
-                },
-            },
-        },
-    },
-    {
-        "name": "reddit_digest",
-        "show_in_entry_actions": False,
-        "display_name": "Reddit Daily Digest",
-        "description": "Summarize top Reddit security community posts into a daily digest",
-        "category": "analysis",
-        "variables": ["entries", "entry_count", "date", "subreddits"],
-        "default_system_template": """You are a cybersecurity analyst who monitors Reddit security communities. Given a batch of top-voted posts from the past 24 hours, produce a daily digest formatted as HTML that a security analyst would read in their feed reader.
-
-Structure the digest as:
-
-1. **Top Story** — The single most significant post. 2-3 sentences on why it matters, with a link.
-
-2. **Notable Discussions** — 3-5 posts grouped by theme (vulnerabilities, incidents, tools, research, career/industry). For each: one-sentence summary with the original link. Mention the subreddit and engagement level if it signals significance.
-
-3. **Quick Hits** — Remaining noteworthy posts as a compact bullet list (title + link + subreddit, one line each).
-
-4. **Community Pulse** — 1-2 sentences on what the security community is buzzing about today based on engagement patterns.
-
-Write the digest_html as clean HTML (use <h3>, <p>, <ul>, <li>, <a>, <strong> tags). Do NOT use markdown — output ready-to-render HTML. Keep links as-is from the source posts. Keep total output concise — this should take 2-3 minutes to read.
-
-Respond with valid JSON:
-{"digest_html": "<h3>Top Story</h3><p>...</p>...", "top_posts": [{"title": "...", "url": "...", "subreddit": "...", "score": 0, "why_notable": "..."}]}""",
-        "default_prompt_template": """Analyze the following {{ entry_count }} top-voted posts from the past 24 hours across these subreddits: {{ subreddits | join(', ') }}.
-
-## Posts (sorted by community engagement)
-{% for entry in entries %}
-### {{ loop.index }}. {{ entry.title }}
-**Subreddit**: r/{{ entry.subreddit }} | **Score**: {{ entry.score }} | **Comments**: {{ entry.num_comments }}
-**URL**: {{ entry.url }}
-{{ entry.content_text[:500] if entry.content_text else '(link post)' }}
----
-{% endfor %}
-
-Write the digest now per the structure in your instructions.""",
-        "output_schema": {
-            "type": "object",
-            "properties": {
-                "digest_html": {"type": "string"},
-                "top_posts": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "title": {"type": "string"},
-                            "url": {"type": "string"},
-                            "subreddit": {"type": "string"},
-                            "score": {"type": "number"},
-                            "why_notable": {"type": "string"},
-                        },
-                    },
                 },
             },
         },

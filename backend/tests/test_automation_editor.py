@@ -96,3 +96,37 @@ async def test_audit_records_owner_and_flows_list(
     flows = (await client.get("/api/automation/editor/flows", headers=admin_headers)).json()
     mine = next(f for f in flows if f["tab_id"] == "tab-1")
     assert mine["owner"] is None and mine["disabled"] is True
+
+
+async def test_audit_refused_for_ordinary_users(client: AsyncClient, auth_headers: dict):
+    resp = await client.post(
+        "/api/automation/editor/audit",
+        json={"username": "anyone", "tabs": [], "prune": True},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 403
+
+
+async def test_audit_sync_prunes_and_keeps_owners(client: AsyncClient, admin_headers: dict, admin_user: User):
+    audit = "/api/automation/editor/audit"
+    tabs = [
+        {"tab_id": "keep", "label": "Keep", "disabled": False},
+        {"tab_id": "stale", "label": "Stale", "disabled": False},
+        {"tab_id": "removed", "label": "Removed", "disabled": False},
+    ]
+    await client.post(audit, json={"username": admin_user.username, "tabs": tabs}, headers=admin_headers)
+
+    # One tab removed in the editor.
+    await client.post(audit, json={"username": admin_user.username, "removed": ["removed"]}, headers=admin_headers)
+    # The runtime's startup sync: every tab it has, no user, prune the rest.
+    resp = await client.post(
+        audit,
+        json={"tabs": [{"tab_id": "keep", "label": "Keep (renamed)", "disabled": True}], "prune": True},
+        headers=admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+
+    flows = {f["tab_id"]: f for f in (await client.get("/api/automation/editor/flows", headers=admin_headers)).json()}
+    assert set(flows) == {"keep"}
+    assert flows["keep"]["owner"] == admin_user.username
+    assert flows["keep"]["label"] == "Keep (renamed)" and flows["keep"]["disabled"] is True
