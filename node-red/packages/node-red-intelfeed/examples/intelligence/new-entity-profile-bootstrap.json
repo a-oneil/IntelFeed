@@ -1,0 +1,38 @@
+[
+ {
+  "id": "if-entity-boot11",
+  "type": "tab",
+  "label": "New Entity Profile Bootstrap",
+  "info": "When a brand-new threat actor or malware family appears, run the enrichment research task so the profile starts with a draft description instead of an empty page. The AI result lands in the usual review surfaces; nothing publishes unreviewed."
+ },
+ {
+  "id": "if-entity-boot11-n1",
+  "z": "if-entity-boot11",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-entity-boot11-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "entity.created",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true
+ },
+ {
+  "id": "if-entity-boot11-n2",
+  "z": "if-entity-boot11",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-ai",
+  "name": "",
+  "task": "entity_enrichment_research"
+ }
+]

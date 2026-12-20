@@ -1,0 +1,56 @@
+[
+ {
+  "id": "if-pagerduty-esc1",
+  "type": "tab",
+  "label": "Page On-Call for Critical Intel",
+  "info": "Page on-call only for the few events that cannot wait: a CVE added to KEV, or a ransomware leak-site disclosure. The function node builds a PagerDuty Events v2 alert; paste your routing key there and point the webhook at https://events.pagerduty.com/v2/enqueue (no auth header needed). Trim the trigger list so pages stay rare."
+ },
+ {
+  "id": "if-pagerduty-esc1-n1",
+  "z": "if-pagerduty-esc1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-pagerduty-esc1-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "cve.kev_added,ransomware.disclosure",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true
+ },
+ {
+  "id": "if-pagerduty-esc1-n2",
+  "z": "if-pagerduty-esc1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-pagerduty-esc1-n3"
+   ]
+  ],
+  "type": "function",
+  "name": "build the PagerDuty event",
+  "func": "const ev = msg.event || {};\nmsg.payload = {\n    routing_key: 'PASTE-YOUR-ROUTING-KEY',\n    event_action: 'trigger',\n    dedup_key: 'intelfeed-' + (ev.id || Date.now()),\n    payload: {\n        summary: 'IntelFeed: ' + ev.type + ' ' + (ev.subject_id || ''),\n        source: 'intelfeed', severity: 'critical'\n    }\n};\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-pagerduty-esc1-n3",
+  "z": "if-pagerduty-esc1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "PagerDuty events endpoint (set the URL)"
+ }
+]

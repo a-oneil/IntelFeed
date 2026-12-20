@@ -1,0 +1,60 @@
+[
+ {
+  "id": "if-mention-rela1",
+  "type": "tab",
+  "label": "Mention Email Relay",
+  "info": "Email an analyst when they are mentioned in a comment, so collaboration does not depend on having the app open. Set the recipient; the mention event carries who was mentioned, so a team can also route per user with a filter."
+ },
+ {
+  "id": "if-mention-rela1-n1",
+  "z": "if-mention-rela1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-mention-rela1-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "user.mentioned",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true
+ },
+ {
+  "id": "if-mention-rela1-n2",
+  "z": "if-mention-rela1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-mention-rela1-n3"
+   ]
+  ],
+  "type": "function",
+  "name": "describe the mention",
+  "func": "const ev = msg.event || {};\nmsg.payload = 'You were mentioned' + (ev.payload && ev.payload.by ? ' by ' + ev.payload.by : '') +\n    (msg.entry ? ' on: ' + msg.entry.title + '\\n' + (msg.entry.app_url || '') : '');\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-mention-rela1-n3",
+  "z": "if-mention-rela1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-email",
+  "name": "email the analyst (set the recipient)",
+  "to": "analyst@example.com",
+  "subject": "IntelFeed: you were mentioned",
+  "body": "",
+  "bodyFormat": "markdown"
+ }
+]

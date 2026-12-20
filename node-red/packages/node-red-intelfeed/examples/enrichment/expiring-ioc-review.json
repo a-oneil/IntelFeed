@@ -1,0 +1,95 @@
+[
+ {
+  "id": "if-ioc-review-sh1",
+  "type": "tab",
+  "label": "Expiring IOC Review Sheet",
+  "info": "Once a week, pull the active observables whose confidence has decayed low, write them to a CSV in automation files, and email the sheet, so an analyst can revalidate or retire them before they age out. Set the recipient on the email node."
+ },
+ {
+  "id": "if-ioc-review-sh1-n1",
+  "z": "if-ioc-review-sh1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-ioc-review-sh1-n2"
+   ]
+  ],
+  "type": "inject",
+  "name": "Mondays 08:00",
+  "props": [
+   {
+    "p": "payload"
+   }
+  ],
+  "payload": "",
+  "payloadType": "date",
+  "repeat": "",
+  "crontab": "0 8 * * 1",
+  "once": false
+ },
+ {
+  "id": "if-ioc-review-sh1-n2",
+  "z": "if-ioc-review-sh1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-ioc-review-sh1-n3"
+   ]
+  ],
+  "type": "intelfeed-api",
+  "name": "active observables",
+  "method": "GET",
+  "path": "/api/observables?status=active&limit=500",
+  "body": ""
+ },
+ {
+  "id": "if-ioc-review-sh1-n3",
+  "z": "if-ioc-review-sh1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-ioc-review-sh1-n4"
+   ]
+  ],
+  "type": "function",
+  "name": "keep the decayed ones",
+  "func": "const rows = (msg.payload && (msg.payload.items || msg.payload)) || [];\nconst low = (Array.isArray(rows) ? rows : []).filter(o => (o.confidence || 0) < 0.4);\nif (!low.length) return null;\nmsg.payload = 'kind,value,confidence,last_seen\\n' + low.map(o =>\n    [o.kind, '\"' + String(o.value).replace(/\"/g, '\"\"') + '\"', o.confidence, o.last_seen_at || ''].join(',')\n).join('\\n');\nmsg.count = low.length;\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-ioc-review-sh1-n4",
+  "z": "if-ioc-review-sh1",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   [
+    "if-ioc-review-sh1-n5"
+   ]
+  ],
+  "type": "intelfeed-file",
+  "name": "",
+  "filename": "expiring-iocs-{{count}}.csv"
+ },
+ {
+  "id": "if-ioc-review-sh1-n5",
+  "z": "if-ioc-review-sh1",
+  "x": 880,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-email",
+  "name": "email the sheet (set the recipient)",
+  "to": "analyst@example.com",
+  "subject": "IntelFeed: {{count}} IOCs near expiry",
+  "body": "The attached sheet lists active observables whose confidence has decayed below 0.4. Revalidate or retire them.",
+  "bodyFormat": "markdown"
+ }
+]

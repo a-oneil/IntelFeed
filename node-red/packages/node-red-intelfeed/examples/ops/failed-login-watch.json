@@ -1,0 +1,60 @@
+[
+ {
+  "id": "if-ops-loginwat1",
+  "type": "tab",
+  "label": "Failed Login Watch",
+  "info": "Email the operator on failed sign-in attempts, the earliest sign of someone poking at the instance. Set the recipient on the email node; add a filter in front if a user mistyping their password twice is more noise than signal for you."
+ },
+ {
+  "id": "if-ops-loginwat1-n1",
+  "z": "if-ops-loginwat1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-ops-loginwat1-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "auth.login_failed",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true
+ },
+ {
+  "id": "if-ops-loginwat1-n2",
+  "z": "if-ops-loginwat1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-ops-loginwat1-n3"
+   ]
+  ],
+  "type": "function",
+  "name": "describe the attempt",
+  "func": "const ev = msg.event || {};\nmsg.payload = 'Failed login' + (ev.payload ? ': ' + JSON.stringify(ev.payload) : '');\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-ops-loginwat1-n3",
+  "z": "if-ops-loginwat1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-email",
+  "name": "email the operator (set the recipient)",
+  "to": "admin@example.com",
+  "subject": "IntelFeed: failed login attempt",
+  "body": "",
+  "bodyFormat": "markdown"
+ }
+]

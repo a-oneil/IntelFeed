@@ -1,0 +1,56 @@
+[
+ {
+  "id": "if-hunt-dispatc1",
+  "type": "tab",
+  "label": "Hunt Pack Dispatch",
+  "info": "When a hunt pack is drafted, post it to the hunting channel so the queries get picked up while the intel is fresh. Swap the webhook for a Jira ticket if hunts are tracked there."
+ },
+ {
+  "id": "if-hunt-dispatc1-n1",
+  "z": "if-hunt-dispatc1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-hunt-dispatc1-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "hunt_pack.drafted",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true
+ },
+ {
+  "id": "if-hunt-dispatc1-n2",
+  "z": "if-hunt-dispatc1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-hunt-dispatc1-n3"
+   ]
+  ],
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{event.payload.title}}",
+  "link": "",
+  "message": "Hunt pack drafted: {{event.payload.title}}",
+  "username": "IntelFeed",
+  "channel": ""
+ },
+ {
+  "id": "if-hunt-dispatc1-n3",
+  "z": "if-hunt-dispatc1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)"
+ }
+]

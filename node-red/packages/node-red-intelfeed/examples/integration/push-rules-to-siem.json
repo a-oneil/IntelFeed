@@ -1,0 +1,72 @@
+[
+ {
+  "id": "if-rules-to-siem",
+  "type": "tab",
+  "label": "Push New Rules to Your SIEM",
+  "info": "When a detection rule is extracted, fetch its content and POST it to your SIEM's rule API (Elastic Detection Rules API, Splunk, Sentinel). The function node shapes the payload: the Elastic shape ships as the example; comments show where Splunk and Sentinel differ. Set the endpoint URL and API key on the webhook node. To deploy only reviewed rules, trigger on rule.status_changed instead and filter on the approved status."
+ },
+ {
+  "id": "if-rules-to-siem-n1",
+  "z": "if-rules-to-siem",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-rules-to-siem-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "rule.created",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true
+ },
+ {
+  "id": "if-rules-to-siem-n2",
+  "z": "if-rules-to-siem",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-rules-to-siem-n3"
+   ]
+  ],
+  "type": "intelfeed-api",
+  "name": "fetch the rule",
+  "method": "GET",
+  "path": "/api/detection-rules/{{event.subject_id}}",
+  "body": ""
+ },
+ {
+  "id": "if-rules-to-siem-n3",
+  "z": "if-rules-to-siem",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-rules-to-siem-n4"
+   ]
+  ],
+  "type": "function",
+  "name": "shape the SIEM payload",
+  "func": "// msg.payload is the rule from IntelFeed. Reshape it for your SIEM.\nconst r = msg.payload || {};\n// Elastic Security (POST {kibana}/api/detection_engine/rules):\nmsg.payload = {\n    name: r.title,\n    description: r.description || ('Imported from IntelFeed rule ' + r.id),\n    type: 'query',\n    query: r.content,          // the rule body\n    language: 'kuery',         // match your rule_type\n    severity: (r.severity || 'medium').toLowerCase(),\n    risk_score: 50, enabled: false, interval: '5m', from: 'now-6m',\n    index: ['logs-*']\n};\n// Splunk: POST to services/saved/searches with {name, search: r.content}.\n// Sentinel: PUT an alertRules resource with query: r.content.\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-rules-to-siem-n4",
+  "z": "if-rules-to-siem",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "SIEM rule API (set URL + auth header)"
+ }
+]

@@ -1,0 +1,97 @@
+[
+ {
+  "id": "if-greynoise-flt1",
+  "type": "tab",
+  "label": "GreyNoise Noise Filter",
+  "info": "Check new IP observables against GreyNoise and tag the article when the IP is just internet background noise (mass scanners), so nobody chases it as targeted infrastructure. Paste your GreyNoise key in the function node; the free community API works."
+ },
+ {
+  "id": "if-greynoise-flt1-n1",
+  "z": "if-greynoise-flt1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-greynoise-flt1-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "observable.created",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true
+ },
+ {
+  "id": "if-greynoise-flt1-n2",
+  "z": "if-greynoise-flt1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-greynoise-flt1-n3"
+   ]
+  ],
+  "type": "function",
+  "name": "only IPs, build the request",
+  "func": "const o = (msg.event && msg.event.payload) || {};\nif (o.kind !== 'ipv4' && o.kind !== 'ipv6') return null;\nmsg.url = 'https://api.greynoise.io/v3/community/' + o.value;\nmsg.headers = { key: 'PASTE-YOUR-GREYNOISE-KEY' };\nmsg.observable = o;\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-greynoise-flt1-n3",
+  "z": "if-greynoise-flt1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-greynoise-flt1-n4"
+   ]
+  ],
+  "type": "http request",
+  "name": "GreyNoise",
+  "method": "GET",
+  "ret": "obj",
+  "paytoqs": "ignore",
+  "url": "",
+  "persist": false,
+  "authType": "",
+  "senderr": false
+ },
+ {
+  "id": "if-greynoise-flt1-n4",
+  "z": "if-greynoise-flt1",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   [
+    "if-greynoise-flt1-n5"
+   ]
+  ],
+  "type": "function",
+  "name": "pass only noise",
+  "func": "const p = msg.payload || {};\nif (!p.noise) return null; // targeted or unknown: leave it alone\nmsg.gn = p.classification || 'noise';\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-greynoise-flt1-n5",
+  "z": "if-greynoise-flt1",
+  "x": 880,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "internet-noise"
+ }
+]

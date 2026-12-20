@@ -1,0 +1,126 @@
+[
+ {
+  "id": "if-slack-rfi-bot",
+  "type": "tab",
+  "label": "Slack RFI Bot",
+  "info": "Answer requests for information from chat: a Slack slash command posts here, the flow acknowledges at once, then searches IntelFeed, has the AI write a short brief, and posts it back to the channel via Slack's response_url. Point the slash command at POST https://your-host/automation/hooks/rfi."
+ },
+ {
+  "id": "if-slack-rfi-bot-n1",
+  "z": "if-slack-rfi-bot",
+  "x": 100,
+  "y": 120,
+  "wires": [
+   [
+    "if-slack-rfi-bot-n2",
+    "if-slack-rfi-bot-n3"
+   ]
+  ],
+  "type": "http in",
+  "name": "",
+  "url": "/rfi",
+  "method": "post",
+  "upload": false,
+  "swaggerDoc": ""
+ },
+ {
+  "id": "if-slack-rfi-bot-n2",
+  "z": "if-slack-rfi-bot",
+  "x": 300,
+  "y": 60,
+  "wires": [
+   []
+  ],
+  "type": "http response",
+  "name": "ack fast",
+  "statusCode": "200",
+  "headers": {}
+ },
+ {
+  "id": "if-slack-rfi-bot-n3",
+  "z": "if-slack-rfi-bot",
+  "x": 300,
+  "y": 180,
+  "wires": [
+   [
+    "if-slack-rfi-bot-n4"
+   ]
+  ],
+  "type": "function",
+  "name": "read the slash command",
+  "func": "// Slack sends application/x-www-form-urlencoded: text + response_url.\nconst p = msg.payload || {};\nif (!p.text || !p.response_url) return null;\nmsg.query = String(p.text).slice(0, 200);\nmsg.reply_url = p.response_url;\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-slack-rfi-bot-n4",
+  "z": "if-slack-rfi-bot",
+  "x": 500,
+  "y": 180,
+  "wires": [
+   [
+    "if-slack-rfi-bot-n5"
+   ]
+  ],
+  "type": "intelfeed-entries",
+  "name": "search holdings",
+  "query": "{{query}}",
+  "sinceHours": 0,
+  "limit": 15,
+  "sort": "newest"
+ },
+ {
+  "id": "if-slack-rfi-bot-n5",
+  "z": "if-slack-rfi-bot",
+  "x": 700,
+  "y": 180,
+  "wires": [
+   [
+    "if-slack-rfi-bot-n6"
+   ]
+  ],
+  "type": "intelfeed-ai",
+  "name": "",
+  "task": "intelligence_briefing"
+ },
+ {
+  "id": "if-slack-rfi-bot-n6",
+  "z": "if-slack-rfi-bot",
+  "x": 900,
+  "y": 180,
+  "wires": [
+   [
+    "if-slack-rfi-bot-n7"
+   ]
+  ],
+  "type": "function",
+  "name": "shape the Slack reply",
+  "func": "msg.url = msg.reply_url;\nmsg.payload = { response_type: 'in_channel',\n    text: 'IntelFeed on \"' + msg.query + '\":\\n' + String(msg.payload || 'No holdings found.').slice(0, 2900) };\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": []
+ },
+ {
+  "id": "if-slack-rfi-bot-n7",
+  "z": "if-slack-rfi-bot",
+  "x": 1100,
+  "y": 180,
+  "wires": [
+   []
+  ],
+  "type": "http request",
+  "name": "post back to Slack",
+  "method": "POST",
+  "ret": "obj",
+  "paytoqs": "ignore",
+  "url": "",
+  "persist": false,
+  "authType": "",
+  "senderr": false
+ }
+]

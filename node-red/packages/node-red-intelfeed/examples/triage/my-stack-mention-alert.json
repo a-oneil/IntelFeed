@@ -1,0 +1,86 @@
+[
+ {
+  "id": "if-stack-events1",
+  "type": "tab",
+  "label": "My Stack Mention Alert",
+  "info": "Bookmark, tag and notify when the platform itself matches an article to your stack: a product you listed is mentioned, or a CVE affects it. Unlike the keyword template, this follows My Stack, so there is no regex to keep in sync."
+ },
+ {
+  "id": "if-stack-events1-n1",
+  "z": "if-stack-events1",
+  "x": 120,
+  "y": 120,
+  "wires": [
+   [
+    "if-stack-events1-n2"
+   ]
+  ],
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "stack.product_mentioned,cve.affects_stack",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": true
+ },
+ {
+  "id": "if-stack-events1-n2",
+  "z": "if-stack-events1",
+  "x": 310,
+  "y": 120,
+  "wires": [
+   [
+    "if-stack-events1-n3"
+   ]
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "bookmark",
+  "value": ""
+ },
+ {
+  "id": "if-stack-events1-n3",
+  "z": "if-stack-events1",
+  "x": 500,
+  "y": 120,
+  "wires": [
+   [
+    "if-stack-events1-n4"
+   ]
+  ],
+  "type": "intelfeed-entry",
+  "name": "",
+  "action": "tag",
+  "value": "my-stack"
+ },
+ {
+  "id": "if-stack-events1-n4",
+  "z": "if-stack-events1",
+  "x": 690,
+  "y": 120,
+  "wires": [
+   [
+    "if-stack-events1-n5"
+   ]
+  ],
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "{{entry.title}}",
+  "link": "{{entry.url}}",
+  "message": "Stack mention: {{entry.title}}\n{{entry.url}}",
+  "username": "IntelFeed",
+  "channel": ""
+ },
+ {
+  "id": "if-stack-events1-n5",
+  "z": "if-stack-events1",
+  "x": 880,
+  "y": 120,
+  "wires": [
+   []
+  ],
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)"
+ }
+]
