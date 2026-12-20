@@ -147,6 +147,44 @@ def _served_over_https(request: Request) -> bool:
     return str(settings.public_base_url or "").lower().startswith("https://")
 
 
+async def editor_session_user(token: str, db: AsyncSession) -> tuple[User, dict] | None:
+    """The account an editor session id belongs to, with the session's data.
+
+    None when there is no such session, its user is gone or inactive, or
+    Flow Editor Access no longer lets that user in.
+    """
+    from app.services.redis_client import get_redis
+
+    r = await get_redis()
+    stored = await r.get(_REDIS_PREFIX + _hash(token))
+    if not stored:
+        return None
+    data = json.loads(stored)
+    user = (await db.execute(select(User).where(User.id == uuid.UUID(data["user_id"])))).scalar_one_or_none()
+    if user is None or not user.is_active or not _may_open(user, editor_mode()):
+        return None
+    return user, data
+
+
+@router.get("/gate", status_code=204, include_in_schema=False)
+async def editor_gate(request: Request, db: AsyncSession = Depends(get_db)) -> Response:
+    """The proxy's check before it passes any request to the flow editor.
+
+    nginx asks this for every request under /automation/ (auth_request),
+    sending the editor session id from the if_nr cookie. 204 lets the
+    request through to Node-RED; 401 makes nginx answer 404 itself, so
+    someone with no editor session of their own never reaches Node-RED:
+    not its page, not its scripts, not its sign-in form.
+
+    It takes no login of its own because the session id is the credential.
+    It says nothing about who the session belongs to.
+    """
+    token = (request.headers.get("x-intelfeed-automation") or "").strip()
+    if not (20 <= len(token) <= 512) or await editor_session_user(token, db) is None:
+        return Response(status_code=401)
+    return Response(status_code=204)
+
+
 class IntrospectRequest(BaseModel):
     token: str = Field(min_length=1, max_length=512)
 
@@ -172,17 +210,13 @@ async def introspect_editor_token(
     from app.services.redis_client import get_redis
 
     r = await get_redis()
-    stored = await r.get(_REDIS_PREFIX + _hash(token))
-    if stored:
-        data = json.loads(stored)
-        user = (await db.execute(select(User).where(User.id == uuid.UUID(data["user_id"])))).scalar_one_or_none()
-        if user is None or not user.is_active:
-            raise AppError(code="not_found", message="Session user is gone", status_code=404)
-        mode = editor_mode()
-        if not _may_open(user, mode):
-            # The setting changed after the cookie was minted, so this
-            # session no longer opens the editor.
+    if await r.exists(_REDIS_PREFIX + _hash(token)):
+        found = await editor_session_user(token, db)
+        if found is None:
+            # The user is gone or inactive, or the access setting changed
+            # after the cookie was minted: the session no longer opens the editor.
             raise AppError(code="not_found", message="No longer allowed", status_code=404)
+        user, data = found
         return {"username": user.username, "permissions": data.get("permissions", "*")}
 
     # A personal access token or session JWT sent straight to the admin API.

@@ -72,9 +72,10 @@ Flow context is stored on disk (`/data/context` in the `nodered_data` volume) by
 The editor is embedded on the Automation page as an iframe of `/automation/`, with a pop-out link. It has no login of its own:
 
 1. The page calls `POST /api/automation/editor/session`. If the caller may open the editor, the API stores an opaque id in Redis (hashed, 12 hours) and sets the HttpOnly `if_nr` cookie, scoped to `/automation/`. The cookie is `Secure` when the site is served over TLS.
-2. The frontend nginx copies that cookie into the `X-IntelFeed-Automation` header on every proxied editor request, replacing anything the client sent under that name.
-3. Node-RED sends the header's value to `POST /api/automation/editor/introspect`, which answers `{username, permissions}` or 404. Only the `node-red` account may call introspect. Node-RED caches each answer for 30 seconds.
-4. A request that sends a body is checked before the body is read: nginx answers 401 when it has no `if_nr` cookie, and Node-RED answers 401 when IntelFeed does not accept its credential. So Node-RED never reads a request body from someone who is not signed in to the editor.
+2. Nothing under `/automation/` is served without that session. Before nginx passes any request on, it asks the API whether the cookie's id is a live editor session (`auth_request` to `GET /api/automation/editor/gate`, answers kept for 5 seconds per id). Anyone else gets a 404 from nginx and never reaches Node-RED: not its page, not its scripts, not its sign-in form. The Vite dev proxy has no such gate; there Node-RED's own check is the only one.
+3. The frontend nginx copies the cookie into the `X-IntelFeed-Automation` header on every proxied editor request, replacing anything the client sent under that name.
+4. Node-RED sends the header's value to `POST /api/automation/editor/introspect`, which answers `{username, permissions}` or 404. Only the `node-red` account may call introspect. Node-RED caches each answer for 30 seconds.
+5. A request that sends a body is checked before the body is read: nginx refuses it when it has no `if_nr` cookie, and Node-RED answers 401 when IntelFeed does not accept its credential. So Node-RED never reads a request body from someone who is not signed in to the editor.
 
 Signing out or changing the password ends that user's editor sessions. A deactivated account or a changed access setting locks the editor within 30 seconds. While the api is not answering, a user it accepted in the last 5 minutes stays signed in; only a 401, 403 or 404 from introspect ends the session.
 

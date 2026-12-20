@@ -177,6 +177,9 @@ OWN_AUTH_ROUTES = frozenset(
         "GET /docs",
         "GET /redoc",
         "GET /api/auth/registration-status",
+        # nginx's check before it passes a request to the flow editor: the
+        # editor session id it is sent is the credential.
+        "GET /api/automation/editor/gate",
         "POST /api/auth/login",
         "POST /api/auth/logout",
         "POST /api/auth/refresh",
