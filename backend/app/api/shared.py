@@ -1015,7 +1015,7 @@ async def shared_ask_agent(
         _get_provider_instance,
         get_active_prompt,
         record_direct_result,
-        render_prompt,
+        render_prompts,
         resolve_assignment,
     )
 
@@ -1055,8 +1055,7 @@ async def shared_ask_agent(
         "question": body.question,
         "conversation_history": [{"role": m.role, "content": m.content} for m in body.history],
     }
-    rendered_system = render_prompt(system_template, variables) if system_template else None
-    rendered_user = render_prompt(user_template, variables)
+    rendered_system, rendered_user = render_prompts(system_template, user_template, variables)
 
     provider = _get_provider_instance(provider_model, extra_config=resolved.config)
     config = resolved.config
