@@ -9,7 +9,8 @@ instruction can name any tool. The gate makes the rules hold for every provider:
 * A tool it was not offered is refused, as is an admin tool for a non-admin
   (checked again here, not only in the offer) and any call carrying a
   confirmation token: that token stands for the user's yes, not the model's.
-* Reads run straight away.
+* Reads run straight away. Article text in a result (titles, bodies,
+  summaries, quotes) reaches the model fenced as untrusted (``fence_tool_result``).
 * A write does not run. It is staged in Redis for the asking user and the
   model is told it is waiting; the user's click on the copilot's confirm card
   runs it (``run_confirmed``). An admin can list low-risk writes that skip the
@@ -31,6 +32,7 @@ from collections.abc import Iterable
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.untrusted import fence_tool_result
 from app.tools import (
     ADMIN_TOOLS,
     MUTATING_TOOLS,
@@ -558,7 +560,7 @@ class ToolGate:
         if needs_confirmation(name) and tool_error(result) is None:
             # An auto-approved write: keep it, whatever happens to the turn.
             await self.db.commit()
-        return result
+        return fence_tool_result(result)
 
 
 class UnattendedGate:
@@ -584,7 +586,7 @@ class UnattendedGate:
             return json.dumps({"error": refusal})
         # In a savepoint, so a failing tool doesn't undo the task's own
         # unsaved work or stop it from saving its result.
-        return await execute_isolated(self.db, name, args, self.user_id)
+        return fence_tool_result(await execute_isolated(self.db, name, args, self.user_id))
 
 
 async def run_confirmed(db: AsyncSession, *, user_id: uuid.UUID, role: str, tool_name: str, args: dict) -> str:

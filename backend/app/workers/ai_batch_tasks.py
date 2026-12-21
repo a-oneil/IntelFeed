@@ -82,13 +82,12 @@ def _provider_supports_batches(provider_model, api_key: str | None, use_batches:
 
 async def _prepare_request(db, task, user_id, entry) -> tuple[str | None, str]:
     """(rendered_system, rendered_user) for one entry."""
-    from app.ai.engine import get_active_prompt, render_prompt
+    from app.ai.engine import get_active_prompt, render_prompts
     from app.services.entry_analysis import build_analysis_variables
 
     system_template, user_template = await get_active_prompt(db, task.id)
     entry_vars = await build_analysis_variables(db, entry)
-    rendered_system = render_prompt(system_template, entry_vars) if system_template else None
-    rendered_user = render_prompt(user_template, entry_vars)
+    rendered_system, rendered_user = render_prompts(system_template, user_template, entry_vars)
     return rendered_system, rendered_user
 
 

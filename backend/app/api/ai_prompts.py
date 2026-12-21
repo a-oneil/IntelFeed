@@ -271,6 +271,11 @@ async def preview_prompt(
     try:
         rendered_system = _render(body.system_text)
         rendered_user = _render(body.template_text)
+        if rendered_user is not None:
+            # As the engine sends it: the untrusted-text rule goes with fenced article text.
+            from app.ai.untrusted import with_untrusted_rule
+
+            rendered_system, rendered_user = with_untrusted_rule(rendered_system, rendered_user)
     except jinja2.TemplateError as e:
         line = getattr(e, "lineno", None)
         return AIPromptPreviewResponse(

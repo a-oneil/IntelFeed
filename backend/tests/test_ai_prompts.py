@@ -833,7 +833,8 @@ async def test_preview_renders_against_specific_entry(
     data = resp.json()
     assert data["error"] is None
     assert data["sample_source"] == "entry"
-    assert "Title: Test Entry" in data["rendered_user"]
+    # The title is article text, so it is shown fenced, as the model gets it.
+    assert "Title: <untrusted-article>Test Entry</untrusted-article>" in data["rendered_user"]
 
 
 @pytest.mark.asyncio
