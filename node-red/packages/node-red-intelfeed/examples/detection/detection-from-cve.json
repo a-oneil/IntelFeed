@@ -3,7 +3,7 @@
   "id": "if-detection-fro",
   "type": "tab",
   "label": "Detection rules from CVE entries",
-  "info": "When a new article mentions a CVE id and has a CVE with a CVSS score, extract the detection rules in the article and tag it detection-generated. Change the pattern or the minimum CVE severity on the in node."
+  "info": "When a new article mentions a CVE id and has a CVE with a CVSS score, extract the detection rules written in the article. If it finds any, tag the article detection-generated. Change the pattern or the minimum CVE severity on the in node."
  },
  {
   "type": "intelfeed-in",
@@ -34,6 +34,29 @@
   "y": 120,
   "wires": [
    [
+    "if-detection-fro-n4"
+   ]
+  ]
+ },
+ {
+  "id": "if-detection-fro-n4",
+  "type": "switch",
+  "name": "any rules found?",
+  "property": "payload.rules",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "nempty"
+   }
+  ],
+  "checkall": "true",
+  "repair": false,
+  "outputs": 1,
+  "z": "if-detection-fro",
+  "x": 520,
+  "y": 120,
+  "wires": [
+   [
     "if-detection-fro-n3"
    ]
   ]
@@ -45,7 +68,7 @@
   "value": "detection-generated",
   "id": "if-detection-fro-n3",
   "z": "if-detection-fro",
-  "x": 520,
+  "x": 720,
   "y": 120,
   "wires": [
    []

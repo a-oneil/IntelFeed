@@ -65,7 +65,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "New C2 infrastructure ({{c2_count}}) in: {{entry.title}}\n{{c2_list}}\n{{entry.app_url}}",
+  "message": "New C2 infrastructure ({{c2_count}}):\n{{c2_list}}\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-new-c2-infras-n3",

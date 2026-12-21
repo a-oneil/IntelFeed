@@ -3,7 +3,7 @@
   "id": "if-mention-rela1",
   "type": "tab",
   "label": "Mention email relay",
-  "info": "Email an analyst when they are mentioned in a comment. The event carries who was mentioned (event.payload.mentioned) and who wrote the comment (event.payload.by). When the comment is on an article, the email names the article and links to it. Set the recipient on the email node. To route per person, add a switch node on msg.event.payload.mentioned."
+  "info": "Email an analyst when they are mentioned in a comment. The event carries who was mentioned (event.payload.mentioned) and who wrote the comment (event.payload.by). When the comment is on an article, the email names the article and links to it; on anything else (a rule, a report, an entity) it gives its name and a link to its page. Set the recipient on the email node. To route per person, add a switch node on msg.event.payload.mentioned."
  },
  {
   "id": "if-mention-rela1-n1",
@@ -108,7 +108,7 @@
   ],
   "type": "function",
   "name": "describe the mention",
-  "func": "const p = (msg.event && msg.event.payload) || {};\nlet text = 'You were mentioned' + (p.by ? ' by ' + p.by : '') + ' in a comment';\nif (msg.entry) {\n    text += ' on: ' + msg.entry.title + '\\n' + (msg.entry.app_url || '');\n} else {\n    text += ' on ' + msg.event.subject_type + ' ' + msg.event.subject_id + '.';\n}\nmsg.payload = text;\nreturn msg;",
+  "func": "const p = (msg.event && msg.event.payload) || {};\nlet text = 'You were mentioned' + (p.by ? ' by ' + p.by : '') + ' in a comment';\nif (msg.entry) {\n    text += ' on: ' + msg.entry.title + '\\n' + (msg.entry.app_url || '');\n} else {\n    text += ' on the ' + msg.event.subject_type.replace(/_/g, ' ') + (p.subject_name ? ' \"' + p.subject_name + '\"' : '') + '.' +\n        (p.subject_url ? '\\n' + p.subject_url : '');\n}\nmsg.payload = text;\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",

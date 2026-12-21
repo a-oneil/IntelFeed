@@ -94,7 +94,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Radar: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Radar\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-radar-signal--n3",

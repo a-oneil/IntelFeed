@@ -36,7 +36,7 @@
   ],
   "type": "function",
   "name": "one line per event",
-  "func": "const ev = msg.event || {};\nmsg.payload = ev.type + (ev.subject_id ? ': ' + ev.subject_id : '') +\n    (ev.payload ? '\\n' + JSON.stringify(ev.payload, null, 2) : '');\nreturn msg;",
+  "func": "const ev = msg.event || {};\nconst p = ev.payload || {};\n// One readable line per event type, with names and no ids.\nconst lines = {\n    'correlation.feed_error': p.context,\n    'correlation.feed_stale': p.context,\n    'feed.auto_paused': 'Feed \"' + p.title + '\" was paused after ' + p.failures + ' failed fetches. Last error: ' + (p.last_error || 'unknown'),\n    'job.failed': 'Job ' + p.job + ' failed: ' + (p.error || 'no error text'),\n    // The subject of this event is the source's name, not a row id.\n    'enrichment.breaker_opened': 'Enrichment source ' + ev.subject_id + ' is paused for ' + Math.round(p.seconds || 0) + ' seconds after repeated failures',\n    'ai.budget_exhausted': \"Today's AI budget is spent: \" + p.spent_today + ' of ' + p.budget,\n};\nmsg.payload = lines[ev.type] || ev.type;\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",

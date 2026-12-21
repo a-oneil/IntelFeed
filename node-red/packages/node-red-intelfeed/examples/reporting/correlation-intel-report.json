@@ -47,7 +47,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Correlation detected, intel report generated: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Correlation detected, intel report generated\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-correlation-i-n3",

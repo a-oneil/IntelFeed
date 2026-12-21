@@ -2,8 +2,8 @@
  {
   "id": "if-auto-bookmark",
   "type": "tab",
-  "label": "Auto-bookmark My Stack advisories",
-  "info": "Bookmark and tag articles that mention the vendors and products in your environment. Edit the pattern on the filter node to match your stack."
+  "label": "Auto-bookmark vendor keyword matches",
+  "info": "Bookmark and tag articles that mention the vendors and products in the keyword list. The list is a pattern on the filter node, not My Stack: edit it to match your environment. To bookmark from the products listed in My Stack instead, use My Stack mention alert."
  },
  {
   "type": "intelfeed-in",
@@ -58,7 +58,7 @@
   "type": "intelfeed-entry",
   "name": "",
   "action": "tag",
-  "value": "my-stack",
+  "value": "vendor-watch",
   "id": "if-auto-bookmark-n4",
   "z": "if-auto-bookmark",
   "x": 720,

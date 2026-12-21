@@ -108,7 +108,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Critical vuln war room: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Critical vuln war room\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-critical-cvss-n5",

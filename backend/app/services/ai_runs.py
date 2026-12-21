@@ -119,6 +119,27 @@ def entry_app_url(entry_id) -> str:
     return f"{base}/?entry={entry_id}" if base else f"/?entry={entry_id}"
 
 
+def thread_app_url(slug: str) -> str:
+    """A story thread in the reader (threads have no page of their own)."""
+    from app.config import settings
+
+    return f"{(settings.public_base_url or '').rstrip('/')}/?thread={slug}"
+
+
+# Pages that are not at /workbench/<type>/<id>.
+_SUBJECT_PATHS = {"detection_rule": "rule", "intel_report": "report"}
+
+
+def subject_app_url(subject_type: str, subject_id) -> str:
+    """The page of an entity, rule, report or article: absolute when ``public_base_url`` is set, else a path."""
+    if subject_type == "entry":
+        return entry_app_url(subject_id)
+    from app.config import settings
+
+    base = (settings.public_base_url or "").rstrip("/")
+    return f"{base}/workbench/{_SUBJECT_PATHS.get(subject_type, subject_type)}/{subject_id}"
+
+
 def _entry_values(entry: Entry, *, content_cap: int | None = None) -> dict:
     text = entry.content_text or ""
     if content_cap:

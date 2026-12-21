@@ -108,7 +108,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Active exploitation / KEV: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Active exploitation / KEV\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-kev-in-the-wi-n5",

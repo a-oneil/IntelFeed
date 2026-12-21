@@ -3,7 +3,7 @@
   "id": "if-severity-rout",
   "type": "tab",
   "label": "Severity-routed triage",
-  "info": "Send each new article down one of two paths. Articles that match the pattern (a CVE id, critical, zero-day, actively exploited, in the wild) are marked high priority, have their CVEs extracted and are sent to the webhook. Everything else is tagged fyi. Tune the pattern on the filter node and set the webhook URL."
+  "info": "Send each new article down one of two paths. Articles that match the pattern (a CVE id, critical, zero-day, actively exploited, in the wild) are marked high priority and sent to the webhook. Everything else is tagged fyi. Tune the pattern on the filter node and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -53,20 +53,6 @@
   "y": 80,
   "wires": [
    [
-    "if-severity-rout-n4"
-   ]
-  ]
- },
- {
-  "type": "intelfeed-extract",
-  "name": "",
-  "kind": "cves",
-  "id": "if-severity-rout-n4",
-  "z": "if-severity-rout",
-  "x": 720,
-  "y": 80,
-  "wires": [
-   [
     "if-severity-rout-n5"
    ]
   ]
@@ -77,12 +63,12 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "High-severity item routed: {{entry.title}}\n{{entry.app_url}}",
+  "message": "High-severity item routed\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-severity-rout-n5",
   "z": "if-severity-rout",
-  "x": 920,
+  "x": 720,
   "y": 80,
   "wires": [
    [
@@ -95,7 +81,7 @@
   "name": "webhook (set the URL)",
   "id": "if-severity-rout-n6",
   "z": "if-severity-rout",
-  "x": 1120,
+  "x": 920,
   "y": 80,
   "wires": [
    []

@@ -88,7 +88,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Stack mention: {{entry.title}}\n{{entry.url}}",
+  "message": "Stack mention\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": ""
  },
