@@ -272,13 +272,102 @@
             return params;
         }
 
+        // Static enumerations the filter form picks from. Keep in step with
+        // the backend: feed adapters in backend/app/adapters/__init__.py,
+        // signal types in backend/app/intelligence/signals.py (SIGNAL_FAMILIES),
+        // observable kinds/roles/sources in backend/app/models/observable.py
+        // and lib/conditions.js (has_observable default sources).
+        var FEED_TYPE_OPTIONS = [
+            { value: "rss", label: "RSS", category: "Web" },
+            { value: "atom", label: "Atom", category: "Web" },
+            { value: "youtube", label: "YouTube", category: "Web" },
+            { value: "podcast", label: "Podcast", category: "Web" },
+            { value: "web_scraper", label: "Web scraper", category: "Web" },
+            { value: "reddit", label: "Reddit", category: "Social" },
+            { value: "mastodon", label: "Mastodon", category: "Social" },
+            { value: "bluesky", label: "Bluesky", category: "Social" },
+            { value: "telegram", label: "Telegram", category: "Social" },
+            { value: "github_releases", label: "GitHub releases", category: "GitHub" },
+            { value: "github_advisories", label: "GitHub advisories", category: "GitHub" },
+            { value: "github_repo", label: "GitHub repo activity", category: "GitHub" },
+            { value: "nvd", label: "NVD (CVE feed)", category: "Vulnerability data" },
+        ];
+        var SIGNAL_TYPE_OPTIONS = [
+            { value: "novel_entity", label: "Novel entity", category: "Novelty" },
+            { value: "entity_resurgence", label: "Entity resurgence", category: "Novelty" },
+            { value: "new_pairing", label: "New pairing", category: "Novelty" },
+            { value: "scoop", label: "Scoop", category: "Novelty" },
+            { value: "source_convergence", label: "Source convergence", category: "Coverage" },
+            { value: "under_reported", label: "Under-reported", category: "Coverage" },
+            { value: "feed_echo", label: "Feed echo", category: "Coverage" },
+            { value: "kev_added", label: "KEV added", category: "Severity" },
+            { value: "epss_jump", label: "EPSS jump", category: "Severity" },
+            { value: "epss_high", label: "EPSS high", category: "Severity" },
+            { value: "weaponized_poc", label: "Weaponized PoC", category: "Severity" },
+            { value: "critical_cvss", label: "Critical CVSS", category: "Severity" },
+            { value: "pir_match", label: "PIR match", category: "Interest" },
+            { value: "correlation_event", label: "Correlation event", category: "Interest" },
+            { value: "detection_content", label: "Detection content", category: "Content" },
+            { value: "research_depth", label: "Research depth", category: "Content" },
+        ];
+        var OBSERVABLE_KIND_OPTIONS = [
+            { value: "ipv4", label: "IPv4", category: "Network" },
+            { value: "ipv6", label: "IPv6", category: "Network" },
+            { value: "domain", label: "Domain", category: "Network" },
+            { value: "url", label: "URL", category: "Network" },
+            { value: "uri_path", label: "URI path", category: "Network" },
+            { value: "email", label: "Email address", category: "Network" },
+            { value: "ja3", label: "JA3 fingerprint", category: "Network" },
+            { value: "ja4", label: "JA4 fingerprint", category: "Network" },
+            { value: "cert_fingerprint", label: "Cert fingerprint", category: "Network" },
+            { value: "md5", label: "MD5", category: "File hash" },
+            { value: "sha1", label: "SHA-1", category: "File hash" },
+            { value: "sha256", label: "SHA-256", category: "File hash" },
+            { value: "cmdline", label: "Command line", category: "Host artifact" },
+            { value: "registry", label: "Registry key", category: "Host artifact" },
+            { value: "path", label: "File path", category: "Host artifact" },
+            { value: "mutex", label: "Mutex", category: "Host artifact" },
+            { value: "named_pipe", label: "Named pipe", category: "Host artifact" },
+            { value: "service_name", label: "Service name", category: "Host artifact" },
+            { value: "scheduled_task", label: "Scheduled task", category: "Host artifact" },
+            { value: "user_agent", label: "User agent", category: "Host artifact" },
+            { value: "http_header", label: "HTTP header", category: "Host artifact" },
+            { value: "script", label: "Script snippet", category: "Host artifact" },
+        ];
+        var OBSERVABLE_ROLE_OPTIONS = [
+            { value: "c2", label: "C2", category: "Network" },
+            { value: "delivery", label: "Delivery", category: "Network" },
+            { value: "payload", label: "Payload", category: "Network" },
+            { value: "phishing", label: "Phishing", category: "Network" },
+            { value: "exfil", label: "Exfiltration", category: "Network" },
+            { value: "exploit", label: "Exploit", category: "Network" },
+            { value: "scanning", label: "Scanning", category: "Network" },
+            { value: "persistence", label: "Persistence", category: "Host" },
+            { value: "execution", label: "Execution", category: "Host" },
+            { value: "defense_evasion", label: "Defense evasion", category: "Host" },
+            { value: "credential_access", label: "Credential access", category: "Host" },
+            { value: "discovery", label: "Discovery", category: "Host" },
+            { value: "lateral_movement", label: "Lateral movement", category: "Host" },
+            { value: "collection", label: "Collection", category: "Host" },
+        ];
+        var OBSERVABLE_SOURCE_OPTIONS = [
+            { value: "ai", label: "AI analysis" },
+            { value: "ttp", label: "TTP observable" },
+            { value: "manual", label: "Manual (analyst)" },
+            { value: "publisher", label: "Publisher IOC file" },
+            { value: "sighting", label: "Sighting" },
+            { value: "adjudicator", label: "Adjudicator" },
+            { value: "feed", label: "Curated IOC feed" },
+        ];
+
         // The filter node's conditions as forms. Field kinds: text,
         // list (comma-separated), num, check. "pick" names an options
-        // list whose choice is appended to the field.
+        // list the runtime fetches (feeds, categories, tags). "options"
+        // is a static list the field appends from.
         var FILTER_SPECS = {
             feed_matches: { label: "From feeds", fields: [
-                { key: "feed_ids", label: "Feeds", kind: "list", pick: "feeds", placeholder: "feed ids; pick below to add" },
-                { key: "category_ids", label: "Categories", kind: "list", placeholder: "category ids (optional)" },
+                { key: "feed_ids", label: "Feeds", kind: "list", pick: "feeds", placeholder: "pick below, or paste feed ids" },
+                { key: "category_ids", label: "Categories", kind: "list", pick: "categories", placeholder: "pick below, or paste category ids (optional)" },
             ] },
             content_contains: { label: "Content contains", fields: [
                 { key: "pattern", label: "Pattern", kind: "text", placeholder: "text or regex over title and body" },
@@ -291,10 +380,10 @@
                 { key: "authors", label: "Authors", kind: "list", placeholder: "names, comma-separated" },
             ] },
             tag_matches: { label: "Has tag", fields: [
-                { key: "tags", label: "Tags", kind: "list", placeholder: "tag names, comma-separated" },
+                { key: "tags", label: "Tags", kind: "list", pick: "tags", placeholder: "pick below, or paste tag names" },
             ] },
             feed_type_matches: { label: "Feed type", fields: [
-                { key: "types", label: "Types", kind: "list", placeholder: "rss, youtube, reddit, github, …" },
+                { key: "types", label: "Types", kind: "list", options: FEED_TYPE_OPTIONS, placeholder: "pick below" },
             ] },
             is_read: { label: "Read state", fields: [{ key: "value", label: "Is read", kind: "check", default: true }] },
             is_starred: { label: "Star state", fields: [{ key: "value", label: "Is starred", kind: "check", default: true }] },
@@ -304,13 +393,13 @@
                 { key: "min", label: "Min score", kind: "num", default: 1.0 },
             ] },
             has_signal: { label: "Has a signal", fields: [
-                { key: "types", label: "Signal types", kind: "list", placeholder: "empty = any signal" },
+                { key: "types", label: "Signal types", kind: "list", options: SIGNAL_TYPE_OPTIONS, placeholder: "pick below (empty = any signal)" },
             ] },
             entity_watchlisted: { label: "Mentions a watched entity", fields: [] },
             has_observable: { label: "Has an observable", fields: [
-                { key: "kinds", label: "Kinds", kind: "list", placeholder: "ipv4, domain, sha256, … (empty = any)" },
-                { key: "roles", label: "Roles", kind: "list", placeholder: "empty = any" },
-                { key: "sources", label: "Sources", kind: "list", placeholder: "ai, ttp, manual, publisher, sighting, adjudicator, feed (empty = all but feed)" },
+                { key: "kinds", label: "Kinds", kind: "list", options: OBSERVABLE_KIND_OPTIONS, placeholder: "pick below (empty = any)" },
+                { key: "roles", label: "Roles", kind: "list", options: OBSERVABLE_ROLE_OPTIONS, placeholder: "pick below (empty = any)" },
+                { key: "sources", label: "Sources", kind: "list", options: OBSERVABLE_SOURCE_OPTIONS, placeholder: "pick below (empty = all but curated feed)" },
                 { key: "min_confidence", label: "Min confidence", kind: "num" },
                 { key: "exclude_infra_tagged", label: "Skip infrastructure", kind: "check", default: true },
             ] },
@@ -343,13 +432,41 @@
                     var ti = $('<input type="text" style="width: 62%;">').attr("placeholder", f.placeholder || "").appendTo(row);
                     if (val !== undefined && val !== null) ti.val(Array.isArray(val) ? val.join(", ") : String(val));
                     inputs[f.key] = { kind: f.kind, el: ti };
-                    var picks = f.pick && pickLists && pickLists[f.pick];
-                    if (picks && picks.length) {
+                    // A static options list is always available; a dynamic
+                    // `pick` list waits on a fetch and is empty until it lands.
+                    var picks = f.options || (f.pick && pickLists && pickLists[f.pick]);
+                    var pending = Boolean(f.pick && !f.options && (!pickLists || !pickLists[f.pick]));
+                    if ((picks && picks.length) || pending) {
                         var pickRow = $('<div class="form-row" style="margin-bottom: 8px;">').appendTo(box);
                         $('<label style="width: 110px;">').text("").appendTo(pickRow);
                         var sel = $('<select style="width: 62%;">').appendTo(pickRow);
-                        sel.append($("<option>").val("").text("Add a feed…"));
-                        picks.forEach(function (o) { sel.append($("<option>").val(o.value).text(o.label)); });
+                        var addPrompt = "Add " + String(f.label || "item").toLowerCase().replace(/s$/, "") + "…";
+                        if (pending) {
+                            sel.append($("<option>").val("").text("loading " + String(f.label || "").toLowerCase() + "…"));
+                            sel.prop("disabled", true);
+                        } else {
+                            sel.append($("<option>").val("").text(addPrompt));
+                            // Group by category when any option carries one; a
+                            // long flat list (every feed, every observable kind)
+                            // then stays scannable.
+                            var groups = {};
+                            var order = [];
+                            picks.forEach(function (o) {
+                                var g = o.category || "";
+                                if (!Object.prototype.hasOwnProperty.call(groups, g)) {
+                                    groups[g] = [];
+                                    order.push(g);
+                                }
+                                groups[g].push(o);
+                            });
+                            var hasGroups = order.some(function (g) { return g; });
+                            order.forEach(function (g) {
+                                var parent = hasGroups && g ? $("<optgroup>").attr("label", g).appendTo(sel) : sel;
+                                groups[g].forEach(function (o) {
+                                    parent.append($("<option>").val(o.value).text(o.label));
+                                });
+                            });
+                        }
                         sel.on("change", function () {
                             var v = sel.val();
                             if (!v) return;
@@ -561,19 +678,29 @@
                 });
 
                 // The rows are drawn at once, so Done always saves the
-                // conditions the node has. When the feed list arrives they
-                // are drawn again with the feed picker, keeping any edit
-                // made meanwhile; an unreachable list just means no picker.
+                // conditions the node has. When each list arrives the rows
+                // are drawn again with its picker, keeping any edit made
+                // meanwhile; an unreachable list just means no picker.
                 var pickLists = {};
                 var renderAll = function () {
                     rows.empty();
                     flat.conditions.forEach(function (c) { filterRow(rows, c, pickLists); });
                 };
                 renderAll();
-                fetchOptions("feeds").done(function (feeds) {
-                    pickLists.feeds = feeds;
-                    flat.conditions = collectFilterRows(rows);
-                    renderAll();
+                ["feeds", "categories", "tags"].forEach(function (kind) {
+                    fetchOptions(kind)
+                        .done(function (list) {
+                            pickLists[kind] = list || [];
+                            flat.conditions = collectFilterRows(rows);
+                            renderAll();
+                        })
+                        .fail(function () {
+                            // An empty list ends the "loading…" state; the row
+                            // keeps its text input so values can still be typed.
+                            pickLists[kind] = [];
+                            flat.conditions = collectFilterRows(rows);
+                            renderAll();
+                        });
                 });
 
                 addSel.on("change", function () {

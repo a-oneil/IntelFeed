@@ -513,15 +513,17 @@ test("ai node gives up on a 429 that would outlast its time limit", async (t) =>
 // The edit forms are jQuery inside the editor page and are not run here.
 // These read the form source for the two guards that keep Done from
 // overwriting settings the form had not loaded yet.
-test("the filter form draws its conditions before the feed list is asked for", () => {
+test("the filter form draws its conditions before the picker lists are asked for", () => {
     const html = fs.readFileSync(path.join(__dirname, "..", "nodes", "intelfeed.html"), "utf8");
     const start = html.indexOf('reg("intelfeed-filter"');
     const form = html.slice(start, html.indexOf("reg(", start + 10));
     const drawn = form.indexOf("renderAll();");
-    const asked = form.indexOf('fetchOptions("feeds")');
+    const asked = form.search(/fetchOptions\(/);
     assert.ok(drawn > 0 && asked > drawn, "renderAll() runs before fetchOptions");
     assert.ok(!/\.fail\(renderAll\)/.test(form), "the rows do not wait for the fetch to fail");
     assert.match(form, /flat\.conditions = collectFilterRows\(rows\)/);
+    // Every list the filter's conditions picker reads must be fetched.
+    assert.match(form, /\["feeds", "categories", "tags"\]/);
 });
 
 test("the tool form saves parameters only once a known tool's rows are drawn", () => {

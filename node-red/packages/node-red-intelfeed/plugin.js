@@ -90,6 +90,33 @@ module.exports = function (RED) {
                     category: f.feed_type || "",
                 })),
         },
+        categories: {
+            path: "/api/categories",
+            map: (body) => {
+                // The tree arrives as a list of roots with nested children; the
+                // picker shows every category flat, with the parent's name as
+                // the group so a long list stays scannable.
+                const out = [];
+                const walk = (nodes, parentName) => {
+                    for (const c of nodes || []) {
+                        out.push({
+                            value: String(c.id),
+                            label: c.name,
+                            category: parentName || "Top level",
+                        });
+                        if (c.children && c.children.length) walk(c.children, c.name);
+                    }
+                };
+                walk(body, "");
+                return out;
+            },
+        },
+        tags: {
+            path: "/api/tags",
+            // The condition matches on tag name (case-insensitive), so the
+            // picker writes the name as the value.
+            map: (body) => body.map((t) => ({ value: t.name, label: t.name })),
+        },
         campaigns: {
             path: "/api/campaigns?limit=500",
             map: (body) =>
