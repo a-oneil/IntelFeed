@@ -3,7 +3,7 @@
   "id": "if-pagerduty-esc1",
   "type": "tab",
   "label": "Page on-call for critical intel",
-  "info": "Page on-call only for the few events that cannot wait: a CVE added to KEV, or a ransomware leak-site disclosure. The function node builds a PagerDuty Events v2 alert; point the webhook at https://events.pagerduty.com/v2/enqueue (no auth header needed). Set your routing key first: double-click the flow's tab in the editor, open Environment variables, and add PAGERDUTY_ROUTING_KEY. Use the credential type for the secret: it is stored encrypted and is not exported with the flow. Trim the event types on the in node so pages stay rare.",
+  "info": "Page on-call when a CVE is added to CISA's KEV list. The function node builds a PagerDuty Events v2 alert with a link to the CVE's page; point the webhook at https://events.pagerduty.com/v2/enqueue (no auth header needed). Set your routing key first: double-click the flow's tab in the editor, open Environment variables, and add PAGERDUTY_ROUTING_KEY. Use the credential type for the secret: it is stored encrypted and is not exported with the flow. KEV entries added more than 14 days ago are skipped, so loading the whole catalogue pages nobody. Ransomware leak-site disclosures (ransomware.disclosure) are left out on purpose: they arrive in bulk. To page on those, add a filter for the groups or sectors you care about first.",
   "env": [
    {
     "name": "PAGERDUTY_ROUTING_KEY",
@@ -24,7 +24,7 @@
   ],
   "type": "intelfeed-in",
   "name": "",
-  "types": "cve.kev_added,ransomware.disclosure",
+  "types": "cve.kev_added",
   "keyword": "",
   "keywordIsRegex": true,
   "severity": "",
@@ -43,7 +43,7 @@
   ],
   "type": "function",
   "name": "build the PagerDuty event",
-  "func": "const key = env.get('PAGERDUTY_ROUTING_KEY');\nif (!key) {\n    node.error('Set PAGERDUTY_ROUTING_KEY in this flow\\'s environment variables (your PagerDuty routing key)', msg);\n    return null;\n}\nconst ev = msg.event || {};\nmsg.payload = {\n    routing_key: key,\n    event_action: 'trigger',\n    dedup_key: 'intelfeed-' + (ev.id || Date.now()),\n    payload: {\n        summary: 'IntelFeed: ' + ev.type + ' ' + (ev.subject_id || ''),\n        source: 'intelfeed', severity: 'critical'\n    }\n};\nreturn msg;",
+  "func": "const key = env.get('PAGERDUTY_ROUTING_KEY');\nif (!key) {\n    node.error('Set PAGERDUTY_ROUTING_KEY in this flow\\'s environment variables (your PagerDuty routing key)', msg);\n    return null;\n}\nconst ev = msg.event || {};\nconst p = ev.payload || {};\n// A KEV sync that loads the whole catalogue (a new install, a restored\n// database) sends this event for old entries too. Act on recent additions only.\nconst added = Date.parse(p.date_added || '');\nif (added && Date.now() - added > 14 * 86400000) return null;\nmsg.payload = {\n    routing_key: key,\n    event_action: 'trigger',\n    // The subject of this event is the CVE id; one page per CVE.\n    dedup_key: 'intelfeed-kev-' + ev.subject_id,\n    payload: {\n        summary: 'IntelFeed: ' + ev.subject_id + ' added to CISA KEV' + (p.name ? ': ' + p.name : ''),\n        source: 'intelfeed', severity: 'critical'\n    },\n    links: p.app_url ? [{ href: p.app_url, text: 'Open ' + ev.subject_id + ' in IntelFeed' }] : []\n};\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",

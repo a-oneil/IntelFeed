@@ -1,0 +1,76 @@
+[
+ {
+  "id": "if-new-poc-alert",
+  "type": "tab",
+  "label": "New PoC alert",
+  "info": "Notify when public proof-of-concept code is found for a CVE, or more of it than before. The message names the CVE, says how many repositories there are and how many are new, lists them and links to the CVE's page. PoC searches run from CVE enrichment, so the alert follows that schedule. Set the webhook URL."
+ },
+ {
+  "id": "if-new-poc-alert-n1",
+  "z": "if-new-poc-alert",
+  "x": 120,
+  "y": 120,
+  "type": "intelfeed-in",
+  "name": "",
+  "types": "cve.poc_published",
+  "keyword": "",
+  "keywordIsRegex": true,
+  "severity": "",
+  "attachFacts": false,
+  "catchUpMinutes": 60,
+  "wires": [
+   [
+    "if-new-poc-alert-n2"
+   ]
+  ]
+ },
+ {
+  "id": "if-new-poc-alert-n2",
+  "z": "if-new-poc-alert",
+  "x": 320,
+  "y": 120,
+  "type": "function",
+  "name": "list the repositories",
+  "func": "const ev = msg.event || {};\nconst p = ev.payload || {};\nconst urls = p.urls || [];\nconst added = (p.count || urls.length) - (p.previous_count || 0);\n// The subject of this event is the CVE id.\nmsg.cve = ev.subject_id;\nmsg.poc_summary = (p.count || urls.length) + ' public PoC repositories' +\n    (added > 0 && p.previous_count ? ' (' + added + ' new)' : '') +\n    (p.max_stars ? ', most starred has ' + p.max_stars + ' stars' : '');\nmsg.poc_list = urls.map((u) => '- ' + u).join('\\n');\nreturn msg;",
+  "outputs": 1,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "wires": [
+   [
+    "if-new-poc-alert-n3"
+   ]
+  ]
+ },
+ {
+  "id": "if-new-poc-alert-n3",
+  "z": "if-new-poc-alert",
+  "x": 520,
+  "y": 120,
+  "type": "intelfeed-format",
+  "name": "",
+  "platform": "json",
+  "title": "PoC published for {{cve}}",
+  "link": "{{event.payload.app_url}}",
+  "message": "{{poc_summary}}\n{{poc_list}}\n{{event.payload.app_url}}",
+  "username": "IntelFeed",
+  "channel": "",
+  "wires": [
+   [
+    "if-new-poc-alert-n4"
+   ]
+  ]
+ },
+ {
+  "id": "if-new-poc-alert-n4",
+  "z": "if-new-poc-alert",
+  "x": 720,
+  "y": 120,
+  "type": "intelfeed-webhook",
+  "name": "webhook (set the URL)",
+  "wires": [
+   []
+  ]
+ }
+]

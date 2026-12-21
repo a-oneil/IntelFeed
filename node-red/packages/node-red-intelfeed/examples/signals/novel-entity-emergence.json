@@ -85,7 +85,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Novel entity: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Novel entity\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-novel-entity--n4",

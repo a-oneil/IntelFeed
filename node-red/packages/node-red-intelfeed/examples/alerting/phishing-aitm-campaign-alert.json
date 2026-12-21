@@ -3,7 +3,7 @@
   "id": "if-phishing-aitm",
   "type": "tab",
   "label": "Phishing / AiTM campaign alert",
-  "info": "Flag phishing, adversary-in-the-middle and BEC reports: credential-harvesting kits, MFA-bypass and session-hijack techniques, and phishing-as-a-service toolkits. Tags the article, extracts threat actors and notifies. Tune the pattern on the in node and set the webhook URL."
+  "info": "Flag phishing, adversary-in-the-middle and BEC reports: credential-harvesting kits, MFA-bypass and session-hijack techniques, and phishing-as-a-service toolkits. Tags the article and notifies. Tune the pattern on the in node and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -35,20 +35,6 @@
   "y": 120,
   "wires": [
    [
-    "if-phishing-aitm-n3"
-   ]
-  ]
- },
- {
-  "type": "intelfeed-extract",
-  "name": "",
-  "kind": "threat_actors",
-  "id": "if-phishing-aitm-n3",
-  "z": "if-phishing-aitm",
-  "x": 520,
-  "y": 120,
-  "wires": [
-   [
     "if-phishing-aitm-n4"
    ]
   ]
@@ -59,12 +45,12 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Phishing / AiTM campaign: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Phishing / AiTM campaign\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-phishing-aitm-n4",
   "z": "if-phishing-aitm",
-  "x": 720,
+  "x": 520,
   "y": 120,
   "wires": [
    [
@@ -77,7 +63,7 @@
   "name": "webhook (set the URL)",
   "id": "if-phishing-aitm-n5",
   "z": "if-phishing-aitm",
-  "x": 920,
+  "x": 720,
   "y": 120,
   "wires": [
    []

@@ -58,7 +58,7 @@ test("there are flows to check, and the picker lists event types", () => {
 // Tab labels are sentence case: a capital to start, then capitals only on
 // names and acronyms. A word in Title Case that is not listed here fails.
 const PROPER = new Set([
-    "AiTM", "ATT&CK", "Discord", "EDR", "Git", "GreyNoise", "Jira", "MISP", "My", "Radar", "Slack", "Stack",
+    "AiTM", "ATT&CK", "Discord", "EDR", "Git", "GreyNoise", "Jira", "MISP", "My", "PoC", "Radar", "Slack", "Stack",
     "VirusTotal",
 ]);
 test("flow labels are sentence case", () => {
@@ -145,14 +145,15 @@ const hasEntry = (type) =>
 // {{event.payload.…}}. Copied from the backend's emit_event call for the
 // type; add a type here, from that call, when a flow starts reading its payload.
 const PAYLOAD_KEYS = {
-    "cve.kev_added": ["cvss", "vendor", "product", "name", "date_added", "due_date", "ransomware_use"],
+    "cve.poc_published": ["count", "previous_count", "max_stars", "urls", "app_url"],
+    "cve.kev_added": ["app_url", "cvss", "vendor", "product", "name", "date_added", "due_date", "ransomware_use"],
     "daily_summary.generated": ["status", "day", "generated", "reason", "summary", "error"],
-    "hunt_pack.drafted": ["scope", "append"],
+    "hunt_pack.drafted": ["entity_key", "name", "app_url", "scope", "append"],
     "job.completed": ["task_id", "job", "task_name", "by", "duration_ms", "result", "counts"],
     "ransomware.disclosure": [
         "group_id", "group_name", "disclosure_id", "victim_name", "victim_domain", "sector", "country_id", "posted_at",
     ],
-    "thread.peaked": ["title", "peak_at", "previous_peak_at"],
+    "thread.peaked": ["title", "app_url", "peak_at", "previous_peak_at"],
     "webhook.received": ["webhook_id", "name", "delivery_id", "content_type", "size", "headers"],
 };
 
@@ -279,6 +280,100 @@ for (const file of FILES) {
 
 // The checks themselves: each of these flows has one of the mistakes.
 const chain = (...nodes) => nodes.map((n, i) => ({ id: `n${i}`, wires: i + 1 < nodes.length ? [[`n${i + 1}`]] : [[]], ...n }));
+
+// A message a person reads names things; it never shows a row id. An
+// event's subject_id is a row id for most types, and so is any payload
+// field ending in _id. The exceptions are listed, each with its reason.
+const READABLE_SUBJECT = new Set(["cve.kev_added"]); // the subject is the CVE id
+const SHOWN_FIELDS = ["title", "message", "subject", "body"];
+// Function nodes that read subject_id without printing a row id.
+const SUBJECT_ID_USES = {
+    "if-jira-on-kev11-n2": "the subject of cve.kev_added is the CVE id",
+    "if-pagerduty-esc1-n2": "the subject of cve.kev_added is the CVE id",
+    "if-ops-health-a1-n2": "printed for enrichment.breaker_opened only, where it is the source's name",
+    "if-stack-events1-n6": "a dedupe key, never shown",
+    "if-new-poc-alert-n2": "the subject of cve.poc_published is the CVE id",
+};
+function checkNoRawIds(nodes) {
+    const flow = nodes.filter((n) => n.type !== "tab");
+    const { all } = upstreamOf(flow);
+    for (const node of flow) {
+        const where = `${node.id} (${node.type})`;
+        const types = inTypes(all.get(node.id));
+        for (const field of SHOWN_FIELDS) {
+            const text = node[field];
+            if (typeof text !== "string" || !node.type.startsWith("intelfeed-")) continue;
+            for (const [, ref] of text.matchAll(/\{\{\s*([\w.$]+)\s*\}\}/g)) {
+                const leaf = ref.split(".").pop();
+                if (ref === "event.subject_id") {
+                    assert.ok(types.length > 0 && types.every((t) => READABLE_SUBJECT.has(t)), `${where}.${field} prints {{${ref}}}, a row id; print a name`);
+                } else {
+                    assert.ok(!/(^|_)ids?$/.test(leaf), `${where}.${field} prints {{${ref}}}, a row id; print a name`);
+                }
+            }
+        }
+        // The format node prints the title above the message, as a link.
+        if (node.type === "intelfeed-format" && node.title && node.title === node.title.trim()) {
+            for (const [whole] of node.title.matchAll(/\{\{\s*[\w.$]+\s*\}\}/g)) {
+                assert.ok(!(node.message || "").includes(whole), `${where}.message repeats ${whole} from the title`);
+            }
+        }
+        if (node.type === "function") {
+            const func = node.func || "";
+            assert.doesNotMatch(func, /JSON\.stringify\(\s*(ev|msg\.event|event)\b/, `${where} prints a whole event, ids and all`);
+            if (/\bsubject_id\b/.test(func)) {
+                assert.ok(SUBJECT_ID_USES[node.id], `${where} reads subject_id; print a name, or list the node in SUBJECT_ID_USES with the reason`);
+            }
+        }
+    }
+}
+for (const file of FILES) {
+    const name = path.relative(ROOT, file);
+    test(`${name} shows no row ids`, () => {
+        checkNoRawIds(JSON.parse(fs.readFileSync(file, "utf8")));
+    });
+}
+test("the check catches a row id in a message", () => {
+    const format = (message, types = "hunt_pack.drafted") => chain({ type: "intelfeed-in", types }, { type: "intelfeed-format", message });
+    assert.throws(() => checkNoRawIds(format("for {{event.subject_id}}")), /a row id/);
+    assert.throws(() => checkNoRawIds(format("see {{event.payload.group_id}}")), /a row id/);
+    checkNoRawIds(format("{{event.subject_id}} is now in KEV", "cve.kev_added"));
+    checkNoRawIds(format("for {{event.payload.name}}"));
+    const titled = chain({ type: "intelfeed-in", types: "entry.created" }, { type: "intelfeed-format", title: "{{entry.title}}", message: "New: {{entry.title}}" });
+    assert.throws(() => checkNoRawIds(titled), /repeats/);
+    const fn = (func) => chain({ type: "intelfeed-in", types: "job.failed" }, { type: "function", func });
+    assert.throws(() => checkNoRawIds(fn("msg.payload = JSON.stringify(ev.payload); return msg;")), /whole event/);
+    assert.throws(() => checkNoRawIds(fn("msg.payload = ev.type + ev.subject_id; return msg;")), /SUBJECT_ID_USES/);
+});
+
+// Ingest already links TTPs and CVEs (autolink) and queues the AI analysis
+// that finds actors and malware. An extract node for one of those, after an
+// event the pipeline emits for a new article, repeats that work; for actors
+// and malware it also starts an AI call ahead of the queued one. Detection
+// rules are different: the regex extract stage is off unless a feed turns
+// it on.
+const INGEST_EVENTS = new Set(["entry.created", "entry.pipeline_completed", "entry.analyzed"]);
+function checkNoRepeatedExtraction(nodes) {
+    const flow = nodes.filter((n) => n.type !== "tab");
+    const { all } = upstreamOf(flow);
+    for (const node of flow) {
+        if (node.type !== "intelfeed-extract" || node.kind === "detection_rules") continue;
+        const repeated = inTypes(all.get(node.id)).filter((t) => INGEST_EVENTS.has(t));
+        assert.equal(repeated.length, 0, `${node.id} extracts ${node.kind} after ${repeated[0]}, which ingest has already done`);
+    }
+}
+for (const file of FILES) {
+    const name = path.relative(ROOT, file);
+    test(`${name} does not repeat ingest extraction`, () => {
+        checkNoRepeatedExtraction(JSON.parse(fs.readFileSync(file, "utf8")));
+    });
+}
+test("the check catches an extraction ingest has already done", () => {
+    const flow = (kind) => chain({ type: "intelfeed-in", types: "entry.pipeline_completed" }, { type: "intelfeed-extract", kind });
+    assert.throws(() => checkNoRepeatedExtraction(flow("threat_actors")), /ingest has already done/);
+    checkNoRepeatedExtraction(flow("detection_rules"));
+    checkNoRepeatedExtraction(chain({ type: "inject" }, { type: "intelfeed-entries" }, { type: "intelfeed-extract", kind: "cves" }));
+});
 const BROKEN = {
     "an entry field on a scheduled digest": [
         chain({ type: "inject" }, { type: "intelfeed-entries" }, { type: "intelfeed-format", title: "{{entry.title}}" }),

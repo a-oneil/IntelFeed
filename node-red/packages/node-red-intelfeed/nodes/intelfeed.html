@@ -1232,6 +1232,12 @@
     article's code blocks). Extraction writes to the entry like the pipeline's
     own stages do. The results show on the entry and its entities, and
     <code>msg.payload</code> carries them for the next node.</p>
+    <p>Every new article already gets its TTPs, CVEs, actors and malware from
+    the pipeline and the AI analysis, so those four kinds are for an article
+    picked by hand or by a search. After <code>entry.pipeline_completed</code>
+    they repeat that work, and actors and malware start a second AI call.
+    Detection rules are not extracted at ingest unless the feed turns that
+    on.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-ai">

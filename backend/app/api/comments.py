@@ -22,6 +22,21 @@ def _extract_mentions(content: str) -> list[str]:
     return MENTION_RE.findall(content)
 
 
+async def _commentable_name(db: AsyncSession, commentable_type: str, commentable_id: uuid.UUID) -> str | None:
+    """What the comment is on, by name: an article or report title, a rule's title, an entity's name."""
+    from app.models.detection_rule import DetectionRule
+    from app.models.entry import Entry
+    from app.models.intel_report import IntelReport
+
+    titled = {"entry": Entry, "detection_rule": DetectionRule, "intel_report": IntelReport}
+    if commentable_type in titled:
+        model = titled[commentable_type]
+        return await db.scalar(select(model.title).where(model.id == commentable_id))
+    from app.services.coverage_workspace import entity_label
+
+    return await entity_label(db, commentable_type, str(commentable_id))
+
+
 @router.get("", response_model=PaginatedResponse[CommentResponse])
 async def list_comments(
     commentable_type: str = Query(
@@ -145,6 +160,9 @@ async def create_comment(
         payload={"comment_id": str(comment.id), "by": user.username, "reply": bool(body.parent_id)},
     )
     if mentioned_usernames:
+        from app.services.ai_runs import subject_app_url
+
+        subject_name = await _commentable_name(db, body.commentable_type, body.commentable_id)
         for row in (
             await db.execute(
                 select(User.id, User.username).where(
@@ -160,7 +178,13 @@ async def create_comment(
                 subject_id=body.commentable_id,
                 audience="owner",
                 owner_user_id=row.id,
-                payload={"comment_id": str(comment.id), "by": user.username, "mentioned": row.username},
+                payload={
+                    "comment_id": str(comment.id),
+                    "by": user.username,
+                    "mentioned": row.username,
+                    "subject_name": subject_name,
+                    "subject_url": subject_app_url(body.commentable_type, body.commentable_id),
+                },
             )
 
     await db.refresh(comment)

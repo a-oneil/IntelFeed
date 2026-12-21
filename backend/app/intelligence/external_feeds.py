@@ -215,6 +215,7 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
     if kev_addition_cves:
         from app.intelligence.correlation_events import create_kev_addition_event
         from app.intelligence.cve import emit_risk_tier_change
+        from app.services.ai_runs import subject_app_url
 
         for cve_id, cve_obj in kev_addition_cves:
             record = kev_records.get(cve_id, {})
@@ -242,6 +243,7 @@ async def sync_kev_feed(db: AsyncSession) -> dict:
                     subject_id=cve_obj.cve_id,
                     audience="all",
                     payload={
+                        "app_url": subject_app_url("cve", cve_obj.id),
                         "cvss": float(cve_obj.cvss_score) if cve_obj.cvss_score is not None else None,
                         "vendor": record.get("vendorProject"),
                         "product": record.get("product"),

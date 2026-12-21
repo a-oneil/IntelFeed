@@ -36,7 +36,7 @@
   ],
   "type": "function",
   "name": "describe the attempt",
-  "func": "const ev = msg.event || {};\nmsg.payload = 'Failed login' + (ev.payload ? ': ' + JSON.stringify(ev.payload) : '');\nreturn msg;",
+  "func": "const p = (msg.event && msg.event.payload) || {};\nmsg.payload = 'Failed login' + (p.username ? ' for the username ' + p.username : '');\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",

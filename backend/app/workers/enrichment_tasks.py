@@ -1193,6 +1193,7 @@ async def _run_github_poc_scan():
                         # Create event when new PoCs are discovered
                         if len(poc_repos) > old_poc_count:
                             from app.intelligence.correlation_events import create_new_exploit_discovered_event
+                            from app.services.ai_runs import subject_app_url
 
                             try:
                                 await create_new_exploit_discovered_event(
@@ -1206,7 +1207,14 @@ async def _run_github_poc_scan():
                                 subject_type="cve",
                                 subject_id=cve.cve_id,
                                 audience="all",
-                                payload={"count": len(poc_repos), "urls": new_poc_urls[:5]},
+                                # ``urls`` is every repository found, not only the new ones.
+                                payload={
+                                    "count": len(poc_repos),
+                                    "previous_count": old_poc_count,
+                                    "max_stars": max_stars,
+                                    "urls": new_poc_urls,
+                                    "app_url": subject_app_url("cve", cve.id),
+                                },
                             )
                         if new_availability != old_availability or len(poc_repos) > old_poc_count:
                             from app.workers.signal_tasks import dispatch_cve_rescore

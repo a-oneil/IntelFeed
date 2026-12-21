@@ -3,7 +3,7 @@
   "id": "if-data-breach-l",
   "type": "tab",
   "label": "Data breach & leak monitor",
-  "info": "Flag breach and data-exposure reports: leaked databases, exposed buckets, credential dumps and mass PII disclosures. Tags the article breach and needs-review, extracts threat actors and notifies. Tune the pattern on the in node and set the webhook URL."
+  "info": "Flag breach and data-exposure reports: leaked databases, exposed buckets, credential dumps and mass PII disclosures. Tags the article breach and needs-review and notifies. Tune the pattern on the in node and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -50,20 +50,6 @@
   "y": 120,
   "wires": [
    [
-    "if-data-breach-l-n4"
-   ]
-  ]
- },
- {
-  "type": "intelfeed-extract",
-  "name": "",
-  "kind": "threat_actors",
-  "id": "if-data-breach-l-n4",
-  "z": "if-data-breach-l",
-  "x": 720,
-  "y": 120,
-  "wires": [
-   [
     "if-data-breach-l-n5"
    ]
   ]
@@ -74,12 +60,12 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Data breach / leak: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Data breach / leak\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-data-breach-l-n5",
   "z": "if-data-breach-l",
-  "x": 920,
+  "x": 720,
   "y": 120,
   "wires": [
    [
@@ -92,7 +78,7 @@
   "name": "webhook (set the URL)",
   "id": "if-data-breach-l-n6",
   "z": "if-data-breach-l",
-  "x": 1120,
+  "x": 920,
   "y": 120,
   "wires": [
    []

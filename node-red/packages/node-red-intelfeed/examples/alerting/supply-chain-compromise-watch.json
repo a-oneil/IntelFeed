@@ -3,7 +3,7 @@
   "id": "if-supply-chain-",
   "type": "tab",
   "label": "Supply-chain compromise watch",
-  "info": "Catch software supply-chain attacks: malicious packages, typosquats and dependency confusion across npm, PyPI, RubyGems and NuGet, plus third-party and build-pipeline compromises. Tags the article, extracts malware and threat actors, marks it high priority and notifies. Tune the pattern on the in node to your ecosystems and set the webhook URL."
+  "info": "Catch software supply-chain attacks: malicious packages, typosquats and dependency confusion across npm, PyPI, RubyGems and NuGet, plus third-party and build-pipeline compromises. Tags the article, marks it high priority and notifies. Tune the pattern on the in node to your ecosystems and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -50,34 +50,6 @@
   "y": 120,
   "wires": [
    [
-    "if-supply-chain--n4"
-   ]
-  ]
- },
- {
-  "type": "intelfeed-extract",
-  "name": "",
-  "kind": "malware",
-  "id": "if-supply-chain--n4",
-  "z": "if-supply-chain-",
-  "x": 720,
-  "y": 120,
-  "wires": [
-   [
-    "if-supply-chain--n5"
-   ]
-  ]
- },
- {
-  "type": "intelfeed-extract",
-  "name": "",
-  "kind": "threat_actors",
-  "id": "if-supply-chain--n5",
-  "z": "if-supply-chain-",
-  "x": 920,
-  "y": 120,
-  "wires": [
-   [
     "if-supply-chain--n6"
    ]
   ]
@@ -89,7 +61,7 @@
   "value": "high",
   "id": "if-supply-chain--n6",
   "z": "if-supply-chain-",
-  "x": 1120,
+  "x": 720,
   "y": 120,
   "wires": [
    [
@@ -103,12 +75,12 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Supply-chain compromise: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Supply-chain compromise\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-supply-chain--n7",
   "z": "if-supply-chain-",
-  "x": 1320,
+  "x": 920,
   "y": 120,
   "wires": [
    [
@@ -121,7 +93,7 @@
   "name": "webhook (set the URL)",
   "id": "if-supply-chain--n8",
   "z": "if-supply-chain-",
-  "x": 1520,
+  "x": 1120,
   "y": 120,
   "wires": [
    []

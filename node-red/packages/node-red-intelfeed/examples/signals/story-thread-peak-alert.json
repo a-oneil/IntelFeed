@@ -3,7 +3,7 @@
   "id": "if-thread-peak-1",
   "type": "tab",
   "label": "Story thread peak alert",
-  "info": "When a story thread peaks (coverage hits its highest rate), post the story to a channel. Breaking Story Detector fires when sources first converge; this fires when coverage peaks. Set the webhook URL."
+  "info": "When a story thread peaks (coverage hits its highest rate), post the story to a channel, with a link that opens it in IntelFeed. Breaking Story Detector fires when sources first converge; this fires when coverage peaks. Set the webhook URL."
  },
  {
   "id": "if-thread-peak-1-n1",
@@ -38,8 +38,8 @@
   "name": "",
   "platform": "json",
   "title": "{{event.payload.title}}",
-  "link": "",
-  "message": "Story peaking: {{event.payload.title}}",
+  "link": "{{event.payload.app_url}}",
+  "message": "This story is at its peak of coverage.\n{{event.payload.app_url}}",
   "username": "IntelFeed",
   "channel": ""
  },

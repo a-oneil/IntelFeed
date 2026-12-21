@@ -51,6 +51,9 @@ async def test_comment_and_mention_events(client, auth_headers, admin_user, db_s
     mentions = await outbox_events("user.mentioned")
     assert len(mentions) == 1
     assert mentions[0].owner_user_id == admin_user.id
+    # The event names what the comment is on, so a flow never prints an id.
+    assert mentions[0].payload["subject_name"] == entry.title
+    assert mentions[0].payload["subject_url"].endswith(f"/?entry={entry.id}")
 
 
 async def test_note_emits_event(client, auth_headers, db_session, outbox_events):
