@@ -122,6 +122,7 @@ function AudioMode() {
     resumeAtRef.current = null;
     playOnLoadRef.current = false;
     waitingForMoreRef.current = false;
+    audio.defaultPlaybackRate = playbackRate;
     audio.playbackRate = playbackRate;
     audio.volume = volume;
     if (isPlaying) {
@@ -139,6 +140,8 @@ function AudioMode() {
     waitingForMoreRef.current = false;
     loadedUrlRef.current = track.audioUrl;
     audio.src = track.audioUrl;
+    // Loading a new source puts the element back to its default rate; keep the listener's speed.
+    audio.playbackRate = usePlayerStore.getState().playbackRate;
   }, []);
 
   // A longer version arrived, or the audio was finished, while playback sat at the end of what it had.
@@ -166,7 +169,10 @@ function AudioMode() {
 
   useEffect(() => {
     const audio = audioRef.current;
-    if (audio) audio.playbackRate = playbackRate;
+    if (!audio) return;
+    // The default too, so a source loaded later (the next part of read-aloud audio) starts at this speed.
+    audio.defaultPlaybackRate = playbackRate;
+    audio.playbackRate = playbackRate;
   }, [playbackRate]);
 
   useEffect(() => {

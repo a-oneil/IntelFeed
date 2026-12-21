@@ -212,6 +212,32 @@ describe("AudioPlayer", () => {
       expect(audio.currentTime).toBe(28);
     });
 
+    it("keeps the chosen speed when the next part is loaded", () => {
+      usePlayerStore.setState({ currentTrack: growing, isPlaying: true, queue: [], playbackRate: 1.5 });
+      const { container } = renderAudioPlayer();
+      const audio = container.querySelector("audio")!;
+      expect(audio.playbackRate).toBe(1.5);
+
+      // A browser resets the rate to the element's default whenever a new source is loaded; jsdom does not.
+      const proto = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "src")!;
+      Object.defineProperty(audio, "src", {
+        configurable: true,
+        get: () => proto.get!.call(audio),
+        set: (value: string) => {
+          proto.set!.call(audio, value);
+          audio.playbackRate = audio.defaultPlaybackRate;
+        },
+      });
+
+      Object.defineProperty(audio, "currentTime", { configurable: true, writable: true, value: 28 });
+      fireEvent.ended(audio);
+      act(() => {
+        usePlayerStore.getState().extendTrack("tts:abc", { audioUrl: "/api/tts/file/abc.mp3?part=270", durationSeconds: 270, growing: true });
+      });
+      expect(audio.src).toContain("part=270");
+      expect(audio.playbackRate).toBe(1.5);
+    });
+
     it("moves on once the finished audio has played to its end", () => {
       usePlayerStore.setState({ currentTrack: growing, isPlaying: true, queue: [next] });
       const { container } = renderAudioPlayer();

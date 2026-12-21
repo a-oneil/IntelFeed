@@ -19,7 +19,8 @@ SECURITY_HEADERS = {
         "img-src 'self' data: blob: https:; "
         "connect-src 'self'; "
         "font-src 'self'; "
-        "media-src 'self' https:; "
+        # blob: is the read-aloud voice sample, played from an object URL.
+        "media-src 'self' blob: https:; "
         "worker-src 'self' blob:; "
         "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; "
         "frame-ancestors 'none'; "
