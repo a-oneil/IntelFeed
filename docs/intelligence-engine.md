@@ -387,11 +387,11 @@ Callers pass the entry's sanitized HTML, because the plain text flattens `<pre>`
 - **EQL** — `<category> where …` (`process`, `file`, `network`, `registry`, `any`, …), or `sequence` / `join` with `[` brackets.
 - **ES|QL** — `FROM <index>` followed by `| WHERE`, `| STATS`, `| EVAL`, `| KEEP`, ….
 
-Leading `//` comment lines are dropped from KQL, EQL and ES|QL. Queries have no name of their own, so they are titled from the article: `"<article title> — KQL query 2"`, numbered per language in article order.
+Leading `//` comment lines are dropped from KQL, EQL and ES|QL. Queries have no name of their own: each is named from the comment above it (read before it is dropped), the lead-in line above its code block, or the section heading and label above it (`_comment_name` and `_html_context_name` in `rule_extraction.py`). With none of these it is titled from the article: `"<article title> — KQL query 2"`, numbered per language in article order.
 
 Every rule must pass the syntax validator (`backend/app/intelligence/rule_validation.py`) or it is dropped. The validator also covers CrowdStrike QL, Nuclei and Panther for rules written or imported in the rule library; no extractor finds those formats in articles.
 
-**Storage** (`store_extracted_rules()`, `backend/app/intelligence/rule_extraction.py:619`):
+**Storage** (`store_extracted_rules()`, `backend/app/intelligence/rule_extraction.py:792`):
 
 - A rule whose body is already stored (by this user, or auto-extracted by anyone) is skipped. Dedup is on the body, never the title.
 - A rule with the same entry, title and type but a new body replaces the old body (the source was edited and re-processed).
@@ -621,7 +621,7 @@ Each feed has switches that decide what the pipeline does with its articles. Edi
 
 The observables stage has no switch of its own, but `_scan_entry_observables` skips feeds set to `none`. Its tuning is in the global `observables_*` settings.
 
-**The AI pass has its own gates.** `enqueue_entry_analysis()` (`backend/app/services/entry_analysis.py:489`) queues an entry only when `ai_one_pass_enabled` is on, the feed's mode is not `none`, and `ai_analysis_enabled` is true. Use `ai_analysis_enabled = false` to keep matching a noisy source against your catalog without letting the AI create entities from it. Apart from `none`, the mode has no effect on the AI.
+**The AI pass has its own gates.** `enqueue_entry_analysis()` (`backend/app/services/entry_analysis.py:503`) queues an entry only when `ai_one_pass_enabled` is on, the feed's mode is not `none`, and `ai_analysis_enabled` is true. Use `ai_analysis_enabled = false` to keep matching a noisy source against your catalog without letting the AI create entities from it. Apart from `none`, the mode has no effect on the AI.
 
 ### The two pipelines
 

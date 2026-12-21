@@ -107,7 +107,11 @@ These come **only from code blocks**, so a sentence that says "where" never beco
 
 #### Query rule titles
 
-SPL, KQL, EQL and ES|QL queries have no name of their own. They are titled `<article title> — KQL query 2` (or `SPL`, `EQL`, `ES|QL`), numbered per language in article order.
+SPL, KQL, EQL and ES|QL queries have no name field, so each is named from the text around it, first match wins: the author's comment above the query (`// Detects base32 labels in DNS queries`, bookkeeping lines such as `Author:` or a URL skipped), then the lead-in line above the code block ("The first query finds the scheduled task:" becomes `Finds the scheduled task`), then the section heading with any short label under it (`Hunt 1 — Outbound connections (DeviceNetworkEvents XDR Table)`). Generic headings such as "Advanced hunting" or "Hunting queries" don't count. A query with none of these is titled `<article title> — KQL query 2` (or `SPL`, `EQL`, `ES|QL`), numbered per language in article order. Two queries of one type that get the same name in one article are told apart with `(2)`.
+
+That name is the first one. When the article's one-pass AI analysis lands, minutes to hours later, it renames each query after the threat and the behavior it matches ("Akira — schtasks.exe creating a persistence task (DeviceProcessEvents)"), in the same AI call and only while nobody has edited the title. Feeds with AI analysis off keep the extracted name. See [automation-ai-enrichment.md](automation-ai-enrichment.md#one-pass-entry-analysis).
+
+A title from AI rule generation that is a placeholder ("Rule title", "sigma detection rule") is replaced by the rule's own name (Sigma `title:`, YARA rule name, Snort `msg`), else `<article title> — SIGMA rule`.
 
 #### Elastic TOML
 
@@ -128,7 +132,7 @@ SPL, KQL, EQL and ES|QL queries have no name of their own. They are titled `<art
 
 ### Storage
 
-`store_extracted_rules()` (`backend/app/intelligence/rule_extraction.py:619`) saves the rules for one entry.
+`store_extracted_rules()` (`backend/app/intelligence/rule_extraction.py:792`) saves the rules for one entry.
 
 1. It reads the TTPs and CVEs already linked to the entry.
 2. It de-duplicates **on the rule body, never the title**:
