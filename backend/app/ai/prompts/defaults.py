@@ -830,6 +830,7 @@ General requirements that apply to every call:
 3. If the article describes multiple distinct attack stages, techniques, or detection opportunities, create a SEPARATE rule for each one. For example: one rule for network exploitation attempts, another for host-based post-exploitation indicators.
 4. Each rule must be specific to the threat described — not a generic template.
 5. Include appropriate metadata (title, description, severity, MITRE ATT&CK tags).
+   The title names the threat and the exact behavior the rule matches, in 4-12 words, so an analyst can tell rules apart in a list without opening them: "Akira — vssadmin shadow copy deletion via cmd.exe", "CVE-2026-3055 NetScaler memory overread via oversized Host header". Never a generic title such as "Detection rule", "Suspicious activity", "Malware detection", the article title alone, or the rule format's name. Two rules from one article never share a title.
 6. When telemetry sources are listed in the user message, target those sources where possible and note in the description if a rule requires data the analyst doesn't have.
 7. Detect BEHAVIOR, not atomic indicators. Build each rule on what the attacker does — process lineage, command-line patterns, file/registry/API activity, authentication sequences, protocol misuse — so it still fires after the attacker rotates hashes, IPs and domains. Use the extracted TTPs as the starting point.
 8. Hashes, IPs, domains and URLs may narrow or enrich a behavioral rule, but a rule that only matches a list of them is a last resort: write one only when the article describes no detectable behavior, and say in its description that it is IOC-only and short-lived.
@@ -852,7 +853,7 @@ General requirements that apply to every call:
 CRITICAL: Each "rule_content" field must contain the actual rule syntax for the requested format (e.g. YAML for sigma, SPL query for splunk_spl, KQL for kql, YARA for yara, etc.) — NOT JSON, NOT a code fence. Each rule must be a single, self-contained, ready-to-use detection rule.
 
 Respond with valid JSON:
-{"rules": [{"title": "Rule title", "description": "What this rule detects and why", "rule_content": "<actual rule syntax in the requested format>", "severity": "high|medium|low|critical|informational"}]}""",
+{"rules": [{"title": "<threat> — <specific behavior matched>", "description": "What this rule detects and why", "rule_content": "<actual rule syntax in the requested format>", "severity": "high|medium|low|critical|informational"}]}""",
         "default_prompt_template": """Generate a production-ready {{ rule_type }} detection rule based on the following threat intelligence article.
 
 ## Article
@@ -1955,7 +1956,7 @@ For each entity, decide `filled` (with cited value) or `unknown`. Return strict 
             "queue and replaces the per-task extraction calls."
         ),
         "category": "extraction",
-        "variables": ["entry.title", "entry.content_text", "entry.feed_title"],
+        "variables": ["entry.title", "entry.content_text", "entry.feed_title", "extracted_queries"],
         "default_system_template": """You are a senior cyber threat intelligence analyst. You read one security article and produce a single structured analysis covering everything a threat intelligence platform needs to index it.
 
 **Rules:**
@@ -2080,6 +2081,13 @@ For each entity, decide `filled` (with cited value) or `unknown`. Return strict 
 - `source_type`/`target_type`: threat_actor, malware, tool, country, sector, cve, ttp (by technique id), or observable. relationship_type: uses, delivers, drops, targets, exploits, attributed_to, variant_of, successor_of, subgroup_of, overlaps_with, communicates_with, controls, or related_to.
 - observable endpoints are target-only and allowed ONLY for values you also reported in the iocs list, with `target_name` the value EXACTLY as the article prints it (keep defanging) and `target_kind` the same `kind` you gave it there. communicates_with for C2 traffic ("X beacons to Y"), uses for delivery/payload material and for host artifacts (the family's mutex, scheduled task, dropped path, command line), controls when the article attributes the infrastructure to an actor.
 
+**Detection query names (the "rule_names" list):**
+- Only when EXTRACTED DETECTION QUERIES follow the article: the hunting queries already taken from its code blocks, each with a bracketed id and its current name.
+- Name each query so an analyst can tell it apart in a list without opening the article: the threat the article ties it to (actor, malware, CVE, campaign or product) and the specific behavior or artifact the query matches, plus the table or log it reads when that tells two queries apart. 4-12 words: "Akira — schtasks.exe creating a persistence task (DeviceProcessEvents)", "CVE-2026-3055 — oversized Host header to NetScaler gateway".
+- Base the name on what the query actually filters on. Keep a current name that already says this.
+- `id` is the bracketed id exactly as given. **DO NOT**: give a generic name ("KQL query 2", "Hunting query", "Suspicious activity", "Detection rule"), use the article title alone, or give two queries the same name.
+- No queries listed → empty list.
+
 Output valid JSON matching the provided schema, with the keys in the schema's order — `summary`, `iocs`, `scripts` and `relationships` come first, so the indicators survive even if the output is cut short. Every key is present in the schema; use an empty array for lists with nothing of that type, and an empty string for any scalar field you cannot fill from the article. **Never** invent or extract an arbitrary value just to fill a field.
 """,
         "default_prompt_template": """Analyze this article:
@@ -2092,6 +2100,11 @@ Source: {{ entry.feed_title }}
 CANDIDATE OBSERVABLES — unfiltered pattern hits, judge per the iocs rules
 {% for c in observable_candidates %}
 - {{ c.kind }}: {{ c.surface_form }}
+{% endfor %}{% endif %}{% if extracted_queries %}
+EXTRACTED DETECTION QUERIES — name each one in rule_names
+{% for q in extracted_queries %}
+[{{ q.id }}] {{ q.language }}, now named "{{ q.name }}"
+{{ q.query }}
 {% endfor %}{% endif %}""",
         # Every property is marked `required` (empty string/array is valid) so
         # the Anthropic grammar compiler sees zero optional parameters — it caps
@@ -2376,6 +2389,18 @@ CANDIDATE OBSERVABLES — unfiltered pattern hits, judge per the iocs rules
                         ],
                     },
                 },
+                "rule_names": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "name": {"type": "string"},
+                        },
+                        "required": ["id", "name"],
+                    },
+                },
             },
             "required": [
                 "summary",
@@ -2396,6 +2421,7 @@ CANDIDATE OBSERVABLES — unfiltered pattern hits, judge per the iocs rules
                 "iocs",
                 "scripts",
                 "relationships",
+                "rule_names",
             ],
         },
     },
