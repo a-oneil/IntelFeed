@@ -86,7 +86,7 @@ def _cfg(**over):
 
 
 def test_split_text_keeps_every_word_and_respects_the_cap():
-    from app.services.gemini_tts import split_text
+    from app.services.tts_pcm import split_text
 
     text = "Para one is short.\n\n" + ("A sentence here. " * 400).strip() + "\n\n" + "x" * 250
     chunks = split_text(text, max_chars=200)
@@ -169,7 +169,7 @@ async def test_synthesize_mp3_sends_the_documented_request_and_retries_429(monke
         gemini_tts.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)
     )
 
-    mp3, duration = await gemini_tts.synthesize_mp3(_cfg(style="calm"), "Hello <there>.")
+    mp3, duration = await tts.synthesize_mp3(_cfg(style="calm"), "Hello <there>.")
 
     assert duration == 1.0
     assert mp3[:2] in (b"\xff\xf3", b"\xff\xf2", b"\xff\xfb") or mp3[:3] == b"ID3"
@@ -201,7 +201,7 @@ async def test_synthesize_surfaces_googles_error_message(monkeypatch):
 
 
 def test_split_text_first_chunk_is_short_for_a_quick_start():
-    from app.services.gemini_tts import split_text
+    from app.services.tts_pcm import split_text
 
     text = ("First paragraph sentence. " * 40).strip() + "\n\n" + ("Second paragraph sentence. " * 300).strip()
     chunks = split_text(text, max_chars=2000, first_max_chars=300)
@@ -299,7 +299,7 @@ async def test_progressive_hands_back_chunks_in_reading_order(monkeypatch):
 
 
 def test_encoding_chunk_by_chunk_matches_one_pass():
-    from app.services.gemini_tts import encode_mp3, mp3_encoder
+    from app.services.tts_pcm import encode_mp3, mp3_encoder
 
     pcm = bytes((i * 37) % 256 for i in range(24000 * 2 * 3))  # three seconds
     encoder = mp3_encoder()
@@ -313,14 +313,16 @@ def test_encoding_chunk_by_chunk_matches_one_pass():
 
 @pytest.fixture
 def gemini_key(monkeypatch):
-    """Server read-aloud is configured: an API key is set for the instance."""
+    """Server read-aloud is configured: Gemini is the engine and has an API key."""
+    monkeypatch.setattr(settings, "tts_engine", "gemini")
     monkeypatch.setattr(settings, "gemini_tts_api_key", "k-test")
 
 
 @pytest.mark.asyncio
 async def test_prepare_without_api_key_is_503(client, auth_headers, test_entry, monkeypatch):
+    monkeypatch.setattr(settings, "tts_engine", "gemini")
     monkeypatch.setattr(settings, "gemini_tts_api_key", "")
-    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+    with patch("app.workers.tts_tasks.synthesize_tts.apply_async") as mock_delay:
         resp = await client.post(
             "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
         )
@@ -358,20 +360,34 @@ async def test_admin_sets_up_read_aloud_for_the_instance(
     assert listed["gemini_tts_api_key"]["is_secret"] is True
     assert listed["gemini_tts_api_key"]["is_set"] is True
     assert listed["gemini_tts_api_key"]["value"] == ""  # never sent back
-    assert listed["gemini_tts_voice"]["group"] == "read_aloud"
+    assert listed["gemini_tts_voice"]["group"] == "tts"
+
+    # The key alone doesn't turn read-aloud on: the engine is off by default.
+    resp = await client.post(
+        "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
+    )
+    assert resp.status_code == 503
+    resp = await client.patch(
+        "/api/system-settings", json={"settings": {"tts_engine": "gemini"}}, headers=admin_headers
+    )
+    assert resp.status_code == 200, resp.text
 
     # A regular user's Listen now enqueues with the admin's voice; the key stays out of the task.
-    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+    with patch("app.workers.tts_tasks.synthesize_tts.apply_async") as mock_delay:
         resp = await client.post(
             "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
         )
     assert resp.status_code == 200, resp.text
-    args = mock_delay.call_args.args
-    assert args[2:] == ("Kore", "gemini-3.8-flash-lite-tts", "")
-    assert "k-from-admin" not in map(str, args)
+    call = mock_delay.call_args.kwargs
+    assert call["args"][2] == "Kore"
+    assert call["kwargs"] == {
+        "engine": "gemini",
+        "pinned": {"model": "gemini-3.8-flash-lite-tts", "voice": "Kore", "style": ""},
+    }
+    assert "k-from-admin" not in str(call)
 
     # Turning the feature off stops synthesis again.
-    await client.patch("/api/system-settings", json={"settings": {"tts_enabled": False}}, headers=admin_headers)
+    await client.patch("/api/system-settings", json={"settings": {"tts_engine": "off"}}, headers=admin_headers)
     resp = await client.post(
         "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
     )
@@ -382,6 +398,7 @@ async def test_admin_sets_up_read_aloud_for_the_instance(
 async def test_read_aloud_test_endpoint(client, admin_headers, auth_headers, monkeypatch):
     from app.services import gemini_tts
 
+    monkeypatch.setattr(settings, "tts_engine", "gemini")
     monkeypatch.setattr(settings, "gemini_tts_api_key", "")
     resp = await client.post("/api/system-settings/read-aloud/test", headers=admin_headers)
     assert resp.status_code == 400
@@ -393,7 +410,7 @@ async def test_read_aloud_test_endpoint(client, admin_headers, auth_headers, mon
     async def fake(cfg, text):
         return b"ID3fake", 1.0
 
-    monkeypatch.setattr(gemini_tts, "synthesize_mp3", fake)
+    monkeypatch.setattr(tts, "synthesize_mp3", fake)
     resp = await client.post("/api/system-settings/read-aloud/test", headers=admin_headers)
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "audio/mpeg"
@@ -402,7 +419,7 @@ async def test_read_aloud_test_endpoint(client, admin_headers, auth_headers, mon
     async def boom(cfg, text):
         raise gemini_tts.GeminiTTSError("Gemini API error 400: API key not valid.")
 
-    monkeypatch.setattr(gemini_tts, "synthesize_mp3", boom)
+    monkeypatch.setattr(tts, "synthesize_mp3", boom)
     resp = await client.post("/api/system-settings/read-aloud/test", headers=admin_headers)
     assert resp.status_code == 400
     assert "API key not valid" in resp.json()["error"]["message"]
@@ -410,7 +427,7 @@ async def test_read_aloud_test_endpoint(client, admin_headers, auth_headers, mon
 
 @pytest.mark.asyncio
 async def test_prepare_entry_enqueues_and_returns_pending(client, auth_headers, test_entry, gemini_key):
-    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+    with patch("app.workers.tts_tasks.synthesize_tts.apply_async") as mock_delay:
         resp = await client.post(
             "/api/tts/prepare",
             json={"source": "entry", "id": str(test_entry.id)},
@@ -433,7 +450,7 @@ async def test_prepare_requires_auth(client, test_entry):
 async def test_prepare_unknown_entry_404(client, auth_headers, gemini_key):
     import uuid
 
-    with patch("app.workers.tts_tasks.synthesize_tts.delay"):
+    with patch("app.workers.tts_tasks.synthesize_tts.apply_async"):
         resp = await client.post(
             "/api/tts/prepare",
             json={"source": "entry", "id": str(uuid.uuid4())},
@@ -475,14 +492,14 @@ async def test_file_serves_the_part_made_so_far_then_the_finished_file(
 @pytest.mark.asyncio
 async def test_poll_reports_a_failed_try_instead_of_retrying(client, auth_headers, test_entry, gemini_key, db_session):
     body = {"source": "entry", "id": str(test_entry.id)}
-    with patch("app.workers.tts_tasks.synthesize_tts.delay"):
+    with patch("app.workers.tts_tasks.synthesize_tts.apply_async"):
         first = (await client.post("/api/tts/prepare", json=body, headers=auth_headers)).json()
     key = first["cache_key"]
     row = await db_session.get(TTSAudio, key)
     row.status, row.error = "error", "Gemini API error 500: boom"
     await db_session.commit()
 
-    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+    with patch("app.workers.tts_tasks.synthesize_tts.apply_async") as mock_delay:
         polled = (
             await client.post("/api/tts/prepare", json=body, params={"poll": "true"}, headers=auth_headers)
         ).json()
@@ -499,14 +516,14 @@ async def test_quota_error_is_not_retried_for_a_while(client, auth_headers, test
     from app.services.gemini_tts import QUOTA_MESSAGE
 
     body = {"source": "entry", "id": str(test_entry.id)}
-    with patch("app.workers.tts_tasks.synthesize_tts.delay"):
+    with patch("app.workers.tts_tasks.synthesize_tts.apply_async"):
         key = (await client.post("/api/tts/prepare", json=body, headers=auth_headers)).json()["cache_key"]
     row = await db_session.get(TTSAudio, key)
     row.status, row.error = "error", f"{QUOTA_MESSAGE} Google says: 10 requests per day."
     row.last_accessed_at = datetime.now(UTC) - timedelta(minutes=5)
     await db_session.commit()
 
-    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+    with patch("app.workers.tts_tasks.synthesize_tts.apply_async") as mock_delay:
         resp = (await client.post("/api/tts/prepare", json=body, headers=auth_headers)).json()
         assert resp["status"] == "error" and resp["error"].startswith(QUOTA_MESSAGE)
         mock_delay.assert_not_called()
@@ -536,7 +553,7 @@ async def test_prepare_fails_fast_while_engine_stopped_but_serves_ready_audio(
     monkeypatch.setattr(engine_switch, "is_stopped_async", stopped)
     monkeypatch.setattr(settings, "tts_media_dir", str(tmp_path))
 
-    with patch("app.workers.tts_tasks.synthesize_tts.delay") as mock_delay:
+    with patch("app.workers.tts_tasks.synthesize_tts.apply_async") as mock_delay:
         resp = await client.post(
             "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
         )
@@ -609,3 +626,236 @@ async def test_evict_tts_cache_ttl_and_size(db_session, tmp_path, monkeypatch):
     assert tts.audio_path("b" * 64).exists()  # newest kept
     assert await db_session.get(TTSAudio, "a" * 64) is None
     assert await db_session.get(TTSAudio, "b" * 64) is not None
+
+
+# ── engines ─────────────────────────────────────────────────────────
+
+
+def _kokoro_cfg(**over):
+    from app.services.kokoro_tts import KokoroTTSConfig
+
+    return KokoroTTSConfig(**{"base_url": "http://kokoro:8880", "voice": "af_heart", **over})
+
+
+def test_kokoro_voice_id_changes_with_voice_and_speed_and_never_matches_gemini():
+    ids = {_kokoro_cfg().voice_id, _kokoro_cfg(voice="bm_george").voice_id, _kokoro_cfg(speed=1.2).voice_id}
+    assert len(ids) == 3
+    assert all(i.startswith("kokoro|") for i in ids)
+    assert _cfg().voice_id.startswith("gemini|")
+    assert "secret" not in _kokoro_cfg(api_key="secret").voice_id
+    assert "secret" not in repr(_kokoro_cfg(api_key="secret"))
+
+
+@pytest.mark.asyncio
+async def test_kokoro_asks_for_raw_pcm_one_chunk_at_a_time(monkeypatch):
+    import asyncio
+    import json
+
+    import httpx
+
+    from app.services import kokoro_tts
+
+    seen: list[dict] = []
+    in_flight = 0
+    most = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal in_flight, most
+        in_flight += 1
+        most = max(most, in_flight)
+        seen.append(
+            {"url": str(request.url), "auth": request.headers.get("authorization"), **json.loads(request.content)}
+        )
+        await asyncio.sleep(0)
+        in_flight -= 1
+        return httpx.Response(200, content=b"\x01\x00" * 10)
+
+    transport = httpx.MockTransport(handler)
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(kokoro_tts.httpx, "AsyncClient", lambda **kw: real_client(transport=transport, **kw))
+
+    got: list[bytes] = []
+
+    async def on_audio(pcm: bytes) -> None:
+        got.append(pcm)
+
+    text = ("A sentence for the voice to read. " * 80).strip()
+    await kokoro_tts.synthesize_progressive(_kokoro_cfg(api_key="k", speed=1.1), text, on_audio)
+    assert len(seen) > 1 and len(got) == len(seen)
+    assert most == 1  # the service runs one inference at a time
+    first = seen[0]
+    assert first["url"] == "http://kokoro:8880/v1/audio/speech"
+    assert first["auth"] == "Bearer k"
+    assert first["response_format"] == "pcm" and first["stream"] is False
+    assert first["voice"] == "af_heart" and first["speed"] == 1.1
+    assert len(first["input"]) <= kokoro_tts.FIRST_CHUNK_CHARS
+
+
+@pytest.mark.asyncio
+async def test_kokoro_error_is_reported_with_the_reason(monkeypatch):
+    import httpx
+
+    from app.services import kokoro_tts
+
+    transport = httpx.MockTransport(lambda r: httpx.Response(400, json={"detail": {"message": "Voice not found"}}))
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(kokoro_tts.httpx, "AsyncClient", lambda **kw: real_client(transport=transport, **kw))
+    with pytest.raises(kokoro_tts.KokoroTTSError, match="Voice not found"):
+        await kokoro_tts.synthesize_progressive(_kokoro_cfg(voice="nope"), "Hello.", lambda pcm: None)
+
+
+def test_kokoro_speed_is_clamped():
+    from app.services.kokoro_tts import clamp_speed
+
+    assert clamp_speed(5) == 2.0
+    assert clamp_speed(0.1) == 0.5
+    assert clamp_speed("bad") == 1.0
+
+
+@pytest.mark.asyncio
+async def test_engine_setting_picks_the_config(db_session, monkeypatch):
+    from app.services.gemini_tts import GeminiTTSConfig
+    from app.services.kokoro_tts import KokoroTTSConfig
+
+    monkeypatch.setattr(settings, "gemini_tts_api_key", "k-test")
+    monkeypatch.setattr(settings, "tts_engine", "off")
+    assert await tts.load_config(db_session) is None
+    monkeypatch.setattr(settings, "tts_engine", "gemini")
+    assert isinstance(await tts.load_config(db_session), GeminiTTSConfig)
+    monkeypatch.setattr(settings, "tts_engine", "kokoro")
+    assert isinstance(await tts.load_config(db_session), KokoroTTSConfig)
+    monkeypatch.setattr(settings, "tts_engine", "something-else")
+    assert await tts.selected_engine(db_session) == "off"
+
+
+@pytest.mark.asyncio
+async def test_engine_setting_only_takes_its_options(client, admin_headers, db_session):
+    from app.models.system_setting import SystemSettings
+
+    db_session.add(SystemSettings(id=1, settings={}, secrets={}))
+    await db_session.flush()
+    resp = await client.patch("/api/system-settings", json={"settings": {"tts_engine": "piper"}}, headers=admin_headers)
+    assert resp.status_code == 400
+    assert resp.json()["error"]["code"] == "invalid_setting"
+    resp = await client.patch(
+        "/api/system-settings", json={"settings": {"tts_engine": "kokoro"}}, headers=admin_headers
+    )
+    assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_kokoro_prepare_enqueues_with_kokoro_limits(client, auth_headers, test_entry, monkeypatch):
+    monkeypatch.setattr(settings, "tts_engine", "kokoro")
+    with patch("app.workers.tts_tasks.synthesize_tts.apply_async") as mock_enqueue:
+        resp = await client.post(
+            "/api/tts/prepare", json={"source": "entry", "id": str(test_entry.id)}, headers=auth_headers
+        )
+    assert resp.status_code == 200, resp.text
+    call = mock_enqueue.call_args.kwargs
+    assert call["kwargs"] == {"engine": "kokoro", "pinned": {"voice": "af_heart", "speed": 1.0}}
+    assert (call["soft_time_limit"], call["time_limit"]) == tts.TIME_LIMITS["kokoro"]
+
+
+@pytest.mark.asyncio
+async def test_status_endpoint(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(settings, "tts_engine", "off")
+    assert (await client.get("/api/tts/status", headers=auth_headers)).json() == {"engine": "off", "available": False}
+    monkeypatch.setattr(settings, "tts_engine", "gemini")
+    monkeypatch.setattr(settings, "gemini_tts_api_key", "")
+    assert (await client.get("/api/tts/status", headers=auth_headers)).json() == {
+        "engine": "gemini",
+        "available": False,
+    }
+    monkeypatch.setattr(settings, "tts_engine", "kokoro")
+    assert (await client.get("/api/tts/status", headers=auth_headers)).json() == {
+        "engine": "kokoro",
+        "available": True,
+    }
+    assert (await client.get("/api/tts/status")).status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_play_sample_can_try_an_engine_that_is_not_selected(client, admin_headers, monkeypatch):
+    from app.services.kokoro_tts import KokoroTTSConfig
+
+    monkeypatch.setattr(settings, "tts_engine", "off")
+    used = []
+
+    async def fake(cfg, text):
+        used.append(cfg)
+        return b"ID3fake", 1.0
+
+    monkeypatch.setattr(tts, "synthesize_mp3", fake)
+    resp = await client.post("/api/system-settings/read-aloud/test", params={"engine": "kokoro"}, headers=admin_headers)
+    assert resp.status_code == 200
+    assert isinstance(used[0], KokoroTTSConfig) and used[0].max_attempts == 1
+    bad = await client.post("/api/system-settings/read-aloud/test", params={"engine": "piper"}, headers=admin_headers)
+    assert bad.status_code in (400, 422)  # request validation
+
+
+@pytest.mark.asyncio
+async def test_kokoro_status_reports_an_unreachable_service(client, admin_headers, auth_headers, monkeypatch):
+    import httpx
+
+    from app.services import kokoro_tts
+
+    async def down(cfg):
+        raise httpx.ConnectError("Name or service not known")
+
+    monkeypatch.setattr(kokoro_tts, "list_voices", down)
+    resp = await client.get("/api/system-settings/read-aloud/kokoro", headers=admin_headers)
+    assert resp.status_code == 200
+    assert resp.json()["reachable"] is False and "not known" in resp.json()["error"]
+
+    async def up(cfg):
+        return ["af_heart", "bm_george"]
+
+    monkeypatch.setattr(kokoro_tts, "list_voices", up)
+    resp = await client.get("/api/system-settings/read-aloud/kokoro", headers=admin_headers)
+    assert resp.json()["reachable"] is True and resp.json()["voices"] == ["af_heart", "bm_george"]
+    assert (await client.get("/api/system-settings/read-aloud/kokoro", headers=auth_headers)).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_queued_job_does_not_run_after_the_engine_changes(monkeypatch, tmp_path):
+    from contextlib import asynccontextmanager
+
+    from app.workers import tts_tasks
+
+    monkeypatch.setattr(settings, "tts_media_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "gemini_tts_api_key", "k-test")
+
+    @asynccontextmanager
+    async def no_db():
+        yield None
+
+    async def get_setting(key, db=None):
+        return getattr(settings, key, None)
+
+    monkeypatch.setattr(tts_tasks, "worker_session", no_db)
+    monkeypatch.setattr(tts, "get_setting", get_setting)
+
+    async def no_progress(*a):
+        return None
+
+    monkeypatch.setattr(tts_tasks, "_mark_progress", no_progress)
+
+    monkeypatch.setattr(settings, "tts_engine", "kokoro")
+    with pytest.raises(RuntimeError, match="engine changed"):
+        await tts_tasks._synthesize("d" * 64, "Hello.", "gemini", {"voice": "Kore"})
+    monkeypatch.setattr(settings, "tts_engine", "off")
+    with pytest.raises(RuntimeError, match="not set up"):
+        await tts_tasks._synthesize("d" * 64, "Hello.", "gemini", {"voice": "Kore"})
+
+
+def test_a_job_queued_before_engines_still_runs_as_gemini(monkeypatch):
+    from app.workers import tts_tasks
+
+    calls = []
+
+    async def fake(cache_key, text, engine, pinned):
+        calls.append((engine, pinned))
+
+    monkeypatch.setattr(tts_tasks, "_synthesize", fake)
+    tts_tasks.synthesize_tts.apply(args=["e" * 64, "Hi.", "Kore", "gemini-3.8-flash-tts", "calm"])
+    assert calls == [("gemini", {"voice": "Kore", "model": "gemini-3.8-flash-tts", "style": "calm"})]

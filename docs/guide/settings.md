@@ -81,19 +81,29 @@ the chosen font.
 
 **Reader Typography**: **Font size**, **Line spacing** and **Content width**,
 plus **Read-aloud voice**: **Natural voice (server)** sounds the same everywhere
-but takes a few seconds the first time, and needs an admin to set up read-aloud
-(below); **Browser voice** is instant and works offline and speaks with the voice
+but takes a few seconds the first time, and needs an admin to turn on a
+text-to-speech engine (below); **Browser voice** is instant and works offline and speaks with the voice
 chosen in your device's settings (macOS: System Settings → Accessibility → Spoken
 Content; Windows: Settings → Time & language → Speech; Android: Settings →
 Accessibility → Text-to-speech output). Install a natural or premium voice there
 and select it to make it sound natural. The **Voice** menu in the player can pick
 another one for this browser; **System voice** goes back to the device's choice.
 
-**Read aloud (admins).** **Settings → System → Read Aloud** sets up the server
-voice for everyone on the instance: paste a Google AI Studio API key into
-**Gemini API Key**, pick the **Speech Model** and **Voice**, save, then press
-**Play sample** to hear it. Article text is sent to Google when someone listens,
-and Google bills the key. Without a key, everyone hears their browser's voice.
+**Text to speech (admins).** **Settings → Text to speech** picks the engine that
+makes the server voice for everyone on the instance:
+
+- **Off** (the default): everyone hears their browser's voice.
+- **Google Gemini**: paste a Google AI Studio API key into **Gemini API Key**,
+  pick the **Speech Model** and **Voice**. Article text is sent to Google when
+  someone listens, and Google bills the key.
+- **Kokoro**: runs on the server's own CPU, so nothing leaves the server and
+  nothing is billed. It needs the `kokoro` compose service
+  (`COMPOSE_PROFILES=kokoro` in `.env`); the **Kokoro Service** row says whether
+  it answers. Pick a **Kokoro Voice** and **Kokoro Speed**. Long articles take
+  longer to make than with Gemini.
+
+Save, then press **Play sample** to hear it. **Play sample** works for an engine
+before it is selected, so you can compare them.
 
 Tip: to read what matters first, choose the [Priority sort](priority-queue.md).
 

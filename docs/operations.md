@@ -31,6 +31,7 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 | Default worker | `--concurrency=4`, `celery` queue | `--concurrency=2`, `celery` queue, child restart after 50 tasks or 300 MB |
 | AI worker | `celery-worker-ai`, one task at a time | Same, plus child restart after 20 tasks |
 | Enrichment worker | `celery-worker-enrichment`, one task at a time, child restart after 200 tasks | Same, plus child restart at 250 MB |
+| Read-aloud worker | `celery-worker-tts`, one task at a time, child restart after 100 tasks | Same, plus child restart at 250 MB |
 | Redis | 512 MB cap, `allkeys-lru`, no password | 1 GB cap, `volatile-lru`, password, append-only file |
 | Health checks | db, redis, meilisearch, libretranslate, node-red | Same, plus api and frontend |
 | Host ports | 8000, 3001, 5433, 6380, 7700, 5050, and 1880 on loopback | 80 and 443 only (Caddy) |
@@ -39,6 +40,8 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 
 - **The AI worker** (`celery-worker-ai`) runs one task at a time (`CLAUDE_CODE_CONCURRENCY`, default 1) so AI calls never overlap. It reads `ai_interactive` (work someone is waiting on: CLI calls from other processes, the provider Test, sign-in) and `ai` (background AI tasks). It takes turns between them, so an interactive call waits for the call already running, not for the article backlog. Only it holds the CLI logins (`claude_cli` and `agy_cli` volumes), and only for the CLIs `AI_CLI_PROVIDERS` lists. It sets `INTELFEED_CLI_HOST=1`; any other process that calls a CLI provider (the api for the copilot, a reader click or a Try it run; the AI-runs gateway for automation flows) gets `RemoteCliProvider` (`backend/app/ai/providers/remote_cli.py`), which runs the call on this worker. See [copilot.md](copilot.md#where-a-cli-runs).
 - **The enrichment worker** (`celery-worker-enrichment`) drains the `enrichment` queue, one task at a time: the enrichment dispatcher, which beat queues every 30 seconds to run due lookups from `enrichment_jobs`. If it is down, lookups wait in that table and nothing is lost; ticks queued meanwhile expire after 30 seconds.
+- **The read-aloud worker** (`celery-worker-tts`) drains the `tts` queue, one synthesis at a time, with the engine selected under Settings → Text to speech. A Kokoro read is minutes of CPU, so it has its own worker rather than holding a default-worker slot.
+- **Kokoro** (the self-hosted read-aloud engine) is off by default, behind the `kokoro` profile. Add `COMPOSE_PROFILES=kokoro` to `.env` so every `up`, including `update.sh`'s, starts and updates it; `KOKORO_CPUS` (default 4) and `KOKORO_MEMORY` (default 3G) set its limits.
 - **LibreTranslate** is off by default, behind the `translate` profile, since its models hold about 740 MB. Start: `docker compose -f docker-compose.prod.yml --profile translate up -d libretranslate`. While off, auto-translate skips; `retry-untranslated-entries` (every 30 minutes) catches up later.
 - **Node-RED** (`node-red`) runs the automation flows and is part of every stack. It needs two values in `.env`: `NODE_RED_CREDENTIAL_SECRET` (required on prod; the container exits without it) and `NODE_RED_INTELFEED_TOKEN`, which `scripts/ops/nodered_token.sh` writes. `update.sh` writes both when they are missing and never replaces an existing token. Apply either by hand with `docker compose -f docker-compose.prod.yml up -d node-red`. Without the token the container reports healthy but flows cannot call IntelFeed and the system flows are not installed. The four system flows listed under Automation → Flows show that it works. See [automation.md](automation.md#setting-it-up).
 - **Startup seeders** (AI tasks, enrichment sources) take a Postgres advisory lock so the three API workers don't collide.
@@ -57,6 +60,8 @@ Dev mounts code for live edits; prod builds it into images and adds memory limit
 | celery-worker | 2G |
 | celery-worker-ai | 2G |
 | celery-worker-enrichment | 384M |
+| celery-worker-tts | 384M |
+| kokoro (profile) | 3G (`KOKORO_MEMORY`), 4 CPUs (`KOKORO_CPUS`) |
 | celery-beat | 256M |
 | telegram-listener | 512M |
 | node-red | 512M |
@@ -85,6 +90,8 @@ See [diagrams/operations-service-topology.md](./diagrams/operations-service-topo
 | `celery-worker` | — | — | backend | Background jobs (`celery` queue) |
 | `celery-worker-ai` | — | — | backend, automation | AI tasks (`ai` queue) and CLI calls from other processes (`ai_interactive`), one at a time |
 | `celery-worker-enrichment` | — | — | backend | Enrichment dispatcher (`enrichment` queue), serially |
+| `celery-worker-tts` | — | — | backend | Read-aloud synthesis (`tts` queue), serially |
+| `kokoro` | 8880 | internal 8880, `kokoro` profile | backend | Self-hosted read-aloud engine (Kokoro-FastAPI, CPU) |
 | `celery-beat` | — | — | backend | Scheduler |
 | `telegram-listener` | — | — | backend | Telegram channel watcher |
 | `node-red` | dev 1880 (loopback) | internal 1880 | automation | Automation flows; reached through the frontend nginx at `/automation/` |
@@ -502,7 +509,7 @@ Host folders (relative to the repo):
 | `./scripts` | api (read-only) | Seed and maintenance scripts |
 | `./intelfeed-mcp` | celery-worker-ai (read-only) | MCP server for the Claude CLI provider |
 | `./telegram_data`, `./telegram_media` | api, celery-worker, telegram-listener | Telegram session and media; media older than `telegram_media_ttl_days` (default 30) is deleted |
-| `./tts_media` | api, celery-worker | Read-aloud MP3s; must be owned by uid 1000 (`update.sh` fixes this) |
+| `./tts_media` | api, celery-worker, celery-worker-tts | Read-aloud MP3s; must be owned by uid 1000 (`update.sh` fixes this) |
 | `./ingest_files` | api, celery-worker | Uploaded originals, deleted after `ingest_files_ttl_days` (default 180); must be owned by uid 1000 (`update.sh` fixes this) |
 
 The `cvelist-backfill` job downloads the cvelistV5 baseline zip (about 650 MB; a zip over 2 GB is refused) into `/tmp` inside the celery-worker container and keeps it there between runs, so that container's writable layer needs about 2 GB free.
@@ -524,7 +531,7 @@ The `cvelist-backfill` job downloads the cvelistV5 baseline zip (about 650 MB; a
 
 **One bigger server.** Add CPU and RAM, then raise `memory` limits in `docker-compose.prod.yml` and worker `--concurrency`. Keep Gunicorn's worker count (`-w 3`) small enough to fit under the api memory limit; a swapping worker is worse than one fewer.
 
-**Queues.** `celery` (everything else) is served by `celery-worker`; `ai` (every task calling an AI provider) and `ai_interactive` (CLI calls from the api or another worker, the provider Test, CLI sign-in) only by `celery-worker-ai`; `enrichment` (the enrichment dispatcher) only by `celery-worker-enrichment`. New AI-calling tasks must be routed to `ai` in `task_routes` in `backend/app/workers/celery_app.py`. A second `celery-worker-enrichment` is safe (claims use `SKIP LOCKED`, and each source's allowance lives in Redis) but adds little: the sources' rate limits set the pace, not the worker.
+**Queues.** `celery` (everything else) is served by `celery-worker`; `ai` (every task calling an AI provider) and `ai_interactive` (CLI calls from the api or another worker, the provider Test, CLI sign-in) only by `celery-worker-ai`; `enrichment` (the enrichment dispatcher) only by `celery-worker-enrichment`; `tts` (read-aloud synthesis) only by `celery-worker-tts`. New AI-calling tasks must be routed to `ai` in `task_routes` in `backend/app/workers/celery_app.py`. A second `celery-worker-enrichment` is safe (claims use `SKIP LOCKED`, and each source's allowance lives in Redis) but adds little: the sources' rate limits set the pace, not the worker.
 
 **Postgres tuning.** Prod `db` settings are command-line flags (`shared_buffers=320MB`, `work_mem=24MB`, `maintenance_work_mem=96MB`, `effective_cache_size=2GB`, `random_page_cost=1.1`). They override `ALTER SYSTEM`; edit the compose file and recreate:
 

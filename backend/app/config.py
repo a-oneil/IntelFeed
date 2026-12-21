@@ -218,12 +218,13 @@ class Settings(BaseSettings):
     translation_default_target: str = "en"
     translation_timeout_seconds: float = 30.0
 
-    # Text-to-speech (Google Gemini TTS) — server-side read-aloud audio.
-    # "Read aloud" synthesizes one voice through the Gemini API, caches the MP3
-    # on disk, and plays it everywhere (vs the per-OS browser Web Speech voice).
-    # It runs only when tts_enabled is on and an API key is set; an admin sets
-    # both under Settings > System > Read aloud.
-    tts_enabled: bool = True
+    # Text-to-speech: server-side read-aloud audio. One engine speaks for the
+    # whole instance: off, gemini (Google Gemini TTS, billed per character) or
+    # kokoro (Kokoro-82M on this server's CPU, the optional `kokoro` compose
+    # service). The MP3 is cached on disk and plays everywhere (vs the per-OS
+    # browser Web Speech voice). An admin picks the engine and voice under
+    # Settings > Text to speech.
+    tts_engine: str = "off"
     gemini_tts_api_key: str = ""
     # Flash-Lite is Google's pick for read-aloud; gemini-3.8-flash-tts is the
     # higher-fidelity, slower, costlier model with the same API.
@@ -232,6 +233,13 @@ class Settings(BaseSettings):
     gemini_tts_style: str = ""  # optional delivery direction, e.g. "calm, measured newsreader"
     gemini_tts_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     gemini_tts_timeout_seconds: float = 180.0  # per request (one chunk of text)
+    # Kokoro-FastAPI on the backend network. Env-only: the server is part of the
+    # deployment, not something an admin points elsewhere from the web UI.
+    kokoro_tts_url: str = "http://kokoro:8880"
+    kokoro_tts_api_key: str = ""  # only if the service is started with API_KEYS
+    kokoro_tts_voice: str = "af_heart"
+    kokoro_tts_speed: float = 1.0
+    kokoro_tts_timeout_seconds: float = 300.0  # per request (one chunk of text, on the CPU)
     tts_media_dir: str = "/app/data/tts_media"  # generated MP3s (bind-mount, shared api+worker)
     tts_cache_ttl_days: int = 30  # evict audio not accessed within this window
     tts_cache_max_bytes: int = 2 * 1024 * 1024 * 1024  # 2GB LRU cap (disk is the binding constraint)

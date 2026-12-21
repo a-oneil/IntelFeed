@@ -1,6 +1,5 @@
-"""Google Gemini text-to-speech client for server-side read-aloud.
+"""Google Gemini text-to-speech engine for server-side read-aloud.
 
-``synthesize_mp3`` turns plain speech text into an MP3, and
 ``synthesize_progressive`` hands the audio back chunk by chunk, in order, so a
 long article can start playing before the rest is made:
 
@@ -9,7 +8,7 @@ long article can start playing before the rest is made:
    progressive playback the first chunk is short, so it comes back in seconds.
 2. Each chunk is one ``POST /v1beta/interactions`` asking for headerless 16-bit
    PCM (``audio/l16``, 24 kHz mono), so chunks concatenate without containers.
-3. The PCM is encoded to a 48 kbps mono MP3 in process (LAME).
+3. The caller encodes the PCM to MP3 (``app.services.tts_pcm``).
 
 Every chunk is one request against the key's quota. On Google's free tier that
 is a handful of requests a day, so chunks stay as large as a request allows.
@@ -25,11 +24,13 @@ import re
 import wave
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 import httpx
 
-SAMPLE_RATE = 24_000  # Hz, mono, 16-bit signed little-endian
-MP3_BITRATE_KBPS = 48
+from app.services.tts_pcm import SAMPLE_RATE, TTSError, run_in_order, split_text
+
+ENGINE = "gemini"
 # Characters of text per speech request. Small enough to stay well inside a
 # request's limits and keep a chunk's audio a few minutes long; large enough
 # that a normal article is one or two requests.
@@ -43,9 +44,9 @@ _RETRY_STATUS = {429, 500, 502, 503, 504}
 _MAX_ATTEMPTS = 4
 
 
-class GeminiTTSError(Exception):
-    """Speech generation failed for a reason retrying the same request won't fix,
-    or kept failing after retries. The message is safe to show an admin."""
+class GeminiTTSError(TTSError):
+    """A Gemini request failed for a reason retrying it won't fix, or kept
+    failing after retries. The message is safe to show an admin."""
 
 
 class GeminiQuotaError(GeminiTTSError):
@@ -70,6 +71,7 @@ class GeminiTTSConfig:
     base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     timeout: float = 180.0
     max_attempts: int = _MAX_ATTEMPTS
+    engine: ClassVar[str] = ENGINE
 
     @property
     def voice_id(self) -> str:
@@ -82,8 +84,14 @@ class GeminiTTSConfig:
         """Short form for the ``tts_audio.voice`` column."""
         return f"{self.model}:{self.voice}"[:80]
 
+    def pinned(self) -> dict:
+        """The fields ``voice_id`` is made from. They travel with a synthesis
+        job, so a settings change while it waits can't file other audio under
+        its cache key."""
+        return {"model": self.model, "voice": self.voice, "style": self.style}
 
-_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
+    async def synthesize_progressive(self, text: str, on_audio: Callable[[bytes], Awaitable[None]], **kw) -> None:
+        await synthesize_progressive(self, text, on_audio, **kw)
 
 
 def sanitize(text: str) -> str:
@@ -91,49 +99,6 @@ def sanitize(text: str) -> str:
     overlapping speech. Article text is a transcript, not a script, so those
     characters are dropped rather than performed."""
     return re.sub(r"[ \t]{2,}", " ", re.sub(r"[<>|]", " ", text)).strip()
-
-
-def split_text(text: str, max_chars: int = CHUNK_CHARS, first_max_chars: int | None = None) -> list[str]:
-    """Split into chunks of at most ``max_chars``, breaking at paragraphs, then
-    sentences, then words. No text is dropped. ``first_max_chars`` caps the
-    first chunk lower, for a quick start to progressive playback."""
-    first_max = min(first_max_chars or max_chars, max_chars)
-    # (text, joiner to the piece before it): sentences of one paragraph rejoin
-    # with a space, paragraphs with a blank line.
-    pieces: list[tuple[str, str]] = []
-    for para in re.split(r"\n\s*\n", text):
-        para = para.strip()
-        if not para:
-            continue
-        # Pieces fit the first chunk's cap too; later chunks rejoin them.
-        limit = first_max
-        if len(para) <= limit:
-            pieces.append((para, "\n\n"))
-            continue
-        joiner = "\n\n"
-        for sentence in _SENTENCE_END.split(para):
-            while len(sentence) > limit:
-                cut = sentence.rfind(" ", 0, limit)
-                cut = cut if cut > 0 else limit
-                pieces.append((sentence[:cut].strip(), joiner))
-                joiner = " "
-                sentence = sentence[cut:].strip()
-            if sentence:
-                pieces.append((sentence, joiner))
-                joiner = " "
-
-    chunks: list[str] = []
-    current = ""
-    for piece, joiner in pieces:
-        limit = max_chars if chunks else first_max
-        if current and len(current) + len(joiner) + len(piece) > limit:
-            chunks.append(current)
-            current = piece
-        else:
-            current = f"{current}{joiner}{piece}" if current else piece
-    if current:
-        chunks.append(current)
-    return chunks
 
 
 def _request_body(cfg: GeminiTTSConfig, text: str) -> dict:
@@ -242,27 +207,11 @@ async def synthesize_progressive(
     chunk at a time in reading order. Up to ``CONCURRENCY`` chunks are made at
     once, so later chunks are usually ready by the time the earlier ones are
     handed over."""
-    chunks = split_text(sanitize(text), first_max_chars=first_max_chars)
+    chunks = split_text(sanitize(text), CHUNK_CHARS, first_max_chars=first_max_chars)
     if not chunks:
         raise GeminiTTSError("No readable text.")
-    gate = asyncio.Semaphore(CONCURRENCY)
     async with httpx.AsyncClient(timeout=cfg.timeout) as client:
-
-        async def one(chunk: str) -> bytes:
-            async with gate:
-                return await _synthesize_chunk(client, cfg, chunk)
-
-        # Created in reading order, so the semaphore starts the first chunk first.
-        tasks = [asyncio.ensure_future(one(c)) for c in chunks]
-        try:
-            for task in tasks:
-                await on_audio(await task)
-        except BaseException:
-            # One chunk failed: stop the rest so they don't keep retrying (and billing) after the client closes.
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-            raise
+        await run_in_order(chunks, lambda c: _synthesize_chunk(client, cfg, c), on_audio, concurrency=CONCURRENCY)
 
 
 async def synthesize_pcm(cfg: GeminiTTSConfig, text: str) -> bytes:
@@ -274,36 +223,3 @@ async def synthesize_pcm(cfg: GeminiTTSConfig, text: str) -> bytes:
 
     await synthesize_progressive(cfg, text, keep, first_max_chars=None)
     return b"".join(parts)
-
-
-def mp3_encoder():
-    """A LAME encoder for 24 kHz mono PCM to 48 kbps MP3. Feeding it PCM a chunk
-    at a time gives the same stream as one call: every ``encode()`` returns whole
-    MP3 frames, so the bytes so far are a playable file; ``flush()`` ends it."""
-    import lameenc
-
-    encoder = lameenc.Encoder()
-    encoder.set_bit_rate(MP3_BITRATE_KBPS)
-    encoder.set_in_sample_rate(SAMPLE_RATE)
-    encoder.set_channels(1)
-    encoder.set_quality(5)
-    encoder.silence()
-    return encoder
-
-
-def encode_mp3(pcm: bytes) -> bytes:
-    """24 kHz mono PCM to a 48 kbps MP3."""
-    encoder = mp3_encoder()
-    return bytes(encoder.encode(pcm)) + bytes(encoder.flush())
-
-
-def pcm_duration_seconds(pcm: bytes) -> float:
-    return round(len(pcm) / 2 / SAMPLE_RATE, 1)
-
-
-async def synthesize_mp3(cfg: GeminiTTSConfig, text: str) -> tuple[bytes, float]:
-    """Speech for ``text`` as (MP3 bytes, duration in seconds)."""
-    pcm = await synthesize_pcm(cfg, text)
-    # Encoding a long read is a second or two of CPU; keep it off the event loop.
-    mp3 = await asyncio.to_thread(encode_mp3, pcm)
-    return mp3, pcm_duration_seconds(pcm)

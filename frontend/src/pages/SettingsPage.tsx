@@ -5,6 +5,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { useUIStore, type ReadAloudEngine, type ReaderEntityUnderline } from "@/stores/uiStore";
 import { useAppSidebarAutoCollapse } from "@/hooks/useAppSidebarAutoCollapse";
 import { useIsMobile } from "@/hooks/useMediaQuery";
+import { useTtsStatus } from "@/hooks/useTts";
 import { useUpdateProfile, useChangePassword } from "@/hooks/useAuth";
 import { QUERY_LANGUAGES } from "@/utils/queryLanguage";
 import {
@@ -32,7 +33,7 @@ import { ENGINE_ICON_PATH, ENGINE_ICON_VIEWBOX } from "@/components/EngineStatus
 import { TagManager } from "@/components/TagManager";
 import SystemSettings from "@/components/SystemSettings";
 import { TestEmailRow } from "@/components/TestEmailRow";
-import { GeminiKeyLinkRow, TestVoiceRow } from "@/components/TestVoiceRow";
+import { GeminiKeyLinkRow, KokoroStatusRow, TestVoiceRow } from "@/components/TestVoiceRow";
 import { EngineSection } from "@/components/engine/EngineSection";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import { FeedsImportPanel } from "@/components/FeedsImportPanel";
@@ -41,7 +42,7 @@ import { MyAISection } from "@/components/MyAISection";
 import type { JobRunRow } from "@/hooks/useEngine";
 import type { ApiToken } from "@/api/types";
 import styles from "./SettingsPage.module.css";
-import { Chip, MobileNavSheet, RailToggle, Select } from "@/components/primitives";
+import { Chip, MobileNavSheet, RailToggle, Segmented, Select } from "@/components/primitives";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useRailWidth } from "@/hooks/useRailWidth";
 import { useCollapsiblePane } from "@/hooks/usePaneMotion";
@@ -57,6 +58,7 @@ type SettingsSection =
   | "ai"
   | "engine"
   | "system"
+  | "tts"
   | "logs"
   | "users"
   | "telegram"
@@ -92,6 +94,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
       { key: "engine", keywords: ["pipeline", "ingest", "stages", "autolinking", "extraction", "enrichment", "feed health", "jobs", "schedules", "plans", "maintenance", "console", "thresholds", "api keys", "rate limit", "signal engine", "story threads", "ranking"],  label: "Engine", icon: ENGINE_ICON_PATH, iconViewBox: ENGINE_ICON_VIEWBOX, adminOnly: true },
       { key: "logs", keywords: ["audit", "errors", "activity", "history"],  label: "Logs", icon: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8", adminOnly: true },
       { key: "system", keywords: ["email", "smtp", "mail", "monitoring", "sentry", "maintenance", "search index", "reindex"],  label: "System", icon: "M5 12h14M12 5l7 7-7 7", adminOnly: true },
+      { key: "tts", keywords: ["read aloud", "voice", "tts", "speech", "gemini", "kokoro", "audio"],  label: "Text to speech", icon: "M15 8a5 5 0 0 1 0 8M17.7 5a9 9 0 0 1 0 14M6 15H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h2l3.5-4.5A.8.8 0 0 1 11 5v14a.8.8 0 0 1-1.5.5L6 15", adminOnly: true },
       { key: "users", keywords: ["accounts", "admin", "roles", "invite", "registration", "permissions"],  label: "Users", icon: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75", adminOnly: true },
     ],
   },
@@ -238,6 +241,7 @@ export function SettingsPage() {
       {activeSection === "ai" && isAdmin && <AISection />}
       {activeSection === "engine" && isAdmin && <EngineHost />}
       {activeSection === "system" && isAdmin && <SystemSection />}
+      {activeSection === "tts" && isAdmin && <TtsSection />}
       {activeSection === "logs" && isAdmin && <LogsSection />}
       {activeSection === "users" && isAdmin && <UsersSection />}
       {activeSection === "telegram" && isAdmin && <TelegramSection />}
@@ -1043,6 +1047,9 @@ function ReaderTypographySettings() {
   const setEntityUnderline = useUIStore((s) => s.setReaderEntityUnderline);
   const readAloudEngine = useUIStore((s) => s.readAloudEngine);
   const setReadAloudEngine = useUIStore((s) => s.setReadAloudEngine);
+  // Until the status is known, show the saved choice rather than flashing the "off" text.
+  const ttsStatus = useTtsStatus();
+  const serverVoiceAvailable = ttsStatus.data?.available ?? true;
 
   const save = (patch: Partial<ReadingPrefs>) => {
     saveReadingPrefs(patch).catch(() => toast.error("Couldn't save the reader setting"));
@@ -1155,15 +1162,16 @@ function ReaderTypographySettings() {
         <div className={styles.settingInfo}>
           <span className={styles.settingLabel}>Read-aloud voice</span>
           <span className={styles.settingHint}>
-            Natural voice is made on the server and sounds the same on every device (first play
-            takes a few seconds). It needs an admin to set up read-aloud; until then the browser voice is used.
-            Browser voice is instant and works offline, but sounds different on each device.
+            {serverVoiceAvailable
+              ? "Natural voice is made on the server and sounds the same on every device. The first play takes a few seconds. Browser voice is instant and works offline, but sounds different on each device."
+              : "The server voice is off on this instance, so the browser voice is used. An admin turns it on under Settings > Text to speech."}
           </span>
         </div>
         <Select
           className={styles.select}
-          value={readAloudEngine}
+          value={serverVoiceAvailable ? readAloudEngine : "browser"}
           onChange={(v) => setReadAloudEngine(v as ReadAloudEngine)}
+          disabled={!serverVoiceAvailable}
         >
           <option value="server">Natural voice (server)</option>
           <option value="browser">Browser voice</option>
@@ -1226,6 +1234,92 @@ function EngineHost() {
   );
 }
 
+/* ─── Text to speech ─────────────────────────────────── */
+
+const TTS_ENGINE_OPTIONS = [
+  { value: "off", label: "Off" },
+  { value: "gemini", label: "Google Gemini" },
+  { value: "kokoro", label: "Kokoro" },
+];
+const KOKORO_SPEEDS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5];
+const KOKORO_ACCENTS: Record<string, string> = { a: "American", b: "British" };
+const KOKORO_GENDERS: Record<string, string> = { f: "female", m: "male" };
+
+/** "af_heart" reads as "Heart (American, female)"; an id that doesn't follow the pattern is shown as it is. */
+function kokoroVoiceLabel(id: string): string {
+  const m = /^([ab])([fm])_(.+)$/.exec(id);
+  if (!m) return id;
+  const name = m[3].charAt(0).toUpperCase() + m[3].slice(1);
+  return `${name} (${KOKORO_ACCENTS[m[1]]}, ${KOKORO_GENDERS[m[2]]})`;
+}
+
+function TtsSection() {
+  return (
+    <div className={styles.sectionContent}>
+      <h2 className={styles.sectionTitle}>Text to speech</h2>
+      <p className={styles.sectionDesc}>
+        The engine that makes read-aloud audio for every user.
+      </p>
+
+      <SystemSettings
+        filterGroups={["tts"]}
+        hideGroupTitle
+        // Only the selected engine's settings show, and they follow the switch before it is saved.
+        hideKey={(key, valueOf) => {
+          const engine = valueOf("tts_engine");
+          if (key.startsWith("gemini_tts_")) return engine !== "gemini";
+          if (key.startsWith("kokoro_tts_")) return engine !== "kokoro";
+          return false;
+        }}
+        customControls={{
+          tts_engine: ({ value, onChange }) => (
+            <Segmented<string>
+              label="Text to speech engine"
+              options={TTS_ENGINE_OPTIONS}
+              value={String(value ?? "off")}
+              onChange={onChange}
+            />
+          ),
+          kokoro_tts_voice: ({ value, onChange, meta }) => (
+            <Select
+              className={styles.select}
+              value={String(value ?? "")}
+              onChange={onChange}
+              aria-label="Kokoro voice"
+            >
+              {(meta.options ?? []).map((v) => (
+                <option key={v} value={v}>
+                  {kokoroVoiceLabel(v)}
+                </option>
+              ))}
+            </Select>
+          ),
+          kokoro_tts_speed: ({ value, onChange }) => (
+            <Select
+              className={styles.select}
+              value={String(Number(value ?? 1))}
+              onChange={(v) => onChange(Number(v))}
+              aria-label="Kokoro speed"
+            >
+              {KOKORO_SPEEDS.map((s) => (
+                <option key={s} value={String(s)}>
+                  {s === 1 ? "1.0 (natural)" : s.toFixed(1)}
+                </option>
+              ))}
+            </Select>
+          ),
+        }}
+        renderAfterKey={{
+          tts_engine: (pending, meta) => ((pending ?? meta.value) === "kokoro" ? <KokoroStatusRow /> : null),
+          gemini_tts_api_key: () => <GeminiKeyLinkRow />,
+          gemini_tts_style: () => <TestVoiceRow engine="gemini" />,
+          kokoro_tts_speed: () => <TestVoiceRow engine="kokoro" />,
+        }}
+      />
+    </div>
+  );
+}
+
 /* ─── System ─────────────────────────────────────────── */
 
 function SystemSection() {
@@ -1281,15 +1375,13 @@ function SystemSection() {
     <div className={styles.sectionContent}>
       <h2 className={styles.sectionTitle}>System</h2>
       <p className={styles.sectionDesc}>
-        Email, read-aloud, monitoring and search index maintenance.
+        Email, monitoring and search index maintenance.
       </p>
 
       <SystemSettings
-        filterGroups={["email", "read_aloud", "monitoring"]}
+        filterGroups={["email", "monitoring"]}
         renderAfterKey={{
           smtp_max_per_hour: () => <TestEmailRow />,
-          gemini_tts_api_key: () => <GeminiKeyLinkRow />,
-          gemini_tts_style: () => <TestVoiceRow />,
         }}
       />
 

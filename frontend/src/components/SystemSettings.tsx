@@ -12,8 +12,12 @@ import { AsyncStateLoading } from "@/components/AsyncState";
 /** A setting to scroll to and flash, set by a host that navigated here on the user's behalf (the Engine console's "Find a setting" search). `nonce` makes picking the same setting twice flash it twice. */
 export const SettingsHighlightContext = createContext<{ key: string; nonce: number } | null>(null);
 
-/** Draws the control for one setting in place of the type-based default. `value` is the pending value if there is one, else the saved one; `onChange` stages a change for the shared Save bar. */
-export type CustomSettingControl = (props: { value: unknown; onChange: (value: unknown) => void }) => React.ReactNode;
+/** Draws the control for one setting in place of the type-based default. `value` is the pending value if there is one, else the saved one; `onChange` stages a change for the shared Save bar; `meta` is the setting as the backend describes it (its `options`, for one). */
+export type CustomSettingControl = (props: {
+  value: unknown;
+  onChange: (value: unknown) => void;
+  meta: SettingValue;
+}) => React.ReactNode;
 
 export default function SystemSettings({
   filterGroups,
@@ -24,6 +28,7 @@ export default function SystemSettings({
   hideGroupTitle,
   topSlot,
   flat,
+  hideKey,
 }: {
   filterGroups?: string[];
   /** Render exactly these keys, in this order, as one ungrouped block — for hosts that own a feature rather than a settings group (a job row showing the knobs that tune it). Takes precedence over filterGroups. */
@@ -36,6 +41,8 @@ export default function SystemSettings({
   topSlot?: React.ReactNode;
   /** No group card chrome — for hosts (like Engine stage panels) that provide their own container. */
   flat?: boolean;
+  /** Hides a setting (and what `renderAfterKey` draws after it) depending on another setting's value. `valueOf` gives the pending value if there is one, else the saved one, so the rows follow a change before it is saved. */
+  hideKey?: (key: string, valueOf: (key: string) => unknown) => boolean;
 } = {}) {
   const { data, isLoading } = useSystemSettings();
   const highlight = useContext(SettingsHighlightContext);
@@ -86,6 +93,7 @@ export default function SystemSettings({
   }
 
   const { settings, groups } = data;
+  const valueOf = (key: string) => (key in pendingChanges ? pendingChanges[key] : settings[key]?.value);
 
   // Key-filtered mode: one synthetic group holding the requested keys in the order the caller listed them.
   const KEY_GROUP = "__keys__";
@@ -125,7 +133,7 @@ export default function SystemSettings({
     "plans",
     "rate_limiting",
     "email",
-    "read_aloud",
+    "tts",
     "monitoring",
     "public_rss",
   ];
@@ -157,7 +165,7 @@ export default function SystemSettings({
               </h3>
             )}
             <div className={flat ? styles.groupBodyFlat : styles.groupBody}>
-              {items.map(([key, meta]) => (
+              {items.filter(([key]) => !hideKey?.(key, valueOf)).map(([key, meta]) => (
                 <React.Fragment key={key}>
                   <SettingRow
                     settingKey={key}
@@ -275,7 +283,7 @@ function SettingRow({
           <span className={styles.settingHint}>{meta.description}</span>
         </div>
         <div className={styles.settingControl}>
-          {customControl({ value: displayValue, onChange: (v) => onChange(settingKey, v) })}
+          {customControl({ value: displayValue, onChange: (v) => onChange(settingKey, v), meta })}
           {meta.source === "database" && pendingValue === undefined && (
             <button
               className={styles.resetBtn}

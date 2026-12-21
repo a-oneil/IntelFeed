@@ -54,6 +54,8 @@ Ports are the dev stack (`docker-compose.dev.yml`). Production (`docker-compose.
 | celery-worker-ai | — | The `ai_interactive` and `ai` queues, one task at a time. AI tasks and CLI calls run here |
 | celery-worker-enrichment | — | The `enrichment` queue, one task at a time: the enrichment dispatcher |
 | node-red | 1880 (loopback) | Automation flows (Node-RED). Calls the API with a service token; the editor is served at `/automation/` |
+| celery-worker-tts | — | The `tts` queue, one task at a time: read-aloud synthesis |
+| kokoro (profile `kokoro`) | 8880 | Self-hosted read-aloud engine (Kokoro-FastAPI on the CPU) |
 | celery-beat | — | Scheduler for the 82 jobs in `JOB_REGISTRY` (`backend/app/workers/job_registry.py`) |
 | telegram-listener | — | Long-running Telegram client |
 | meilisearch | 7700 | Full-text search |

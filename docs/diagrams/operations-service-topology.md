@@ -22,6 +22,8 @@ graph TD
         W["celery-worker<br/>queue: celery ×2"]
         WC["celery-worker-ai<br/>queues: ai_interactive, ai ×1"]
         WE["celery-worker-enrichment<br/>queue: enrichment ×1"]
+        WT["celery-worker-tts<br/>queue: tts ×1"]
+        K["Kokoro TTS<br/>:8880 (profile: kokoro)"]
         B["celery-beat"]
         TG["telegram-listener"]
     end
@@ -47,6 +49,9 @@ graph TD
     WC --> R
     WE --> DB
     WE --> R
+    WT --> DB
+    WT --> R
+    WT --> K
     WC -- "IntelFeed MCP (HTTP, read-only token)" --> API
     B --> R
     TG --> DB
@@ -57,6 +62,6 @@ Notes:
 
 - The API never runs a CLI provider itself. AI tasks go on the `ai` queue and CLI calls from other processes on `ai_interactive`; only `celery-worker-ai` serves both, one task at a time. It is the only service that mounts the CLI volumes (`claude_cli`, `agy_cli`).
 - LibreTranslate is behind the `translate` compose profile, so a plain `up -d` does not start it. Celery translation tasks call it; the `retry-untranslated-entries` job catches up on missed entries once it is back.
-- Read-aloud audio is made by the Celery TTS task, which calls the Google Gemini API over the internet. The API queues the synthesis and serves the cached MP3.
+- Read-aloud audio is made by `celery-worker-tts`, one article at a time, with the engine selected in `tts_engine`: the Google Gemini API over the internet, or the Kokoro service on the backend network (behind the `kokoro` compose profile, with no internet access needed). The API queues the synthesis and serves the cached MP3.
 - `node-red` is only on the `automation` network, so it has no route to PostgreSQL, Redis or Meilisearch. The frontend nginx, the API and `celery-worker-ai` are also attached to that network.
 - Start order: db and redis must be healthy before the API and workers start; the API must be healthy before the frontend and telegram-listener; the frontend must be healthy before Caddy and node-red.

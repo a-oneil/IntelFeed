@@ -1009,8 +1009,8 @@ Table `telegram_link_mentions`: each t.me link found, behind the channel totals.
 - `url`, `link_type`, `message_id`, `invite_hash`, `discovered_at`
 
 #### TTSAudio
-Table `tts_audio`: bookkeeping for read-aloud audio made with Google Gemini text-to-speech. Each row is one cached MP3 on the `tts_media` volume.
-- `cache_key` (String 64, primary key) — SHA-256 of source + ref id + text hash + voice (model, voice name and style); also the MP3 file name
+Table `tts_audio`: bookkeeping for read-aloud audio, made by the engine selected in `tts_engine` (Google Gemini or Kokoro). Each row is one cached MP3 on the `tts_media` volume.
+- `cache_key` (String 64, primary key) — SHA-256 of source + ref id + text hash + voice (the engine and its voice settings: Gemini's model, voice and style, or Kokoro's voice and speed); also the MP3 file name
 - `source` — `entry` or `summary`; `ref_id` — the entry id or day key; `voice`
 - `status` (default `pending`) — `pending`, `ready` or `error`
 - `duration_seconds`, `byte_size`, `error` — while `pending`, the two sizes say how much of the audio is made and can be played: the worker writes the MP3 in reading order to `<cache_key>.mp3.tmp` and moves it to `<cache_key>.mp3` when the last chunk is in

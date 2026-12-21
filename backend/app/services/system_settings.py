@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings as env_settings
 from app.core.encryption import decrypt_value, encrypt_value
 from app.models.system_setting import SystemSettings
+from app.services.kokoro_tts import VOICES as KOKORO_VOICES
 
 # Which keys are secrets (encrypted in DB, masked in API responses)
 SECRET_KEYS = frozenset(
@@ -130,12 +131,14 @@ CONFIGURABLE_KEYS: dict[str, type] = {
     "ingest_max_file_mb": int,
     "ingest_max_batch_items": int,
     "ingest_zip_max_members": int,
-    # Read aloud (gemini_tts_api_key is a secret)
-    "tts_enabled": bool,
+    # Text to speech (gemini_tts_api_key is a secret)
+    "tts_engine": str,
     "gemini_tts_api_key": str,
     "gemini_tts_model": str,
     "gemini_tts_voice": str,
     "gemini_tts_style": str,
+    "kokoro_tts_voice": str,
+    "kokoro_tts_speed": float,
     # Translation
     "translation_default_target": str,
     # Embeddings & Story Threads
@@ -1408,13 +1411,16 @@ SETTING_METADATA: dict[str, dict] = {
         ),
         "group": "feeds",
     },
-    "tts_enabled": {
-        "label": "Server Read-Aloud",
+    "tts_engine": {
+        "label": "Engine",
         "description": (
-            "Make read-aloud audio on the server with Google Gemini text-to-speech. Needs the API key below. "
-            "When off or without a key, readers use their browser's own voice."
+            "Which engine makes read-aloud audio for everyone on this instance. Google Gemini sends article text "
+            "to Google and is billed per character. Kokoro runs on this server's CPU and needs the kokoro "
+            "compose service. When off, readers use their browser's own voice."
         ),
-        "group": "read_aloud",
+        "group": "tts",
+        "options": ["off", "gemini", "kokoro"],
+        "strict_options": True,
     },
     "gemini_tts_api_key": {
         "label": "Gemini API Key",
@@ -1422,7 +1428,7 @@ SETTING_METADATA: dict[str, dict] = {
             "Google AI Studio API key used for speech generation. Article text is sent to Google when someone "
             "listens, and Google bills the key per character."
         ),
-        "group": "read_aloud",
+        "group": "tts",
     },
     "gemini_tts_model": {
         "label": "Speech Model",
@@ -1430,7 +1436,7 @@ SETTING_METADATA: dict[str, dict] = {
             "gemini-3.8-flash-lite-tts is fast and cheap and suits read-aloud. gemini-3.8-flash-tts sounds "
             "better and costs more."
         ),
-        "group": "read_aloud",
+        "group": "tts",
         "options": ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"],
     },
     "gemini_tts_voice": {
@@ -1439,7 +1445,7 @@ SETTING_METADATA: dict[str, dict] = {
             "A Gemini prebuilt voice name (Charon, Kore, Puck, Sulafat, Iapetus, ...) or a custom voice id "
             "(voice_...) from Google AI Studio. Changing it re-generates audio on the next listen."
         ),
-        "group": "read_aloud",
+        "group": "tts",
     },
     "gemini_tts_style": {
         "label": "Delivery Style",
@@ -1447,7 +1453,18 @@ SETTING_METADATA: dict[str, dict] = {
             'Optional short direction for how the voice reads, such as "calm, measured newsreader". '
             "Leave empty for the voice's natural delivery."
         ),
-        "group": "read_aloud",
+        "group": "tts",
+    },
+    "kokoro_tts_voice": {
+        "label": "Kokoro Voice",
+        "description": "English voices that ship with Kokoro. Changing it re-generates audio on the next listen.",
+        "group": "tts",
+        "options": KOKORO_VOICES,
+    },
+    "kokoro_tts_speed": {
+        "label": "Kokoro Speed",
+        "description": "Speaking rate, from 0.5 to 2.0. 1.0 is the voice's natural pace.",
+        "group": "tts",
     },
     "translation_default_target": {
         "label": "Default Translation Target",
@@ -1627,7 +1644,7 @@ GROUP_LABELS: dict[str, str] = {
     "enrichment": "Enrichment",
     "retention": "Retention & Eviction",
     "translation": "Translation",
-    "read_aloud": "Read Aloud",
+    "tts": "Text to Speech",
     "threads": "Story Threads",
     "embeddings": "Embeddings",
     "plans": "Pipeline Plans",
@@ -1878,6 +1895,16 @@ def _coerce_type(key: str, value: Any) -> Any:
     return str(value)
 
 
+def _check_option(key: str, value: Any) -> None:
+    """A setting marked ``strict_options`` takes only one of its options. For
+    the rest, options are what the UI offers; code reading them copes with
+    other values (an old row, an env override)."""
+    meta = SETTING_METADATA.get(key, {})
+    options = meta.get("options")
+    if meta.get("strict_options") and options and value not in options:
+        raise ValueError(f"{key} must be one of: {', '.join(map(str, options))}")
+
+
 async def update_settings(db: AsyncSession, updates: dict[str, Any]) -> dict[str, Any]:
     """Validate and persist setting updates. Returns the new effective settings."""
     db_settings, db_secrets = await _load_from_db(db)
@@ -1893,6 +1920,7 @@ async def update_settings(db: AsyncSession, updates: dict[str, Any]) -> dict[str
             continue
 
         coerced = _coerce_type(key, value)
+        _check_option(key, coerced)
 
         if key in SECRET_KEYS:
             db_secrets[key] = encrypt_value(str(coerced))
