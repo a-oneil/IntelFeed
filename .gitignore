@@ -70,6 +70,7 @@ scripts/out/
 .DS_Store
 
 # Claude Code
+CLAUDE.local.md
 .claude/*
 !.claude/skills/
 .claude/skills/*

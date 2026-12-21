@@ -61,7 +61,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Watched entity correlated: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Watched entity correlated\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-watched-actor-n4",

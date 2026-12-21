@@ -50,6 +50,13 @@ async def _draft(user_id: str, entity_type: str, entity_key: str, scope: str, la
             logger.exception("hunt pack draft failed for %s %s (%s)", entity_type, entity_key, scope)
             await hp.set_draft_state(target_id, "failed", error=str(exc)[:300] or exc.__class__.__name__)
             return
+        # The event names the entity and links to its page, so a flow needs no lookup.
+        from app.services.ai_runs import subject_app_url
+        from app.services.coverage_workspace import resolve_entity
+
+        entity = await resolve_entity(db, entity_type, entity_key) if pack is not None else None
+        name = entity.label if entity else None
+        app_url = subject_app_url(entity_type, entity.row_id) if entity else None
     if pack is None:
         reason = (
             "The model returned no hunts that aren't already in the pack."
@@ -64,5 +71,5 @@ async def _draft(user_id: str, entity_type: str, entity_key: str, scope: str, la
         subject_type=entity_type,
         subject_id=entity_key,
         audience="all",
-        payload={"entity_key": entity_key, "scope": scope, "append": append},
+        payload={"entity_key": entity_key, "name": name, "app_url": app_url, "scope": scope, "append": append},
     )

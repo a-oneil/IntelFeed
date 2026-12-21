@@ -75,7 +75,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "High severity: {{entry.title}}\n{{entry.app_url}}",
+  "message": "High severity\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-high-severity-n5",

@@ -3,7 +3,7 @@
   "id": "if-rules-to-siem",
   "type": "tab",
   "label": "Push new rules to your SIEM",
-  "info": "When a detection rule is extracted, fetch its content and POST it to your SIEM's rule API (Elastic Detection Rules API, Splunk, Sentinel). The function node builds the body for Elastic, and its comments show where Splunk and Sentinel differ. Set the endpoint URL and API key on the webhook out node. To deploy only reviewed rules, trigger on rule.status_changed instead and filter on the approved status."
+  "info": "When a detection rule is extracted, fetch its content and POST it to your SIEM's rule API. As shipped it sends Elastic rules (EQL and ES|QL) to the Elastic Detection Rules API and drops every other rule type, since a SIEM runs only its own query language. For Splunk or Sentinel, change the rule type on the switch node and the body in the function node; its comments show how. Set the endpoint URL and API key on the webhook out node. Rules are created disabled. To deploy only reviewed rules, trigger on rule.status_changed instead and filter on the approved status."
  },
  {
   "id": "if-rules-to-siem-n1",
@@ -31,7 +31,7 @@
   "y": 120,
   "wires": [
    [
-    "if-rules-to-siem-n3"
+    "if-push-rules-si-n5"
    ]
   ],
   "type": "intelfeed-api",
@@ -41,9 +41,34 @@
   "body": ""
  },
  {
+  "id": "if-push-rules-si-n5",
+  "type": "switch",
+  "name": "Elastic rules only",
+  "property": "payload.rule_type",
+  "propertyType": "msg",
+  "rules": [
+   {
+    "t": "eq",
+    "v": "elastic_ql",
+    "vt": "str"
+   }
+  ],
+  "checkall": "true",
+  "repair": false,
+  "outputs": 1,
+  "z": "if-rules-to-siem",
+  "x": 510,
+  "y": 120,
+  "wires": [
+   [
+    "if-rules-to-siem-n3"
+   ]
+  ]
+ },
+ {
   "id": "if-rules-to-siem-n3",
   "z": "if-rules-to-siem",
-  "x": 500,
+  "x": 700,
   "y": 120,
   "wires": [
    [
@@ -52,7 +77,7 @@
   ],
   "type": "function",
   "name": "shape the SIEM payload",
-  "func": "// msg.payload is the rule from IntelFeed. Reshape it for your SIEM.\nconst r = msg.payload || {};\n// Elastic Security (POST {kibana}/api/detection_engine/rules):\nmsg.payload = {\n    name: r.title,\n    description: r.description || ('Imported from IntelFeed rule ' + r.id),\n    type: 'query',\n    query: r.rule_content,          // the rule body\n    language: 'kuery',         // match your rule_type\n    severity: (r.severity || 'medium').toLowerCase(),\n    risk_score: 50, enabled: false, interval: '5m', from: 'now-6m',\n    index: ['logs-*']\n};\n// Splunk: POST to services/saved/searches with {name, search: r.rule_content}.\n// Sentinel: PUT an alertRules resource with query: r.rule_content.\nreturn msg;",
+  "func": "// msg.payload is the rule from IntelFeed. The switch before this node lets\n// through the rule type this SIEM can run; change both for another SIEM.\nconst r = msg.payload || {};\n// Elastic Security (POST {kibana}/api/detection_engine/rules). IntelFeed's\n// elastic_ql type holds both EQL and ES|QL; an ES|QL query starts with a\n// source command.\nconst esql = /^\\s*(from|row|show)\\b/i.test(r.rule_content || '');\nmsg.payload = {\n    name: r.title,\n    description: r.description || 'Imported from IntelFeed',\n    type: esql ? 'esql' : 'eql',\n    language: esql ? 'esql' : 'eql',\n    query: r.rule_content,\n    severity: (r.severity || 'medium').toLowerCase(),\n    risk_score: 50, enabled: false, interval: '5m', from: 'now-6m'\n};\nif (!esql) msg.payload.index = ['logs-*'];\n// Splunk: let splunk_spl through, POST to services/saved/searches with {name, search: r.rule_content}.\n// Sentinel: let kql through, PUT an alertRules resource with query: r.rule_content.\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",
@@ -62,7 +87,7 @@
  {
   "id": "if-rules-to-siem-n4",
   "z": "if-rules-to-siem",
-  "x": 690,
+  "x": 890,
   "y": 120,
   "wires": [
    []

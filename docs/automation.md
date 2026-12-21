@@ -211,8 +211,8 @@ An analyst action fires its event whether it came from the app, the REST API or 
 | `cve.cvss_changed` | all | The CVSS score changed, whoever wrote it (NVD, another source, an analyst). `from` is null for a CVE's first score | `from`, `to` |
 | `cve.epss_jumped` | all | EPSS crossed the configured floor from below, by a step of any size, including a first score above it | `from` (null for a first score), `to`, `threshold` |
 | `cve.exploit_status_changed` | all | The exploit status changed | `from`, `to`, `source` (`kev`, `github_poc`, `metasploit` or `manual` for an analyst's edit) |
-| `cve.poc_published` | all | Public proof-of-concept code was found | `count`, `urls` |
-| `cve.kev_added` | all | The CVE was added to CISA KEV | `cvss`, `vendor`, `product`, `name`, `date_added`, `due_date`, `ransomware_use` |
+| `cve.poc_published` | all | Public proof-of-concept code was found, or more of it than before | `count` and `previous_count` (repositories now and before), `max_stars`, `urls` (every repository found), `app_url` (the CVE's page) |
+| `cve.kev_added` | all | The CVE was added to CISA KEV | `app_url` (the CVE's page), `cvss`, `vendor`, `product`, `name`, `date_added`, `due_date`, `ransomware_use` |
 | `cve.risk_tier_changed` | all | The risk tier changed | `from`, `to`; when an EPSS score crossing the floor caused it, also `reason` (`epss`) and `epss` |
 | `cve.nickname_learned` | all | A nickname was learned from several feeds | `nickname`, `feeds` |
 | `cve.affects_stack` | owner | A CVE affects a product in the user's stack: when the CVE's affected products are first read, or when an older row is matched to the product later | `product`, `product_id` |
@@ -245,7 +245,7 @@ An event about an article has audience `feed` (it follows who may see the articl
 | `rule.versioned` | all | A rule gets a new version | `version_number` |
 | `rule.status_changed` | all | A rule moved between draft and published: the status toggle, the rule editor, a bulk update or a tool | `title`, `rule_type`, `is_draft`, `by_user_id` |
 | `rule.deleted` | all | A detection rule was deleted. Deleting every rule at once emits none | `title`, `rule_type`, `by_user_id` |
-| `hunt_pack.drafted` | all | A hunt pack draft finished | `entity_key`, `scope`, `append` |
+| `hunt_pack.drafted` | all | A hunt pack draft finished | `entity_key`, `name` and `app_url` (the entity's name and its page), `scope`, `append` |
 | `threat_board.tracked` | all | A user started tracking a row on the Threats board | `label`, `by` |
 | `threat_board.reopened` | all | New activity reopened a closed Threats row | `entity_type`, `entity_key` |
 
@@ -266,7 +266,7 @@ An event about an article has audience `feed` (it follows who may see the articl
 | --- | --- | --- | --- |
 | `thread.created` | all | A story thread is created | `title`, `slug` |
 | `thread.entry_added` | feed | An article joined a thread | `role` |
-| `thread.peaked` | all | A thread reached a new peak of activity | `title`, `peak_at`, `previous_peak_at` |
+| `thread.peaked` | all | A thread reached a new peak of activity | `title`, `app_url` (opens the story), `peak_at`, `previous_peak_at` |
 | `thread.merged` | all | Two threads were merged | |
 | `thread.narrated` | all | A thread's narrative was written | |
 | `thread.went_dormant` | all | A story went quiet: no new article for the dormancy window. It keeps its page and stops taking new articles | `title`, `slug`, `entry_count`, `source_count`, `last_seen` |
@@ -285,7 +285,7 @@ An event about an article has audience `feed` (it follows who may see the articl
 | Event | Audience | When it fires | Payload |
 | --- | --- | --- | --- |
 | `comment.created` | all | A comment is posted. The event carries the article when the comment is on one | `comment_id`, `by`, `reply` |
-| `user.mentioned` | owner | A comment mentions the user. The event carries the article when the comment is on one | `comment_id`, `by`, `mentioned` |
+| `user.mentioned` | owner | A comment mentions the user. The event carries the article when the comment is on one | `comment_id`, `by`, `mentioned`, `subject_name` and `subject_url` (the title or name of what the comment is on, and its page) |
 | `campaign.entry_added` | all | An article joined a campaign, by any path: added by hand, in bulk, with a tool, or collected by a saved search or a campaign source. At most 50 per campaign in one run; the rest are one `campaign.entries_added` | `origin` (`manual` or `auto`), `added_by` |
 | `campaign.entries_added` | all | A run added more than 50 articles to one campaign (a first sync): the count past the 50 announced one by one | `count`, `total` |
 | `campaign.created` | all | A campaign was created | `name`, `status`, `tlp_marking`, `by_user_id` |
@@ -377,7 +377,7 @@ The package `node-red-intelfeed` is built into the image and ships 17 nodes. Eac
 | intelfeed entries | Returns the articles that match a search query in the last N hours, for digests |
 | intelfeed filter | Tests the conditions over `msg.entry`. Two outputs: match and no match |
 | intelfeed entry | Tag, untag, priority tag, mark read, star, bookmark, hide, note |
-| intelfeed extract | Runs one extraction per node: TTPs, CVEs, threat actors, malware or detection rules. Detection rules finds rules already written in the article |
+| intelfeed extract | Runs one extraction per node: TTPs, CVEs, threat actors, malware or detection rules. Detection rules finds rules already written in the article. The pipeline and the AI analysis already find TTPs, CVEs, actors and malware in every new article, so use those four on an article picked by hand or by a search, not after `entry.pipeline_completed` or `entry.analyzed` |
 | intelfeed ai | Runs a prompt from AI Configuration → Prompts through `POST /api/ai/runs` and waits for the result |
 | intelfeed collect | Tracks on the Threats board, adds to a campaign, or creates an intel report |
 | intelfeed format | Turns markdown into Slack blocks, Discord embeds or plain JSON, split at the platform's limits |

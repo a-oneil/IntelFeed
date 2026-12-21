@@ -3,7 +3,7 @@
   "id": "if-hunt-dispatc1",
   "type": "tab",
   "label": "Hunt pack dispatch",
-  "info": "When a hunt pack is drafted, post a notice to the hunting channel. The event names the entity the pack is for (its type and id) and the pack's scope; the queries are on the entity's page in IntelFeed. Set the webhook URL."
+  "info": "When a hunt pack is drafted, post a notice to the hunting channel. The notice names the entity the pack is for, gives the pack's scope and links to the entity's page, where the queries are. Set the webhook URL."
  },
  {
   "id": "if-hunt-dispatc1-n1",
@@ -37,9 +37,9 @@
   "type": "intelfeed-format",
   "name": "",
   "platform": "json",
-  "title": "Hunt pack drafted",
-  "link": "",
-  "message": "A hunt pack was drafted for {{event.subject_type}} {{event.subject_id}} (scope: {{event.payload.scope}}). Open the entity in IntelFeed to review the queries.",
+  "title": "Hunt pack drafted for {{event.payload.name}}",
+  "link": "{{event.payload.app_url}}",
+  "message": "Scope: {{event.payload.scope}}. Review the queries on its page:\n{{event.payload.app_url}}",
   "username": "IntelFeed",
   "channel": ""
  },

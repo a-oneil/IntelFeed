@@ -24,6 +24,7 @@ from app.ai.providers.cli_base import QuotaExhaustedError
 from app.ai.providers.ollama_provider import OllamaProvider
 from app.ai.providers.openai_provider import OpenAICompatibleProvider
 from app.ai.providers.remote_cli import RemoteCliProvider, is_cli_host
+from app.ai.untrusted import finalize_prompt_value, mark_outside, strip_fences, with_untrusted_rule
 from app.core.encryption import decrypt_value
 from app.core.exceptions import AppError
 from app.core.metrics import AI_COST_TOTAL, AI_REQUEST_DURATION_SECONDS, AI_REQUESTS_TOTAL, AI_TOKENS_TOTAL
@@ -188,7 +189,10 @@ def parse_ai_json(content: str) -> dict:
     """Parse an AI JSON response, salvaging from markdown code fences,
     repairing illegal backslash escapes, and recovering the complete prefix
     of a response that was cut off by the output budget (shared with the
-    batch poller). A salvaged result carries ``_truncated: True``."""
+    batch poller). A salvaged result carries ``_truncated: True``.
+
+    Untrusted-article fence tags the model copied from its prompt are removed first."""
+    content = strip_fences(content)
     try:
         return json.loads(content)
     except json.JSONDecodeError:
@@ -841,13 +845,30 @@ def _get_provider_instance(
     raise UnsupportedProviderTypeError(f"Unknown AI provider_type: {provider_model.provider_type!r}")
 
 
-_PROMPT_ENV = ImmutableSandboxedEnvironment()
+# ``finalize`` runs on every ``{{ expression }}`` a template prints: article
+# text is fenced as untrusted and no other value can forge a fence (app.ai.untrusted).
+_PROMPT_ENV = ImmutableSandboxedEnvironment(finalize=finalize_prompt_value)
 
 
 def render_prompt(template_text: str, variables: dict) -> str:
-    """Render a Jinja2 prompt template with variables inside a sandboxed environment."""
+    """Render a Jinja2 prompt template with variables inside a sandboxed environment.
+
+    Article fields in ``variables`` (titles, bodies, summaries, quotes) come
+    out fenced as untrusted, whatever the template looks like.
+    """
     tmpl = _PROMPT_ENV.from_string(template_text)
-    return tmpl.render(**variables)
+    return tmpl.render(**mark_outside(variables))
+
+
+def render_prompts(system_template: str | None, user_template: str, variables: dict) -> tuple[str | None, str]:
+    """Render a task's (system, user) prompt pair, ready to send to a model.
+
+    Use this rather than two ``render_prompt`` calls: it also states the
+    untrusted-text rule whenever the rendered prompt carries fenced article text.
+    """
+    rendered_system = render_prompt(system_template, variables) if system_template else None
+    rendered_user = render_prompt(user_template, variables)
+    return with_untrusted_rule(rendered_system, rendered_user)
 
 
 async def get_task_assignment(
@@ -1037,8 +1058,7 @@ async def run_task(
         variables = {**variables, "telemetry_notes": await get_telemetry_notes_for_prompt(db)}
 
     # Render both halves with the same variable scope.
-    rendered_system = render_prompt(system_template, variables) if system_template else None
-    rendered_user = render_prompt(user_template, variables)
+    rendered_system, rendered_user = render_prompts(system_template, user_template, variables)
 
     # Extract config
     config = resolved.config

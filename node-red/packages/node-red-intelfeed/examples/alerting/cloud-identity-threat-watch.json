@@ -3,7 +3,7 @@
   "id": "if-cloud-identit",
   "type": "tab",
   "label": "Cloud & identity threat watch",
-  "info": "Watch for cloud and identity threats: identity-provider abuse, OAuth and token theft, and container and Kubernetes attacks. Tags the article, extracts threat actors and malware, and notifies. Tune the pattern on the in node to your cloud and identity providers and set the webhook URL."
+  "info": "Watch for cloud and identity threats: identity-provider abuse, OAuth and token theft, and container and Kubernetes attacks. Tags the article and notifies. Tune the pattern on the in node to your cloud and identity providers and set the webhook URL."
  },
  {
   "type": "intelfeed-in",
@@ -35,34 +35,6 @@
   "y": 120,
   "wires": [
    [
-    "if-cloud-identit-n3"
-   ]
-  ]
- },
- {
-  "type": "intelfeed-extract",
-  "name": "",
-  "kind": "threat_actors",
-  "id": "if-cloud-identit-n3",
-  "z": "if-cloud-identit",
-  "x": 520,
-  "y": 120,
-  "wires": [
-   [
-    "if-cloud-identit-n4"
-   ]
-  ]
- },
- {
-  "type": "intelfeed-extract",
-  "name": "",
-  "kind": "malware",
-  "id": "if-cloud-identit-n4",
-  "z": "if-cloud-identit",
-  "x": 720,
-  "y": 120,
-  "wires": [
-   [
     "if-cloud-identit-n5"
    ]
   ]
@@ -73,12 +45,12 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Cloud / identity threat: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Cloud / identity threat\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-cloud-identit-n5",
   "z": "if-cloud-identit",
-  "x": 920,
+  "x": 520,
   "y": 120,
   "wires": [
    [
@@ -91,7 +63,7 @@
   "name": "webhook (set the URL)",
   "id": "if-cloud-identit-n6",
   "z": "if-cloud-identit",
-  "x": 1120,
+  "x": 720,
   "y": 120,
   "wires": [
    []
