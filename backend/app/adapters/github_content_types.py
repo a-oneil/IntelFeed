@@ -83,8 +83,6 @@ CONTENT_TYPE_RULES: list[tuple[str, str, str]] = [
     ("Yara-Rules/rules", "**/*.yara", "yara_rule"),
     ("WithSecureLabs/iocs", "**/*.yar", "yara_rule"),
     ("WithSecureLabs/iocs", "**/*.yml", "yaml_file"),
-    ("montysecurity/C2-Tracker", "**/*.txt", "ioc_list"),
-    ("montysecurity/C2-Tracker", "**/*.csv", "ioc_list"),
     ("drb-ra/C2IntelFeeds", "**/*.txt", "ioc_list"),
     ("drb-ra/C2IntelFeeds", "**/*.csv", "ioc_list"),
     ("MBCProject/mbc-markdown", "**/*.md", "markdown_file"),

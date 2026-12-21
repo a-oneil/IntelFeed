@@ -141,14 +141,6 @@ DETECTION_REPO_TEMPLATES: list[dict] = [
         "content_types": ["yara_rule", "yaml_file"],
     },
     {
-        "owner": "montysecurity",
-        "repo": "C2-Tracker",
-        "paths": ["**/*.txt", "**/*.csv"],
-        "label": "C2-Tracker",
-        "description": "Live C2 server tracking (Cobalt Strike, Sliver, Havoc, Brute Ratel)",
-        "content_types": ["ioc_list"],
-    },
-    {
         "owner": "drb-ra",
         "repo": "C2IntelFeeds",
         "branch": "master",
