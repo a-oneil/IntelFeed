@@ -84,7 +84,6 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
     items: [
       { key: "skill", keywords: ["cli", "api access", "token", "claude"],  label: "Claude Code Skill", icon: "M4 17l6-6-6-6M12 19h8" },
       { key: "feeds", keywords: ["opml", "export", "backup", "add feed", "categories", "fetch", "subscriptions", "ingest"],  label: "Feeds & Export", icon: "M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16M5 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z", adminOnly: true },
-      { key: "telegram", keywords: ["channels", "listener", "session", "api id"],  label: "Telegram", icon: "M21 4L2 11l6 3 2 7 4-5 6 4 1-16z", adminOnly: true },
     ],
   },
   {
@@ -94,6 +93,7 @@ const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
       { key: "engine", keywords: ["pipeline", "ingest", "stages", "autolinking", "extraction", "enrichment", "feed health", "jobs", "schedules", "plans", "maintenance", "console", "thresholds", "api keys", "rate limit", "signal engine", "story threads", "ranking"],  label: "Engine", icon: ENGINE_ICON_PATH, iconViewBox: ENGINE_ICON_VIEWBOX, adminOnly: true },
       { key: "logs", keywords: ["audit", "errors", "activity", "history"],  label: "Logs", icon: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8", adminOnly: true },
       { key: "system", keywords: ["email", "smtp", "mail", "monitoring", "sentry", "maintenance", "search index", "reindex"],  label: "System", icon: "M5 12h14M12 5l7 7-7 7", adminOnly: true },
+      { key: "telegram", keywords: ["channels", "listener", "session", "api id"],  label: "Telegram", icon: "M21 4L2 11l6 3 2 7 4-5 6 4 1-16z", adminOnly: true },
       { key: "tts", keywords: ["read aloud", "voice", "tts", "speech", "gemini", "kokoro", "audio"],  label: "Text to speech", icon: "M15 8a5 5 0 0 1 0 8M17.7 5a9 9 0 0 1 0 14M6 15H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h2l3.5-4.5A.8.8 0 0 1 11 5v14a.8.8 0 0 1-1.5.5L6 15", adminOnly: true },
       { key: "users", keywords: ["accounts", "admin", "roles", "invite", "registration", "permissions"],  label: "Users", icon: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75", adminOnly: true },
     ],
