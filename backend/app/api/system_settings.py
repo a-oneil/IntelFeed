@@ -2,8 +2,8 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Path
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Depends, Path, Query
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppError
@@ -186,6 +186,11 @@ async def send_test_email_endpoint(
 
 @router.post("/read-aloud/test")
 async def test_read_aloud_endpoint(
+    engine: str | None = Query(
+        None,
+        pattern="^(gemini|kokoro)$",
+        description="Engine to try; defaults to the selected one. Lets an admin hear Kokoro before switching to it.",
+    ),
     user: User = Depends(get_admin_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -197,20 +202,57 @@ async def test_read_aloud_endpoint(
     from fastapi.responses import Response
 
     from app.services import tts
-    from app.services.gemini_tts import GeminiTTSError, synthesize_mp3
+    from app.services.tts_pcm import TTSError
 
-    cfg = await tts.load_config(db)
+    engine = engine or await tts.selected_engine(db)
+    cfg = await tts.load_engine_config(db, engine)
     if cfg is None:
         raise AppError(code="tts_disabled", message=tts.NOT_CONFIGURED, status_code=400)
-    # One try with a short timeout, so a slow or rate-limited API answers before
-    # the edge proxy's 100-second limit turns it into a bare 524.
+    # One try with a short timeout, so a slow or rate-limited engine answers
+    # before the edge proxy's 100-second limit turns it into a bare 524.
     cfg = dataclasses.replace(cfg, timeout=45.0, max_attempts=1)
     try:
-        audio, _ = await synthesize_mp3(cfg, "This is the IntelFeed read-aloud voice.")
-    except GeminiTTSError as e:
+        audio, _ = await tts.synthesize_mp3(cfg, "This is the IntelFeed read-aloud voice.")
+    except TTSError as e:
         # 400, not 502: an edge proxy (Cloudflare) can swap an origin 502 for
-        # its own page and Google's reason would never reach the admin.
+        # its own page and the engine's reason would never reach the admin.
         raise AppError(code="tts_failed", message=str(e), status_code=400)
     except httpx.HTTPError as e:
-        raise AppError(code="tts_failed", message=f"Could not reach the Gemini API: {e}", status_code=400)
+        where = "the Gemini API" if engine == "gemini" else f"the Kokoro service at {cfg.base_url}"
+        raise AppError(code="tts_failed", message=f"Could not reach {where}: {e}", status_code=400)
     return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+
+class KokoroStatusResponse(BaseModel):
+    reachable: bool
+    url: str
+    voices: list[str] = Field(default_factory=list, description="Voices the service has")
+    error: str | None = None
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {"reachable": True, "url": "http://kokoro:8880", "voices": ["af_heart"], "error": None}
+        }
+    )
+
+
+@router.get("/read-aloud/kokoro", response_model=KokoroStatusResponse)
+async def kokoro_status_endpoint(
+    user: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Whether the Kokoro service answers, and which voices it has."""
+    import httpx
+
+    from app.services import tts
+    from app.services.kokoro_tts import list_voices
+    from app.services.tts_pcm import TTSError
+
+    cfg = await tts.load_engine_config(db, "kokoro")
+    if cfg is None:
+        return KokoroStatusResponse(reachable=False, url="", error="KOKORO_TTS_URL is empty.")
+    try:
+        voices = await list_voices(cfg)
+    except (TTSError, httpx.HTTPError, ValueError) as e:
+        return KokoroStatusResponse(reachable=False, url=cfg.base_url, error=str(e)[:300] or type(e).__name__)
+    return KokoroStatusResponse(reachable=True, url=cfg.base_url, voices=voices)

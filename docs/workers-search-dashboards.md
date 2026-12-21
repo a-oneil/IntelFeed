@@ -28,13 +28,14 @@ IntelFeed runs background work with **Celery** (a Python task queue) and **Redis
 
 ### Queues and workers
 
-There are three queues:
+There are four queues:
 
 | Queue | Served by | Concurrency | What runs there |
 |-------|-----------|-------------|-----------------|
 | `celery` (default) | `celery-worker` | 4 in dev, 2 in production | Everything not routed elsewhere |
 | `ai` | `celery-worker-ai` | 1 (`CLAUDE_CODE_CONCURRENCY`, default 1) | Tasks that call an AI provider |
 | `enrichment` | `celery-worker-enrichment` | 1 | `dispatch_enrichment_jobs`, the enrichment dispatcher |
+| `tts` | `celery-worker-tts` | 1 | `synthesize_tts`, read-aloud audio |
 
 The `enrichment` worker runs one dispatcher tick at a time, so ticks never overlap, and a tick waiting on a throttled source never holds a default-worker slot.
 

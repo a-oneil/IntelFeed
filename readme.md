@@ -39,7 +39,7 @@ your data.
 - Adapters for RSS/Atom, YouTube, podcasts, Reddit, GitHub releases and repos, the NVD CVE feed,
   Mastodon, Bluesky, Telegram channels, and a generic web scraper
 - Conditional GET, content dedup, full-article fetch for truncated feeds, OPML import/export
-- Optional article translation (LibreTranslate) and server-side read-aloud (Google Gemini TTS, with your API key)
+- Optional article translation (LibreTranslate) and server-side read-aloud (Google Gemini TTS with your API key, or Kokoro on your own server)
 
 **Intelligence extraction**
 - Aho–Corasick autolinking of entries against a live vocabulary of actors, malware, tools, CVEs,

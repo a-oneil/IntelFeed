@@ -103,6 +103,10 @@ celery_app.conf.update(
         # or throttled source never holds a default-worker slot, and ticks
         # never overlap.
         "app.workers.enrichment_dispatch_tasks.dispatch_enrichment_jobs": {"queue": "enrichment"},
+        # Read-aloud synthesis has its own queue, served by celery-worker-tts at
+        # concurrency 1: on Kokoro one long article is minutes of CPU, and on
+        # the default queue it would hold a slot that feed fetching needs.
+        "app.workers.tts_tasks.synthesize_tts": {"queue": "tts"},
     },
 )
 

@@ -46,6 +46,8 @@ export function useUpdateSystemSettings() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["system-settings"] });
+      // The read-aloud engine is a setting; its status and the Kokoro check follow it.
+      qc.invalidateQueries({ queryKey: ["tts"] });
       // Views that summarize settings (the Engine › Publishing policy line) read their own endpoints, so refresh them with the save.
       qc.invalidateQueries({ queryKey: ["publish-status"] });
       // The personal-key policy is a system setting too: My AI, the reader panel's key dots and the copilot header all read it from their own endpoints.
@@ -66,6 +68,8 @@ export function useResetSystemSetting() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["system-settings"] });
+      // The read-aloud engine is a setting; its status and the Kokoro check follow it.
+      qc.invalidateQueries({ queryKey: ["tts"] });
       qc.invalidateQueries({ queryKey: ["my-ai"] });
       qc.invalidateQueries({ queryKey: ["copilot-config"] });
     },

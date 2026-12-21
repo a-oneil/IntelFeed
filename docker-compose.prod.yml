@@ -135,6 +135,39 @@ services:
         limits:
           memory: 2G
 
+  # Self-hosted read-aloud engine (Kokoro-82M on the CPU, OpenAI speech API).
+  # Opt-in: the `kokoro` profile keeps it out of a plain `up`. Turn it on with
+  # COMPOSE_PROFILES=kokoro in .env (update.sh's `up` then starts and updates
+  # it too), and pick Kokoro under Settings > Text to speech. The model is
+  # baked into the image, so it needs no internet access. One inference at a
+  # time; celery-worker-tts sends it one chunk at a time.
+  kokoro:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.10.0
+    restart: unless-stopped
+    logging: *default-logging
+    profiles: ["kokoro"]
+    networks:
+      - backend
+    # Sacrificed before core services under memory pressure; a lost synthesis
+    # is retried by the worker.
+    oom_score_adj: 300
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'python -c "import urllib.request; urllib.request.urlopen(''http://localhost:8880/health'',timeout=5).read()" || exit 1',
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          # CPU-bound: leave cores for Postgres, the api and the workers.
+          cpus: "${KOKORO_CPUS:-4}"
+          memory: ${KOKORO_MEMORY:-3G}
+
   api:
     build:
       context: ./backend
@@ -267,6 +300,37 @@ services:
       resources:
         limits:
           memory: 2G
+
+  # Read-aloud worker: one synthesis at a time from the "tts" queue, whichever
+  # engine speaks. A Kokoro read is minutes of CPU, and on the default queue it
+  # would hold a slot that feed fetching needs.
+  celery-worker-tts:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: production
+    restart: unless-stopped
+    logging: *default-logging
+    volumes:
+      - ./logs:/app/logs
+      - ./tts_media:/app/data/tts_media
+    env_file:
+      - .env
+    environment:
+      - ENV=production
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    oom_score_adj: 600
+    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=1 --prefetch-multiplier=1 --max-tasks-per-child=100 --max-memory-per-child=250000 --queues=tts
+    deploy:
+      resources:
+        limits:
+          memory: 384M
 
   # Enrichment dispatcher: one tick at a time on the "enrichment" queue, so a
   # tick waiting on a throttled source never holds a default-worker slot.

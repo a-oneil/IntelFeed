@@ -7,7 +7,7 @@ import { selectIsVisitor, useAuthStore } from "@/stores/authStore";
 import { usePlayerStore, type QueueItem } from "@/stores/playerStore";
 
 /**
- * Server-side read-aloud (Gemini text-to-speech, set up by an admin). Enqueues synthesis, polls until the first part of the MP3 is made, then plays it through the shared audio player while the rest is made: the server makes the audio in reading order, and a pending status with a duration says how much of it can be played. Polling continues in the background and hands the player each longer version. Returns false on any failure so callers can fall back to the browser Web Speech voice. Cancellation returns null: callers must not start fallback speech in that case.
+ * Server-side read-aloud (the engine an admin picks under Settings > Text to speech: Google Gemini or Kokoro). Enqueues synthesis, polls until the first part of the MP3 is made, then plays it through the shared audio player while the rest is made: the server makes the audio in reading order, and a pending status with a duration says how much of it can be played. Polling continues in the background and hands the player each longer version. Returns false on any failure so callers can fall back to the browser Web Speech voice. Cancellation returns null: callers must not start fallback speech in that case.
  *
  * Works both authenticated (default) and on the public share page: pass the share token to route through the token-gated public endpoints (no JWT).
  */
@@ -38,9 +38,9 @@ interface PrepareResponse {
 
 const POLL_INTERVAL_MS = 1500;
 const POLL_TIMEOUT_MS = 180_000;
-// After playback starts: how often to ask for more, and for how long at most (the worker's own time limit is 16 minutes).
+// After playback starts: how often to ask for more, and for how long at most (the worker's own time limit is 46 minutes on Kokoro, which runs on the server's CPU).
 const GROW_POLL_INTERVAL_MS = 3000;
-const GROW_TIMEOUT_MS = 20 * 60_000;
+const GROW_TIMEOUT_MS = 47 * 60_000;
 
 /** Some audio exists: finished, or the first part of audio still being made. */
 function playable(resp: PrepareResponse): boolean {
@@ -236,6 +236,23 @@ export function useExistingTts(entryId: string | undefined, enabled: boolean) {
     enabled: enabled && !!entryId,
     retry: false,
     staleTime: 5 * 60_000,
+    meta: { silenceToast: true },
+  });
+}
+
+export interface TtsStatus {
+  engine: "off" | "gemini" | "kokoro";
+  available: boolean;
+}
+
+/** Which read-aloud engine an admin picked, and whether it can run. Signed-in users only; visitors play existing audio and never ask. */
+export function useTtsStatus() {
+  const visitor = useAuthStore(selectIsVisitor);
+  return useQuery({
+    queryKey: ["tts", "status"],
+    queryFn: async () => (await api.get<TtsStatus>("/tts/status")).data,
+    enabled: !visitor,
+    staleTime: 60_000,
     meta: { silenceToast: true },
   });
 }

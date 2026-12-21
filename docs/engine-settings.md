@@ -34,7 +34,7 @@ A database value that equals the default does nothing useful, and it stops you g
 |---|---|---|
 | `CONFIGURABLE_KEYS` | `backend/app/services/system_settings.py:27` | Which keys the UI can edit, and each value's type |
 | `SETTING_METADATA` | `backend/app/services/system_settings.py:246` | Label, description and group shown in the UI |
-| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1651` | Moves engine keys into the group of the Engine panel that owns them |
+| `_ENGINE_SECTION_GROUPS` | `backend/app/services/system_settings.py:1667` | Moves engine keys into the group of the Engine panel that owns them |
 | `SECRET_KEYS` | `backend/app/services/system_settings.py:14` | Encrypted in the database, hidden on read |
 | `GROUP_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:23` | Which Engine screen shows each group; drives the Engine settings search |
 | `KEY_DEST` | `frontend/src/components/engine/engineSettingsIndex.ts:63` | Single keys that live somewhere other than their group's screen |
@@ -481,14 +481,25 @@ These are editable in the UI too, but live on other Settings pages.
 | `smtp_password` | secret, empty | Password or app password for that login. |
 | `smtp_from_address` | str, empty | Sender on every email, for example `IntelFeed <alerts@example.com>`. Email is off until this is set too. The **Send Test Email** row at the end of the section uses the saved settings. |
 | `smtp_max_per_hour` | int, `30` | Most emails sent per clock hour across every rule, test emails included, so a busy rule does not exceed the mail provider's limits. Extra emails are not sent and show as errors in the rule's run log. Counted in Redis; if Redis is down, mail goes out uncounted. `0` = no limit. |
-| `tts_enabled` | bool, `true` | Server read-aloud: the server makes article audio with Google Gemini text-to-speech and caches the MP3. It runs only when this is on and `gemini_tts_api_key` is set; otherwise readers hear their browser's own voice. |
-| `gemini_tts_api_key` | secret, empty | Google AI Studio API key for speech generation. Article text is sent to Google when someone listens, and Google bills the key per character. Each chunk of about 3,500 characters is one request, plus one short first chunk so playback starts within seconds; a 20,000-character article is about 7 requests. Google's free tier allows only a few requests a day per model. Once the key's quota is used up, a Listen answers with Google's message at once and readers hear the browser voice; the next try is sent after 15 minutes. **Get an API Key** under the field opens Google AI Studio. |
-| `gemini_tts_model` | `gemini-3.8-flash-lite-tts` \| `gemini-3.8-flash-tts`, default `gemini-3.8-flash-lite-tts` | Speech model. Flash-Lite is fast and cheap and suits read-aloud; Flash sounds better and costs more. |
-| `gemini_tts_voice` | str, `Charon` | A Gemini prebuilt voice name (`Charon`, `Kore`, `Puck`, `Sulafat`, ...) or a custom voice id (`voice_...`) made in Google AI Studio. Model, voice and style are part of the audio cache key, so a change makes new audio on the next listen. |
-| `gemini_tts_style` | str, empty | Optional short direction for the delivery, such as `calm, measured newsreader`. The **Test Voice** row after it plays one sentence with the saved settings. |
 | `sentry_dsn` | secret, empty | Sentry error-reporting address. Empty turns Sentry off. Read when the API starts, so a change needs a restart. Unhandled exceptions and `logger.error` calls become events; users, client IPs, request bodies, AI prompts and outputs and database query values are not sent (`_sentry_options`, `backend/app/main.py:67`). If the SDK refuses the options, the API logs it and starts without Sentry. Tracing needs sentry.io or self-hosted Sentry 26.4.2 or later. |
 | `sentry_traces_sample_rate` | float, `0.1` | Share of traces sampled. Read at startup. |
 | `sentry_profiles_sample_rate` | float, `0.1` | Chance that an API process runs the profiler while a trace is open, decided once when the process starts. Read at startup. |
+
+### Settings → Text to speech
+
+Admins only. Only the selected engine's settings are shown.
+
+| Setting | Type / default | What it does |
+|---|---|---|
+| `tts_engine` | `off` \| `gemini` \| `kokoro`, default `off` | The engine that makes read-aloud audio for every user, cached as an MP3. `gemini` sends article text to Google, which bills the key. `kokoro` runs Kokoro-82M on this server's CPU in the optional `kokoro` compose service. When `off`, or when the engine can't run (Gemini without a key), readers hear their browser's own voice. Synthesis runs on the `tts` queue, one article at a time. |
+| `gemini_tts_api_key` | secret, empty | Google AI Studio API key for speech generation. Article text is sent to Google when someone listens, and Google bills the key per character. Each chunk of about 3,500 characters is one request, plus one short first chunk so playback starts within seconds; a 20,000-character article is about 7 requests. Google's free tier allows only a few requests a day per model. Once the key's quota is used up, a Listen answers with Google's message at once and readers hear the browser voice; the next try is sent after 15 minutes. **Get an API Key** under the field opens Google AI Studio. |
+| `gemini_tts_model` | `gemini-3.8-flash-lite-tts` \| `gemini-3.8-flash-tts`, default `gemini-3.8-flash-lite-tts` | Speech model. Flash-Lite is fast and cheap and suits read-aloud; Flash sounds better and costs more. |
+| `gemini_tts_voice` | str, `Charon` | A Gemini prebuilt voice name (`Charon`, `Kore`, `Puck`, `Sulafat`, ...) or a custom voice id (`voice_...`) made in Google AI Studio. Model, voice and style are part of the audio cache key, so a change makes new audio on the next listen. |
+| `gemini_tts_style` | str, empty | Optional short direction for the delivery, such as `calm, measured newsreader`. The **Test Voice** row after it plays one sentence with the saved Gemini settings. |
+| `kokoro_tts_voice` | one of the Kokoro v1.0 English voices, default `af_heart` | `af_`/`am_` are American English, `bf_`/`bm_` British; `f` and `m` are female and male. Voice and speed are part of the audio cache key. The **Kokoro Service** row under the engine says whether the service answers; **Test Voice** after the speed plays one sentence with the saved Kokoro settings, even before Kokoro is the selected engine. |
+| `kokoro_tts_speed` | float, `1.0` | Speaking rate, from 0.5 to 2.0. |
+
+Kokoro sends one chunk of about 1,200 characters at a time (the first is about 300, so playback starts sooner) and runs at roughly real time or faster, depending on the CPU. A long article can take several minutes to finish, and a second Listen waits for the one before it. The worker allows a Kokoro read 45 minutes, against 15 for Gemini.
 
 ### Settings → AI Configuration → Embeddings
 
@@ -594,7 +605,7 @@ These 51 are not in `CONFIGURABLE_KEYS`. They come from the environment or `.env
 | GitHub repo adapter | `github_repo_max_file_size_kb`, `github_repo_default_interval_minutes` |
 | Telegram | `telegram_api_id`, `telegram_api_hash`, `telegram_max_media_size_mb`, `telegram_flood_sleep_threshold`, `telegram_ocr_enabled`, `telegram_ocr_min_chars` |
 | Translation sidecar | `libretranslate_url`, `libretranslate_api_key`, `translation_timeout_seconds` |
-| Read-aloud | `gemini_tts_base_url`, `gemini_tts_timeout_seconds`, `tts_max_text_chars` |
+| Read-aloud | `gemini_tts_base_url`, `gemini_tts_timeout_seconds`, `kokoro_tts_url`, `kokoro_tts_api_key`, `kokoro_tts_timeout_seconds`, `tts_max_text_chars` |
 | AI CLIs | `ai_cli_providers` |
 
 Three networking keys need explanation:

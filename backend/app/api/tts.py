@@ -1,5 +1,6 @@
-"""Server-side read-aloud (Google Gemini TTS) endpoints.
+"""Server-side read-aloud endpoints.
 
+- GET  /api/tts/status   — which engine an admin picked, and whether it can run.
 - POST /api/tts/prepare  — enqueue/lookup synthesis for an entry, daily summary or entity.
 - GET  /api/tts/file/{cache_key}.mp3 — stream a generated MP3 (JWT via header or ?token=).
 - GET  /api/tts/existing — report audio that already exists, without synthesizing any.
@@ -113,6 +114,24 @@ async def _entry_speech_text(db: AsyncSession, entry_id: str) -> tuple[Entry, st
         body = entry.content_text or entry.summary or ""
         text = normalize_plain_text(f"{entry.title}\n\n{body}" if entry.title else body)
     return entry, text
+
+
+class TTSEngineStatus(BaseModel):
+    engine: str  # "off" | "gemini" | "kokoro"
+    available: bool
+
+    model_config = ConfigDict(json_schema_extra={"example": {"engine": "kokoro", "available": True}})
+
+
+@router.get("/status", response_model=TTSEngineStatus)
+async def tts_status(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Which read-aloud engine is selected, and whether it is set up to run. When
+    it isn't, clients go straight to the browser's own voice."""
+    engine = await tts.selected_engine(db)
+    return TTSEngineStatus(engine=engine, available=await tts.is_available(db))
 
 
 @router.post("/prepare", response_model=TTSStatusResponse)

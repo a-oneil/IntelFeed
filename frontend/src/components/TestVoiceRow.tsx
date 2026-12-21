@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/api/client";
+import { Spinner } from "@/components/primitives";
 import { usePlayerStore } from "@/stores/playerStore";
 import styles from "./SystemSettings.module.css";
 
@@ -17,7 +19,7 @@ async function errorMessage(err: unknown): Promise<string | undefined> {
 
 export const GEMINI_API_KEYS_URL = "https://aistudio.google.com/api-keys";
 
-/** Where an admin gets the key for the field above. Rendered inside the Read Aloud group as one more setting row. */
+/** Where an admin gets the key for the field above. Rendered inside the Text to Speech group as one more setting row. */
 export function GeminiKeyLinkRow() {
   return (
     <div className={styles.settingRow}>
@@ -34,16 +36,19 @@ export function GeminiKeyLinkRow() {
   );
 }
 
-/** Speaks one sentence through the *saved* read-aloud settings, so a wrong key, model or voice shows up here instead of on a reader's Listen. Rendered inside the Read Aloud group as one more setting row. */
-export function TestVoiceRow() {
+export type TtsEngine = "gemini" | "kokoro";
+
+/** Speaks one sentence through one engine's *saved* settings, so a wrong key, model or voice shows up here instead of on a reader's Listen. The engine is named in the request, so an admin can hear an engine before switching to it. Rendered inside the Text to Speech group as one more setting row. */
+export function TestVoiceRow({ engine }: { engine: TtsEngine }) {
   const [busy, setBusy] = useState(false);
   const playTrack = usePlayerStore((st) => st.play);
 
   const play = async () => {
     setBusy(true);
     try {
-      // Synthesis is a live call to Google; give it longer than the client's default timeout.
+      // Synthesis is a live call to the engine; give it longer than the client's default timeout.
       const resp = await api.post<Blob>("/system-settings/read-aloud/test", null, {
+        params: { engine },
         responseType: "blob",
         timeout: 60_000,
       });
@@ -76,6 +81,37 @@ export function TestVoiceRow() {
       <div className={styles.settingControl}>
         <button type="button" disabled={busy} className={styles.inlineBtn} onClick={() => void play()}>
           {busy ? "Generating…" : "Play sample"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type KokoroStatus = { reachable: boolean; url: string; voices: string[]; error: string | null };
+
+/** Whether the Kokoro service answers. It is an optional compose service, so this is the first thing to check when Kokoro is picked. */
+export function KokoroStatusRow() {
+  const { data, isFetching, refetch } = useQuery({
+    queryKey: ["tts", "kokoro-status"],
+    queryFn: async () => (await api.get<KokoroStatus>("/system-settings/read-aloud/kokoro")).data,
+    staleTime: 30_000,
+  });
+
+  let hint: string;
+  if (!data) hint = "Checking the Kokoro service";
+  else if (data.reachable) hint = `Running at ${data.url} with ${data.voices.length} voices`;
+  else
+    hint = `Not reachable${data.url ? ` at ${data.url}` : ""}: ${data.error ?? "no answer"}. Start the kokoro compose service (COMPOSE_PROFILES=kokoro in .env).`;
+
+  return (
+    <div className={styles.settingRow}>
+      <div className={styles.settingInfo}>
+        <span className={styles.settingLabel}>Kokoro Service</span>
+        <span className={styles.settingHint}>{hint}</span>
+      </div>
+      <div className={styles.settingControl}>
+        <button type="button" disabled={isFetching} className={styles.inlineBtn} onClick={() => void refetch()}>
+          {isFetching ? <Spinner size="sm" /> : "Check again"}
         </button>
       </div>
     </div>

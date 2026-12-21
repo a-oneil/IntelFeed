@@ -18,7 +18,7 @@ Each code block says where it runs: **on the server** (over SSH), **in your brow
 
 ### Memory and swap
 
-`docker-compose.prod.yml` caps each container's memory. The caps add up to about **11.8 GiB** for the default stack and about **13.8 GiB** with local translation (`libretranslate`, 2 GiB, behind the `translate` compose profile). They are ceilings, not what an idle stack uses, but a cold image build plus a busy ingest on an 8 GB host can run it out of memory.
+`docker-compose.prod.yml` caps each container's memory. The caps add up to about **12.2 GiB** for the default stack and about **14.2 GiB** with local translation (`libretranslate`, 2 GiB, behind the `translate` compose profile). Self-hosted read-aloud (`kokoro`, 3 GiB by default, behind the `kokoro` profile) adds about 3 GiB more. They are ceilings, not what an idle stack uses, but a cold image build plus a busy ingest on an 8 GB host can run it out of memory.
 
 On an 8 GB host:
 

@@ -1476,7 +1476,8 @@ Instance settings, stored in the database and falling back to `.env`. All Admin.
 | PATCH | `/api/system-settings` | `{"settings": {"registration_enabled": false}}`. A `null` value resets that key |
 | DELETE | `/api/system-settings/{key}` | Reset one key to its default |
 | POST | `/api/system-settings/email/test` | Send a test email through the saved SMTP settings (`{"to"}`, one address) |
-| POST | `/api/system-settings/read-aloud/test` | Speak one sentence through the saved read-aloud settings; returns the MP3, or 400 with the Gemini API's reason |
+| POST | `/api/system-settings/read-aloud/test` | Speak one sentence through an engine's saved settings (`?engine=gemini\|kokoro`, default the selected one); returns the MP3, or 400 with the engine's reason |
+| GET | `/api/system-settings/read-aloud/kokoro` | Whether the Kokoro service answers: `{reachable, url, voices, error}` |
 
 #### Signal Engine & Pipeline
 
@@ -1613,7 +1614,8 @@ Files: `app.log`, `error.log`, `http.log`, `jobs.log`, `audit.log`, `update.log`
 | GET | `/api/playback/in-progress` | User | Media you started but didn't finish |
 | GET, PUT | `/api/playback/{media_id}/progress` | User | Read or save your position |
 | PUT | `/api/playback/{media_id}/complete` | User | Mark finished |
-| POST | `/api/tts/prepare` | User | Make (or find) read-aloud audio; then fetch the file. `pending` with a `duration` means that many seconds can be played already. Re-POST with `?poll=true` while waiting: a failed try is then reported, not retried. 503 `tts_disabled` until an admin sets up read-aloud, and 503 `tts_engine_stopped` while the engine is stopped and the audio is not made yet |
+| GET | `/api/tts/status` | User | `{engine, available}`: the read-aloud engine an admin picked (`off`, `gemini` or `kokoro`) and whether it can run |
+| POST | `/api/tts/prepare` | User | Make (or find) read-aloud audio; then fetch the file. `pending` with a `duration` means that many seconds can be played already. Re-POST with `?poll=true` while waiting: a failed try is then reported, not retried. 503 `tts_disabled` while no engine is on (or it can't run), and 503 `tts_engine_stopped` while the engine is stopped and the audio is not made yet |
 | GET | `/api/tts/file/{cache_key}.mp3` | Token in header or `?token=` | The audio file, or the part made so far while it is still being made (not cached) |
 | GET | `/api/tts/existing` | Visitor | Whether audio already exists for an article or entity |
 | GET | `/api/proxy/image` | Visitor | Fetch and optionally resize an outside image |

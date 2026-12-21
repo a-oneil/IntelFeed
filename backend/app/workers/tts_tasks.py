@@ -1,9 +1,11 @@
-"""Celery task: synthesize read-aloud audio with Google Gemini TTS.
+"""Celery task: synthesize read-aloud audio with the selected engine.
 
-Runs on the default ``celery`` queue, off the API request path: a long article
-is several speech requests and must not tie up a gunicorn worker.
+Runs on the ``tts`` queue, served only by celery-worker-tts at concurrency 1,
+off the API request path: a long article is several speech requests and must
+not tie up a gunicorn worker. Kokoro synthesis takes minutes on the CPU; on the
+default queue it would hold a slot feed fetching needs.
 
-The MP3 grows as Gemini returns each chunk, in reading order. While it grows it
+The MP3 grows as the engine returns each chunk, in reading order. While it grows it
 is the ``.tmp`` sibling of its final path, and the row stays ``pending`` with
 ``byte_size``/``duration_seconds`` saying how much of it is playable, so the
 player can start on the first chunk. When the last chunk is in, the file moves
@@ -19,18 +21,26 @@ import httpx
 
 from app.core.metrics import CELERY_TASK_DURATION_SECONDS, CELERY_TASKS_TOTAL
 from app.models.tts_audio import TTSAudio
-from app.services.gemini_tts import SAMPLE_RATE, mp3_encoder, synthesize_progressive
-from app.services.tts import NOT_CONFIGURED, audio_path, load_config, partial_audio_path
+from app.services.tts import (
+    ENGINE_CHANGED,
+    NOT_CONFIGURED,
+    audio_path,
+    load_engine_config,
+    partial_audio_path,
+    selected_engine,
+)
+from app.services.tts_pcm import SAMPLE_RATE, mp3_encoder
 from app.workers.celery_app import celery_app
 from app.workers.db import run_async, worker_session
 
 logger = logging.getLogger(__name__)
 
-# A network blip between the worker and Google surfaces as these httpx errors —
+# A network blip between the worker and the engine surfaces as these httpx errors —
 # retry with backoff and keep the row "pending" rather than failing. Rate limits
 # and 5xx responses are retried per request inside the Gemini client. A read
 # timeout is not retried here: Google may have generated (and billed) the audio,
-# and a retry sends every chunk of the article again.
+# and a retry sends every chunk of the article again. Kokoro's service
+# restarting looks like a ConnectError and is retried the same way.
 _TRANSIENT = (
     httpx.ConnectError,
     httpx.ConnectTimeout,
@@ -45,13 +55,31 @@ _TRANSIENT = (
     max_retries=4,
     # A long daily summary (~13 min of audio) is several requests; this runs in
     # the background (pre-generation, or after the user has navigated on).
+    # These are Gemini's limits; tts.TIME_LIMITS sets each engine's at enqueue.
     soft_time_limit=900,
     time_limit=960,
 )
-def synthesize_tts(self, cache_key: str, text: str, voice: str, model: str | None = None, style: str | None = None):
+def synthesize_tts(
+    self,
+    cache_key: str,
+    text: str,
+    voice: str,
+    model: str | None = None,
+    style: str | None = None,
+    engine: str | None = None,
+    pinned: dict | None = None,
+):
+    # A job queued before engines existed carries only Gemini's voice, model and style.
+    if engine is None:
+        engine = "gemini"
+        pinned = {"voice": voice}
+        if model is not None:
+            pinned["model"] = model
+        if style is not None:
+            pinned["style"] = style
     start = time.monotonic()
     try:
-        run_async(_synthesize(cache_key, text, voice, model, style))
+        run_async(_synthesize(cache_key, text, engine, pinned or {}))
         CELERY_TASKS_TOTAL.labels(task_name="synthesize_tts", status="success").inc()
     except _TRANSIENT as exc:
         logger.warning("TTS synthesis transient error for %s (retry %d): %s", cache_key, self.request.retries, exc)
@@ -59,7 +87,8 @@ def synthesize_tts(self, cache_key: str, text: str, voice: str, model: str | Non
             raise self.retry(exc=exc, countdown=min(2**self.request.retries, 30))
         except self.MaxRetriesExceededError:
             CELERY_TASKS_TOTAL.labels(task_name="synthesize_tts", status="error").inc()
-            run_async(_mark_error(cache_key, f"Gemini API unreachable: {str(exc)[:200]}"))
+            name = "Gemini API" if engine == "gemini" else "Kokoro service"
+            run_async(_mark_error(cache_key, f"{name} unreachable: {str(exc)[:200]}"))
             raise
     except Exception as exc:
         CELERY_TASKS_TOTAL.labels(task_name="synthesize_tts", status="error").inc()
@@ -70,18 +99,24 @@ def synthesize_tts(self, cache_key: str, text: str, voice: str, model: str | Non
         CELERY_TASK_DURATION_SECONDS.labels(task_name="synthesize_tts").observe(time.monotonic() - start)
 
 
-async def _synthesize(cache_key: str, text: str, voice: str, model: str | None, style: str | None) -> None:
+async def _synthesize(cache_key: str, text: str, engine: str, pinned: dict) -> None:
     path = audio_path(cache_key)
     partial = partial_audio_path(cache_key)
     path.parent.mkdir(parents=True, exist_ok=True)
 
     async with worker_session() as db:
-        cfg = await load_config(db)
+        current = await selected_engine(db)
+        cfg = await load_engine_config(db, engine)
+    # Switched off or to another engine since this was queued: an admin who
+    # turns Gemini off means no more calls to Google, queued ones included.
+    if current != engine:
+        raise RuntimeError(ENGINE_CHANGED if current != "off" else NOT_CONFIGURED)
     if cfg is None:
         raise RuntimeError(NOT_CONFIGURED)
     # Speak with the settings the cache key was computed from, not whatever the
     # settings say by the time the task runs.
-    cfg = dataclasses.replace(cfg, voice=voice, model=model or cfg.model, style=cfg.style if style is None else style)
+    fields = {f.name for f in dataclasses.fields(cfg)}
+    cfg = dataclasses.replace(cfg, **{k: v for k, v in pinned.items() if k in fields})
 
     # A retry starts the file again, so nothing from an earlier try counts as playable.
     await _mark_progress(cache_key, None, None)
@@ -100,12 +135,12 @@ async def _synthesize(cache_key: str, text: str, voice: str, model: str | None, 
                 samples += len(pcm) // 2
                 await _mark_progress(cache_key, written, round(samples / SAMPLE_RATE, 1))
 
-            await synthesize_progressive(cfg, text, on_audio)
+            await cfg.synthesize_progressive(text, on_audio)
             tail = bytes(encoder.flush())
             out.write(tail)
             written += len(tail)
         if not written:
-            raise ValueError("Gemini returned empty audio")
+            raise ValueError(f"{engine} returned empty audio")
         partial.replace(path)
     except BaseException:
         partial.unlink(missing_ok=True)

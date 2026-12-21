@@ -116,9 +116,9 @@ or creates one and adds it.
 **Find in article.** `Ctrl+F` / `⌘F` searches inside the open article.
 
 **Read aloud.** With the **Natural voice (server)** setting, the server makes
-the audio with Google Gemini text-to-speech: the first play takes a few seconds,
-later plays start at once. If an admin has not set it up, or it fails, the
-browser's own voice reads it. While the engine is stopped no new audio is made:
+the audio with the engine an admin picked (Google Gemini, or Kokoro on the
+server): the first play takes a few seconds, later plays start at once. If no
+engine is on, or it fails, the browser's own voice reads it. While the engine is stopped no new audio is made:
 audio made earlier still plays, and anything else goes straight to the browser
 voice with a note saying why. Switch voices in
 **Settings → Reading**.

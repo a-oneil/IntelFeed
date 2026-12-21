@@ -1,4 +1,10 @@
-"""Server-side read-aloud (Google Gemini TTS) orchestration.
+"""Server-side read-aloud orchestration, whichever engine speaks.
+
+An admin picks one engine with ``tts_engine``: ``off``, ``gemini`` (Google
+Gemini TTS, billed per character) or ``kokoro`` (Kokoro-82M on the server's own
+CPU, in the optional ``kokoro`` compose service). The engine's voice settings
+are part of the cache key, so switching engine or voice makes new audio and
+never plays the old.
 
 On-demand + cache: the first "Listen" for a given (source, ref, content, voice)
 enqueues a Celery synthesis job and returns ``pending``; the frontend polls
@@ -13,6 +19,7 @@ The audio bytes live on the ``tts_media`` disk volume keyed by cache_key; the
 ``tts_audio`` table tracks status/duration and drives LRU eviction.
 """
 
+import asyncio
 import hashlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -25,9 +32,18 @@ from app.config import settings
 from app.core.exceptions import AppError
 from app.models.tts_audio import TTSAudio
 from app.services.gemini_tts import QUOTA_MESSAGE, GeminiTTSConfig
+from app.services.kokoro_tts import KokoroTTSConfig, clamp_speed
 from app.services.system_settings import get_setting
+from app.services.tts_pcm import encode_mp3, pcm_duration_seconds
 
-NOT_CONFIGURED = "Server-side read-aloud is not set up. An admin adds a Gemini API key under Settings > System."
+ENGINES = ("off", "gemini", "kokoro")
+TTSConfig = GeminiTTSConfig | KokoroTTSConfig
+
+NOT_CONFIGURED = "Server-side read-aloud is not set up. An admin sets it up under Settings > Text to speech."
+ENGINE_CHANGED = "The read-aloud engine changed while this audio waited to be made."
+# Celery time limits per engine. Kokoro runs on the CPU, so a long article
+# takes minutes rather than seconds.
+TIME_LIMITS = {"gemini": (900, 960), "kokoro": (2700, 2760)}
 ENGINE_STOPPED = (
     "Read-aloud audio can't be made while the engine is stopped. An admin starts it under Settings > Engine."
 )
@@ -43,34 +59,70 @@ async def _require_engine_running() -> None:
         raise AppError(code="tts_engine_stopped", message=ENGINE_STOPPED, status_code=503)
 
 
-async def load_config(db: AsyncSession) -> GeminiTTSConfig | None:
-    """The instance's speech settings, or None when server read-aloud is off or
-    has no API key. Read from system settings, so an admin's change applies to
-    the next request without a restart."""
-    if not await get_setting("tts_enabled", db):
-        return None
-    api_key = (await get_setting("gemini_tts_api_key", db) or "").strip()
-    if not api_key:
-        return None
-    return GeminiTTSConfig(
-        api_key=api_key,
-        model=(await get_setting("gemini_tts_model", db) or settings.gemini_tts_model).strip(),
-        voice=(await get_setting("gemini_tts_voice", db) or settings.gemini_tts_voice).strip(),
-        style=(await get_setting("gemini_tts_style", db) or "").strip(),
-        base_url=settings.gemini_tts_base_url,
-        timeout=settings.gemini_tts_timeout_seconds,
-    )
+async def selected_engine(db: AsyncSession) -> str:
+    """The engine an admin picked; anything unknown counts as off."""
+    engine = str(await get_setting("tts_engine", db) or "off").strip().lower()
+    return engine if engine in ENGINES else "off"
+
+
+async def load_engine_config(db: AsyncSession, engine: str) -> TTSConfig | None:
+    """One engine's settings, whether or not it is the selected engine, or None
+    when it can't run (Gemini without an API key). Read from system settings,
+    so an admin's change applies to the next request without a restart."""
+    if engine == "gemini":
+        api_key = (await get_setting("gemini_tts_api_key", db) or "").strip()
+        if not api_key:
+            return None
+        return GeminiTTSConfig(
+            api_key=api_key,
+            model=(await get_setting("gemini_tts_model", db) or settings.gemini_tts_model).strip(),
+            voice=(await get_setting("gemini_tts_voice", db) or settings.gemini_tts_voice).strip(),
+            style=(await get_setting("gemini_tts_style", db) or "").strip(),
+            base_url=settings.gemini_tts_base_url,
+            timeout=settings.gemini_tts_timeout_seconds,
+        )
+    if engine == "kokoro":
+        url = (settings.kokoro_tts_url or "").strip()
+        if not url:
+            return None
+        return KokoroTTSConfig(
+            base_url=url,
+            voice=(await get_setting("kokoro_tts_voice", db) or settings.kokoro_tts_voice).strip(),
+            speed=clamp_speed(await get_setting("kokoro_tts_speed", db) or settings.kokoro_tts_speed),
+            api_key=(settings.kokoro_tts_api_key or "").strip(),
+            timeout=settings.kokoro_tts_timeout_seconds,
+        )
+    return None
+
+
+async def load_config(db: AsyncSession) -> TTSConfig | None:
+    """The selected engine's settings, or None when read-aloud is off or the
+    engine can't run."""
+    return await load_engine_config(db, await selected_engine(db))
 
 
 async def is_available(db: AsyncSession) -> bool:
     return await load_config(db) is not None
 
 
-async def require_config(db: AsyncSession) -> GeminiTTSConfig:
+async def require_config(db: AsyncSession) -> TTSConfig:
     cfg = await load_config(db)
     if cfg is None:
         raise AppError(code="tts_disabled", message=NOT_CONFIGURED, status_code=503)
     return cfg
+
+
+async def synthesize_mp3(cfg: TTSConfig, text: str) -> tuple[bytes, float]:
+    """Speech for ``text`` as (MP3 bytes, duration in seconds), all at once."""
+    parts: list[bytes] = []
+
+    async def keep(pcm: bytes) -> None:
+        parts.append(pcm)
+
+    await cfg.synthesize_progressive(text, keep, first_max_chars=None)
+    pcm = b"".join(parts)
+    # Encoding a long read is a second or two of CPU; keep it off the event loop.
+    return await asyncio.to_thread(encode_mp3, pcm), pcm_duration_seconds(pcm)
 
 
 def compute_cache_key(source: str, ref_id: str | None, text: str, voice: str) -> str:
@@ -116,14 +168,20 @@ def _payload(row: TTSAudio) -> dict:
     }
 
 
-def _enqueue(cache_key: str, text: str, cfg: GeminiTTSConfig) -> None:
+def _enqueue(cache_key: str, text: str, cfg: TTSConfig) -> None:
     # Lazy import so the API process doesn't pull in the Celery app at import time.
     from app.workers.tts_tasks import synthesize_tts
 
     # The voice settings the cache key was computed from ride along, so a
     # settings change between enqueue and run can't file other audio under this
-    # key. The API key does not: the worker reads it itself.
-    synthesize_tts.delay(cache_key, text, cfg.voice, cfg.model, cfg.style)
+    # key. Secrets do not: the worker reads them itself.
+    soft, hard = TIME_LIMITS[cfg.engine]
+    synthesize_tts.apply_async(
+        args=[cache_key, text, cfg.voice],
+        kwargs={"engine": cfg.engine, "pinned": cfg.pinned()},
+        soft_time_limit=soft,
+        time_limit=hard,
+    )
 
 
 async def get_or_enqueue(
