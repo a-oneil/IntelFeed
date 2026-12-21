@@ -19,6 +19,7 @@ import yaml
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.intelligence.rule_naming import AUTO_TITLE_KEY, EXTRACTED_TITLE_KEY, NAMED_QUERY_TYPES
 from app.intelligence.rule_validation import validate_rule
 from app.intelligence.tactics import canonical_tactic
 from app.models.cve import CVE, EntryCVE
@@ -41,8 +42,10 @@ def extract_rules_from_content(
     ``text`` is the article's plain text (or a raw file). ``html`` is the
     sanitized article HTML when there is one: the plain text has its ``<pre>``
     blocks flattened into prose, so code blocks are read from the HTML.
-    ``article_title`` names the query rules, which carry no title of their own
-    ("<article title> — KQL query 2").
+    Query rules carry no title of their own: each is named from the author's
+    comment above the query, or the heading or lead-in sentence above its code
+    block (``_comment_name``, ``_html_context_name``). ``article_title`` is the fallback when there is
+    neither ("<article title> — KQL query 2").
 
     Returns list of dicts with: rule_type, title, rule_content, severity,
     tags, mitre_tactics, log_sources.
@@ -60,7 +63,7 @@ def extract_rules_from_content(
     # Run all extractors
     rules.extend(_extract_yara_rules(text))
     rules.extend(_extract_elastic_toml_rules(text))
-    rules.extend(_extract_sigma_rules(text, [block for _, block in code_blocks]))
+    rules.extend(_extract_sigma_rules(text, [block for _, block, _ in code_blocks]))
     rules.extend(_extract_snort_suricata_rules(text))
     rules.extend(_extract_query_rules(text, code_blocks))
 
@@ -114,26 +117,182 @@ def _html_block_text(fragment: str) -> str:
     return html_module.unescape(_TAG_RE.sub("", fragment)).strip()
 
 
-def _code_blocks(text: str, html: str | None) -> list[tuple[str, str]]:
-    """Every code block in the article as (language hint, code).
+def _code_blocks(text: str, html: str | None) -> list[tuple[str, str, str]]:
+    """Every code block in the article as (language hint, code, name hint).
 
     The hint is the fence tag (```kql) or a ``language-kql`` class, lowercased,
-    or "" when the author gave none.
+    or "" when the author gave none. The name hint comes from the heading or
+    lead-in line above the block ("" when there is nothing usable).
     """
-    blocks: list[tuple[str, str]] = []
+    blocks: list[tuple[str, str, str]] = []
     for m in _FENCE_RE.finditer(text):
-        blocks.append((m.group(1).lower(), m.group(2).strip()))
+        blocks.append((m.group(1).lower(), m.group(2).strip(), _text_context_name(text, m.start())))
     if html:
         for m in _PRE_RE.finditer(html):
             # The class sits on <pre> or on the <code> just inside it.
             lang = _LANG_CLASS_RE.search(m.group(0)[:300])
-            blocks.append((lang.group(1).lower() if lang else "", _html_block_text(m.group(1))))
+            hint = _html_context_name(html, m.start())
+            blocks.append((lang.group(1).lower() if lang else "", _html_block_text(m.group(1)), hint))
         # <code> outside <pre> is inline code. It only counts when a whole
         # query sits in it; the shape checks reject a bare table name.
         for m in _CODE_RE.finditer(_PRE_RE.sub("", html)):
             lang = _LANG_CLASS_RE.search(m.group(1))
-            blocks.append((lang.group(1).lower() if lang else "", _html_block_text(m.group(2))))
-    return [(lang, code) for lang, code in blocks if code]
+            blocks.append((lang.group(1).lower() if lang else "", _html_block_text(m.group(2)), ""))
+    return [(lang, code, hint) for lang, code, hint in blocks if code]
+
+
+# ── Naming a query from the text around it ───────────────────────────────
+
+_NAME_MAX = 120
+_CONTEXT_WINDOW = 4000
+
+_HEADING_RE = re.compile(r"<h([1-6])\b[^>]*>(.*?)</h\1>", re.DOTALL | re.IGNORECASE)
+_BLOCK_END_RE = re.compile(r"</(?:p|h[1-6]|li|div|figcaption|blockquote|strong|b)>", re.IGNORECASE)
+_MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$")
+
+# Headings and labels that name a section of queries, not what one query does.
+_GENERIC_NAME_RE = re.compile(
+    r"^(?:(?:the|a|an|our|my|this|that|these|following|below|above|sample|example|final|full|complete|"
+    r"advanced|microsoft|defender|xdr|sentinel|splunk|elastic|kusto|kql|spl|eql|es\|ql|sql|"
+    r"hunting|hunt|threat|detection|detections|detect|query|queries|search|searches|code|snippet|"
+    r"rule|rules|output|result|results|function|script|and|for|with|in|of|to|"
+    r"introduction|conclusion|summary|overview|references|appendix|mitigations?|recommendations?|"
+    r"indicators|iocs?|compromise|guidance|next|steps|step|part|phase|scenario|option|method|"
+    r"[0-9]+|[ivx]+)[\s:#.\-–—]*)+$",
+    re.IGNORECASE,
+)
+_RUN_THIS_RE = re.compile(r"^(?:run|use|try|see|paste|copy|here is|here's|below is|it looks like)\b", re.IGNORECASE)
+# "The first query finds the scheduled task:" -> "Finds the scheduled task"
+_LEAD_IN_RE = re.compile(
+    r"^(?:the |this |a |our )?(?:first |second |third |next |last |following |final |)"
+    r"(?:query|search|sequence|rule|detection|hunt|hunting query|one|kql|spl|eql)"
+    r"(?: below| above| here)?,?\s+"
+    r"((?:finds|detects|catches|surfaces|identifies|flags|hunts for|looks for|searches for|"
+    r"alerts on|returns|lists|shows|highlights|tracks|monitors|matches|spots)\b.+)$",
+    re.IGNORECASE,
+)
+# Comment lines that are bookkeeping, not a description.
+_COMMENT_META_RE = re.compile(
+    r"^(?:author|by|date|created|updated|modified|version|ver|ref|refs|reference|references|source|"
+    r"link|url|mitre|att&ck|attack|tactics?|techniques?|license|sid|thresholds?|supported|requires?|"
+    r"notes?|todo|tags?|severity|id|tested|platform|data ?sources?|tables?)\b",
+    re.IGNORECASE,
+)
+_COMMENT_LABEL_RE = re.compile(
+    r"^(?:name|title|description|desc|query|purpose|goal|summary|use case)\s*[:\-–—]\s*", re.IGNORECASE
+)
+
+
+def _clean_name(raw: str) -> str:
+    """Fragment of HTML or text -> one line of plain text, or "" when it can't name a rule."""
+    text = html_module.unescape(_TAG_RE.sub(" ", raw or ""))
+    text = re.sub(r"\s+", " ", text.replace("\u00a0", " ")).strip()
+    text = text.strip(" :–—-*_`#")
+    words = re.findall(r"[A-Za-z][\w'.&/-]*", text)
+    if len(text) < 8 or len(words) < 2 or _GENERIC_NAME_RE.match(text) or "://" in text:
+        return ""
+    if _RUN_THIS_RE.match(text) and len(words) <= 4:
+        return ""
+    return text
+
+
+def _truncate(name: str) -> str:
+    if len(name) <= _NAME_MAX:
+        return name
+    cut = name[: _NAME_MAX - 1].rsplit(" ", 1)[0]
+    return cut.rstrip(" ,;:–—-") + "…"
+
+
+def _lead_in_name(line: str) -> tuple[str, bool]:
+    """A lead-in above a block as a name: (name, says what the query does).
+
+    "The first query finds X:" becomes "Finds X" (descriptive). A short label
+    such as "DeviceNetworkEvents XDR Table" is kept (not descriptive). Prose is
+    dropped.
+    """
+    text = _clean_name(line)
+    if not text:
+        return "", False
+    m = _LEAD_IN_RE.match(text.rstrip(".:"))
+    if m:
+        verb_phrase = m.group(1).strip()
+        return verb_phrase[0].upper() + verb_phrase[1:], True
+    # A label is short and is not a sentence.
+    if len(text.split()) <= 8 and not re.search(r"[.!?,;]\s", text) and not text.endswith((".", "?", "!")):
+        return text, False
+    return "", False
+
+
+def _context_name(heading: str, lead: str) -> str:
+    """Combine the section heading and the lead-in line above a block into a rule name."""
+    heading = _clean_name(heading)
+    label, descriptive = _lead_in_name(lead)
+    if descriptive:
+        return _truncate(label)
+    if heading and label and label.lower() != heading.lower():
+        return _truncate(f"{heading} ({label})")
+    return _truncate(heading or label)
+
+
+def _html_context_name(html: str, start: int) -> str:
+    """Name hint for the <pre> block at ``start``: the heading and line above it."""
+    window = html[max(0, start - _CONTEXT_WINDOW) : start]
+    headings = _HEADING_RE.findall(window)
+    heading = headings[-1][1] if headings else ""
+    # The lead-in is the last block of text since the previous code block.
+    since_last = re.split(r"</pre>", window, flags=re.IGNORECASE)[-1]
+    parts = [p for p in (_clean_text(x) for x in _BLOCK_END_RE.split(since_last)) if p]
+    lead = parts[-1] if parts else ""
+    if lead and heading and _clean_text(heading) == lead:
+        lead = ""
+    return _context_name(heading, lead)
+
+
+def _text_context_name(text: str, start: int) -> str:
+    """Name hint for the Markdown fence at ``start``: the nearest # heading and line above it."""
+    lines = [ln for ln in text[max(0, start - _CONTEXT_WINDOW) : start].splitlines() if ln.strip()]
+    heading = ""
+    for ln in reversed(lines):
+        m = _MD_HEADING_RE.match(ln)
+        if m:
+            heading = m.group(1)
+            break
+    lead = lines[-1] if lines else ""
+    if lead.strip().startswith("```") or _MD_HEADING_RE.match(lead):
+        lead = ""
+    return _context_name(heading, lead)
+
+
+def _clean_text(fragment: str) -> str:
+    return re.sub(r"\s+", " ", html_module.unescape(_TAG_RE.sub(" ", fragment)).replace("\u00a0", " ")).strip()
+
+
+def _comment_name(block: str) -> str:
+    """The first descriptive line of the comment an author put above a query."""
+    in_block_comment = False
+    for raw in block.strip().splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if in_block_comment or line.startswith("/*"):
+            in_block_comment = "*/" not in line
+            text = line.removeprefix("/*").split("*/")[0].lstrip("* ")
+        elif line.startswith(("//", "#", "--")):
+            text = line.lstrip("/#-! ")
+        else:
+            break  # first line of the query itself
+        text = _COMMENT_LABEL_RE.sub("", text)
+        if not text or _COMMENT_META_RE.match(text) or "|" in text or "==" in text or text.endswith(";"):
+            continue
+        # A line starting in lower case continues a sentence from a line skipped above.
+        if text[0].islower():
+            continue
+        # A description runs on: its first sentence is the name.
+        text = re.split(r"(?<=[a-z0-9)])\.\s", text, maxsplit=1)[0]
+        name = _clean_name(text)
+        if name:
+            return _truncate(name.rstrip("."))
+    return ""
 
 
 def _extract_yara_rules(text: str) -> list[dict]:
@@ -554,12 +713,15 @@ def _classify_query_block(lang: str, block: str) -> str | None:
     return None
 
 
-def _extract_query_rules(text: str, code_blocks: list[tuple[str, str]]) -> list[dict]:
+def _extract_query_rules(text: str, code_blocks: list[tuple[str, str, str]]) -> list[dict]:
     """SPL, KQL, EQL and ES|QL queries from code blocks, plus inline SPL."""
     rules = []
     seen: set[str] = set()
 
-    def _add(kind: str, content: str) -> None:
+    def _add(kind: str, content: str, name_hint: str = "") -> None:
+        # The author's own comment says what the query does; read it before
+        # the comment is stripped from the stored body.
+        name = _comment_name(content) or name_hint
         content = content.strip() if kind == "splunk_spl" else _strip_leading_comments(content)
         key = _content_key(content)
         if not content or key in seen:
@@ -569,7 +731,7 @@ def _extract_query_rules(text: str, code_blocks: list[tuple[str, str]]) -> list[
             {
                 # EQL and ES|QL are both Elastic query languages: one stored type.
                 "rule_type": "elastic_ql" if kind in ("eql", "esql") else kind,
-                "title": "",  # numbered from the article title once validated
+                "title": name,  # "" -> numbered from the article title once validated
                 "rule_content": content,
                 "severity": None,
                 "tags": [],
@@ -579,10 +741,10 @@ def _extract_query_rules(text: str, code_blocks: list[tuple[str, str]]) -> list[
             }
         )
 
-    for lang, block in code_blocks:
+    for lang, block, hint in code_blocks:
         kind = _classify_query_block(lang, block)
         if kind:
-            _add(kind, block)
+            _add(kind, block, hint)
 
     # Inline SPL in plain text — multi-line blocks starting with index=,
     # "search ", or "| tstats" followed by continuation lines. Covers text
@@ -601,19 +763,30 @@ def _extract_query_rules(text: str, code_blocks: list[tuple[str, str]]) -> list[
 
 
 def _number_query_titles(rules: list[dict], article_title: str | None) -> None:
-    """Title query rules "<article title> — KQL query 2", numbered per language.
+    """Make query titles final and distinct within the article.
 
-    Queries carry no name of their own. Numbering them in article order keeps
-    titles distinct within an article and stable when it is processed again.
+    A query named from its comment or the text above it keeps that name
+    ("(2)" is added when two queries of one type share it). One with no name
+    becomes "<article title> — KQL query 2", numbered per language in article
+    order so the title stays stable when the article is processed again.
     """
     base = re.sub(r"\s+", " ", article_title or "").strip()[:440]
     counters: dict[str, int] = {}
+    taken: set[tuple[str, str]] = set()
     for rule in rules:
         label = rule.pop("_query_label", None)
         if not label:
             continue
         counters[label] = counters.get(label, 0) + 1
-        rule["title"] = f"{base} — {label} query {counters[label]}" if base else f"{label} query {counters[label]}"
+        name = rule.get("title") or ""
+        if not name:
+            name = f"{base} — {label} query {counters[label]}" if base else f"{label} query {counters[label]}"
+        candidate, n = name, 1
+        while (rule["rule_type"], candidate.lower()) in taken:
+            n += 1
+            candidate = f"{name} ({n})"
+        taken.add((rule["rule_type"], candidate.lower()))
+        rule["title"] = candidate
 
 
 async def store_extracted_rules(
@@ -637,7 +810,7 @@ async def store_extracted_rules(
     )
     entry_cve_ids = [r[0] for r in cve_result.all()]
 
-    for rule_data in rules:
+    for position, rule_data in enumerate(rules):
         content = rule_data["rule_content"]
         title = rule_data["title"][:500]
         rule_type = rule_data["rule_type"]
@@ -661,13 +834,17 @@ async def store_extracted_rules(
             continue
 
         # Same entry, same title, new body: the rule was edited upstream and
-        # the article processed again — replace the content in place.
+        # the article processed again — replace the content in place. A query
+        # the entry analysis renamed is found by the name extraction gave it.
         existing_by_title = await db.execute(
             select(DetectionRule)
             .where(
                 DetectionRule.created_by == user_id,
                 DetectionRule.entry_id == entry_id,
-                DetectionRule.title == title,
+                or_(
+                    DetectionRule.title == title,
+                    DetectionRule.metadata_[EXTRACTED_TITLE_KEY].astext == title,
+                ),
                 DetectionRule.rule_type == rule_type,
                 DetectionRule.tags.contains(["auto-extracted"]),
             )
@@ -707,6 +884,14 @@ async def store_extracted_rules(
                 log_sources=rule_data.get("log_sources"),
                 source_ttps=rule_ttps,
                 source_cves=rule_cves,
+                # The name IntelFeed gave it (the entry analysis may rename the
+                # rule while its title still equals this, see rule_naming) and
+                # its place in the article: one store shares one created_at.
+                metadata_=(
+                    {AUTO_TITLE_KEY: title, EXTRACTED_TITLE_KEY: title, "position": position}
+                    if rule_type in NAMED_QUERY_TYPES
+                    else None
+                ),
             )
             db.add(detection_rule)
             stored.append(detection_rule)

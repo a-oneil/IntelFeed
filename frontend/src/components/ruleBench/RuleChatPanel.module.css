@@ -22,7 +22,7 @@
 .chatTitle {
   font-size: var(--fs-sm);
   font-weight: 600;
-  color: var(--accent-intel);
+  color: var(--accent);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -111,7 +111,7 @@
 }
 
 .chatMsgUser .chatMsgContent {
-  background: color-mix(in srgb, var(--accent-intel) 12%, transparent);
+  background: var(--accent-bg);
   color: var(--text-primary);
   border-bottom-right-radius: var(--r-sm);
 }
@@ -151,7 +151,7 @@
 }
 
 .chatMsgContent code {
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--bg-primary);
   padding: 1px 5px;
   border-radius: var(--r-sm);
   font-family: var(--font-mono);
@@ -159,7 +159,7 @@
 }
 
 .chatMsgContent pre {
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--bg-primary);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   padding: 10px var(--sp-4);
@@ -199,12 +199,12 @@
 }
 
 .chatMsgContent th {
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--bg-secondary);
   font-weight: 600;
 }
 
 .chatMsgContent blockquote {
-  border-left: 3px solid var(--accent-intel);
+  border-left: 3px solid var(--accent);
   margin: 6px 0;
   padding: var(--sp-2) var(--sp-4);
   color: var(--text-secondary);
@@ -255,14 +255,14 @@
 
 .chatInput:focus {
   outline: none;
-  border-color: var(--accent-intel);
+  border-color: var(--accent);
 }
 
 .chatSendBtn {
   padding: var(--sp-3) var(--sp-5);
   border: none;
   border-radius: var(--r-md);
-  background: var(--accent-intel);
+  background: var(--accent);
   color: var(--accent-text);
   font-size: var(--fs-md);
   font-weight: 600;

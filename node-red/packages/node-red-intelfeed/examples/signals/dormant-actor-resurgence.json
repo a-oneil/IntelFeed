@@ -85,7 +85,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Dormant entity resurfaced: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Dormant entity resurfaced\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-dormant-actor-n4",

@@ -172,6 +172,7 @@ async def build_analysis_variables(db: AsyncSession, entry) -> dict:
     """Template variables for the entry_analysis prompt — shared by the batch
     submit path, the sequential fallback, and manual runs so every path renders
     the identical prompt (content window + observable candidate hints)."""
+    from app.intelligence.rule_naming import extracted_query_hints
     from app.models.feed import Feed
     from app.services.analysis_window import analysis_content_window, rank_candidate_hints
     from app.services.system_settings import get_setting
@@ -191,6 +192,9 @@ async def build_analysis_variables(db: AsyncSession, entry) -> dict:
         # (AI stagings, defanged, hashes, IPs) with scan-origin host kinds
         # excluded. Cap keeps a C2-list entry from flooding the prompt.
         "observable_candidates": rank_candidate_hints(entry.observable_candidates or [], limit=40),
+        # Hunting queries extraction already stored, for the model to name
+        # (rule_names); extraction runs before the analysis is queued.
+        "extracted_queries": await extracted_query_hints(db, entry.id),
     }
 
 
@@ -378,6 +382,15 @@ async def store_entry_analysis(db: AsyncSession, entry_id: uuid.UUID, parsed: di
         except Exception:
             logger.warning("Relationship store failed for entry %s", entry_id, exc_info=True)
 
+    if parsed.get("rule_names"):
+        from app.intelligence.rule_naming import apply_ai_rule_names
+
+        try:
+            if renamed := await apply_ai_rule_names(db, entry_id, parsed["rule_names"]):
+                counts["rules_named"] = renamed
+        except Exception:
+            logger.warning("Rule naming failed for entry %s", entry_id, exc_info=True)
+
     # Reconcile pending dictionary-word autolinks against what the AI actually
     # read in the article — promote confirmed entities, reject the rest. Guarded:
     # a reconcile failure must never lose the analysis payload itself.
@@ -418,8 +431,9 @@ async def analyze_entry(
     batch queue instead).
     """
     from app.ai.engine import run_task
+    from app.intelligence.rule_naming import extracted_query_hints
 
-    variables: dict = {"entry": entry_data}
+    variables: dict = {"entry": entry_data, "extracted_queries": await extracted_query_hints(db, entry_id)}
     result = await run_task(
         db=db,
         user_id=user_id,

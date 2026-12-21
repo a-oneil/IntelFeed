@@ -544,9 +544,10 @@ async def copilot_stream(
         attribution_fields,
         get_active_prompt_versioned,
         provider_runs_tools,
-        render_prompt,
+        render_prompts,
         resolve_assignment,
     )
+    from app.ai.untrusted import Fenced
 
     if not body.question.strip():
         raise AppError(code="bad_request", message="Question is required", status_code=400)
@@ -615,12 +616,12 @@ async def copilot_stream(
         {
             "question": body.question,
             "conversation_history": history,
-            "ambient_context": ambient,
+            # Already fenced by _build_ambient_context; the renderer must not break those fences.
+            "ambient_context": Fenced(ambient),
         },
         preferred_query_language(user.settings),
     )
-    rendered_system = render_prompt(system_template, variables) if system_template else None
-    rendered_user = render_prompt(user_template, variables)
+    rendered_system, rendered_user = render_prompts(system_template, user_template, variables)
 
     config = resolved.config
     timeout_seconds = config.get("timeout_seconds")

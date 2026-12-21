@@ -754,7 +754,7 @@ IOC_LIST_PATH_DENY = (
     "allowlist",
     "benign",
     "unverified",
-    # C2-Tracker's aggregate of every list, junk included — the per-tool
+    # An aggregate of every list in a repo, junk included — the per-tool
     # files carry the real provenance.
     "all.txt",
 )
@@ -852,8 +852,8 @@ def ioc_list_path_tag(file_path: str | None) -> str | None:
 
 
 #: Path tokens that mark a curated list as command-and-control infrastructure
-#: (drb-ra's ``domainC2s`` / ``IPC2s`` / ``C2_configs``, C2-Tracker's per-tool
-#: ``<Tool> C2 IPs`` / ``<RAT> Trojan IPs`` / ``<Bot> Botnet IPs`` files).
+#: (drb-ra's ``domainC2s`` / ``IPC2s`` / ``C2_configs``, and per-tool files
+#: named like ``<Tool> C2 IPs`` / ``<RAT> Trojan IPs`` / ``<Bot> Botnet IPs``).
 _C2_PATH_TOKENS = ("c2", "c2s", "botnet", "rat", "trojan", "implant", "beacon", "stealer", "loader")
 _INFRA_TAG_ROLES = {"scanner": "scanning", "phish_sim": "phishing"}
 

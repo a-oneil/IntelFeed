@@ -85,7 +85,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Breaking, several sources reporting: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Breaking, several sources reporting\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-breaking-stor-n4",

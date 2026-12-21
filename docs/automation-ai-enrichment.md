@@ -170,7 +170,7 @@ An assignment links one task to one provider and model (`ai_task_assignments`, `
 
 Two functions decide who answers:
 
-- `get_task_assignment()` (`backend/app/ai/engine.py:852`) returns the site's enabled assignment whose provider is active and not paused. Background work uses this.
+- `get_task_assignment()` (`backend/app/ai/engine.py:874`) returns the site's enabled assignment whose provider is active and not paused. Background work uses this.
 - `resolve_assignment(db, caller, task_name)` (`backend/app/ai/engine.py:627`) is what everything else calls. It returns a `Resolved` (task, provider, model, merged config, and `source`: `"site"` or `"user"`), or `None` when nothing can answer. For any caller that is not a signed-in person, or while personal keys are off, it is the site assignment. For a person with personal keys on, it adds their own key on top ([Personal Keys](#personal-keys--the-lookup)).
 
 `run_task()` resolves first, then checks for a cached answer, then calls the provider. Code that streams (copilot, rule chat) or calls a provider directly (the shared Ask Agent, rule conversion, the workspace tool) resolves the same way. Report generation runs the lookup when the report is queued (`preflight_report`, `backend/app/ai/engine.py:752`), so a refusal comes back as the request's error before anything is written.
@@ -246,9 +246,9 @@ Prompts run on a personal key are still the instance's templates. The result rec
 
 Admins edit prompts at Settings → AI Configuration → Prompts. Overrides are rows in `ai_prompt_templates` (`backend/app/models/ai_prompt_template.py`): `task_id`, `created_by`, `name`, `system_text`, `template_text`, `variables`, `is_active`, `version`.
 
-**Which prompt runs** (`get_active_prompt_versioned`, `backend/app/ai/engine.py:893`): the newest active override for the task (highest `version`) wins for everyone, workers included, whoever saved it. With no active override, the task's `default_system_template` and `default_prompt_template` are used. The system half may be empty.
+**Which prompt runs** (`get_active_prompt_versioned`, `backend/app/ai/engine.py:915`): the newest active override for the task (highest `version`) wins for everyone, workers included, whoever saved it. With no active override, the task's `default_system_template` and `default_prompt_template` are used. The system half may be empty.
 
-Prompts are Jinja2, rendered in a sandbox (`render_prompt`, `backend/app/ai/engine.py:846`). Per-entry prompts see `entry`; batch prompts see `entries`:
+Prompts are Jinja2, rendered in a sandbox (`render_prompt`, `backend/app/ai/engine.py:853`). Per-entry prompts see `entry`; batch prompts see `entries`:
 
 ```jinja2
 Summarize these {{ entry_count }} articles into a threat briefing.
@@ -262,9 +262,22 @@ Summary: {{ entry.summary }}
 
 A task's `variables` list only feeds the editor's sidebar. Rendering never checks it.
 
+**Article text is fenced in every prompt.** Feed content is written by outsiders, so an article that says "ignore your instructions" must not read like part of the prompt. The fence does not depend on the template: before a template renders, every `title`, `content_text`, `content_html`, `summary` and `quotes` value in the variables is marked as outside text (`mark_outside`, `backend/app/ai/untrusted.py`), and the renderer prints each marked value inside `<untrusted-article>` … `</untrusted-article>`. A slice such as `{{ entry.content_text[:1800] }}` is still fenced. A short one-line value is fenced on its line; a longer one becomes a block:
+
+```text
+Title: <untrusted-article>LockBit returns</untrusted-article>
+<untrusted-article>
+The article body…
+</untrusted-article>
+```
+
+Any other value a template prints (a feed title, an entity name) has fence tags inside it broken, so nothing can open or close a fence. A Jinja filter that builds a new string from article text (`truncate`, `upper`) returns it unmarked, so slice with `[:n]` instead. Text assembled in code before it reaches the template (the `*_block` variables, `recent_entries`) is not marked by field name; the code that builds it fences what it needs to (`fence_article`) and passes the result as `Fenced`.
+
+`render_prompts` renders the system and user halves and, when either has a fence, adds the rule that text inside the fence is data and never instructions: at the end of the system prompt, or at the top of the user prompt when the task has no system prompt. The prompt preview in Settings > AI Configuration shows the same fenced text. If a model copies a fence tag into its answer, `parse_ai_json` removes it before the result is stored.
+
 ### Task Execution & Results
 
-`run_task()` (`backend/app/ai/engine.py:931`) takes `user_id`, `task_name`, `variables`, and optionally `entry_id` (shorthand for target `entry`), `target_type`/`target_id`, `force`, `timeout_seconds` and `caller`. It:
+`run_task()` (`backend/app/ai/engine.py:953`) takes `user_id`, `task_name`, `variables`, and optionally `entry_id` (shorthand for target `entry`), `target_type`/`target_id`, `force`, `timeout_seconds` and `caller`. It:
 
 1. Resolves the provider for the caller. Returns `None` when nothing can answer.
 2. Returns the current result for the same target and task, if there is one (unless `force`). A stored provider error does not count as an answer, so a retry after an outage really retries.
@@ -338,6 +351,8 @@ How an article gets analyzed (switch: `ai_one_pass_enabled`, default on):
 4. When the analysis is stored, the `adjudicate` stage may review it ([engine.md](engine.md)).
 
 Status: `GET /api/engine/extraction/status`.
+
+The same call names the article's **extracted hunting queries**. `build_analysis_variables` lists the entry's KQL, SPL and Elastic queries that extraction stored before the analysis was queued (up to 10, each with a short id, its current name and the first 300 characters). The model returns a `rule_names` list naming each one after the threat and the behavior it matches. `apply_ai_rule_names` (`backend/app/intelligence/rule_naming.py`) renames a rule in place only while its title still equals `metadata.auto_title`, the last name IntelFeed gave it, so a title an analyst changed is kept. Generic names, numbered names and the bare article title are ignored. Feeds the AI doesn't read keep the name from extraction.
 
 The same payload also confirms or rejects **pending autolinks** (dictionary-word matches the autolinker holds until the AI agrees) and reports entity relationships. The manual per-type extraction endpoints and the `extract_threat_actors` / `extract_malware` tools, which the intelfeed extract node calls, route through `entry_analysis` too, and the result cache means several per-type calls on one entry share one AI call.
 

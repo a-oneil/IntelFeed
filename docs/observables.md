@@ -19,7 +19,7 @@ Related: summary in [intelligence-engine.md](intelligence-engine.md#observables-
 |---|---|---|---|
 | Analyst | `manual` | 1.0 | The `promote_observable` tool (the copilot and the skills) |
 | Article IOC table | `publisher_ioc` | 0.9 | The IOC file an article links to (Talos `.txt` and STIX `.json`, Bitdefender CSV, Datadog CSV). Allow-listed repos only; roles from publisher labels; sighting recorded on the article. Switch: `observables_publisher_ioc_enabled` |
-| Curated indicator feed | `ioc_list` | 0.85 | A whole file from a curated list repo (C2IntelFeeds, C2-Tracker). Path sets role and infrastructure tag. `whitelist`, `allowlist`, `benign` and `unverified` files, and C2-Tracker's combined `all.txt`, are refused |
+| Curated indicator feed | `ioc_list` | 0.85 | A whole file from a curated list repo (C2IntelFeeds). Path sets role and infrastructure tag. `whitelist`, `allowlist`, `benign` and `unverified` files, and combined `all.txt` aggregates, are refused |
 | TTP observable | `ttp_observable` | 0.85 | A host artifact on a technique claim (`EntryTTP.observable_value`). Sighting carries the technique |
 | One-pass AI analysis | `ai_extraction` | 0.8 | `entry_analysis`'s `iocs` array: any kind, with role, evidence sentence and optional ATT&CK `technique_id` |
 | Adjudicator | `adjudicator` | 0.8 | The post-analysis review's `capture` verdict on a candidate (see [Candidates and the adjudicator](#candidates-and-the-adjudicator)) |

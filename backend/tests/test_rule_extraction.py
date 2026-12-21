@@ -88,7 +88,9 @@ def test_defender_kql_hunting_query_is_extracted_and_unescaped():
     assert "Timestamp > ago(7d)" in content
     assert '"&"' in content
     assert "&gt;" not in content and "&amp;" not in content
-    assert kql[0]["title"] == "Hunting the loader — KQL query 1"
+    # Named from the author's comment, which is stripped from the stored body.
+    assert kql[0]["title"] == "Finds rundll32 launching from Office apps that don't normally spawn it"
+    assert not content.startswith("//")
     # The inline <code>DeviceNetworkEvents</code> mention is not a query.
     assert all("DeviceNetworkEvents" not in r["rule_content"] for r in rules)
 
@@ -99,7 +101,8 @@ def test_elastic_eql_sequence_is_extracted_as_elastic_ql():
     eql = _by_type(rules, "elastic_ql")
     assert len(eql) == 1, rules
     assert eql[0]["rule_content"].startswith("sequence by host.id with maxspan=1m")
-    assert eql[0]["title"] == "Hunting the loader — EQL query 1"
+    # Named from the "The sequence below catches …" lead-in above the block.
+    assert eql[0]["title"] == "Catches the dropper writing then executing its payload"
 
 
 def test_esql_query_is_extracted_as_elastic_ql():
@@ -112,15 +115,12 @@ def test_esql_query_is_extracted_as_elastic_ql():
     assert esql[0]["title"] == "Hunting the loader — ES|QL query 1"
 
 
-def test_two_spl_queries_in_one_article_get_distinct_numbered_titles():
+def test_two_spl_queries_in_one_article_are_named_from_their_lead_ins():
     rules = extract_rules_from_content(TWO_SPL_TEXT, article_title="Hunting the loader in Splunk")
 
     spl = _by_type(rules, "splunk_spl")
     assert len(spl) == 2, rules
-    assert [r["title"] for r in spl] == [
-        "Hunting the loader in Splunk — SPL query 1",
-        "Hunting the loader in Splunk — SPL query 2",
-    ]
+    assert [r["title"] for r in spl] == ["Finds the scheduled task", "Looks for the beacon"]
     assert spl[0]["rule_content"] != spl[1]["rule_content"]
 
 
@@ -301,4 +301,59 @@ async def test_ingest_stage_reads_code_blocks_from_content_html(db_session: Asyn
     assert stats["detection_rules"] == 1
     rule = (await db_session.execute(select(DetectionRule).where(DetectionRule.entry_id == entry.id))).scalar_one()
     assert rule.rule_type == "kql"
-    assert rule.title == "Hunting the loader — KQL query 1"
+    assert rule.title == "Finds rundll32 launching from Office apps that don't normally spawn it"
+
+
+# ── Naming queries from the text around them ────────────────────────────
+
+
+def test_query_is_named_from_section_heading_and_label():
+    html = (
+        "<h3>Hunt 1 — Outbound interactions to exposed offensive AI&nbsp;infrastructure</h3>"
+        "<p>Firstly, I am identifying endpoints connecting to IP addresses in the tracker.</p>"
+        "<p>DeviceNetworkEvents XDR&nbsp;Table</p>"
+        "<pre>DeviceNetworkEvents<br>| where Timestamp &gt; ago(7d)<br>| where RemoteIP in (OffensiveIPs)</pre>"
+    )
+    kql = _by_type(_extract_html(html), "kql")
+    assert [r["title"] for r in kql] == [
+        "Hunt 1 — Outbound interactions to exposed offensive AI infrastructure (DeviceNetworkEvents XDR Table)"
+    ]
+
+
+def test_generic_heading_gives_way_to_the_bold_label_above_the_query():
+    html = (
+        "<h2>Advanced hunting</h2>"
+        "<p><strong>Surface inbox rules forwarding mail outside the tenant</strong></p>"
+        "<pre>CloudAppEvents<br>| where ActionType == &quot;New-InboxRule&quot;<br>| project Timestamp, AccountId</pre>"
+    )
+    kql = _by_type(_extract_html(html), "kql")
+    assert kql[0]["title"] == "Surface inbox rules forwarding mail outside the tenant"
+
+
+def test_comment_skips_bookkeeping_lines_and_keeps_the_first_sentence():
+    html = (
+        "<pre>// Author: someone\n// https://example.com/ref\n"
+        "// Detects base32 labels in DNS queries. Tune the threshold for your resolver volume.\n"
+        "DnsEvents\n| where Name matches regex @&quot;[a-z2-7]{30,}&quot;\n| summarize count() by ClientIP</pre>"
+    )
+    kql = _by_type(_extract_html(html), "kql")
+    assert kql[0]["title"] == "Detects base32 labels in DNS queries"
+
+
+def test_query_with_nothing_to_name_it_falls_back_to_the_numbered_title():
+    html = (
+        "<h2>Hunting queries</h2><p>Run this:</p>"
+        "<pre>DeviceProcessEvents<br>| where FileName =~ &quot;x.exe&quot;</pre>"
+    )
+    kql = _by_type(_extract_html(html), "kql")
+    assert kql[0]["title"] == "Hunting the loader — KQL query 1"
+
+
+def test_two_queries_under_one_heading_get_distinct_titles():
+    html = (
+        "<h3>Masqueraded system binaries</h3>"
+        "<pre>DeviceProcessEvents<br>| where FileName =~ &quot;svch0st.exe&quot;</pre>"
+        "<pre>DeviceProcessEvents<br>| where FileName =~ &quot;expl0rer.exe&quot;</pre>"
+    )
+    kql = _by_type(_extract_html(html), "kql")
+    assert [r["title"] for r in kql] == ["Masqueraded system binaries", "Masqueraded system binaries (2)"]

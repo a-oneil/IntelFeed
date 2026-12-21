@@ -632,13 +632,15 @@ async def refresh_thread(db: AsyncSession, thread_id: uuid.UUID) -> None:
                 )
                 FROM (SELECT peak_at AS old_peak FROM story_threads WHERE id = :thread_id) prior
                 WHERE t.id = :thread_id
-                RETURNING prior.old_peak, t.peak_at, t.title
+                RETURNING prior.old_peak, t.peak_at, t.title, t.slug
                 """
             ),
             {"thread_id": thread_id},
         )
     ).first()
     if peak_row is not None and peak_row[1] is not None and peak_row[0] is not None and peak_row[1] > peak_row[0]:
+        from app.services.ai_runs import thread_app_url
+
         await emit_event(
             db,
             "thread.peaked",
@@ -648,6 +650,7 @@ async def refresh_thread(db: AsyncSession, thread_id: uuid.UUID) -> None:
             audience="all",
             payload={
                 "title": peak_row[2],
+                "app_url": thread_app_url(peak_row[3]),
                 "peak_at": peak_row[1].isoformat(),
                 "previous_peak_at": peak_row[0].isoformat(),
             },

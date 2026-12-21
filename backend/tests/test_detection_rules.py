@@ -3,6 +3,8 @@
 import pytest
 from httpx import AsyncClient
 
+from app.intelligence.detection import _ai_rule_title
+
 
 @pytest.mark.asyncio
 async def test_create_detection_rule(client: AsyncClient, auth_headers: dict):
@@ -566,3 +568,29 @@ async def test_taxonomy_returns_structure(client: AsyncClient, auth_headers: dic
     assert "endpoint" in data
     assert "network" in data
     assert "process_creation" in data["endpoint"]
+
+
+# ── Titles of AI-generated rules ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize("placeholder", ["Rule title", "sigma detection rule", "Detection Rule", "<title>", "", None])
+def test_ai_placeholder_title_is_replaced_by_the_rules_own_name(placeholder):
+    content = "title: Akira vssadmin shadow copy deletion\nlogsource:\n  category: process_creation\n"
+    assert _ai_rule_title(placeholder, content, "sigma", "Akira returns") == "Akira vssadmin shadow copy deletion"
+
+
+def test_ai_title_falls_back_to_yara_and_snort_names():
+    assert _ai_rule_title("", "rule Akira_Encryptor_Strings {\n strings: ...", "yara", "A") == "Akira Encryptor Strings"
+    snort = 'alert tcp any any -> any 80 (msg:"Akira beacon check-in"; sid:1000001; rev:1;)'
+    assert _ai_rule_title("Detection rule", snort, "snort_suricata", "A") == "Akira beacon check-in"
+
+
+def test_ai_title_with_nothing_to_go_on_names_the_article_not_the_format():
+    assert _ai_rule_title("kql detection rule", "DeviceProcessEvents | take 1", "kql", "Akira returns") == (
+        "Akira returns — KQL rule"
+    )
+
+
+def test_specific_ai_title_is_kept():
+    title = "Akira — vssadmin deletes shadow copies via cmd.exe"
+    assert _ai_rule_title(title, "title: something else", "sigma", "A") == title

@@ -57,7 +57,7 @@
   "platform": "slack",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "High priority: {{entry.title}}\n{{entry.url}}",
+  "message": "High priority\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "#threat-war-room"
  },
@@ -87,7 +87,7 @@
   "platform": "slack",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "{{entry.title}}\n{{entry.url}}",
+  "message": "{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "#intel-firehose"
  },

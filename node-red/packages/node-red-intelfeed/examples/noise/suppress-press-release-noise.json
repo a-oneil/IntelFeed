@@ -3,7 +3,7 @@
   "id": "if-suppress-pres",
   "type": "tab",
   "label": "Suppress press-release noise",
-  "info": "Hide press releases, webinar invites and product announcements from the article list. Tune the pattern on the filter node to your sources."
+  "info": "Hide press releases, webinar invites and product announcements from the article list. The pattern matches marketing phrases only, so a patch or advisory that says an update is available is left alone. Tune it on the filter node to your sources."
  },
  {
   "type": "intelfeed-in",
@@ -27,7 +27,7 @@
  {
   "type": "intelfeed-filter",
   "name": "",
-  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"content_contains\", \"config\": {\"pattern\": \"(press release|is pleased to announce|register (for|now)|webinar|are excited to|now available|product launch)\", \"is_regex\": true}}]}",
+  "conditions": "{\"operator\": \"AND\", \"conditions\": [{\"type\": \"content_contains\", \"config\": {\"pattern\": \"(press release|is pleased to announce|(are|is) excited to announce|register (now )?for (our|the|this) webinar|join (us for )?(our|the|this) webinar|product launch)\", \"is_regex\": true}}]}",
   "outputs": 2,
   "id": "if-suppress-pres-n2",
   "z": "if-suppress-pres",

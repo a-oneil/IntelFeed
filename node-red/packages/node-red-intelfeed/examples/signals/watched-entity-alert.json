@@ -85,7 +85,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "Watched entity mentioned: {{entry.title}}\n{{entry.app_url}}",
+  "message": "Watched entity mentioned\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": ""
  },

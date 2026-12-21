@@ -25,6 +25,37 @@ def _split_yaml_documents(content: str) -> list[str]:
     return docs if len(docs) > 1 else [content]
 
 
+# Titles a model writes when it copies the prompt's placeholder or gives up.
+_GENERIC_AI_TITLE_RE = re.compile(
+    r"^(?:<.*>|rule title|untitled|title|(?:new |generated |ai |custom )?(?:[\w|]+ )?"
+    r"(?:detection )?(?:rule|query|detection|search|signature)(?: \d+)?|suspicious activity|malware detection)$",
+    re.IGNORECASE,
+)
+_CONTENT_TITLE_PATTERNS = (
+    re.compile(r"^title:\s*['\"]?(.+?)['\"]?\s*$", re.MULTILINE),  # sigma
+    re.compile(r"^\s*name:\s*['\"]?(.+?)['\"]?\s*$", re.MULTILINE),  # nuclei info.name, elastic
+    re.compile(r"\bmsg:\s*\"([^\"]+)\""),  # snort / suricata
+    re.compile(r"^\s*(?://|#|--)\s*(?:title|name)?:?\s*([A-Z][^\n]{10,120})$", re.MULTILINE),  # leading comment
+    re.compile(r"^\s*rule\s+(\w{6,})", re.MULTILINE),  # yara / yara-l rule identifier
+)
+
+
+def _ai_rule_title(raw_title: str | None, content: str, rule_type: str, entry_title: str | None) -> str:
+    """The model's title, unless it is a placeholder; then a name from the rule itself."""
+    title = re.sub(r"\s+", " ", raw_title or "").strip()
+    if title and not _GENERIC_AI_TITLE_RE.match(title):
+        return title[:500]
+    for pattern in _CONTENT_TITLE_PATTERNS:
+        m = pattern.search(content)
+        if m:
+            found = m.group(1).strip()
+            if found and not _GENERIC_AI_TITLE_RE.match(found):
+                return found.replace("_", " ") if pattern.pattern.startswith("^\\s*rule") else found[:500]
+    label = rule_type.replace("_", " ").upper() if len(rule_type) <= 5 else rule_type.replace("_", " ").title()
+    base = re.sub(r"\s+", " ", entry_title or "").strip()
+    return f"{base[:440]} — {label} rule" if base else f"{label} rule"
+
+
 # target_type is VARCHAR(20), so use short abbreviations for the per-rule-type
 # dedup target (a cached sigma result must not answer a splunk_spl request).
 RULE_TYPE_ABBREV = {
@@ -142,12 +173,13 @@ async def _generate_and_store_rules(
                     if existing.scalar_one_or_none() is not None:
                         continue
 
-                    # Extract title from YAML content if we split
-                    title = rd.get("title", f"{rule_type} detection rule")
-                    if len(content_parts) > 1:
-                        title_match = re.search(r"^title:\s*(.+)$", part, re.MULTILINE)
-                        if title_match:
-                            title = title_match.group(1).strip()
+                    # A split YAML document carries its own title.
+                    title = _ai_rule_title(
+                        None if len(content_parts) > 1 else rd.get("title"),
+                        part,
+                        rule_type,
+                        entry_data.get("title"),
+                    )
 
                     rule = DetectionRule(
                         entry_id=entry_id,

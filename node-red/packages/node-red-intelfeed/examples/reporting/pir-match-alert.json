@@ -86,7 +86,7 @@
   "platform": "json",
   "title": "{{entry.title}}",
   "link": "{{entry.url}}",
-  "message": "PIR match: {{entry.title}}\n{{entry.app_url}}",
+  "message": "PIR match\n{{entry.app_url}}",
   "username": "IntelFeed",
   "channel": "",
   "id": "if-pir-match-ale-n4",

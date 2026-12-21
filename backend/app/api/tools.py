@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.untrusted import fence_tool_result
 from app.core.exceptions import AppError
 from app.core.security import AGENT_SCOPE_PROPOSE, ToolCaller, get_tool_caller
 from app.database import get_db
@@ -189,6 +190,9 @@ async def execute_tool_endpoint(
         )
     if strict and failed:
         raise AppError(code="tool_failed", message=error_text[:500], status_code=422)
+    if caller.is_agent:
+        # The reader is a model: article text in the result is fenced as untrusted.
+        result = fence_tool_result(result)
     return ToolExecuteResponse(result=result)
 
 
