@@ -674,7 +674,7 @@ jobs:
         working-directory: node-red/packages/node-red-intelfeed
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Tests
