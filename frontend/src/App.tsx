@@ -255,8 +255,8 @@ export default function App() {
       {isAuthenticated && <SendToReportModal />}
       {/* Add-feed and the shortcut cheatsheet live here, not in a layout: ⌘K commands open them from anywhere, and rendered inside the sidebar, add-feed was hidden whenever the sidebar was collapsed. */}
       <GlobalModals />
-      {/* App shell: routed content + the copilot dock as an in-flow flex sibling, so opening or collapsing the dock shifts the content (the same mechanism as the sidebars) instead of overlaying it. */}
-      <div style={{ display: "flex", height: "100vh", overflow: "hidden" }}>
+      {/* App shell: routed content + the copilot dock as an in-flow flex sibling, so opening or collapsing the dock shifts the content (the same mechanism as the sidebars) instead of overlaying it. The shell ends above the audio bar (--player-h, set by AudioPlayer while it shows), so the dock's input and every page's bottom edge stay visible. */}
+      <div style={{ display: "flex", height: "calc(100dvh - var(--player-h, 0px))", overflow: "hidden" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
       {/* Outermost Suspense boundary: only the routes with no layout above them (login, register, shared pages) fall back here; the layouts carry their own so the shell survives a route swap. */}
       <Suspense fallback={<RouteFallback />}>

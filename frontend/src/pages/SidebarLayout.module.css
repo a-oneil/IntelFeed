@@ -46,7 +46,7 @@
 }
 
 .outerLayout.withPlayer {
-  height: calc(100vh - 64px);
+  height: calc(100vh - var(--player-h, 64px));
 }
 
 .backdrop {
@@ -95,7 +95,7 @@
   }
 
   .outerLayout.withPlayer {
-    height: calc(100dvh - 64px);
+    height: calc(100dvh - var(--player-h, 64px));
   }
 }
 

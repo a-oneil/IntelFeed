@@ -82,7 +82,24 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+/** Ref for the bar's root: publishes its height as --player-h on <html>, so the app shell and the layouts end above the bar instead of under it. Measured, because the bar wraps to more than one row on a phone. */
+function usePlayerHeightRef() {
+  return useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty("--player-h", `${el.offsetHeight}px`);
+    publish();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty("--player-h");
+    };
+  }, []);
+}
+
 function AudioMode() {
+  const playerRef = usePlayerHeightRef();
   const audioRef = useRef<HTMLAudioElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastSavedRef = useRef<number>(0);
@@ -277,7 +294,7 @@ function AudioMode() {
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
-    <div className={styles.player} role="region" aria-label="Audio player">
+    <div ref={playerRef} className={styles.player} role="region" aria-label="Audio player">
       <audio
         ref={audioRef}
         onTimeUpdate={handleTimeUpdate}
@@ -386,6 +403,7 @@ function AudioMode() {
 }
 
 function SpeechMode() {
+  const playerRef = usePlayerHeightRef();
   const setSelectedEntry = useUIStore((s) => s.setSelectedEntry);
   const {
     speechTrack,
@@ -833,7 +851,7 @@ function SpeechMode() {
   const progress = speechTotal > 0 ? ((speechIndex + 1) / speechTotal) * 100 : 0;
 
   return (
-    <div className={styles.player} role="region" aria-label="Read aloud player">
+    <div ref={playerRef} className={styles.player} role="region" aria-label="Read aloud player">
       <button
         className={styles.trackInfo}
         onClick={() => setSelectedEntry(speechTrack.entryId)}
