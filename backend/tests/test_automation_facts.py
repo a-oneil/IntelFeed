@@ -69,3 +69,50 @@ async def test_facts_give_the_source_the_filter_matches_on(
     assert [(o["value"], o["source"], o["created_via"]) for o in facts["observables"]] == [
         (seen.value, "ai", "ai_extraction")
     ]
+
+
+async def test_facts_say_when_the_article_gained_each_observable(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, test_entry
+):
+    """A flow tells this event's observables from earlier ones by added_at."""
+    from datetime import UTC, datetime
+
+    from app.models.observable import EntryObservable, Observable
+
+    obs = Observable(kind="domain", value=f"c2-{uuid.uuid4().hex[:8]}.example", created_via="ai_extraction")
+    db_session.add(obs)
+    await db_session.flush()
+    when = datetime(2026, 12, 21, 16, 31, 41, tzinfo=UTC)
+    db_session.add(EntryObservable(entry_id=test_entry.id, observable_id=obs.id, source="ai", extracted_at=when))
+    await db_session.flush()
+
+    facts = (await client.get(f"/api/automation/entries/{test_entry.id}/facts", headers=auth_headers)).json()
+    assert datetime.fromisoformat(facts["observables"][0]["added_at"]) == when
+
+
+async def test_captured_event_names_the_previous_one(db_session: AsyncSession, test_entry):
+    """The second observable.captured for an article carries when the first was sent."""
+    from sqlalchemy import select
+
+    from app.intelligence.observables import emit_observables_captured
+    from app.models.outbox_event import OutboxEvent
+
+    await emit_observables_captured(db_session, test_entry.id, {"observables": 18})
+    await db_session.flush()
+    await emit_observables_captured(db_session, test_entry.id, {"observables": 6})
+    await db_session.flush()
+
+    first, second = (
+        (
+            await db_session.execute(
+                select(OutboxEvent)
+                .where(OutboxEvent.type == "observable.captured", OutboxEvent.entry_id == test_entry.id)
+                .order_by(OutboxEvent.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert first.payload == {"observables": 18, "since": None}
+    await db_session.refresh(first)
+    assert second.payload == {"observables": 6, "since": first.occurred_at.isoformat()}

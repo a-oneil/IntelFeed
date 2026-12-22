@@ -195,7 +195,7 @@ An analyst action fires its event whether it came from the app, the REST API or 
 | Event | Audience | When it fires | Payload |
 | --- | --- | --- | --- |
 | `observable.created` | feed | A new observable row is written | `kind`, `value`, `door`, `confidence`, `role` |
-| `observable.captured` | feed | An article gained observables (AI analysis, an indicator file the publisher links from the article, a curated indicator list, adjudication or an analyst promote). One event per article, never one per value | Counts, under keys that depend on the source. AI analysis: `observables`, `scripts`, `host_observables`. A publisher file or a curated list: `door` (`publisher` or `ioc_list`), `publisher_iocs`, `feed_iocs`. Adjudication and promote: `observables` |
+| `observable.captured` | feed | An article gained observables (AI analysis, an indicator file the publisher links from the article, a curated indicator list, adjudication or an analyst promote). One event per article, never one per value | Counts, under keys that depend on the source. AI analysis: `observables`, `scripts`, `host_observables`. A publisher file or a curated list: `door` (`publisher` or `ioc_list`), `publisher_iocs`, `feed_iocs`. Adjudication and promote: `observables`. Every source adds `since`: when the article's previous `observable.captured` event was sent, or `null` for the first. An article can capture more than once (AI analysis, then adjudication), so a flow that lists what was captured keeps the observables whose `added_at` in the facts is later than `since` |
 | `observable.status_changed` | all | Nightly confidence decay moved an observable to another status | `kind`, `value`, `from`, `to` |
 | `observable.sighted` | feed | An article mentions indicators that were already in the ledger. One event per article | `sighted` (how many) |
 | `observable.denied` | all | An admin ruled the value must never be captured or exported again. A flow that pushed it to a blocklist pulls it back here | `kind`, `value`, `role`, `by_user_id` |
@@ -455,6 +455,11 @@ The per-user conditions (read, star, bookmark, tags, watched entities) test the 
 - the outbound guard applies: private ranges are allowed unless `WEBHOOK_ALLOW_PRIVATE_NETWORKS=false` is set in `.env`, and loopback and link-local addresses (which include the cloud metadata service) are always refused (see [Network safety](integrations.md#outbound-integrations-intelfeed--external-systems));
 - every post writes an activity row;
 - an `idempotency_key` makes a retry safe for 24 hours.
+
+The node's **Send once per** field sets what that key is built from. `event` (the default) sends one message for each event. `article` sends one message for each article in 24 hours, however many events arrive about it; the later ones are skipped, not merged into the first. Use `article` when one article can reach the node more than once:
+
+- a `signal.fired` trigger that lets several signal types through, since an article often fires two (first mention of a CVE and its addition to KEV, for example);
+- a `watch.entity_mentioned` trigger that posts to a shared channel, since that event is sent once for each person watching the entity.
 
 Anyone who can open the editor can wire a new flow into an existing webhook node and so post to its URL, without seeing the URL.
 

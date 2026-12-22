@@ -1599,6 +1599,36 @@ async def _ttp_id_for(session: AsyncSession, technique_id: str | None):
     return (await session.execute(select(TTP.id).where(TTP.technique_id == tid))).scalar_one_or_none()
 
 
+async def emit_observables_captured(session: AsyncSession, entry_id, payload: dict) -> None:
+    """Queue ``observable.captured`` for an article, on the caller's transaction.
+
+    Several doors capture into the same article at different times (AI
+    analysis, then the adjudicator, then an analyst), and each sends its own
+    event. ``since`` in the payload is when the article's previous
+    ``observable.captured`` event was sent, or None for the first one: the
+    observables this event is about are the article's rows with a later
+    ``added_at`` in its facts. A flow that lists what was captured compares
+    the two, so the second event does not repeat the first one's values.
+    """
+    from app.models.outbox_event import OutboxEvent
+    from app.services.outbox import emit_event
+
+    since = (
+        await session.execute(
+            select(func.max(OutboxEvent.occurred_at)).where(
+                OutboxEvent.type == "observable.captured", OutboxEvent.entry_id == entry_id
+            )
+        )
+    ).scalar_one_or_none()
+    await emit_event(
+        session,
+        "observable.captured",
+        entry_id=entry_id,
+        audience="feed",
+        payload={**payload, "since": since.isoformat() if since else None},
+    )
+
+
 async def store_observables(session: AsyncSession, entry_id, iocs: list[dict]) -> int:
     """The AI door: persist entry_analysis's confirmed indicators (network,
     hash and host kinds alike — every one through ``validate_kind_value``)."""

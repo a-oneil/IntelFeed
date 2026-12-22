@@ -537,6 +537,16 @@ module.exports = function (RED) {
         config = withDefaults("intelfeed-webhook", config);
         const node = this;
         const client = clientWithEventDepth(node);
+        // The key IntelFeed uses to refuse a second send. Once per event: a
+        // replayed event is not sent again. Once per article: several
+        // events about one article (two signals, two people watching the
+        // same entity) send one message, for the 24 hours a key is kept.
+        const sendKey = (msg, i) => {
+            const event = msg.event || {};
+            const entryId = msg.entry_id || event.entry_id;
+            if (config.oncePer === "article" && entryId) return `entry:${entryId}:${node.id}:${i}`;
+            return event.id ? `${event.id}:${node.id}:${i}` : undefined;
+        };
         node.on("input", async (msg, send, done) => {
             try {
                 const url = (node.credentials && node.credentials.url) || msg.url;
@@ -548,7 +558,7 @@ module.exports = function (RED) {
                 const bodies = Array.isArray(msg.payloads) && msg.payloads.length ? msg.payloads : [msg.payload];
                 const results = [];
                 for (let i = 0; i < bodies.length; i++) {
-                    const key = msg.event && msg.event.id ? `${msg.event.id}:${node.id}:${i}` : undefined;
+                    const key = sendKey(msg, i);
                     results.push(
                         await client.tool("send_webhook", {
                             url,

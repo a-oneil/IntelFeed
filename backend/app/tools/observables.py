@@ -129,9 +129,9 @@ async def _promote_observable(
     await db.refresh(obs)
     await _index(obs)
     if created:
-        from app.services.outbox import emit_event
+        from app.intelligence.observables import emit_observables_captured
 
-        await emit_event(db, "observable.captured", entry_id=eid, audience="feed", payload={"observables": 1})
+        await emit_observables_captured(db, eid, {"observables": 1})
         await db.commit()
     return {"status": "promoted" if created else "already_sighted", "observable": _row(obs)}
 

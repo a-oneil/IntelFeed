@@ -51,8 +51,8 @@
    ]
   ],
   "type": "function",
-  "name": "list the C2 observables",
-  "func": "// The same test the filter made: C2 role, not denied, no infrastructure tag.\nconst c2 = ((msg.entry && msg.entry.observables) || []).filter(\n    (o) => o.role === 'c2' && !o.denied && !o.infra_tag\n);\nmsg.c2_count = c2.length;\nmsg.c2_list = c2.map((o) => o.kind + ': ' + o.value).join('\\n');\nreturn msg;",
+  "name": "list the new C2 observables",
+  "func": "// The article's C2 observables that this event captured. An article can\n// capture more than once (AI analysis, then the adjudicator, then an\n// analyst), and each capture sends its own event: the event's `since` is\n// when the previous one was sent, so rows added before it were already\n// reported. Same test as the filter: C2 role, not denied, no infrastructure tag.\nconst since = msg.event && msg.event.payload && msg.event.payload.since;\nconst c2 = ((msg.entry && msg.entry.observables) || []).filter(\n    (o) =>\n        o.role === 'c2' && !o.denied && !o.infra_tag &&\n        (!since || !o.added_at || Date.parse(o.added_at) > Date.parse(since))\n);\n// Nothing new: this capture added no C2, so send nothing.\nif (!c2.length) return null;\nmsg.c2_count = c2.length;\nmsg.c2_list = c2.map((o) => o.kind + ': ' + o.value).join('\\n');\nreturn msg;",
   "outputs": 1,
   "noerr": 0,
   "initialize": "",

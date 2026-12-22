@@ -217,7 +217,13 @@ After an `intelfeed-ai` node, `msg.payload` is an object, so an empty `message` 
 
 The editor's palette calls this node "intelfeed webhook out". POSTs each body in `msg.payloads` (or the single `msg.payload`) to a URL through IntelFeed, so the outbound address guard applies and each post is logged in the activity log. A message that started from a stream event carries an idempotency key, so a replayed event does not post twice.
 
-The node has no configuration fields besides `name`. The URL and an optional secret header are node credentials (`url`, `headerName`, `headerValue`), which are entered in the editor and are not part of the flow JSON. When no URL credential is set the node uses `msg.url`. See [Secrets and webhook URLs](#secrets-and-webhook-urls) for the two ways to supply the URL.
+| Field | Values | Default | Meaning |
+| --- | --- | --- | --- |
+| `oncePer` | `event`, `article` | `event` | What counts as the same message. `event`: one message for each event. `article`: one message for each article in 24 hours, however many events arrive about it; the later ones are skipped, not merged. A message with no article is sent once per event. |
+
+Set `oncePer` to `article` when one article can reach the node more than once: a `signal.fired` trigger that lets several signal types through (an article often fires two), or a `watch.entity_mentioned` trigger posting to a shared channel (that event is sent once for each person watching the entity).
+
+The URL and an optional secret header are node credentials (`url`, `headerName`, `headerValue`), which are entered in the editor and are not part of the flow JSON. When no URL credential is set the node uses `msg.url`. See [Secrets and webhook URLs](#secrets-and-webhook-urls) for the two ways to supply the URL.
 
 Sets `msg.payload` to the send result, or a list of results.
 
@@ -403,7 +409,7 @@ The sender gets `202` (an empty `200` for a Slack webhook) as soon as the reques
 | `priority_score` | The signal engine's score, or `null`. |
 | `signals` | `[{type, score}]`. Types: `new_pairing`, `scoop`, `source_convergence`, `under_reported`, `feed_echo`, `kev_added`, `epss_jump`, `epss_high`, `weaponized_poc`, `critical_cvss`, `pir_match`, `correlation_event`, `detection_content`, `research_depth`. |
 | `cves` | `[{id, cvss, kev, epss}]` |
-| `observables` | `[{kind, value, role, source, created_via, confidence, status, infra_tag, denied}]`. `source` is how this article came to carry the observable. |
+| `observables` | `[{kind, value, role, source, created_via, confidence, status, infra_tag, denied, added_at}]`. `source` is how this article came to carry the observable, `added_at` when. An `observable.captured` event is about the rows whose `added_at` is later than its payload's `since`. |
 | `entities` | An object keyed by entity type (`threat_actor`, `malware`, `tool`, `cve`, `product`, `ttp`), each a list of `{id, name}`. A type with nothing on the entry is absent. |
 | `tags`, `is_read`, `is_starred`, `is_bookmarked`, `watched_entities` | The tab owner's own tags, reader state and watched entities on this entry. |
 | `has_note` | Whether anyone has a note on the entry. |

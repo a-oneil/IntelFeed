@@ -804,7 +804,7 @@
         });
 
         reg("intelfeed-webhook", {
-            defaults: { name: { value: "" } },
+            defaults: { name: { value: "" }, oncePer: { value: "event" } },
             paletteLabel: "intelfeed webhook out",
             label: function () { return this.name || "intelfeed webhook out"; },
             credentials: {
@@ -1480,6 +1480,8 @@
     <div class="form-row"><label for="node-input-url">URL</label><input type="text" id="node-input-url"></div>
     <div class="form-row"><label for="node-input-headerName">Header name</label><input type="text" id="node-input-headerName" placeholder="e.g. Authorization (optional)"></div>
     <div class="form-row"><label for="node-input-headerValue">Header value</label><input type="password" id="node-input-headerValue"></div>
+    <div class="form-row"><label for="node-input-oncePer">Send once per</label>
+        <select id="node-input-oncePer"><option value="event">event</option><option value="article">article</option></select></div>
     <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
 </script>
 <script type="text/html" data-help-name="intelfeed-webhook">
@@ -1503,6 +1505,16 @@
     again, and never exported with the flow. Anyone who can open the editor
     can reuse this node and so post to its URL. Messages triggered by a stream
     event carry an idempotency key, so a replayed event is not sent twice.</p>
+    <p><b>Send once per</b> sets what counts as the same message.
+    <code>event</code> sends one message for each event. <code>article</code>
+    sends one message for each article in 24 hours, whatever number of events
+    arrive about it. Pick <code>article</code> when one article can reach this
+    node more than once: a <code>signal.fired</code> trigger that lets several
+    signal types through (an article often fires two), or a
+    <code>watch.entity_mentioned</code> trigger posting to a shared channel
+    (the event is sent once for each person watching the entity). The later
+    messages are skipped, not merged into the first. A message with no
+    article is sent once per event.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-email">
