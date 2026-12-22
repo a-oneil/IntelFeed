@@ -321,18 +321,41 @@ Source: `backend/app/tools/search.py`.
 
 Source: `backend/app/tools/read.py`.
 
+The entity `get_*` tools return the entity's own record. Pass `include` to add sections that otherwise each take a call of their own, so one call returns the whole entity. Each section comes back under its own key, is capped, and gives the total where it cuts a list short.
+
+| Section | What it adds | Entity types |
+|---|---|---|
+| `relationships` | Typed links to other entities, up to 50. | all |
+| `articles` | The 25 most recent articles and the total. | all |
+| `infrastructure` | Observables, 50 per tier (claimed, reported alongside). | threat actor, malware, tool, campaign |
+| `whats_new` | Developments in the last 14 days. | all |
+| `threads` | Story threads, up to 5. | all |
+| `techniques` | ATT&CK techniques from its articles, the 50 with most evidence. | threat actor, malware, campaign |
+| `detection_gaps` | Detection rule coverage of those techniques. | threat actor, malware, campaign |
+
+`include` is a list of section names, or `["all"]` for every section the entity type has. A named section the type does not have, or one that fails, returns `{"error": …}` under its key and the rest of the answer still comes back.
+
+```bash
+python3 $CLI get_threat_actor '{"actor_id": "<id>", "include": ["all"]}'
+python3 $CLI get_malware '{"malware_id": "<id>", "include": ["infrastructure", "whats_new"]}'
+```
+
 | Tool | What it does | Arguments | Kind |
 |---|---|---|---|
 | `get_entry` | One article with its content and every linked entity. The body comes back 8,000 characters at a time (up to 20,000 with `max_chars`); `truncated` and `next_offset` say where to continue. | **`entry_id`**, `offset`, `max_chars` | read |
 | `get_feed_entries` | Recent articles from one feed. | **`feed_id`**, `limit` | read |
-| `get_threat_actor` | A threat actor profile. | **`actor_id`** | read |
-| `get_malware` | A malware family profile. | **`malware_id`** | read |
-| `get_cve` | A CVE with scores, KEV status, exploit info, affected products and CWEs. | **`cve_id`** | read |
-| `get_observable` | One IOC by UUID or value. Accepts defanged input like `evil[.]com`. | **`observable`**, `kind` | read |
+| `get_threat_actor` | A threat actor profile. | **`actor_id`**, `include` | read |
+| `get_malware` | A malware family profile. | **`malware_id`**, `include` | read |
+| `get_cve` | A CVE with scores, KEV status, exploit info, affected products and CWEs. | **`cve_id`**, `include` | read |
+| `get_observable` | One IOC by UUID or value. Accepts defanged input like `evil[.]com`. | **`observable`**, `kind`, `include` | read |
 | `search_observables` | Filter the observables list. Sorted by last sighting. | `query`, `kind`, `role`, `status`, `captured_by`, `infra_tag`, `needs_review`, `min_confidence`, `min_reports`, `linked_entity_type`, `linked_entity_id`, `limit` | read |
-| `get_cwe` | A CWE weakness with its lineage, mitigations and CVE counts. | **`cwe_id`** | read |
-| `get_ttp` | An ATT&CK technique by UUID or ID (for example `T1059.001`). | **`ttp_id`** | read |
-| `get_campaign` | A campaign with its timeline, links and detection gaps. | **`campaign_id`** | read |
+| `get_cwe` | A CWE weakness with its lineage, mitigations and CVE counts. | **`cwe_id`**, `include` | read |
+| `get_ttp` | An ATT&CK technique by UUID or ID (for example `T1059.001`). | **`ttp_id`**, `include` | read |
+| `get_campaign` | A campaign with its timeline, links and detection gaps. | **`campaign_id`**, `include` | read |
+| `get_tool` | A tool profile (software such as Cobalt Strike or PsExec). | **`tool_id`**, `include` | read |
+| `get_vendor` | A vendor profile with its products. | **`vendor_id`**, `include` | read |
+| `get_product` | A product profile with its vendor and support status. | **`product_id`**, `include` | read |
+| `get_country` | A country profile by UUID or ISO code (for example `RO`). | **`country_id`**, `include` | read |
 | `get_feeds` | Configured feeds with their health. | `limit` | read |
 | `discover_telegram_channels` | Telegram channels the server account has joined, and which are already feeds. | `session_name`, `only_unsubscribed` | read |
 | `list_telegram_feeds` | Telegram feeds with their adapter settings. | `limit` | read |
@@ -404,7 +427,7 @@ Sectors are the fixed list of victim industries (healthcare, finance and so on).
 | Tool | What it does | Arguments | Kind |
 |---|---|---|---|
 | `list_sectors` | List sectors with article, actor and victim counts. | `search`, `sort_by`, `limit` | read |
-| `get_sector` | A sector profile: who targets it, campaigns, victims, recent articles. | **`sector`**, `window_days` | read |
+| `get_sector` | A sector profile: who targets it, campaigns, victims, recent articles. | **`sector`**, `window_days`, `include` | read |
 | `who_targets_sector` | Actors and malware ranked by how much they target a sector. | **`sector`**, `limit` | read |
 | `set_target_sector` | Add or remove a claim that an actor or malware family targets a sector. | **`entity_type`**, **`entity_id`**, **`sector`**, `action` | write, admin |
 | `sector_victims` | Ransomware leak-site victims in a sector. | **`sector`**, `window_days`, `limit` | read |

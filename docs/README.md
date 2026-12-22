@@ -12,7 +12,7 @@ For a project overview and quickstart, see [`../readme.md`](../readme.md). To in
 
 - **[guide/](guide/README.md)** — The user guide: getting started, reading and triage, search, entities, the Priority sort, the workbench, detection rules, campaigns and reports, automation and the copilot.
 - **[query-language.md](query-language.md)** — The search query syntax used by the search bar and saved searches.
-- **[cli-reference.md](cli-reference.md)** — The `intelfeed_cli.py` tool: 221 tools in the full CLI and 105 in the read-only lite CLI, with arguments, results and examples.
+- **[cli-reference.md](cli-reference.md)** — The `intelfeed_cli.py` tool: 225 tools in the full CLI and 109 in the read-only lite CLI, with arguments, results and examples.
 - **[../intelfeed-mcp/README.md](../intelfeed-mcp/README.md)** — The MCP server for local models (LM Studio and other MCP clients). It offers the same tools behind nine fixed tools, loads task guides on demand and keeps results small to fit a small context window.
 - **[android-app.md](android-app.md)** — The Android app: where to download it, what it does, and how it is built, signed and released.
 - **[browser-extension.md](browser-extension.md)** — The browser extension for Chrome, Edge and Firefox: sending the page you are reading, subscribing to its feed, tracking a GitHub repo, right-click lookup; install, sign-in, what it sends, and releases.

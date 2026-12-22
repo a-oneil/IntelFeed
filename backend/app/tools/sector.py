@@ -15,6 +15,7 @@ from app.api.intelligence import _load_sector
 from app.api.intelligence import get_sector_profile as _api_sector_profile
 from app.api.intelligence import list_sectors as _api_list_sectors
 from app.tools import _tool
+from app.tools.entity_sections import INCLUDE_SCHEMA, add_sections
 
 _SECTOR_REF = {
     "type": "string",
@@ -79,11 +80,18 @@ async def _list_sectors(
         "properties": {
             "sector": _SECTOR_REF,
             "window_days": {"type": "integer", "default": 90, "description": "Window for victim/country activity"},
+            "include": INCLUDE_SCHEMA,
         },
         "required": ["sector"],
     },
 )
-async def _get_sector(db: AsyncSession, user_id: uuid.UUID, sector: str, window_days: int = 90) -> dict:
+async def _get_sector(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    sector: str,
+    window_days: int = 90,
+    include: list[str] | str | None = None,
+) -> dict:
     profile = await _api_sector_profile(sector_ref=sector, window_days=window_days, user=None, db=db)
     # Trim the long lists for a model's context; the API carries the full ones.
     profile["reported_actors"] = profile["reported_actors"][:10]
@@ -92,7 +100,7 @@ async def _get_sector(db: AsyncSession, user_id: uuid.UUID, sector: str, window_
     profile["asserted_malware"] = profile["asserted_malware"][:10]
     profile["victims"]["recent"] = profile["victims"]["recent"][:5]
     profile["recent_entries"] = profile["recent_entries"][:10]
-    return profile
+    return await add_sections(db, user_id, "sector", profile["sector"]["id"], profile, include)
 
 
 @_tool(

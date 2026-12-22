@@ -78,7 +78,7 @@ your data.
   VS Code-style `>` commands in the same search box
 - Configurable dashboards and widgets, a three-panel reader, runtime-switchable themes
 - Export to CSV and Markdown; outbound observable feeds (EDL blocklists, SIEM lookups, TAXII 2.1); token-gated public RSS re-publishing; shareable public links to articles and copilot conversations
-- REST API covering every feature, plus a zero-dependency CLI (221 tools) for scripting and agents
+- REST API covering every feature, plus a zero-dependency CLI (225 tools) for scripting and agents
 
 ## What it looks like
 

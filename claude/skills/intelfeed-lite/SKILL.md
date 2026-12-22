@@ -322,10 +322,16 @@ Every tool here is read-only. The lite CLI has no tool that creates, changes or 
 - **list_saved_searches** — This user's saved searches with unread/total counts
 - **get_share_link** — This analyst's active public share link for an entry, or null (entry_id)
 
-### Entity Lookups (17 tools)
+### Entity Lookups (21 tools)
+
+Every `get_*` tool in this group takes `include`: a list of extra sections to return with the record (`relationships`, `articles`, `infrastructure`, `whats_new`, `threads`, `techniques`, `detection_gaps`), or `["all"]`. Without it the tool returns the record alone. Use it when you need the whole entity in one call; leave it off for a quick lookup.
 
 - **get_threat_actor** — Actor profile: aliases, type, motivation, origin country, targeted sectors, TTPs, article_count (actor_id)
 - **get_malware** — Malware family profile with aliases, type, sectors, associated actors (malware_id)
+- **get_tool** — Tool profile (Cobalt Strike, PsExec, ...): aliases, type, platforms, MITRE ID, detection artifacts, article_count (tool_id)
+- **get_vendor** — Vendor profile: aliases, type, website, home country, its products, article_count (vendor_id)
+- **get_product** — Product profile: vendor, aliases, type, support status and next end-of-life date, article_count (product_id)
+- **get_country** — Country profile: ISO code, aliases, region, targeting_actor_count, article_count (country_id: UUID or ISO code)
 - **list_sectors** — The 21-sector victim-industry vocabulary with article, targeting-actor/malware and 90-day victim counts (search, sort_by, limit)
 - **get_sector** — Sector victimology profile: who targets it (reported vs asserted), campaigns, leak-site victims, country cross-tab, intel profiles, recent articles (sector: UUID or slug, window_days)
 - **who_targets_sector** — Actors and malware ranked by articles describing them hitting the sector, plus asserted targets-sector claims with source (sector, limit)
