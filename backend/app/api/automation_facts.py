@@ -119,7 +119,7 @@ async def _facts(db: AsyncSession, user: User, entry_ids: list[uuid.UUID], *, in
     observables = await db.execute(
         text(
             "SELECT eo.entry_id, o.kind, o.value, o.role, eo.source, o.created_via, o.current_confidence, o.status, "
-            "o.infra_tag, o.is_denied "
+            "o.infra_tag, o.is_denied, eo.extracted_at "
             "FROM entry_observables eo JOIN observables o ON o.id = eo.observable_id WHERE eo.entry_id = ANY(:ids)"
         ),
         {"ids": ids},
@@ -140,6 +140,10 @@ async def _facts(db: AsyncSession, user: User, entry_ids: list[uuid.UUID], *, in
                 "status": r.status,
                 "infra_tag": r.infra_tag,
                 "denied": bool(r.is_denied),
+                # When this article gained the observable. An
+                # observable.captured event is about the rows added after
+                # its payload's `since`.
+                "added_at": r.extracted_at.isoformat() if r.extracted_at else None,
             }
         )
 

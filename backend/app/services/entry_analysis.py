@@ -298,14 +298,10 @@ async def apply_ai_observables(
         if iocs or ttp_items or scripts:
             counts["observables_shadow"] = await shadow_observables(db, entry_id, iocs + ttp_items, scripts)
     if emit_captured_event and any(counts.get(k) for k in ("observables", "scripts", "host_observables")):
-        from app.services.outbox import emit_event
+        from app.intelligence.observables import emit_observables_captured
 
-        await emit_event(
-            db,
-            "observable.captured",
-            entry_id=entry_id,
-            audience="feed",
-            payload={k: counts.get(k, 0) for k in ("observables", "scripts", "host_observables")},
+        await emit_observables_captured(
+            db, entry_id, {k: counts.get(k, 0) for k in ("observables", "scripts", "host_observables")}
         )
     return counts
 

@@ -2183,6 +2183,23 @@
     "campaign_id": {
      "type": "string",
      "description": "Campaign UUID"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
     }
    },
    "required": [
@@ -2285,6 +2302,40 @@
   "mutating": false
  },
  {
+  "name": "get_country",
+  "description": "Get a country profile: ISO code, aliases, region, description, how many threat actors target it (targeting_actor_count) and the count of linked articles (article_count).",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "country_id": {
+     "type": "string",
+     "description": "Country UUID or ISO 3166 two-letter code (e.g. RO)"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
+    }
+   },
+   "required": [
+    "country_id"
+   ]
+  },
+  "mutating": false
+ },
+ {
   "name": "get_coverage_workspace",
   "description": "Detection coverage workspace for one threat (actor, malware, CVE or ATT&CK technique) over a window: its recent articles and the behaviors extracted from them, each with the quote it came from, the telemetry channels it needs and whether enabled telemetry can see it. A behavior flagged below_line has no matching telemetry: a sourcing gap, not a detection gap.",
   "input_schema": {
@@ -2331,6 +2382,23 @@
     "cve_id": {
      "type": "string",
      "description": "CVE UUID or CVE ID string (e.g. CVE-2024-1234)"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
     }
    },
    "required": [
@@ -2348,6 +2416,23 @@
     "cwe_id": {
      "type": "string",
      "description": "CWE UUID or catalog ID string (e.g. CWE-416)"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
     }
    },
    "required": [
@@ -2918,6 +3003,23 @@
     "malware_id": {
      "type": "string",
      "description": "Malware family UUID"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
     }
    },
    "required": [
@@ -2939,6 +3041,23 @@
     "kind": {
      "type": "string",
      "description": "Optional kind to disambiguate a value lookup (ipv4, domain, sha256, cmdline, ...)"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
     }
    },
    "required": [
@@ -2970,6 +3089,40 @@
      "description": "next_cursor from a previous call, for the next page"
     }
    }
+  },
+  "mutating": false
+ },
+ {
+  "name": "get_product",
+  "description": "Get a product profile: its vendor, aliases, product type, website, support status and next end-of-life date, and the count of linked articles (article_count).",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "product_id": {
+     "type": "string",
+     "description": "Product UUID"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
+    }
+   },
+   "required": [
+    "product_id"
+   ]
   },
   "mutating": false
  },
@@ -3230,6 +3383,23 @@
      "type": "integer",
      "default": 90,
      "description": "Window for victim/country activity"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
     }
    },
    "required": [
@@ -3413,6 +3583,23 @@
     "actor_id": {
      "type": "string",
      "description": "Threat actor UUID"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
     }
    },
    "required": [
@@ -3462,6 +3649,40 @@
     }
    },
    "required": []
+  },
+  "mutating": false
+ },
+ {
+  "name": "get_tool",
+  "description": "Get a tool profile (offensive, dual-use or administrative software such as Cobalt Strike or PsExec): aliases, tool type, platforms, MITRE ID, reference links, detection artifacts and the count of linked articles (article_count).",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "tool_id": {
+     "type": "string",
+     "description": "Tool UUID"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
+    }
+   },
+   "required": [
+    "tool_id"
+   ]
   },
   "mutating": false
  },
@@ -3524,10 +3745,61 @@
     "ttp_id": {
      "type": "string",
      "description": "TTP UUID or technique ID string (e.g. T1059.001)"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
     }
    },
    "required": [
     "ttp_id"
+   ]
+  },
+  "mutating": false
+ },
+ {
+  "name": "get_vendor",
+  "description": "Get a vendor profile: aliases, vendor type, website, home country, its products and the count of linked articles (article_count).",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "vendor_id": {
+     "type": "string",
+     "description": "Vendor UUID"
+    },
+    "include": {
+     "description": "Extra sections to return with the record, each under its own key: relationships (typed links to other entities, up to 50), articles (the 25 most recent, with the total), infrastructure (observables, 50 per tier; actors, malware, tools and campaigns), whats_new (developments in the last 14 days), threads (story threads, up to 5), techniques and detection_gaps (ATT&CK techniques and their rule coverage; actors, malware and campaigns). A list of names, or [\"all\"] for every section the entity type has. Omit for the record alone.",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "relationships",
+       "articles",
+       "infrastructure",
+       "whats_new",
+       "threads",
+       "techniques",
+       "detection_gaps",
+       "all"
+      ]
+     }
+    }
+   },
+   "required": [
+    "vendor_id"
    ]
   },
   "mutating": false

@@ -561,3 +561,34 @@ test("an in node skips what its own flow caused, but receives the result of a jo
         [4, "entry.tagged"],
     ]);
 });
+
+test("webhook node sends once per event, or once per article when set", async (t) => {
+    const calls = stubFetch(t, async () => ({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ result: JSON.stringify({ status: "sent" }) }),
+    }));
+    const keyOf = (call) => JSON.parse(call.init.body).args.idempotency_key;
+    const types = load();
+    // Two signals about one article: two events, one entry.
+    const first = { event: { id: 11, entry_id: "e1" }, entry_id: "e1", payload: { text: "a" } };
+    const second = { event: { id: 12, entry_id: "e1" }, entry_id: "e1", payload: { text: "a" } };
+
+    const perEvent = new types["intelfeed-webhook"]({ id: "w1" });
+    perEvent.credentials = { url: "https://example.com/hook" };
+    await run(perEvent, { ...first });
+    await run(perEvent, { ...second });
+    assert.deepEqual(calls.map(keyOf), ["11:w1:0", "12:w1:0"]);
+
+    calls.length = 0;
+    const perArticle = new types["intelfeed-webhook"]({ id: "w2", oncePer: "article" });
+    perArticle.credentials = { url: "https://example.com/hook" };
+    await run(perArticle, { ...first });
+    await run(perArticle, { ...second });
+    assert.deepEqual(calls.map(keyOf), ["entry:e1:w2:0", "entry:e1:w2:0"], "the same key, so the second is not sent");
+
+    // No article to key on: once per event.
+    calls.length = 0;
+    await run(perArticle, { event: { id: 13 }, payload: { text: "a" } });
+    assert.deepEqual(calls.map(keyOf), ["13:w2:0"]);
+});

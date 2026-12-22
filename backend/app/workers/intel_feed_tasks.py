@@ -585,12 +585,12 @@ async def _scan_entry_observables(entry_id: str):
         # One event per article for a list of indicators, never one per
         # row: a curated list holds up to 5,000 values.
         if stats.get("publisher_iocs") or stats.get("feed_iocs"):
-            await emit_event(
+            from app.intelligence.observables import emit_observables_captured
+
+            await emit_observables_captured(
                 db,
-                "observable.captured",
-                entry_id=uuid.UUID(entry_id),
-                audience="feed",
-                payload={
+                uuid.UUID(entry_id),
+                {
                     "door": "ioc_list" if stats.get("feed_iocs") else "publisher",
                     "publisher_iocs": stats.get("publisher_iocs") or 0,
                     "feed_iocs": stats.get("feed_iocs") or 0,

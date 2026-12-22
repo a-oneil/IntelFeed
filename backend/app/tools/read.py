@@ -22,6 +22,7 @@ from app.models.threat_actor import ThreatActor
 from app.models.ttp import TTP
 from app.schemas.intelligence import RULE_TYPE_PATTERN
 from app.tools import _tool
+from app.tools.entity_sections import INCLUDE_SCHEMA, add_sections
 
 # Rule formats derived from the canonical validation pattern so they can't drift.
 _RULE_TYPES = sorted(RULE_TYPE_PATTERN.strip("^$()").split("|"))
@@ -167,11 +168,14 @@ async def _get_feed_entries(db: AsyncSession, user_id: uuid.UUID, feed_id: str, 
     input_schema={
         "properties": {
             "actor_id": {"type": "string", "description": "Threat actor UUID"},
+            "include": INCLUDE_SCHEMA,
         },
         "required": ["actor_id"],
     },
 )
-async def _get_threat_actor(db: AsyncSession, user_id: uuid.UUID, actor_id: str) -> dict:
+async def _get_threat_actor(
+    db: AsyncSession, user_id: uuid.UUID, actor_id: str, include: list[str] | str | None = None
+) -> dict:
     from sqlalchemy.orm import selectinload
 
     aid = uuid.UUID(actor_id)
@@ -181,7 +185,7 @@ async def _get_threat_actor(db: AsyncSession, user_id: uuid.UUID, actor_id: str)
     actor = result.scalar_one_or_none()
     if not actor:
         return {"error": "Threat actor not found"}
-    return {
+    record = {
         "id": str(actor.id),
         "name": actor.name,
         "aliases": actor.aliases,
@@ -197,6 +201,7 @@ async def _get_threat_actor(db: AsyncSession, user_id: uuid.UUID, actor_id: str)
         "last_seen_at": str(actor.last_seen_at),
         "article_count": actor.article_count,
     }
+    return await add_sections(db, user_id, "threat_actor", actor.id, record, include)
 
 
 @_tool(
@@ -208,17 +213,20 @@ async def _get_threat_actor(db: AsyncSession, user_id: uuid.UUID, actor_id: str)
     input_schema={
         "properties": {
             "malware_id": {"type": "string", "description": "Malware family UUID"},
+            "include": INCLUDE_SCHEMA,
         },
         "required": ["malware_id"],
     },
 )
-async def _get_malware(db: AsyncSession, user_id: uuid.UUID, malware_id: str) -> dict:
+async def _get_malware(
+    db: AsyncSession, user_id: uuid.UUID, malware_id: str, include: list[str] | str | None = None
+) -> dict:
     mid = uuid.UUID(malware_id)
     result = await db.execute(select(MalwareFamily).where(MalwareFamily.id == mid))
     mw = result.scalar_one_or_none()
     if not mw:
         return {"error": "Malware family not found"}
-    return {
+    record = {
         "id": str(mw.id),
         "name": mw.name,
         "aliases": mw.aliases,
@@ -231,6 +239,7 @@ async def _get_malware(db: AsyncSession, user_id: uuid.UUID, malware_id: str) ->
         "last_seen_at": str(mw.last_seen_at),
         "article_count": mw.article_count,
     }
+    return await add_sections(db, user_id, "malware", mw.id, record, include)
 
 
 @_tool(
@@ -243,11 +252,12 @@ async def _get_malware(db: AsyncSession, user_id: uuid.UUID, malware_id: str) ->
     input_schema={
         "properties": {
             "cve_id": {"type": "string", "description": "CVE UUID or CVE ID string (e.g. CVE-2024-1234)"},
+            "include": INCLUDE_SCHEMA,
         },
         "required": ["cve_id"],
     },
 )
-async def _get_cve(db: AsyncSession, user_id: uuid.UUID, cve_id: str) -> dict:
+async def _get_cve(db: AsyncSession, user_id: uuid.UUID, cve_id: str, include: list[str] | str | None = None) -> dict:
     from app.models.cve import EntryCVE
     from app.models.cve_affected import CVEAffected
     from app.models.cwe import CWE, CVEWeakness
@@ -296,7 +306,7 @@ async def _get_cve(db: AsyncSession, user_id: uuid.UUID, cve_id: str) -> dict:
         }
         for link, cwe in weakness_rows
     ]
-    return {
+    record = {
         "id": str(cve.id),
         "cve_id": cve.cve_id,
         "description": cve.description,
@@ -317,6 +327,7 @@ async def _get_cve(db: AsyncSession, user_id: uuid.UUID, cve_id: str) -> dict:
         "article_count": article_count,
         "weaknesses": weaknesses,
     }
+    return await add_sections(db, user_id, "cve", cve.id, record, include)
 
 
 async def _observable_claims(db: AsyncSession, observable_id: uuid.UUID) -> list[dict]:
@@ -345,11 +356,18 @@ async def _observable_claims(db: AsyncSession, observable_id: uuid.UUID) -> list
                 "type": "string",
                 "description": "Optional kind to disambiguate a value lookup (ipv4, domain, sha256, cmdline, ...)",
             },
+            "include": INCLUDE_SCHEMA,
         },
         "required": ["observable"],
     },
 )
-async def _get_observable(db: AsyncSession, user_id: uuid.UUID, observable: str, kind: str | None = None) -> dict:
+async def _get_observable(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    observable: str,
+    kind: str | None = None,
+    include: list[str] | str | None = None,
+) -> dict:
     from app.intelligence.observables import classify_value, normalize_value, refang
     from app.models.entry import Entry
     from app.models.observable import EntryObservable, Observable
@@ -399,7 +417,7 @@ async def _get_observable(db: AsyncSession, user_id: uuid.UUID, observable: str,
         )
     ).all()
 
-    return {
+    record = {
         "id": str(obs.id),
         "kind": obs.kind,
         "value": obs.value,
@@ -442,6 +460,7 @@ async def _get_observable(db: AsyncSession, user_id: uuid.UUID, observable: str,
         ],
         "script_content": obs.content[:2000] if obs.kind == "script" and obs.content else None,
     }
+    return await add_sections(db, user_id, "observable", obs.id, record, include)
 
 
 @_tool(
@@ -587,11 +606,12 @@ async def _search_observables(
     input_schema={
         "properties": {
             "cwe_id": {"type": "string", "description": "CWE UUID or catalog ID string (e.g. CWE-416)"},
+            "include": INCLUDE_SCHEMA,
         },
         "required": ["cwe_id"],
     },
 )
-async def _get_cwe(db: AsyncSession, user_id: uuid.UUID, cwe_id: str) -> dict:
+async def _get_cwe(db: AsyncSession, user_id: uuid.UUID, cwe_id: str, include: list[str] | str | None = None) -> dict:
     from app.api.intelligence import _cwe_rolled_counts
     from app.enrichment.capec import capec_names
     from app.models.cwe import CWE, CVEWeakness
@@ -630,7 +650,7 @@ async def _get_cwe(db: AsyncSession, user_id: uuid.UUID, cwe_id: str) -> dict:
         cursor = parent.parent_cwe_id
     lineage.reverse()
 
-    return {
+    record = {
         "id": str(cwe.id),
         "cwe_id": cwe.cwe_id,
         "name": cwe.name,
@@ -659,6 +679,7 @@ async def _get_cwe(db: AsyncSession, user_id: uuid.UUID, cwe_id: str) -> dict:
         "first_seen_at": str(cwe.first_seen_at),
         "last_seen_at": str(cwe.last_seen_at),
     }
+    return await add_sections(db, user_id, "cwe", cwe.id, record, include)
 
 
 @_tool(
@@ -669,11 +690,12 @@ async def _get_cwe(db: AsyncSession, user_id: uuid.UUID, cwe_id: str) -> dict:
     input_schema={
         "properties": {
             "ttp_id": {"type": "string", "description": "TTP UUID or technique ID string (e.g. T1059.001)"},
+            "include": INCLUDE_SCHEMA,
         },
         "required": ["ttp_id"],
     },
 )
-async def _get_ttp(db: AsyncSession, user_id: uuid.UUID, ttp_id: str) -> dict:
+async def _get_ttp(db: AsyncSession, user_id: uuid.UUID, ttp_id: str, include: list[str] | str | None = None) -> dict:
     try:
         tid = uuid.UUID(ttp_id)
         result = await db.execute(select(TTP).where(TTP.id == tid))
@@ -682,7 +704,7 @@ async def _get_ttp(db: AsyncSession, user_id: uuid.UUID, ttp_id: str) -> dict:
     ttp = result.scalar_one_or_none()
     if not ttp:
         return {"error": "TTP not found"}
-    return {
+    record = {
         "id": str(ttp.id),
         "technique_id": ttp.technique_id,
         "technique_name": ttp.technique_name,
@@ -699,6 +721,148 @@ async def _get_ttp(db: AsyncSession, user_id: uuid.UUID, ttp_id: str) -> dict:
         "last_seen_at": str(ttp.last_seen_at),
         "article_count": ttp.article_count,
     }
+    return await add_sections(db, user_id, "ttp", ttp.id, record, include)
+
+
+async def _rest_record(db: AsyncSession, user_id: uuid.UUID, fn, **kwargs) -> dict:
+    """An entity record from its REST route, so the tool and the API return the same fields."""
+    from app.tools.boards import _call
+
+    result = await _call(db, user_id, fn, **kwargs)
+    return result if isinstance(result, dict) else {"error": "Not found"}
+
+
+def _entity_uuid(value: str) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None
+
+
+@_tool(
+    name="get_tool",
+    description=(
+        "Get a tool profile (offensive, dual-use or administrative software such as Cobalt Strike or PsExec): "
+        "aliases, tool type, platforms, MITRE ID, reference links, detection artifacts and the count of linked "
+        "articles (article_count)."
+    ),
+    input_schema={
+        "properties": {
+            "tool_id": {"type": "string", "description": "Tool UUID"},
+            "include": INCLUDE_SCHEMA,
+        },
+        "required": ["tool_id"],
+    },
+)
+async def _get_tool(db: AsyncSession, user_id: uuid.UUID, tool_id: str, include: list[str] | str | None = None) -> dict:
+    from app.api.intelligence import get_tool
+
+    tid = _entity_uuid(tool_id)
+    if tid is None:
+        return {"error": "tool_id must be a UUID"}
+    record = await _rest_record(db, user_id, get_tool, tool_id=tid)
+    return await add_sections(db, user_id, "tool", tid, record, include)
+
+
+@_tool(
+    name="get_vendor",
+    description=(
+        "Get a vendor profile: aliases, vendor type, website, home country, its products and the count of "
+        "linked articles (article_count)."
+    ),
+    input_schema={
+        "properties": {
+            "vendor_id": {"type": "string", "description": "Vendor UUID"},
+            "include": INCLUDE_SCHEMA,
+        },
+        "required": ["vendor_id"],
+    },
+)
+async def _get_vendor(
+    db: AsyncSession, user_id: uuid.UUID, vendor_id: str, include: list[str] | str | None = None
+) -> dict:
+    from app.api.intelligence import get_vendor
+    from app.models.product import Product
+
+    vid = _entity_uuid(vendor_id)
+    if vid is None:
+        return {"error": "vendor_id must be a UUID"}
+    record = await _rest_record(db, user_id, get_vendor, vendor_id=vid)
+    if "error" not in record:
+        products = await db.execute(
+            select(Product.id, Product.name, Product.article_count)
+            .where(Product.vendor_id == vid)
+            .order_by(Product.article_count.desc(), Product.name)
+            .limit(50)
+        )
+        record["products"] = [{"id": str(r.id), "name": r.name, "article_count": r.article_count} for r in products]
+    return await add_sections(db, user_id, "vendor", vid, record, include)
+
+
+@_tool(
+    name="get_product",
+    description=(
+        "Get a product profile: its vendor, aliases, product type, website, support status and next end-of-life "
+        "date, and the count of linked articles (article_count)."
+    ),
+    input_schema={
+        "properties": {
+            "product_id": {"type": "string", "description": "Product UUID"},
+            "include": INCLUDE_SCHEMA,
+        },
+        "required": ["product_id"],
+    },
+)
+async def _get_product(
+    db: AsyncSession, user_id: uuid.UUID, product_id: str, include: list[str] | str | None = None
+) -> dict:
+    from app.api.intelligence import get_product
+
+    pid = _entity_uuid(product_id)
+    if pid is None:
+        return {"error": "product_id must be a UUID"}
+    record = await _rest_record(db, user_id, get_product, product_id=pid)
+    return await add_sections(db, user_id, "product", pid, record, include)
+
+
+@_tool(
+    name="get_country",
+    description=(
+        "Get a country profile: ISO code, aliases, region, description, how many threat actors target it "
+        "(targeting_actor_count) and the count of linked articles (article_count)."
+    ),
+    input_schema={
+        "properties": {
+            "country_id": {"type": "string", "description": "Country UUID or ISO 3166 two-letter code (e.g. RO)"},
+            "include": INCLUDE_SCHEMA,
+        },
+        "required": ["country_id"],
+    },
+)
+async def _get_country(
+    db: AsyncSession, user_id: uuid.UUID, country_id: str, include: list[str] | str | None = None
+) -> dict:
+    from app.api.intelligence import get_country
+    from app.models.country import Country
+    from app.models.country_junction import ThreatActorTargetCountry
+
+    cid = _entity_uuid(country_id)
+    if cid is None:
+        code = str(country_id).strip().upper()
+        cid = (await db.execute(select(Country.id).where(func.upper(Country.iso_code) == code))).scalar_one_or_none()
+        if cid is None:
+            return {"error": "Country not found"}
+    record = await _rest_record(db, user_id, get_country, country_id=cid)
+    if "error" not in record:
+        # The single-country route leaves this at 0; only the list fills it.
+        record["targeting_actor_count"] = (
+            await db.execute(
+                select(func.count(func.distinct(ThreatActorTargetCountry.threat_actor_id))).where(
+                    ThreatActorTargetCountry.country_id == cid
+                )
+            )
+        ).scalar() or 0
+    return await add_sections(db, user_id, "country", cid, record, include)
 
 
 @_tool(
@@ -707,11 +871,14 @@ async def _get_ttp(db: AsyncSession, user_id: uuid.UUID, ttp_id: str) -> dict:
     input_schema={
         "properties": {
             "campaign_id": {"type": "string", "description": "Campaign UUID"},
+            "include": INCLUDE_SCHEMA,
         },
         "required": ["campaign_id"],
     },
 )
-async def _get_campaign(db: AsyncSession, user_id: uuid.UUID, campaign_id: str) -> dict:
+async def _get_campaign(
+    db: AsyncSession, user_id: uuid.UUID, campaign_id: str, include: list[str] | str | None = None
+) -> dict:
     from app.models.campaign import CampaignEntity, CampaignEntry
 
     cid = uuid.UUID(campaign_id)
@@ -728,7 +895,7 @@ async def _get_campaign(db: AsyncSession, user_id: uuid.UUID, campaign_id: str) 
     )
     entities_q = await db.execute(select(CampaignEntity).where(CampaignEntity.campaign_id == cid))
 
-    return {
+    record = {
         "id": str(campaign.id),
         "name": campaign.name,
         "description": campaign.description,
@@ -742,6 +909,7 @@ async def _get_campaign(db: AsyncSession, user_id: uuid.UUID, campaign_id: str) 
             {"entity_type": e.entity_type, "entity_id": str(e.entity_id), "role": e.role} for e in entities_q.scalars()
         ],
     }
+    return await add_sections(db, user_id, "campaign", campaign.id, record, include)
 
 
 @_tool(

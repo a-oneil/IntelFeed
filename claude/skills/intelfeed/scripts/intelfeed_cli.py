@@ -1895,6 +1895,10 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "required": True,
             },
+            "include": {
+                "type": 'list[str]',
+                "default": None,
+            },
         },
     },
     "get_campaign_attack_layer": {
@@ -1958,6 +1962,22 @@ TOOLS: dict[str, dict] = {
             },
         },
     },
+    "get_country": {
+        "description": (
+            "Get a country profile: ISO code, aliases, region, description, how many threat actors "
+            "target it (targeting_actor_count) and the count of linked articles (article_count)."
+        ),
+        "params": {
+            "country_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "include": {
+                "type": 'list[str]',
+                "default": None,
+            },
+        },
+    },
     "get_coverage_workspace": {
         "description": (
             "Detection coverage workspace for one threat (actor, malware, CVE or ATT&CK technique) "
@@ -1994,6 +2014,10 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "required": True,
             },
+            "include": {
+                "type": 'list[str]',
+                "default": None,
+            },
         },
     },
     "get_cwe": {
@@ -2007,6 +2031,10 @@ TOOLS: dict[str, dict] = {
             "cwe_id": {
                 "type": 'str',
                 "required": True,
+            },
+            "include": {
+                "type": 'list[str]',
+                "default": None,
             },
         },
     },
@@ -2457,6 +2485,10 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "required": True,
             },
+            "include": {
+                "type": 'list[str]',
+                "default": None,
+            },
         },
     },
     "get_observable": {
@@ -2475,6 +2507,10 @@ TOOLS: dict[str, dict] = {
             },
             "kind": {
                 "type": 'str',
+                "default": None,
+            },
+            "include": {
+                "type": 'list[str]',
                 "default": None,
             },
         },
@@ -2503,6 +2539,22 @@ TOOLS: dict[str, dict] = {
             },
             "cursor": {
                 "type": 'str',
+                "default": None,
+            },
+        },
+    },
+    "get_product": {
+        "description": (
+            "Get a product profile: its vendor, aliases, product type, website, support status and "
+            "next end-of-life date, and the count of linked articles (article_count)."
+        ),
+        "params": {
+            "product_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "include": {
+                "type": 'list[str]',
                 "default": None,
             },
         },
@@ -2713,6 +2765,10 @@ TOOLS: dict[str, dict] = {
                 "type": 'int',
                 "default": 90,
             },
+            "include": {
+                "type": 'list[str]',
+                "default": None,
+            },
         },
     },
     "get_share_link": {
@@ -2867,6 +2923,10 @@ TOOLS: dict[str, dict] = {
                 "type": 'str',
                 "required": True,
             },
+            "include": {
+                "type": 'list[str]',
+                "default": None,
+            },
         },
     },
     "get_threat_board": {
@@ -2902,6 +2962,23 @@ TOOLS: dict[str, dict] = {
             "include_handled": {
                 "type": 'bool',
                 "default": False,
+            },
+        },
+    },
+    "get_tool": {
+        "description": (
+            "Get a tool profile (offensive, dual-use or administrative software such as Cobalt Strike "
+            "or PsExec): aliases, tool type, platforms, MITRE ID, reference links, detection "
+            "artifacts and the count of linked articles (article_count)."
+        ),
+        "params": {
+            "tool_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "include": {
+                "type": 'list[str]',
+                "default": None,
             },
         },
     },
@@ -2949,6 +3026,26 @@ TOOLS: dict[str, dict] = {
             "ttp_id": {
                 "type": 'str',
                 "required": True,
+            },
+            "include": {
+                "type": 'list[str]',
+                "default": None,
+            },
+        },
+    },
+    "get_vendor": {
+        "description": (
+            "Get a vendor profile: aliases, vendor type, website, home country, its products and the "
+            "count of linked articles (article_count)."
+        ),
+        "params": {
+            "vendor_id": {
+                "type": 'str',
+                "required": True,
+            },
+            "include": {
+                "type": 'list[str]',
+                "default": None,
             },
         },
     },

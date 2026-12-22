@@ -164,6 +164,7 @@ READ_ONLY_TOOLS = frozenset(
         "get_campaign_timeline",
         "get_campaigns",
         "get_correlation_events",
+        "get_country",
         "get_coverage_workspace",
         "get_cve",
         "get_cwe",
@@ -195,6 +196,7 @@ READ_ONLY_TOOLS = frozenset(
         "get_malware",
         "get_observable",
         "get_priority_queue",
+        "get_product",
         "get_profile_threat_surface",
         "get_ransomware_disclosures",
         "get_ransomware_group_victims",
@@ -217,9 +219,11 @@ READ_ONLY_TOOLS = frozenset(
         "get_temporal_clusters",
         "get_threat_actor",
         "get_threat_board",
+        "get_tool",
         "get_trending_entities",
         "get_triage_queue",
         "get_ttp",
+        "get_vendor",
         "list_automation_flows",
         "list_automation_node_types",
         "list_automation_templates",
@@ -1166,6 +1170,10 @@ PROFILE_TOOLS = {
     "cwe": ("get_cwe", "cwe_id"),
     "ttp": ("get_ttp", "ttp_id"),
     "campaign": ("get_campaign", "campaign_id"),
+    "tool": ("get_tool", "tool_id"),
+    "vendor": ("get_vendor", "vendor_id"),
+    "product": ("get_product", "product_id"),
+    "country": ("get_country", "country_id"),
     "ransomware_victim": ("get_ransomware_victim", "victim_id"),
     "detection_rule": ("get_detection_rule", "rule_id"),
     "intel_report": ("get_intel_report", "report_id"),
@@ -1495,10 +1503,7 @@ class Server:
         if name == "get_profile":
             etype = str(args.get("entity_type", "")).strip().lower()
             if etype not in PROFILE_TOOLS:
-                raise ToolError(
-                    f"entity_type must be one of {list(PROFILE_TOOLS)}. For tools, vendors, products "
-                    "or countries use pivot_entity or search_entities."
-                )
+                raise ToolError(f"entity_type must be one of {list(PROFILE_TOOLS)}.")
             if not args.get("id"):
                 raise ToolError("id is required.")
             tool, param = PROFILE_TOOLS[etype]

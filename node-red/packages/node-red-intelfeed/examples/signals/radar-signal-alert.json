@@ -116,6 +116,7 @@
   "y": 120,
   "wires": [
    []
-  ]
+  ],
+  "oncePer": "article"
  }
 ]

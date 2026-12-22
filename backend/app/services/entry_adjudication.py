@@ -2979,9 +2979,9 @@ async def _drop_ioc(db: AsyncSession, entry, kind: str, value: str, observable_i
 
 async def _emit_capture_event(db, entry_id, count: int) -> None:
     """The adjudicator captured observables into this article."""
-    from app.services.outbox import emit_event
+    from app.intelligence.observables import emit_observables_captured
 
-    await emit_event(db, "observable.captured", entry_id=entry_id, audience="feed", payload={"observables": count})
+    await emit_observables_captured(db, entry_id, {"observables": count})
 
 
 async def _capture_candidate(db: AsyncSession, entry, cand: dict) -> dict | None:

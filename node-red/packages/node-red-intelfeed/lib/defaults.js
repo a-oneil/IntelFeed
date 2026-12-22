@@ -21,6 +21,7 @@ const DEFAULTS = {
     "intelfeed-ai": { foldThreads: true, timeoutSeconds: 300 },
     "intelfeed-collect": { action: "threat_board", template: "manual" },
     "intelfeed-format": { platform: "slack", username: "IntelFeed" },
+    "intelfeed-webhook": { oncePer: "event" },
     "intelfeed-email": { bodyFormat: "markdown" },
     "intelfeed-file": { filename: "flow-output.txt", visibility: "owner" },
     "intelfeed-link": { action: "create", target: "file", listScope: "all" },
