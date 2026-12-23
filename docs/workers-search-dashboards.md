@@ -148,7 +148,7 @@ When `sync_cybergeist_feeds` creates new entities, it queues `refresh_autolinker
 
 | Task | Default schedule | What it does |
 |------|------------------|--------------|
-| `cleanup_expired_entries` | Daily 02:05 | Delete entries past their feed's retention period, and remove them from search |
+| `cleanup_expired_entries` | Daily 02:05 | Delete entries past their feed's retention period, and remove them from search. Entries a user starred, bookmarked or wrote a note on are kept |
 | `decay_observable_confidence` | Daily 02:20 | Lower confidence on aging observables (IOCs) and move them through their lifecycle |
 | `prune_engine_tables` | Daily 02:40 | Delete engine bookkeeping rows (`job_runs`, …) older than 30 days |
 | `prune_entity_context` | Daily 02:45 | Delete enrichment context rows (`entity_context`) that expired more than 30 days ago, and withdraw relation claims whose entity is gone |

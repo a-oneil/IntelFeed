@@ -60,6 +60,9 @@ async def update_progress(
 
     if progress:
         progress.position_seconds = data.position_seconds
+        # A saved position means the listener is part-way through again, so a
+        # finished episode that is replayed resumes instead of restarting.
+        progress.is_completed = False
         progress.updated_at = datetime.now(UTC)
     else:
         progress = PlaybackProgress(

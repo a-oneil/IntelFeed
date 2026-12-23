@@ -1,8 +1,11 @@
 import { useEffect, useRef, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuthStore } from "@/stores/authStore";
 import api from "@/api/client";
+import { catchUpRansomwareAlerts, markRansomwareAlertsSeen } from "@/hooks/ransomwareAlerts";
+import { RANSOMWARE_PAGE, disclosureToastId, disclosureToastText } from "@/utils/ransomwareCatchUp";
 
 const MAX_RETRIES = 10;
 const BASE_DELAY_MS = 1000;
@@ -17,6 +20,12 @@ export function useSSE() {
   const retriesRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const genRef = useRef(0);
+  // Held in a ref: navigate changes identity with the location, and connect() must not re-run (and reconnect) on every route change.
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
 
   // Debounce SSE-triggered invalidations to prevent request storms when many feeds are fetched in quick succession
   const pendingInvalidationsRef = useRef(new Set<string>());
@@ -155,11 +164,13 @@ export function useSSE() {
       try {
         const data = JSON.parse(e.data);
         debouncedInvalidate("ransomware");
-        const who = data.victim_name ?? "An organization";
-        const grp = data.group_name ? ` by ${data.group_name}` : "";
-        toast.warning(`Leak-site hit: ${who} posted${grp}`, {
+        // The id is shared with the catch-up on reconnect, so a disclosure both paths report shows once.
+        toast.warning(disclosureToastText(data), {
+          id: data.disclosure_id ? disclosureToastId(data.disclosure_id) : undefined,
           description: data.reason ? `Matched your ${data.reason}` : undefined,
         });
+        // Shown here, so the catch-up on other devices and later visits skips it.
+        void markRansomwareAlertsSeen(data.alerted_at ?? new Date().toISOString()).catch(() => {});
       } catch {
         // Malformed SSE data — ignore
       }
@@ -177,6 +188,8 @@ export function useSSE() {
 
     es.onopen = () => {
       retriesRef.current = 0;
+      // The live alert only reaches an open tab. On every (re)connect, show the watchlist alerts that arrived while this one was closed or disconnected. A failure is silent: the Ransomware page still lists them, and the next connect retries.
+      void catchUpRansomwareAlerts(() => navigateRef.current(RANSOMWARE_PAGE)).catch(() => {});
     };
 
     es.onerror = () => {

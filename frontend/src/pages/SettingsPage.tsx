@@ -2407,11 +2407,17 @@ function SkillSection() {
       <div className={styles.card}>
         <h3 className={styles.cardTitle}>2. Set Environment Variables</h3>
         <p className={styles.cardDesc}>
-          Add these to your shell profile (<code className={styles.inlineCode}>.bashrc</code>, <code className={styles.inlineCode}>.zshrc</code>, etc.) so the skill can authenticate with your IntelFeed instance:
+          Create an API token under Settings &gt; Account with the Run registry tools scope. The full skill also needs the Write to the API scope to change data. Then add these to your shell profile (<code className={styles.inlineCode}>.bashrc</code>, <code className={styles.inlineCode}>.zshrc</code>, etc.):
         </p>
         <pre className={styles.codeBlock}>
           <code>{`export INTELFEED_API_URL=${window.location.origin}
-export INTELFEED_USERNAME=${user?.username || "your_username"}
+export INTELFEED_TOKEN=your_token`}</code>
+        </pre>
+        <p className={styles.cardDesc}>
+          Without a token, the skill signs in with your username and password:
+        </p>
+        <pre className={styles.codeBlock}>
+          <code>{`export INTELFEED_USERNAME=${user?.username || "your_username"}
 export INTELFEED_PASSWORD=your_password`}</code>
         </pre>
       </div>

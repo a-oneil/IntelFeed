@@ -35,6 +35,30 @@ export function usePlaybackProgress(mediaId: string | null) {
   });
 }
 
+/**
+ * The saved position for one media item, fetched outside the query cache so the player always gets the server's current value. Resolves null when nothing is saved or for a visitor. Rejects on an error or when the server has not answered within `timeoutMs`, so the player can start from the beginning instead of waiting.
+ */
+export async function fetchPlaybackProgress(mediaId: string, timeoutMs: number): Promise<PlaybackProgress | null> {
+  if (isVisitorNow()) return null;
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // The timer also covers a token refresh that runs before the request is sent, which the abort signal alone does not interrupt.
+  const timedOut = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("Playback progress lookup timed out"));
+    }, timeoutMs);
+  });
+  try {
+    const request = api
+      .get<PlaybackProgress | null>(`/playback/${mediaId}/progress`, { signal: controller.signal })
+      .then((res) => res.data ?? null);
+    return await Promise.race([request, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function useUpdatePlayback() {
   const queryClient = useQueryClient();
   return useMutation({

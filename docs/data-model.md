@@ -85,7 +85,7 @@ Where a user stopped in a podcast or video. Unique on `(user_id, entry_media_id)
   - `ai_analysis_enabled` — lets the one-pass AI read this feed. It works separately from the extraction mode, so a noisy feed can still be matched against known entities without the AI reading it.
   - `auto_extract_on_ingest` (regex CVE/TTP pass), `extract_detection_rules`, `extract_tools`
   - `exclude_title_patterns` — entries whose title contains one of these phrases are skipped
-- `retention_days` — entries older than this are deleted
+- `retention_days` — entries published longer ago than this are deleted nightly, and a fetch skips items that old. An entry any user starred or bookmarked, or that has a note, is kept
 
 A feed has many entries and at most one `podcasts` row (both CASCADE).
 

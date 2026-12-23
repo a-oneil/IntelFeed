@@ -19,7 +19,7 @@ from sqlalchemy.orm import selectinload
 from app.core.pagination import PaginatedResponse
 from app.core.security import get_current_user
 from app.database import get_db
-from app.intelligence.sectors import sector_label
+from app.intelligence.sectors import CANONICAL_SECTORS, sector_label, sector_uuid
 from app.models.country import Country
 from app.models.ransomware import RansomwareVictim, VictimDisclosure
 from app.models.sector import Sector
@@ -69,7 +69,41 @@ async def _watched_sets(db: AsyncSession, user: User) -> tuple[set[uuid.UUID], s
     return victims, groups
 
 
-def _disclosure_response(d: VictimDisclosure, watched_victims: set[uuid.UUID], now: datetime) -> DisclosureResponse:
+async def _watched_sectors(db: AsyncSession, user: User) -> set[str]:
+    """Slugs of the sectors the current user watches. A sector watch stores the sector row's id."""
+    ids = set(
+        (
+            await db.execute(
+                select(UserEntityWatch.entity_id).where(
+                    UserEntityWatch.created_by == user.id,
+                    UserEntityWatch.mode == "watch",
+                    UserEntityWatch.entity_type == "sector",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {slug for slug in CANONICAL_SECTORS if sector_uuid(slug) in ids} if ids else set()
+
+
+def _watch_reason(
+    d: VictimDisclosure, victims: set[uuid.UUID], groups: set[uuid.UUID], sectors: set[str]
+) -> str | None:
+    """Why this disclosure is on the user's watchlist: the most specific watch,
+    in the words the in-app alert uses (ransomware_sync.disclosure_watchers)."""
+    if d.victim_id in victims:
+        return "watched org"
+    if d.group_id is not None and d.group_id in groups:
+        return "watched group"
+    if d.sector and d.sector in sectors:
+        return "watched sector"
+    return None
+
+
+def _disclosure_response(
+    d: VictimDisclosure, watched_victims: set[uuid.UUID], now: datetime, watch_reason: str | None = None
+) -> DisclosureResponse:
     victim = d.victim
     group = d.group
     country = d.country
@@ -93,6 +127,8 @@ def _disclosure_response(d: VictimDisclosure, watched_victims: set[uuid.UUID], n
         leak_site_url=d.leak_site_url,
         source=d.source,
         is_new=(now - d.posted_at) <= _NEW_WINDOW,
+        created_at=d.created_at,
+        watch_reason=watch_reason,
     )
 
 
@@ -114,8 +150,17 @@ async def list_disclosures(
     group: list[str] | None = Query(None, description="Filter by ransomware group name(s)"),
     sector: list[str] | None = Query(None, description="Filter by canonical sector slug(s)"),
     country: list[str] | None = Query(None, description="Filter by country ISO code or name"),
-    watched_only: bool = Query(False, description="Only disclosures hitting the user's watched victims/groups"),
+    watched_only: bool = Query(
+        False, description="Only disclosures hitting the user's watched victims, groups or sectors"
+    ),
     since: int | None = Query(None, ge=0, description="Only postings newer than N days"),
+    created_after: datetime | None = Query(
+        None,
+        description=(
+            "Only disclosures this server stored after this time (ISO 8601). Unlike `since`, which reads the "
+            "leak site's posting date, this follows arrival order, so a client can ask for what is new to it"
+        ),
+    ),
     q: str | None = Query(None, description="Substring search on victim name/domain or raw group name"),
     sort: str = Query("recent", pattern="^(recent|group|sector)$", description="Sort order (newest-first tiebreak)"),
     limit: int = Query(50, ge=1, le=200, description="Page size"),
@@ -126,10 +171,15 @@ async def list_disclosures(
     """Reverse-chron feed of leak-site disclosures — powers Leak Watch."""
     now = datetime.now(UTC)
     watched_victims, watched_groups = await _watched_sets(db, user)
+    watched_sectors = await _watched_sectors(db, user)
 
     filters = []
     if since is not None:
         filters.append(VictimDisclosure.posted_at >= now - timedelta(days=since))
+    if created_after is not None:
+        if created_after.tzinfo is None:
+            created_after = created_after.replace(tzinfo=UTC)
+        filters.append(VictimDisclosure.created_at > created_after)
     if sector:
         filters.append(VictimDisclosure.sector.in_(sector))
     if group:
@@ -148,6 +198,8 @@ async def list_disclosures(
             watch_cond.append(VictimDisclosure.victim_id.in_(watched_victims))
         if watched_groups:
             watch_cond.append(VictimDisclosure.group_id.in_(watched_groups))
+        if watched_sectors:
+            watch_cond.append(VictimDisclosure.sector.in_(watched_sectors))
         filters.append(or_(*watch_cond) if watch_cond else false())
     if q:
         like = f"%{q.lower()}%"
@@ -182,7 +234,12 @@ async def list_disclosures(
         .offset(offset)
     )
     disclosures = (await db.execute(stmt)).scalars().all()
-    items = [_disclosure_response(d, watched_victims, now) for d in disclosures]
+    items = [
+        _disclosure_response(
+            d, watched_victims, now, _watch_reason(d, watched_victims, watched_groups, watched_sectors)
+        )
+        for d in disclosures
+    ]
     return PaginatedResponse(items=items, total=total, limit=limit, offset=offset, has_more=(offset + limit) < total)
 
 

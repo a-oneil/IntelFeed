@@ -303,7 +303,7 @@ threat_actor.sector:healthcare
 
 #### Status Flags
 
-`is:` takes eight values:
+`is:` takes nine values:
 
 ```text
 is:starred       # starred
@@ -321,7 +321,11 @@ A deleted feed's articles are kept as the evidence behind entities, relationship
 
 `NOT is:read` is the same as `is:unread`.
 
-The first five are stored in the search index as one flag per article. On an instance with several users, that flag shows the last change anyone made, not only yours. The **Hide read** toggle on the results page does use your own read state.
+The first five are about you. Stars, bookmarks, read marks and notes are stored per user in PostgreSQL, and a search only ever uses the state of the person searching. `is:noted` means an article you wrote a note on. A search that runs with no user (a campaign's linked saved search, a campaign query source) has no state: `is:starred`, `is:bookmarked`, `is:noted` and `is:read` match nothing there and `is:unread` matches everything.
+
+`is:unread` does the same as the **Hide read** toggle on the results page, and `is:read` is the reverse. Both list the matches of the rest of the query, up to 5,000, and then keep the ones you have (or have not) read, so the total is exact for a query with up to 5,000 matches and a lower bound past that. The facet counts cover every match, read or not.
+
+`is:starred`, `is:bookmarked` and `is:noted` use up to 2,000 of your articles each, the most recently published (for notes, the most recently edited). `is:read` or `is:unread` on one side of an OR (`is:read OR tag:x`) uses your 2,000 most recently read articles in the same way.
 
 `NOT is:translated` and `NOT is:image` only work next to an entity filter or another database filter (see [Limitations](#limitations), item 8).
 
@@ -365,7 +369,7 @@ Any other value is ignored.
 `sort:radar` uses the same score and order as the Priority sort. That score is stored in the database, not the search index, so a `sort:radar` query is answered from the database:
 
 - Articles with no score are left out.
-- Plain words and index filters (`tag:`, `type:`, `feed:`, `date:`, `is:starred` and the like) are ignored. Only entity filters, `signal:`, `url:`, `is:translated` and `is:image` apply.
+- Plain words and index filters (`tag:`, `type:`, `feed:`, `date:`, `is:starred` and the like) are ignored. Only entity filters, `signal:`, `url:`, `is:translated`, `is:image`, `is:read` and `is:unread` apply.
 - Ties go to the newer article.
 
 ### Entity Fields
@@ -595,8 +599,9 @@ These work:
 - Groups of words: `(APT28 OR APT29) AND ransomware` runs as two searches, `APT28 ransomware` and `APT29 ransomware`, and merges them.
 - Filters on the same entity type: `threat_actor:APT28 OR threat_actor:APT29`.
 - Filters on different entity types: `cve:* OR threat_actor:*`.
-- Index filters: `tag:a OR tag:b`, `is:noted OR is:bookmarked`, `(tag:a type:rss) OR tag:b`.
-- Feed filters: `feed:"Red Canary" OR feed:"Reddit Digest"`, `category:`, `feed.*:`, `is:muted` and `is:archived`, with each other and with index filters.
+- Index filters: `tag:a OR tag:b`, `(tag:a type:rss) OR tag:b`.
+- Your own state: `is:noted OR is:bookmarked`, `is:starred OR tag:a`.
+- Feed filters: `feed:"Red Canary" OR feed:"Reddit Digest"`, `category:`, `feed.*:`, `is:muted` and `is:archived`, with each other, with index filters and with your own state.
 - Database filters with each other: `signal:under_reported OR signal:kev_added`, `signal:kev_added OR url:github.com`.
 - Words with index or feed filters: `ransomware OR tag:a` runs two searches and merges them. The total count is then an upper bound (see [Result Limits](#result-limits--pagination)).
 
@@ -695,9 +700,10 @@ Search uses two back ends: Meilisearch for article text, PostgreSQL for intellig
 
 ### Query Classification
 
-The query planner (`backend/app/search/query_planner.py`) sorts each part of the query into one of four groups:
+The query planner (`backend/app/search/query_planner.py`) sorts each part of the query into one of five groups:
 
-- **Index fields** go to Meilisearch: words, `title`, `content`, `author`, `tag`, `type`, `media`, `lang`, `words`, `date`, and `is:` starred / read / unread / bookmarked / noted.
+- **Index fields** go to Meilisearch: words, `title`, `content`, `author`, `tag`, `type`, `media`, `lang`, `words`, `date`.
+- **Your own state** is looked up in PostgreSQL for the person searching: `is:` starred / bookmarked / noted become a list of your articles, and `is:` read / unread are applied to the matches afterwards.
 - **Feed filters** are looked up in PostgreSQL and turned into a list of feeds: `feed`, `category`, `feed.reliability`, `feed.timeliness`, `feed.relevance`, `is:muted`, `is:archived`.
 - **Database article filters** are looked up in PostgreSQL and turned into a list of articles: `signal`, `url`, `is:translated`, `is:image`.
 - **Entity fields** query the intelligence tables in PostgreSQL.
@@ -1068,12 +1074,12 @@ Link to `/search?q=` with a URL-encoded query to open the results page with that
 4. **Quoted entity values are strict.** `threat_actor:apt29` matches APT29 and its aliases. `threat_actor:"apt29"` must equal the main name exactly, including case, so it matches nothing.
 5. **Filters on different entity types combine with OR.** `threat_actor:APT29 malware:Emotet` returns articles linked to APT29 *or* to Emotet, even with `AND` between them. Filters on the same type do combine with AND.
 6. **NOT on an entity filter means "some other record".** `NOT threat_actor:APT28` returns articles linked to a different actor. Articles that also name APT28 are kept, and articles with no actor are dropped.
-7. **Large or radar queries skip words and index filters.** When a query is answered from PostgreSQL (more than 500 linked articles, or `sort:radar`), words and the index filters (`tag:`, `type:`, `media:`, `lang:`, `date:`, `words:`, `feed:`, `category:`, `is:`) are not applied. `cve.kev:true date:>=2026-01-01` can return KEV articles from any date. Narrow the entity side, or use a filter from the same entity type, to stay under 500.
+7. **Large or radar queries skip words and index filters.** When a query is answered from PostgreSQL (more than 500 linked articles, or `sort:radar`), words and the index filters (`tag:`, `type:`, `media:`, `lang:`, `date:`, `words:`, `feed:`, `category:`, `is:`) are not applied. `is:read` and `is:unread` are the exception and still apply. `cve.kev:true date:>=2026-01-01` can return KEV articles from any date. Narrow the entity side, or use a filter from the same entity type, to stay under 500.
 8. **NOT on a database filter needs something to subtract from.** `NOT signal:...`, `NOT url:...`, `NOT is:translated` and `NOT is:image` only work when the query also has an entity filter or a positive database filter. Next to words or index filters alone they are ignored.
 9. **Feed grades are exact.** `feed.reliability:B` matches B only.
 10. **Some OR combinations don't work.** See [OR](#or-disjunction).
 11. **`note:` covers two tables.** Some note properties only apply to one kind of note (see [Notes](#entity-properties)).
-12. **`is:starred` and the other state flags are shared.** The starred, read, bookmarked and noted flags in the search index show the last change anyone made.
+12. **Your own state has size limits.** `is:read` and `is:unread` look at the first 5,000 matches of the rest of the query. `is:starred`, `is:bookmarked` and `is:noted` use at most 2,000 of your articles each (see [Status Flags](#status-flags)).
 13. **Search history stays in your browser.** The last 10 searches are kept in this browser and shown when the box is empty. Save a search to keep it on the server.
 
 ### Debugging Queries

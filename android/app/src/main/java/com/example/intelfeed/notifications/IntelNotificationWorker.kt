@@ -173,6 +173,33 @@ class IntelNotificationWorker(
             }
             if (scanned) app.userPreferences.setPriorityAlertBaseline(cutoff)
 
+            // 4. Poll leak-site postings that hit the watchlist (GET /api/ransomware/disclosures, watched_only). The server's own alert for these is a toast in an open web tab, so this is how one reaches a phone. Newest postings first, no day filter: what counts as new is when the server stored the row, and a posting can arrive days after the leak site dated it.
+            app.repository.getRansomwareDisclosures(
+                offset = 0, sort = "recent", groups = emptyList(), sectors = emptyList(), countries = emptyList(),
+                watchedOnly = true, sinceDays = null, q = null
+            ).onSuccess { page ->
+                val plan = DisclosureAlerts.plan(page.items, lastSyncMs, notified)
+                plan.record.forEach { firstAlert(it) }
+                for (disclosure in plan.alerts) {
+                    IntelNotificationHelper.postNotification(
+                        context = applicationContext,
+                        id = disclosure.id.hashCode(),
+                        title = DisclosureAlerts.title(disclosure),
+                        message = DisclosureAlerts.message(disclosure),
+                        section = IntelNotificationHelper.SECTION_RANSOMWARE
+                    )
+                }
+                if (plan.more > 0) {
+                    IntelNotificationHelper.postNotification(
+                        context = applicationContext,
+                        id = DisclosureAlerts.SUMMARY_ID,
+                        title = "Leak-site hits on your watchlist",
+                        message = "${plan.more} more new posting${if (plan.more > 1) "s" else ""}",
+                        section = IntelNotificationHelper.SECTION_RANSOMWARE
+                    )
+                }
+            }.onFailure { syncComplete = false }
+
             // A partial failure must not move the window past alerts the failed request missed.
             if (syncComplete) app.userPreferences.setLastNotificationSyncMs(currentSyncMs)
         } catch (e: CancellationException) {

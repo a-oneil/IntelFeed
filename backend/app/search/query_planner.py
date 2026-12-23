@@ -7,10 +7,13 @@ for entry search and entity search, and determines how to join them.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, timedelta
 
 from app.search.query_parser import ASTNode, BoolNode, FieldNode, NotNode, TextNode
+
+logger = logging.getLogger(__name__)
 
 # ── Field classification ─────────────────────────────────
 
@@ -262,6 +265,9 @@ class PendingEntryFilter:
     token: str = ""
     # Filters sharing an or_group are UNIONed; everything else intersects.
     or_group: int | None = None
+    # The viewer-scoped kinds (`is.starred`, `is.bookmarked`, `is.noted`,
+    # `is.read`) are the third shape: the searching user's own article IDs,
+    # written into the token's place as an `id IN [...]` clause.
 
 
 @dataclass
@@ -334,6 +340,15 @@ class ExecutionPlan:
     # Who is searching. `tag:` also matches their own personal tag assignments
     # (`user_tags`); without a viewer it matches global tags only.
     viewer_id: str | None = None
+    # `is:read` / `is:unread` ANDed onto the whole query: True keeps only what
+    # the viewer has read, False only what they have not, None is no constraint.
+    # Read state is per-user and can cover most of the corpus, so it is not a
+    # filter clause: whoever runs the plan applies it to the hits afterwards
+    # (`filter_ids_by_read_state`, or the unread/read conditions of the
+    # Postgres fetch in api/search.py).
+    viewer_read_state: bool | None = None
+    # Internal: every read state the query ANDs on, before they are reconciled.
+    _read_states: set[bool] = field(default_factory=set, repr=False)
     # Internal counter for allocating OR-group IDs during planning
     _or_counter: int = field(default=0, repr=False)
     # Set when anything asks for entries at all — including a bare/negated text
@@ -411,6 +426,12 @@ def build_execution_plan(ast: ASTNode, viewer_id: object = None) -> ExecutionPla
     plan.branches = _build_branches(ast, plan)
     for branch in plan.branches:
         branch.filters = global_filters + branch.filters
+    if len(plan._read_states) == 2:
+        # `is:read is:unread` asks for both at once; nothing is both.
+        for branch in plan.branches:
+            branch.filters.append(_NO_MATCH_CLAUSE)
+    elif plan._read_states:
+        plan.viewer_read_state = next(iter(plan._read_states))
     plan.meili_query = plan.branches[0].query
     plan.meili_filters = list(plan.branches[0].filters)
     plan.meili_query_alternatives = [b.query for b in plan.branches[1:]]
@@ -451,21 +472,36 @@ _FILTER_ENTRY_FIELDS = {"tag": "tags", "type": "feed_type", "media": "media_type
 _DEFERRED_FILTER_FIELDS = frozenset({"feed", "category", "feed.reliability", "feed.timeliness", "feed.relevance"})
 
 
-# `is:` values that are a plain boolean on the index. Planned as branch filters
-# so they can be a side of an OR, the same as `tag:` and `type:`.
-_IS_INDEX_FLAGS = {
-    "starred": ("is_starred", True),
-    "unread": ("is_read", False),
-    "read": ("is_read", True),
-    "bookmarked": ("is_bookmarked", True),
-    "noted": ("has_notes", True),
+# `is:` values about the searching user's own state: stars, bookmarks, notes and
+# read marks are per-user rows in Postgres (`user_entry_states`, `notes`). The
+# index carries `is_starred` / `is_read` / `is_bookmarked` / `has_notes` too, but
+# one copy per article that the last user to act overwrites, so those fields
+# must never choose hits: on a multi-user instance they answer with somebody
+# else's stars. Each value maps to (state kind, whether the state is present).
+_IS_VIEWER_FLAGS = {
+    "starred": ("starred", True),
+    "unread": ("read", False),
+    "read": ("read", True),
+    "bookmarked": ("bookmarked", True),
+    "noted": ("noted", True),
 }
 
+# How many of the viewer's article IDs one `id IN [...]` clause carries. Stars,
+# bookmarks and notes are counted in tens or hundreds; past this the clause
+# keeps the most recently published (for read marks, the most recently read)
+# and logs a warning. A UUID is 36 characters, so the cap is about 80 KB of
+# filter.
+VIEWER_STATE_ID_CAP = 2000
 
-# Every value `is:` accepts: the index flags above, plus the four answered from
-# Postgres. Public because autocomplete has to offer exactly this set; a separate
-# list drifts out of date (the header once suggested only some of them).
-IS_FILTER_VALUES: tuple[str, ...] = (*_IS_INDEX_FLAGS, "muted", "archived", "translated", "image")
+# A clause no document satisfies, in the idiom the feed filters use.
+_NO_MATCH_CLAUSE = 'id = "no-match"'
+
+
+# Every value `is:` accepts: the viewer-state flags above, plus the four answered
+# from shared Postgres columns. Public because autocomplete has to offer exactly
+# this set; a separate list drifts out of date (the header once suggested only
+# some of them).
+IS_FILTER_VALUES: tuple[str, ...] = (*_IS_VIEWER_FLAGS, "muted", "archived", "translated", "image")
 # `is:` values that narrow to a set of feeds, resolved against Postgres.
 _IS_FEED_VALUES = ("muted", "archived")
 
@@ -559,12 +595,49 @@ def tag_filter_clause(name: str, viewer_id: str | None) -> str:
     return clause
 
 
-def _branch_dnf(node: ASTNode, plan: ExecutionPlan, *, negated: bool) -> list[tuple[list[str], list[str]]]:
+def _plan_viewer_state(
+    value: str, plan: ExecutionPlan, *, negated: bool, conjunctive: bool
+) -> list[tuple[list[str], list[str]]]:
+    """Plan `is:starred` / `read` / `unread` / `bookmarked` / `noted`.
+
+    All five are about the searching user, so they are answered from that
+    user's rows in Postgres. Stars, bookmarks and notes are small sets: they
+    take a placeholder that `resolve_entry_filters` swaps for an `id IN [...]`
+    clause, which keeps their place in an OR and negates exactly. Read marks can
+    cover most of the corpus, so `is:read` / `is:unread` ANDed onto the query
+    become `plan.viewer_read_state`, applied to the hits afterwards the way
+    Hide Read is. Only inside an OR, where a post-filter cannot express them,
+    do they fall back to an ID clause (capped at VIEWER_STATE_ID_CAP).
+
+    With no viewer there is no state: nothing is starred, bookmarked, noted or
+    read, and everything is unread.
+    """
+    kind, present = _IS_VIEWER_FLAGS[value]
+    want = present != negated  # True: the article must carry the state
+
+    if plan.viewer_id is None:
+        return [([], [_NO_MATCH_CLAUSE])] if want else [([], [])]
+
+    if kind == "read" and conjunctive:
+        plan._read_states.add(want)
+        return [([], [])]
+
+    token = _pending_token(len(plan.pending_feed_filters) + len(plan.pending_entry_filters))
+    plan.pending_entry_filters.append(PendingEntryFilter(kind=f"is.{kind}", value=value, negated=not want, token=token))
+    return [([], [token])]
+
+
+def _branch_dnf(
+    node: ASTNode, plan: ExecutionPlan, *, negated: bool, conjunctive: bool = True
+) -> list[tuple[list[str], list[str]]]:
     """Disjunctive normal form of the index-facing expression.
 
     Each disjunct is (full-text terms, filter clauses), both of which are ANDed
     within the disjunct. `([], [])` means "no index-side constraint", which is
     what a pure entity filter and a negated free-text term both reduce to.
+
+    `conjunctive` is true while every operator between this node and the root is
+    an AND (after De Morgan), i.e. the node constrains the whole query.
     """
     if isinstance(node, TextNode):
         if not node.value or negated:
@@ -589,10 +662,8 @@ def _branch_dnf(node: ASTNode, plan: ExecutionPlan, *, negated: bool) -> list[tu
             return [([], [f"NOT {clause}" if negated else clause])]
 
         if node.field_name == "is":
-            flag = _IS_INDEX_FLAGS.get(node.value)
-            if flag:
-                attribute, expected = flag
-                return [([], [f"{attribute} = {str(expected != negated).lower()}"])]
+            if node.value in _IS_VIEWER_FLAGS:
+                return _plan_viewer_state(node.value, plan, negated=negated, conjunctive=conjunctive)
             if node.value not in _IS_FEED_VALUES:
                 # `is:translated` / `is:image` resolve to entry IDs; the walk
                 # takes those, with an or_group to union them by.
@@ -623,14 +694,15 @@ def _branch_dnf(node: ASTNode, plan: ExecutionPlan, *, negated: bool) -> list[tu
         return [([], [])]
 
     if isinstance(node, NotNode):
-        return _branch_dnf(node.child, plan, negated=not negated)
+        return _branch_dnf(node.child, plan, negated=not negated, conjunctive=conjunctive)
 
     if isinstance(node, BoolNode):
         # De Morgan: a negated OR distributes as an AND of negations.
         op = node.op
         if negated:
             op = "AND" if op == "OR" else "OR"
-        children = [_branch_dnf(c, plan, negated=negated) for c in node.children]
+        child_conjunctive = conjunctive and (op == "AND" or len(node.children) == 1)
+        children = [_branch_dnf(c, plan, negated=negated, conjunctive=child_conjunctive) for c in node.children]
 
         if op == "OR":
             disjuncts = [d for child in children for d in child]
@@ -838,7 +910,8 @@ def _handle_entry_field(
 def _handle_is_filter(value: str, plan: ExecutionPlan, *, negated: bool, or_group: int | None = None) -> None:
     """Take the `is:` values that resolve to a set of entry IDs.
 
-    The index-side flags, `is:muted` and `is:archived` are planned as branch filters instead —
+    The viewer-state values (starred, read, unread, bookmarked, noted),
+    `is:muted` and `is:archived` are planned by the branch expansion instead —
     see `_branch_dnf` — so that they can sit on one side of an OR.
     """
     if value in ("translated", "image"):
@@ -1082,10 +1155,111 @@ async def resolve_feed_filters(db, plan: ExecutionPlan) -> None:
 _FEED_SCOPED = {"category", "is.muted", "is.archived", "feed.reliability", "feed.timeliness", "feed.relevance"}
 
 
+# Viewer-scoped kinds are the searching user's own articles; see
+# `_plan_viewer_state`.
+_VIEWER_SCOPED = {"is.starred", "is.bookmarked", "is.noted", "is.read"}
+
+
+async def _viewer_state_ids(db, viewer_id: str | None, kind: str) -> list[str]:
+    """The entry IDs `viewer_id` has starred, bookmarked, noted or read.
+
+    Newest first and capped at VIEWER_STATE_ID_CAP, so a set past the cap keeps
+    its most recent end. No viewer, or an ID that is not a UUID, has no state.
+    """
+    import uuid
+
+    from sqlalchemy import func, select
+
+    from app.models.entry import Entry
+    from app.models.entry_state import UserEntryState
+    from app.models.note import Note
+
+    try:
+        user_id = uuid.UUID(str(viewer_id))
+    except (TypeError, ValueError):
+        return []
+
+    if kind == "is.noted":
+        stmt = (
+            select(Note.entry_id)
+            .where(Note.created_by == user_id, Note.entry_id.isnot(None))
+            .group_by(Note.entry_id)
+            .order_by(func.max(Note.updated_at).desc())
+        )
+    elif kind == "is.read":
+        stmt = (
+            select(UserEntryState.entry_id)
+            .where(UserEntryState.user_id == user_id, UserEntryState.is_read.is_(True))
+            .order_by(UserEntryState.read_at.desc().nullslast())
+        )
+    else:
+        column = UserEntryState.is_starred if kind == "is.starred" else UserEntryState.is_bookmarked
+        stmt = (
+            select(UserEntryState.entry_id)
+            .join(Entry, Entry.id == UserEntryState.entry_id)
+            .where(UserEntryState.user_id == user_id, column.is_(True))
+            .order_by(Entry.published_at.desc().nullslast())
+        )
+
+    rows = await db.execute(stmt.limit(VIEWER_STATE_ID_CAP + 1))
+    ids = [str(r[0]) for r in rows.all()]
+    if len(ids) > VIEWER_STATE_ID_CAP:
+        logger.warning(
+            "%s for user %s matches more than %d articles; the search uses the most recent %d",
+            kind.replace(".", ":"),
+            user_id,
+            VIEWER_STATE_ID_CAP,
+            VIEWER_STATE_ID_CAP,
+        )
+        ids = ids[:VIEWER_STATE_ID_CAP]
+    return ids
+
+
+async def filter_ids_by_read_state(db, viewer_id: object, entry_ids: list[str], *, keep_read: bool) -> list[str]:
+    """`entry_ids` narrowed to what `viewer_id` has read (or has not), order kept.
+
+    This is how `plan.viewer_read_state` is applied to a list of hits. No read
+    row means unread, so with no viewer everything is unread.
+    """
+    import uuid
+
+    from sqlalchemy import select
+
+    from app.models.entry_state import UserEntryState
+
+    if not entry_ids:
+        return []
+    try:
+        user_id = viewer_id if isinstance(viewer_id, uuid.UUID) else uuid.UUID(str(viewer_id))
+    except (TypeError, ValueError):
+        return [] if keep_read else list(entry_ids)
+
+    uuids = []
+    for eid in entry_ids:
+        try:
+            uuids.append(uuid.UUID(eid))
+        except (TypeError, ValueError):
+            continue
+    read: set[str] = set()
+    # One bind per ID, which asyncpg caps at 32767 a statement; chunked so a
+    # caller's scan cap can grow without tripping it.
+    for start in range(0, len(uuids), 10000):
+        result = await db.execute(
+            select(UserEntryState.entry_id).where(
+                UserEntryState.user_id == user_id,
+                UserEntryState.entry_id.in_(uuids[start : start + 10000]),
+                UserEntryState.is_read.is_(True),
+            )
+        )
+        read.update(str(row) for row in result.scalars().all())
+    return [eid for eid in entry_ids if (eid in read) == keep_read]
+
+
 async def resolve_entry_filters(db, plan: ExecutionPlan) -> None:
     """Answer the Postgres-backed entry filters and fold them into the plan.
 
-    Feed-scoped kinds append `feed_id` clauses. Entry-scoped kinds accumulate an
+    Feed-scoped kinds append `feed_id` clauses. Viewer-scoped kinds write the
+    searching user's own article IDs in as an `id IN [...]` clause. Entry-scoped kinds accumulate an
     entry-ID set in `plan.db_entry_ids`, which the search endpoint intersects
     with any entity join before running the query — the same mechanism entity
     filters use, so a filter matching 17,000 entries costs one IN list
@@ -1102,6 +1276,7 @@ async def resolve_entry_filters(db, plan: ExecutionPlan) -> None:
     from app.models.feed import Feed
 
     resolved: list[tuple[PendingEntryFilter, set[str]]] = []
+    viewer_clauses: dict[str, list[str]] = {}
 
     for pf in plan.pending_entry_filters:
         kind, value = pf.kind, pf.value
@@ -1141,6 +1316,18 @@ async def resolve_entry_filters(db, plan: ExecutionPlan) -> None:
                 # branch. The planner gives every feed-scoped filter a token, so
                 # this only covers filters added some other way.
                 add_global_filter(plan, clause)
+            continue
+
+        if kind in _VIEWER_SCOPED:
+            if kind not in viewer_clauses:
+                viewer_clauses[kind] = await _viewer_state_ids(db, plan.viewer_id, kind)
+            ids = viewer_clauses[kind]
+            if ids:
+                id_list = ", ".join(f"'{eid}'" for eid in ids)
+                clause = f"id NOT IN [{id_list}]" if pf.negated else f"id IN [{id_list}]"
+            else:
+                clause = f"NOT {_NO_MATCH_CLAUSE}" if pf.negated else _NO_MATCH_CLAUSE
+            resolve_pending_filter(plan, pf.token, clause)
             continue
 
         # ── Entry-scoped ──

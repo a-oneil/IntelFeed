@@ -7,6 +7,7 @@ import { usePlayerStore } from "@/stores/playerStore";
 vi.mock("@/hooks/usePlayback", () => ({
   useUpdatePlayback: vi.fn(() => ({ mutate: vi.fn() })),
   useMarkPlaybackComplete: vi.fn(() => ({ mutate: vi.fn() })),
+  fetchPlaybackProgress: vi.fn(() => Promise.resolve(null)),
 }));
 
 vi.mock("@/stores/uiStore", () => ({
@@ -18,6 +19,7 @@ vi.mock("@/stores/uiStore", () => ({
 }));
 
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { fetchPlaybackProgress } from "@/hooks/usePlayback";
 import { optionValues } from "@/test/select";
 
 function createQueryClient() {
@@ -251,6 +253,142 @@ describe("AudioPlayer", () => {
       expect(audio.src).not.toContain("part=");
       fireEvent.ended(audio);
       expect(usePlayerStore.getState().currentTrack?.mediaId).toBe("podcast:next");
+    });
+  });
+  describe("podcast resume", () => {
+    const episode = {
+      mediaId: "m1",
+      entryId: "e1",
+      title: "Episode",
+      feedTitle: "Show",
+      audioUrl: "https://example.com/ep.mp3",
+      thumbnailUrl: null,
+      durationSeconds: null,
+      kind: "podcast" as const,
+    };
+    const lookup = vi.mocked(fetchPlaybackProgress);
+    const saved = (position_seconds: number, is_completed = false) => ({
+      id: "p1",
+      entry_media_id: "m1",
+      position_seconds,
+      is_completed,
+      updated_at: "2026-12-01T00:00:00Z",
+    });
+    /** Let the mocked lookup's promise chain settle. */
+    const settle = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    beforeEach(() => {
+      lookup.mockReset();
+      lookup.mockResolvedValue(null);
+    });
+
+    function start() {
+      usePlayerStore.setState({ currentTrack: episode, isPlaying: true });
+      const { container } = renderAudioPlayer();
+      const audio = container.querySelector("audio")!;
+      Object.defineProperty(audio, "currentTime", { configurable: true, writable: true, value: 0 });
+      return audio;
+    }
+
+    it("seeks to the saved position once the audio can be positioned", async () => {
+      lookup.mockResolvedValue(saved(1250));
+      const audio = start();
+      await settle();
+      Object.defineProperty(audio, "duration", { configurable: true, value: 3600 });
+      fireEvent.loadedMetadata(audio);
+      expect(audio.currentTime).toBe(1250);
+      expect(usePlayerStore.getState().currentTime).toBe(1250);
+    });
+
+    it("seeks at once when the answer arrives after the metadata", async () => {
+      let answer: (p: ReturnType<typeof saved>) => void = () => {};
+      lookup.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      const audio = start();
+      Object.defineProperty(audio, "duration", { configurable: true, value: 3600 });
+      Object.defineProperty(audio, "readyState", { configurable: true, value: 1 });
+      fireEvent.loadedMetadata(audio);
+      expect(audio.currentTime).toBe(0);
+      answer(saved(1250));
+      await settle();
+      expect(audio.currentTime).toBe(1250);
+    });
+
+    it("starts a completed episode from the beginning", async () => {
+      lookup.mockResolvedValue(saved(1250, true));
+      const audio = start();
+      await settle();
+      Object.defineProperty(audio, "duration", { configurable: true, value: 3600 });
+      fireEvent.loadedMetadata(audio);
+      expect(audio.currentTime).toBe(0);
+    });
+
+    it("starts from the beginning when the saved position is at the end of the real duration", async () => {
+      lookup.mockResolvedValue(saved(3595));
+      const audio = start();
+      await settle();
+      Object.defineProperty(audio, "duration", { configurable: true, value: 3600 });
+      fireEvent.loadedMetadata(audio);
+      expect(audio.currentTime).toBe(0);
+    });
+
+    it("plays from the beginning when the lookup fails", async () => {
+      lookup.mockRejectedValue(new Error("offline"));
+      const audio = start();
+      await settle();
+      Object.defineProperty(audio, "duration", { configurable: true, value: 3600 });
+      fireEvent.loadedMetadata(audio);
+      expect(audio.currentTime).toBe(0);
+      expect(usePlayerStore.getState().isPlaying).toBe(true);
+    });
+
+    it("drops the saved position when the listener seeks first", async () => {
+      let answer: (p: ReturnType<typeof saved>) => void = () => {};
+      lookup.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      const audio = start();
+      Object.defineProperty(audio, "duration", { configurable: true, value: 3600 });
+      Object.defineProperty(audio, "readyState", { configurable: true, value: 1 });
+      fireEvent.loadedMetadata(audio);
+      fireEvent.change(screen.getByLabelText("Playback progress"), { target: { value: "300" } });
+      answer(saved(1250));
+      await settle();
+      expect(audio.currentTime).toBe(300);
+    });
+
+    it("does not look up a position for read-aloud", () => {
+      usePlayerStore.setState({ currentTrack: { ...episode, mediaId: "tts:abc", kind: "tts" }, isPlaying: true });
+      renderAudioPlayer();
+      expect(lookup).not.toHaveBeenCalled();
+    });
+
+    it("does not save while the saved position has not been applied", async () => {
+      const mutate = vi.fn();
+      const { useUpdatePlayback } = await import("@/hooks/usePlayback");
+      vi.mocked(useUpdatePlayback).mockReturnValue({ mutate } as unknown as ReturnType<typeof useUpdatePlayback>);
+      lookup.mockReturnValue(new Promise(() => {}));
+      const audio = start();
+      audio.currentTime = 2;
+      act(() => usePlayerStore.getState().pause());
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it("saves the position on pause", async () => {
+      const mutate = vi.fn();
+      const { useUpdatePlayback } = await import("@/hooks/usePlayback");
+      vi.mocked(useUpdatePlayback).mockReturnValue({ mutate } as unknown as ReturnType<typeof useUpdatePlayback>);
+      const audio = start();
+      await settle();
+      audio.currentTime = 754.6;
+      act(() => usePlayerStore.getState().pause());
+      expect(mutate).toHaveBeenCalledWith({ mediaId: "m1", position: 754 });
+    });
+
+    it("stops the track when the audio cannot be loaded", async () => {
+      const audio = start();
+      await settle();
+      Object.defineProperty(audio, "error", { configurable: true, value: { code: 4 } });
+      fireEvent.error(audio);
+      expect(usePlayerStore.getState().currentTrack).toBeNull();
+      expect(usePlayerStore.getState().isPlaying).toBe(false);
     });
   });
 });

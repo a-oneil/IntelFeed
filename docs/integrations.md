@@ -460,8 +460,7 @@ curl -X POST https://intelfeed.example.com/api/export/research-bundle \
 
 ```bash
 export INTELFEED_API_URL=https://intelfeed.example.com
-export INTELFEED_USERNAME=your_user
-export INTELFEED_PASSWORD=your_pass
+export INTELFEED_TOKEN=ift_your_token
 
 python3 claude/skills/intelfeed/scripts/intelfeed_cli.py search_entries '{"query": "cve.cvss:>=9.0", "limit": 100}' | \
   python3 -c "
@@ -642,14 +641,14 @@ with open(STATE_FILE, "w") as f:
 
 ```bash
 export INTELFEED_API_URL=https://intelfeed.example.com
-export INTELFEED_USERNAME=your_user
-export INTELFEED_PASSWORD=your_pass
+export INTELFEED_TOKEN=ift_your_token
 
 python3 claude/skills/intelfeed/scripts/intelfeed_cli.py search_entries '{"query": "ransomware", "limit": 5}'
 python3 claude/skills/intelfeed/scripts/intelfeed_cli.py --list-tools          # every tool
 python3 claude/skills/intelfeed/scripts/intelfeed_cli.py --help-tool get_cve   # one tool's parameters
 ```
 
+- `INTELFEED_TOKEN` is a personal access token from Settings > Account > API tokens with the `tools:execute` scope, plus `api:write` for tools that change data. Without a token the CLI signs in with `INTELFEED_USERNAME` and `INTELFEED_PASSWORD`.
 - `INTELFEED_API_URL` must be `https://` or `http://` localhost; `INTELFEED_ALLOW_INSECURE_HTTP=1` allows plain HTTP on trusted networks.
 - `INTELFEED_READ_ONLY=1` refuses every write tool.
 - Output: JSON `{"tool": ..., "result": ...}` per call on stdout, a list for several.

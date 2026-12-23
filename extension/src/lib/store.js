@@ -31,6 +31,8 @@ const KEYS = [
   "telemetryPicks",
   // The kind of note last saved from the popup (lib/notes.js).
   "noteKind",
+  // {server, at}: this server has no POST page lookup, so it is asked with GET (lib/entry-lookup.js).
+  "lookupGetOnly",
 ];
 
 export async function load() {

@@ -140,7 +140,11 @@ async def _resolve_saved_search_ids(
     """
     from app.search.meili_builder import execute_entry_search
     from app.search.query_parser import ParseError, parse_query
-    from app.search.query_planner import build_execution_plan, resolve_deferred_filters
+    from app.search.query_planner import (
+        build_execution_plan,
+        filter_ids_by_read_state,
+        resolve_deferred_filters,
+    )
 
     query_str = (saved.query or saved.name or "").strip()
     if not query_str:
@@ -159,10 +163,14 @@ async def _resolve_saved_search_ids(
 
     constraint = list(plan.db_entry_ids) if plan.db_entry_ids is not None else None
     result = await asyncio.to_thread(execute_entry_search, plan, constraint, 5000, 0)
+    hit_ids = [hit["id"] for hit in result.get("hits", []) if "id" in hit]
+    if plan.viewer_read_state is not None:
+        # `is:read` / `is:unread` are the viewer's own read marks (Postgres).
+        hit_ids = await filter_ids_by_read_state(db, user_id, hit_ids, keep_read=plan.viewer_read_state)
     ids: list[uuid.UUID] = []
-    for hit in result.get("hits", []):
+    for hid in hit_ids:
         try:
-            ids.append(uuid.UUID(hit["id"]))
-        except (KeyError, ValueError):
+            ids.append(uuid.UUID(hid))
+        except (TypeError, ValueError):
             continue
     return ids

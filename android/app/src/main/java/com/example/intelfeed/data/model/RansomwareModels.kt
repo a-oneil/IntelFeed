@@ -35,7 +35,11 @@ data class RansomwareDisclosure(
     // The leak site's publish deadline.
     @SerialName("published_at") val publishedAt: String? = null,
     val source: String? = null,
-    @SerialName("leak_site_url") val leakSiteUrl: String? = null
+    @SerialName("leak_site_url") val leakSiteUrl: String? = null,
+    // When the server stored the posting (posted_at is the leak site's own date). Absent on older servers.
+    @SerialName("created_at") val createdAt: String? = null,
+    // Why it is on your watchlist: "watched org", "watched group" or "watched sector". Absent on older servers.
+    @SerialName("watch_reason") val watchReason: String? = null
 )
 
 /** GET /api/ransomware/stats?days=N. */

@@ -45,6 +45,7 @@ import {
 import styles from "./RuleDetailPage.module.css";
 import { AsyncStateLoading } from "@/components/AsyncState";
 import { confirmDialog } from "@/utils/dialog";
+import { buildRuleCopyBody, buildRuleCreateBody } from "@/utils/ruleCreatePayload";
 
 const RULE_TYPE_LABELS: Record<string, string> = {
   sigma: "SIGMA",
@@ -440,7 +441,10 @@ export default function RuleDetailPage() {
 
   const handleSaveCopy = () => {
     createRule.mutate(
-      { rule_type: ruleType, title: `Copy of ${title}`, rule_content: ruleContent, description: description || undefined, is_draft: true },
+      buildRuleCopyBody(
+        { title, ruleType, ruleContent, description, severity, tags, mitreTactics, dataSources, sourceTtps, notes },
+        rule,
+      ),
       { onSuccess: (r: { id: string }) => navigate(`/workbench/rule/${r.id}`) }
     );
   };
@@ -467,21 +471,11 @@ export default function RuleDetailPage() {
   const handleSave = () => {
     if (isCreateMode) {
       createRule.mutate(
-        {
-          title: title || "Untitled Rule",
-          rule_type: ruleType,
-          rule_content: ruleContent,
-          description: description || undefined,
-          is_draft: true,
-          ...(seed
-            ? {
-                tags,
-                source_ttps: seed.techniqueId ? [seed.techniqueId] : [],
-                source_entries: seed.entryIds ?? [],
-                source_actors: seed.entityType === "threat_actor" ? [seed.entityKey] : [],
-              }
-            : {}),
-        },
+        buildRuleCreateBody(
+          { title, ruleType, ruleContent, description, severity, tags, mitreTactics, dataSources, sourceTtps, notes },
+          // entry_id is the article the rule was started from ("Create rule" on an entity in the reader).
+          { seed, entryId: searchParams.get("entry_id") },
+        ),
         {
           onSuccess: (newRule) => {
             // The workspace reads the rule from the intelfeed-bench-return sessionStorage key and adds it to the set; rule_coverage rows are written on create, so it counts on the board as soon as it exists.

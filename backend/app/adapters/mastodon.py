@@ -4,7 +4,7 @@ import hashlib
 import logging
 from datetime import datetime
 
-from app.adapters.base import ExtendedAdapter, ParsedEntry, ParsedFeedMeta
+from app.adapters.base import ExtendedAdapter, ParsedEntry, ParsedFeedMeta, raise_for_adapter_status
 from app.core.safe_http import safe_async_client
 
 logger = logging.getLogger(__name__)
@@ -64,9 +64,7 @@ class MastodonAdapter(ExtendedAdapter):
 
         async with safe_async_client(timeout=30.0, headers=headers) as client:
             response = await client.get(url, params=params)
-            if response.status_code != 200:
-                logger.warning(f"Mastodon API returned {response.status_code} for account {account_id}")
-                return []
+            raise_for_adapter_status(response, f"Mastodon statuses for account {account_id}")
 
             statuses = response.json()
 
@@ -80,9 +78,7 @@ class MastodonAdapter(ExtendedAdapter):
 
         async with safe_async_client(timeout=30.0, headers=headers) as client:
             response = await client.get(url, params=params)
-            if response.status_code != 200:
-                logger.warning(f"Mastodon API returned {response.status_code} for #{hashtag}")
-                return []
+            raise_for_adapter_status(response, f"Mastodon timeline for #{hashtag}")
 
             statuses = response.json()
 
