@@ -8,6 +8,7 @@ import pytest
 from app.intelligence.correlation_cache import (
     _graph_key,
     _pivot_key,
+    confidence_cache_variant,
     get_cached_graph,
     get_cached_pivot,
     get_pivot_ttl,
@@ -128,8 +129,6 @@ async def test_get_pivot_ttl_returns_redis_ttl(mock_redis):
         assert ttl == 1800
         # The key carries the display-confidence / evidence-structure variant,
         # so the expectation has to compute it the same way.
-        from app.intelligence.correlation_cache import confidence_cache_variant
-
         mock_redis.ttl.assert_awaited_once_with(_pivot_key("ioc", "abc", confidence_cache_variant()))
 
 
@@ -172,7 +171,10 @@ async def test_refresh_skips_cached_entities():
 
 @pytest.mark.asyncio
 async def test_refresh_recomputes_missing_entities():
-    """Entities whose pivot is absent (ttl == -2) are recomputed and cached."""
+    """Entities whose pivot is absent (ttl == -2) are recomputed.
+
+    pivot_from_entity caches its own result, so the refresh saves nothing itself.
+    """
     db = _db_returning_ids(["e1", "e2"])
     entity_config = {"threat_actor": (ThreatActor, None, None)}
     pivot = AsyncMock(return_value={"entity": {}, "related": {}})
@@ -187,7 +189,27 @@ async def test_refresh_recomputes_missing_entities():
 
     assert refreshed == 2
     assert pivot.await_count == 2
-    assert set_pivot.await_count == 2
+    set_pivot.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_refresh_saves_each_pivot_once(db_session, test_threat_actor, mock_redis, monkeypatch):
+    """One copy per entity, under the key readers look up, when a setting changes that key."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "relationship_evidence_structure", True)
+    mock_redis.ttl = AsyncMock(return_value=-2)
+
+    with patch("app.intelligence.correlation_cache.get_redis", return_value=mock_redis):
+        refreshed = await refresh_top_entities_cache(db_session, limit=10)
+
+    variant = confidence_cache_variant()
+    assert variant != ""
+    # The test schema's seeded sectors are refreshed along with the actor.
+    saved = [call.args[0] for call in mock_redis.set.await_args_list if ":corr:pivot" in call.args[0]]
+    assert _pivot_key("threat_actor", str(test_threat_actor.id), variant) in saved
+    assert all(key.endswith(variant) for key in saved)
+    assert len(saved) == len(set(saved)) == refreshed
 
 
 @pytest.mark.asyncio

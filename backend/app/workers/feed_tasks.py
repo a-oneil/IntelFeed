@@ -9,6 +9,7 @@ import httpx
 from celery import chain, chord, group
 from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -27,6 +28,7 @@ from app.models.podcast import Podcast
 from app.pipeline.plans import feed_runs_extraction
 from app.services.dedup import compute_content_hash, item_key, url_lookup_pattern
 from app.services.feed_fetch_health import record_auto_pause
+from app.services.feed_retention import published_before_cutoff, retention_cutoff
 from app.services.js_wall import looks_like_js_wall
 from app.services.outbox import emit_event
 from app.services.sanitizer import extract_first_image, extract_og_image, html_to_text, sanitize_html
@@ -98,6 +100,8 @@ _CHALLENGE_MARKERS = (
     "bot detection",
 )
 FEED_FETCH_TIMEOUT = 30.0
+ENTRY_AUTHOR_MAX = Entry.__table__.c.author.type.length
+FETCH_CRASH_MESSAGE_MAX = 500
 
 # "HTTP 4xx" as written by the fetchers below. Only client errors count as a
 # dead feed: a 5xx or a timeout is usually a temporary server problem, not a moved feed.
@@ -486,9 +490,14 @@ def fetch_feed(self, feed_id: str):
     except SoftTimeLimitExceeded:
         CELERY_TASKS_TOTAL.labels(task_name="fetch_feed", status="timeout").inc()
         logger.warning("Feed fetch timed out after 10 minutes: %s", feed_id)
+        _record_fetch_crash(feed_id, "Fetch timed out after 10 minutes", cancel_interrupted=True)
     except Exception as exc:
         CELERY_TASKS_TOTAL.labels(task_name="fetch_feed", status="retry").inc()
         logger.error(f"Error fetching feed {feed_id}: {exc}")
+        # Count the failure once, on the first attempt: the Celery retries
+        # below are the same failing fetch, and a retry that works clears it.
+        if not self.request.retries:
+            _record_fetch_crash(feed_id, _crash_message(exc))
         raise self.retry(exc=exc, countdown=min(300, 2**self.request.retries * 10 + random.uniform(0, 10)))
     finally:
         CELERY_TASK_DURATION_SECONDS.labels(task_name="fetch_feed").observe(_time.monotonic() - start)
@@ -503,6 +512,92 @@ def fetch_feed(self, feed_id: str):
                 r.close()
         except Exception:
             logger.warning("Failed to release feed_fetch lock for %s", feed_id, exc_info=True)
+
+
+def _crash_message(exc: BaseException) -> str:
+    """`last_error` text for a fetch that raised.
+
+    Never starts with "HTTP 4xx": only an HTTP client error counts toward
+    auto-pause, and a crash in our own code is not one.
+    """
+    return f"Fetch failed: {type(exc).__name__}: {exc}"[:FETCH_CRASH_MESSAGE_MAX]
+
+
+def _record_fetch_crash(feed_id: str, message: str, *, cancel_interrupted: bool = False) -> None:
+    """Count a fetch that raised or timed out as a failed fetch.
+
+    Without this the feed's `last_fetched_at` never moves, so the poller finds
+    it due every minute and Feed Health shows nothing. Never raises: the
+    caller is already handling the original failure.
+    """
+    try:
+        run_async(_note_fetch_crash(feed_id, message, cancel_interrupted=cancel_interrupted))
+    except Exception:
+        logger.warning("Could not record the failed fetch for feed %s", feed_id, exc_info=True)
+
+
+async def _note_fetch_crash(feed_id: str, message: str, *, cancel_interrupted: bool = False) -> None:
+    if cancel_interrupted:
+        # A soft time limit can interrupt the worker's event loop while the
+        # fetch coroutine is still waiting on I/O. Cancel it, so it rolls back
+        # and cannot finish later and overwrite what is recorded here.
+        leftover = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+        for task in leftover:
+            task.cancel()
+        if leftover:
+            await asyncio.wait(leftover, timeout=10)
+    async with _get_worker_session() as db:
+        feed = (await db.execute(select(Feed).where(Feed.id == feed_id))).scalar_one_or_none()
+        if feed is None:
+            return
+        _note_fetch_error(feed, message)
+        db.add(feed)
+        await db.commit()
+        await _maybe_create_feed_error_event(db, feed)
+    FEED_FETCH_TOTAL.labels(status="error").inc()
+
+
+def _drop_past_retention(feed: Feed, parsed_entries: list) -> list:
+    """Remove items published before the feed's retention cutoff.
+
+    The retention job deletes those entries, and a source can list an article
+    for longer than the feed keeps it. Stored again, it would come back as a
+    new unread entry after every delete. An item with no date is kept.
+    """
+    cutoff = retention_cutoff(feed)
+    if cutoff is None:
+        return parsed_entries
+    kept = [p for p in parsed_entries if not published_before_cutoff(p.published_at, cutoff)]
+    if len(kept) != len(parsed_entries):
+        logger.debug(
+            "Feed %s: skipped %d items older than the %d-day retention window",
+            feed.id,
+            len(parsed_entries) - len(kept),
+            feed.retention_days,
+        )
+    return kept
+
+
+async def _insert_entry(db: AsyncSession, feed: Feed, entry: Entry) -> bool:
+    """Insert one entry inside a savepoint. False when the row was not stored.
+
+    The entry is added inside the savepoint: `begin_nested()` flushes whatever
+    is already pending before it sets the savepoint, so an entry added first
+    would fail outside it and take the whole fetch's transaction with it. A
+    failed insert rolls back to the savepoint and the session carries on with
+    the next item.
+    """
+    try:
+        async with db.begin_nested():
+            db.add(entry)
+            await db.flush()
+    except SQLAlchemyError as exc:
+        if "UniqueViolation" in str(exc):
+            logger.debug("Skipping duplicate entry %s for feed %s", entry.guid, feed.id)
+        else:
+            logger.warning("Feed %s: could not store entry %s, skipping it: %s", feed.id, entry.guid, exc)
+        return False
+    return True
 
 
 def _title_is_placeholder(feed: Feed) -> bool:
@@ -609,18 +704,9 @@ async def _fetch_feed(feed_id: str):
                         except httpx.HTTPError:
                             pass
                     else:
-                        # All retries failed — skip this cycle without incrementing error count
-                        feed.last_fetched_at = datetime.now(UTC)
-                        db.add(feed)
-                        await db.commit()
-                        FEED_FETCH_TOTAL.labels(status="error").inc()
-                        FEED_FETCH_DURATION_SECONDS.labels(feed_type=feed.feed_type).observe(
-                            _time.monotonic() - fetch_start
-                        )
-                        logger.info(
-                            "Feed %s: YouTube returned %s after retries, skipping cycle", feed.id, response.status_code
-                        )
-                        return
+                        # Still failing after the retries: counted as a feed
+                        # error by the block below, like any other feed.
+                        logger.info("Feed %s: YouTube returned %s after retries", feed.id, response.status_code)
 
                 if response.status_code != 200:
                     prev_error = feed.last_error
@@ -703,6 +789,7 @@ async def _fetch_feed(feed_id: str):
         # The feed's exclude-title list goes first: a dropped title costs no
         # guid lookup, and is re-dropped the same way on every later fetch.
         parsed_entries = _drop_excluded_titles(feed, parsed_entries)
+        parsed_entries = _drop_past_retention(feed, parsed_entries)
 
         # Pre-filter to only new entries (skip existing GUIDs and intra-batch dupes)
         guid_misses = []
@@ -822,7 +909,7 @@ async def _fetch_feed(feed_id: str):
                 guid=parsed.guid,
                 url=parsed.url,
                 title=parsed.title,
-                author=parsed.author,
+                author=parsed.author[:ENTRY_AUTHOR_MAX] if parsed.author else parsed.author,
                 content_html=sanitized_html,
                 content_text=content_text,
                 summary=parsed.summary,
@@ -832,15 +919,8 @@ async def _fetch_feed(feed_id: str):
                 content_hash=content_hash,
                 metadata_=parsed.metadata,
             )
-            db.add(entry)
-            try:
-                async with db.begin_nested():
-                    await db.flush()
-            except Exception as flush_exc:
-                if "UniqueViolation" in str(flush_exc) or "IntegrityError" in str(flush_exc):
-                    logger.debug("Skipping duplicate entry %s for feed %s", parsed.guid, feed.id)
-                    continue
-                raise
+            if not await _insert_entry(db, feed, entry):
+                continue
             new_entries += 1
             new_entry_ids.append(str(entry.id))
 
@@ -1362,12 +1442,18 @@ async def _fetch_extended_feed(db: AsyncSession, feed: Feed) -> None:
     # same file re-lists the same guid: that is an update to track, not a
     # duplicate to skip.
     moved_github: list[tuple[Entry, object]] = []
+    retention_cut = retention_cutoff(feed)
     for parsed in parsed_entries:
         existing = await db.execute(select(Entry).where(Entry.feed_id == feed.id, Entry.guid == parsed.guid))
         row = existing.scalar_one_or_none()
         if row is not None:
             if feed.feed_type == "github_repo" and _github_entry_moved(row, parsed):
                 moved_github.append((row, parsed))
+            continue
+
+        # Past the feed's retention window: the retention job would delete it,
+        # and the next fetch would store it again.
+        if published_before_cutoff(parsed.published_at, retention_cut):
             continue
 
         content_text = None
@@ -1423,7 +1509,7 @@ async def _fetch_extended_feed(db: AsyncSession, feed: Feed) -> None:
             guid=parsed.guid,
             url=parsed.url,
             title=parsed.title,
-            author=parsed.author,
+            author=parsed.author[:ENTRY_AUTHOR_MAX] if parsed.author else parsed.author,
             content_html=sanitized,
             content_text=content_text,
             summary=parsed.summary,
@@ -1433,8 +1519,8 @@ async def _fetch_extended_feed(db: AsyncSession, feed: Feed) -> None:
             content_hash=content_hash,
             metadata_=entry_metadata,
         )
-        db.add(entry)
-        await db.flush()
+        if not await _insert_entry(db, feed, entry):
+            continue
         new_entries += 1
         new_entry_ids.append(str(entry.id))
 

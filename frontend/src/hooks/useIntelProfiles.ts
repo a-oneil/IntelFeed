@@ -37,7 +37,11 @@ export function useUpdateIntelProfile() {
       const { data } = await api.put<IntelProfile>(`/intel-profiles/${id}`, body);
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["intel-profiles"] }),
+    onSuccess: (profile) => {
+      qc.invalidateQueries({ queryKey: ["intel-profiles"] });
+      // The matched surface depends on the profile's regions, verticals and window.
+      qc.invalidateQueries({ queryKey: ["intel-profile-surface", profile.id] });
+    },
   });
 }
 
@@ -47,7 +51,10 @@ export function useDeleteIntelProfile() {
     mutationFn: async (id: string) => {
       await api.delete(`/intel-profiles/${id}`);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["intel-profiles"] }),
+    onSuccess: (_data, id) => {
+      qc.invalidateQueries({ queryKey: ["intel-profiles"] });
+      qc.removeQueries({ queryKey: ["intel-profile-surface", id] });
+    },
   });
 }
 

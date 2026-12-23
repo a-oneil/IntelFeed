@@ -17,6 +17,7 @@ from app.core.metrics import (
 )
 from app.models.entry import Entry
 from app.models.feed import Feed
+from app.services.feed_retention import kept_by_a_user, retention_cutoff
 from app.services.outbox import emit_event, emit_event_standalone
 from app.services.system_settings import warm_settings_cache
 from app.workers.celery_app import celery_app
@@ -160,12 +161,16 @@ async def _cleanup_expired_entries():
         total_deleted = 0
         all_entry_ids = []
         for feed in feeds:
-            cutoff = datetime.now(UTC) - timedelta(days=feed.retention_days)
-            # Collect entry IDs before deleting so we can remove from search index
+            cutoff = retention_cutoff(feed)
+            if cutoff is None:
+                continue
+            # Collect entry IDs before deleting so we can remove from search index.
+            # An entry a user starred, bookmarked or wrote a note on is kept.
             expired = await db.execute(
                 select(Entry.id).where(
                     Entry.feed_id == feed.id,
                     Entry.published_at < cutoff,
+                    ~kept_by_a_user(),
                 )
             )
             entry_ids = list(expired.scalars().all())

@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 
 import httpx
 
-from app.adapters.base import ExtendedAdapter, ParsedEntry, ParsedFeedMeta
+from app.adapters.base import ExtendedAdapter, ParsedEntry, ParsedFeedMeta, raise_for_adapter_status
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +51,7 @@ class RedditAdapter(ExtendedAdapter):
         ) as client:
             response = await client.get(url)
 
-        if response.status_code != 200:
-            logger.warning("Reddit /hot.rss returned %d for r/%s", response.status_code, subreddit)
-            return meta, []
+        raise_for_adapter_status(response, f"Reddit /hot.rss for r/{subreddit}")
 
         import feedparser
 

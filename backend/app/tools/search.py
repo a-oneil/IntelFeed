@@ -34,7 +34,7 @@ async def _run_search_plan(
 
     Returns (plan, entry_result, entity_results).
     """
-    from app.api.search import _fetch_entries_by_ids, _get_entity_linked_entry_ids
+    from app.api.search import _fetch_entries_by_ids, _get_entity_linked_entry_ids, _search_unread_page
     from app.intelligence.correlation import search_all_entities
     from app.search.entity_builder import execute_entity_queries
     from app.search.meili_builder import execute_entry_search
@@ -75,6 +75,14 @@ async def _run_search_plan(
     if plan.db_excluded_ids and linked_entry_ids is not None:
         linked_entry_ids = linked_entry_ids - plan.db_excluded_ids
 
+    # `is:read` / `is:unread` are this user's own read marks, applied from
+    # Postgres the way the search page's Hide Read is; the index's read flag is
+    # one shared copy.
+    read_state = {
+        "unread_for_user": user_id if plan.viewer_read_state is False else None,
+        "read_for_user": user_id if plan.viewer_read_state is True else None,
+    }
+
     entry_result: dict = {"hits": [], "estimatedTotalHits": 0, "processingTimeMs": 0}
     if plan.has_entry_queries or (plan.has_entity_queries and plan.join_mode == "AND"):
         entry_id_constraint = list(linked_entry_ids) if linked_entry_ids is not None else None
@@ -82,7 +90,7 @@ async def _run_search_plan(
         # index does not carry, so it always takes the PG path.
         if plan.sort == "radar":
             entry_result = await _fetch_entries_by_ids(
-                db, entry_id_constraint, limit=limit, offset=offset, sort="radar"
+                db, entry_id_constraint, limit=limit, offset=offset, sort="radar", **read_state
             )
         # Fetch from Postgres when there is nothing for the index to search (entity-only,
         # or a Postgres-backed filter with no text term) or the ID list exceeds 800.
@@ -97,7 +105,11 @@ async def _run_search_plan(
             )
         ):
             entry_result = await _fetch_entries_by_ids(
-                db, entry_id_constraint, limit=limit, offset=offset, sort=plan.sort
+                db, entry_id_constraint, limit=limit, offset=offset, sort=plan.sort, **read_state
+            )
+        elif plan.viewer_read_state is not None:
+            entry_result = await _search_unread_page(
+                db, user_id, plan, entry_id_constraint, limit, offset, keep_read=plan.viewer_read_state
             )
         else:
             entry_result = execute_entry_search(
@@ -119,7 +131,7 @@ async def _run_search_plan(
         remaining = limit - len(entry_result.get("hits", []))
         if new_ids and remaining > 0:
             linked_result = await _fetch_entries_by_ids(
-                db, new_ids[:remaining], limit=remaining, offset=0, sort=plan.sort
+                db, new_ids[:remaining], limit=remaining, offset=0, sort=plan.sort, **read_state
             )
             entry_result["hits"] = entry_result.get("hits", []) + linked_result.get("hits", [])
             entry_result["estimatedTotalHits"] = entry_result.get("estimatedTotalHits", 0) + linked_result.get(

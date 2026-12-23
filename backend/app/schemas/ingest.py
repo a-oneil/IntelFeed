@@ -192,6 +192,10 @@ class StoryThreadRef(BaseModel):
     source_count: int = Field(description="Distinct outlets, not feed rows")
 
 
+class EntryByURLRequest(BaseModel):
+    url: str = Field(..., max_length=4000, description="The page URL; a #fragment is ignored")
+
+
 class EntryByURLResponse(BaseModel):
     id: uuid.UUID
     title: str

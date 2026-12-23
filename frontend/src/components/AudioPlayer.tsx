@@ -1,13 +1,17 @@
 import { IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipBackFilled, IconPlayerSkipForwardFilled, IconRewindBackward15, IconRewindForward30, IconVolume, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Chip, Select, Hint } from "@/components/primitives";
-import { usePlayerStore } from "@/stores/playerStore";
 import { useUIStore } from "@/stores/uiStore";
-import { useUpdatePlayback, useMarkPlaybackComplete } from "@/hooks/usePlayback";
+import { toast } from "sonner";
+import { usePlayerStore, type QueueItem } from "@/stores/playerStore";
+import { fetchPlaybackProgress, useUpdatePlayback, useMarkPlaybackComplete } from "@/hooks/usePlayback";
+import { resumeStartSeconds } from "@/utils/playbackResume";
 import styles from "./AudioPlayer.module.css";
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const SAVE_INTERVAL = 30_000; // Save progress every 30s
+// How long a podcast episode waits for its saved position. Past this, it keeps playing from the start.
+const RESUME_LOOKUP_TIMEOUT_MS = 3_000;
 
 const VOICE_STORAGE_KEY = "intelfeed:readAloud:voice";
 const SPEECH_PROGRESS_KEY = "intelfeed:readAloud:progress";
@@ -101,8 +105,10 @@ function usePlayerHeightRef() {
 function AudioMode() {
   const playerRef = usePlayerHeightRef();
   const audioRef = useRef<HTMLAudioElement>(null);
-  const saveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastSavedRef = useRef<number>(0);
+  // Podcast resume. The lookup counter goes up on every track change and when the listener moves the position themselves, so a late answer for an older lookup is dropped. While `resumePendingRef` is set the saved position has not been applied yet, and nothing is saved: a save now would write the start of the episode over it.
+  const resumeLookupRef = useRef(0);
+  const resumePendingRef = useRef(false);
   // Read-aloud still being made (track.growing): the URL on the <audio>, where to carry on after loading a longer version, whether to play once it loads, and whether playback reached the end of what exists and is waiting for more.
   const loadedUrlRef = useRef<string | null>(null);
   const resumeAtRef = useRef<number | null>(null);
@@ -131,6 +137,38 @@ function AudioMode() {
   const updatePlayback = useUpdatePlayback();
   const markComplete = useMarkPlaybackComplete();
 
+  /** Start the audio element. A refusal under the browser's autoplay policy is not an error: the player just shows as paused. */
+  const playAudio = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.play().catch((err: unknown) => {
+      const name = err instanceof Error ? err.name : "";
+      // AbortError: a pause or a new source interrupted the start. NotSupportedError: the source failed, which the element's error event reports.
+      if (name === "AbortError" || name === "NotSupportedError") return;
+      usePlayerStore.getState().pause();
+      if (name === "NotAllowedError") return;
+      toast.error("Playback could not start.", { id: "audio-play-failed" });
+    });
+  }, []);
+
+  /** Save where a podcast episode is. Skipped for read-aloud, before the saved position has been applied, at the very start and at the end. */
+  const savePosition = (track: QueueItem | null) => {
+    const audio = audioRef.current;
+    if (!audio || !track || track.kind === "tts" || resumePendingRef.current || audio.ended) return;
+    const position = Math.floor(audio.currentTime);
+    if (position < 1) return;
+    lastSavedRef.current = audio.currentTime;
+    updatePlayback.mutate({ mediaId: track.mediaId, position });
+  };
+
+  /** The listener moved the position themselves, so the saved one no longer applies. */
+  const cancelResume = () => {
+    if (!resumePendingRef.current) return;
+    resumeLookupRef.current++;
+    resumeAtRef.current = null;
+    resumePendingRef.current = false;
+  };
+
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !currentTrack) return;
@@ -139,11 +177,38 @@ function AudioMode() {
     resumeAtRef.current = null;
     playOnLoadRef.current = false;
     waitingForMoreRef.current = false;
+    lastSavedRef.current = 0;
+    resumePendingRef.current = false;
+    const lookup = ++resumeLookupRef.current;
     audio.defaultPlaybackRate = playbackRate;
     audio.playbackRate = playbackRate;
     audio.volume = volume;
-    if (isPlaying) {
-      audio.play().catch(() => {});
+    if (isPlaying) playAudio();
+
+    // Read-aloud has its own resume (loadLonger); only podcast episodes have a saved position on the server.
+    if (currentTrack.kind !== "tts") {
+      const knownDuration = currentTrack.durationSeconds;
+      resumePendingRef.current = true;
+      // Playback has already started, so a slow or failed lookup costs nothing: the episode plays from the start.
+      fetchPlaybackProgress(currentTrack.mediaId, RESUME_LOOKUP_TIMEOUT_MS)
+        .catch(() => null)
+        .then((progress) => {
+          if (lookup !== resumeLookupRef.current) return;
+          const el = audioRef.current;
+          const hasMetadata = !!el && el.readyState >= 1;
+          const start = resumeStartSeconds(progress, hasMetadata ? el.duration : knownDuration);
+          if (!el || start <= 0) {
+            resumePendingRef.current = false;
+          } else if (hasMetadata) {
+            el.currentTime = start;
+            setCurrentTime(start);
+            lastSavedRef.current = start;
+            resumePendingRef.current = false;
+          } else {
+            // handleLoadedMetadata seeks once the audio can be positioned.
+            resumeAtRef.current = start;
+          }
+        });
     }
   }, [currentTrack?.mediaId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -178,11 +243,11 @@ function AudioMode() {
     if (isPlaying) {
       // At the end of what exists, play() would start over; the longer version resumes instead.
       if (waitingForMoreRef.current) return;
-      audio.play().catch(() => {});
+      playAudio();
     } else {
       audio.pause();
     }
-  }, [isPlaying]);
+  }, [isPlaying, playAudio]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -199,35 +264,20 @@ function AudioMode() {
 
   useEffect(() => {
     // Generated TTS tracks have a synthetic mediaId with no backend playback row.
-    if (!currentTrack || !isPlaying || currentTrack.kind === "tts") {
-      if (saveTimerRef.current) clearInterval(saveTimerRef.current);
-      return;
-    }
+    if (!currentTrack || !isPlaying || currentTrack.kind === "tts") return;
+    const track = currentTrack;
 
-    saveTimerRef.current = setInterval(() => {
+    const timer = setInterval(() => {
       const audio = audioRef.current;
-      if (audio && currentTrack && Math.abs(audio.currentTime - lastSavedRef.current) > 5) {
-        lastSavedRef.current = audio.currentTime;
-        updatePlayback.mutate({
-          mediaId: currentTrack.mediaId,
-          position: Math.floor(audio.currentTime),
-        });
-      }
+      if (audio && Math.abs(audio.currentTime - lastSavedRef.current) > 5) savePosition(track);
     }, SAVE_INTERVAL);
 
     return () => {
-      if (saveTimerRef.current) clearInterval(saveTimerRef.current);
+      clearInterval(timer);
+      // On pause, and when another track takes over, so a reload resumes from here and not from the last 30-second save.
+      savePosition(track);
     };
   }, [currentTrack?.mediaId, isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const saveAndStop = useCallback(() => {
-    if (currentTrack && currentTrack.kind !== "tts" && audioRef.current) {
-      updatePlayback.mutate({
-        mediaId: currentTrack.mediaId,
-        position: Math.floor(audioRef.current.currentTime),
-      });
-    }
-  }, [currentTrack, updatePlayback]);
 
   const handleTimeUpdate = () => {
     const audio = audioRef.current;
@@ -239,11 +289,35 @@ function AudioMode() {
     if (!audio) return;
     setDuration(audio.duration);
     if (resumeAtRef.current !== null) {
-      audio.currentTime = Math.min(resumeAtRef.current, audio.duration || resumeAtRef.current);
+      let at = Math.min(resumeAtRef.current, audio.duration || resumeAtRef.current);
+      if (resumePendingRef.current) {
+        // A podcast's saved position, checked again now that the real duration is known.
+        at = resumeStartSeconds({ position_seconds: resumeAtRef.current, is_completed: false }, audio.duration);
+        lastSavedRef.current = at;
+        resumePendingRef.current = false;
+      }
+      audio.currentTime = at;
+      setCurrentTime(at);
       resumeAtRef.current = null;
-      if (playOnLoadRef.current) audio.play().catch(() => {});
+      if (playOnLoadRef.current) playAudio();
       playOnLoadRef.current = false;
     }
+  };
+
+  /** The source could not be loaded or decoded (a dead enclosure URL, a dropped connection). Without this the player sits at 0:00. */
+  const handleError = () => {
+    const audio = audioRef.current;
+    const track = usePlayerStore.getState().currentTrack;
+    if (!audio || !track) return;
+    // 1 is MEDIA_ERR_ABORTED: the load was replaced or canceled, not a failure.
+    if (audio.error?.code === 1) return;
+    // Keep the place when a long episode fails part-way through.
+    savePosition(track);
+    toast.error(
+      track.kind === "tts" ? "The read-aloud audio could not be loaded." : "This episode's audio could not be loaded.",
+      { id: "audio-load-failed" },
+    );
+    stop();
   };
 
   const handleEnded = () => {
@@ -268,6 +342,7 @@ function AudioMode() {
     const time = Number(e.target.value);
     const audio = audioRef.current;
     if (audio) {
+      cancelResume();
       audio.currentTime = time;
       setCurrentTime(time);
     }
@@ -276,6 +351,7 @@ function AudioMode() {
   const skipForward = () => {
     const audio = audioRef.current;
     if (audio) {
+      cancelResume();
       audio.currentTime = Math.min(audio.currentTime + 30, audio.duration);
       setCurrentTime(audio.currentTime);
     }
@@ -284,6 +360,7 @@ function AudioMode() {
   const skipBack = () => {
     const audio = audioRef.current;
     if (audio) {
+      cancelResume();
       audio.currentTime = Math.max(audio.currentTime - 15, 0);
       setCurrentTime(audio.currentTime);
     }
@@ -300,6 +377,7 @@ function AudioMode() {
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
         onEnded={handleEnded}
+        onError={handleError}
       />
 
       <button
@@ -389,7 +467,7 @@ function AudioMode() {
           <button
             className={`${styles.controlBtn} ${styles.closeBtn}`}
             onClick={() => {
-              saveAndStop();
+              savePosition(currentTrack);
               stop();
             }}
             aria-label="Close player"

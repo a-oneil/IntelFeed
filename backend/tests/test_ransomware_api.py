@@ -122,6 +122,76 @@ async def test_watched_only_and_watch_flag(client, auth_headers, seeded, test_us
 
 
 @pytest.mark.asyncio
+async def test_watched_only_includes_sector_watches_with_reason(client, auth_headers, seeded, test_user, db_session):
+    """The watched list is what the watchlist alert covers: org, group and sector
+    watches, each row saying which one put it there (the most specific wins)."""
+    from app.intelligence.sectors import sector_uuid
+
+    db_session.add_all(
+        [
+            UserEntityWatch(
+                created_by=test_user.id, entity_type="sector", entity_id=sector_uuid("manufacturing"), mode="watch"
+            ),
+            UserEntityWatch(
+                created_by=test_user.id, entity_type="threat_actor", entity_id=seeded["lockbit"], mode="watch"
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    r = await client.get("/api/ransomware/disclosures", params={"watched_only": "true"}, headers=auth_headers)
+    body = r.json()
+    assert body["total"] == 2
+    reasons = {(item["victim_id"], item["watch_reason"]) for item in body["items"]}
+    assert reasons == {(str(seeded["v2"]), "watched sector"), (str(seeded["v1"]), "watched group")}
+
+    # An org watch outranks the group watch on the same row.
+    db_session.add(
+        UserEntityWatch(created_by=test_user.id, entity_type="ransomware_victim", entity_id=seeded["v1"], mode="watch")
+    )
+    await db_session.flush()
+    r = await client.get("/api/ransomware/disclosures", params={"watched_only": "true"}, headers=auth_headers)
+    body = r.json()
+    assert body["total"] == 3
+    assert {i["watch_reason"] for i in body["items"] if i["victim_id"] == str(seeded["v1"])} == {"watched org"}
+
+    # Unfiltered rows carry no reason unless watched.
+    r = await client.get("/api/ransomware/disclosures", params={"sector": "manufacturing"}, headers=auth_headers)
+    assert r.json()["items"][0]["watch_reason"] == "watched sector"
+
+
+@pytest.mark.asyncio
+async def test_created_after_follows_arrival_not_posting_date(client, auth_headers, seeded, db_session):
+    """`created_after` reads when the server stored the row, so a posting the
+    leak site dated days ago still counts as new when it has only just arrived."""
+    from sqlalchemy import update
+
+    rows = (await db_session.execute(VictimDisclosure.__table__.select())).all()
+    old = next(r for r in rows if r.group_name_raw == "LockBit")  # posted 40h ago
+    long_ago = datetime.now(UTC) - timedelta(days=3)
+    await db_session.execute(update(VictimDisclosure).where(VictimDisclosure.id != old.id).values(created_at=long_ago))
+    await db_session.flush()
+
+    cutoff = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    r = await client.get("/api/ransomware/disclosures", params={"created_after": cutoff}, headers=auth_headers)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 1
+    assert body["items"][0]["id"] == str(old.id)
+    assert body["items"][0]["created_at"] is not None
+
+    r = await client.get(
+        "/api/ransomware/disclosures",
+        params={"created_after": (datetime.now(UTC) + timedelta(hours=1)).isoformat()},
+        headers=auth_headers,
+    )
+    assert r.json()["total"] == 0
+
+    r = await client.get("/api/ransomware/disclosures", params={"created_after": "yesterday"}, headers=auth_headers)
+    assert r.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_stats(client, auth_headers, seeded):
     r = await client.get("/api/ransomware/stats", params={"days": 90}, headers=auth_headers)
     assert r.status_code == 200

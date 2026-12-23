@@ -81,6 +81,26 @@ async def _preflight(db: AsyncSession, user: User, template_type: str, content: 
     await preflight_report(db, Caller.user(user.id), template_type, sections=sections)
 
 
+def _has_written_text(content: dict | None) -> bool:
+    """True when a report holds any prose: a free-text body or a section body.
+
+    Data rows alone do not count; they are rebuilt from the linked articles and
+    entities, so nothing is lost when they are replaced.
+    """
+    if not isinstance(content, dict):
+        return False
+    body = content.get("body")
+    if isinstance(body, str) and body.strip():
+        return True
+    sections = content.get("sections")
+    if not isinstance(sections, dict):
+        return False
+    return any(
+        isinstance(section, dict) and isinstance(section.get("body"), str) and section["body"].strip()
+        for section in sections.values()
+    )
+
+
 @router.get("", response_model=PaginatedResponse[IntelReportResponse])
 async def list_intel_reports(
     status: str | None = Query(None, description="Filter by report status (draft, published, archived)."),
@@ -538,7 +558,9 @@ async def regenerate_all_sections(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Re-dispatch Celery task to regenerate all narrative sections for an existing report."""
+    """Re-dispatch Celery task to regenerate all narrative sections for an existing report.
+
+    The content being replaced is saved as a version ("Before regenerate") when it holds any text."""
     report = await db.get(IntelReport, report_id)
     if not report:
         raise AppError(code="not_found", message="Report not found", status_code=404)
@@ -565,6 +587,21 @@ async def regenerate_all_sections(
     await _preflight(db, user, report.template_type, content)
 
     from sqlalchemy.orm.attributes import flag_modified
+
+    # The rebuild clears every narrative section, so the text it replaces is
+    # kept as a version first, the way an edit through PUT keeps one. A report
+    # with nothing written yet has nothing to keep.
+    if _has_written_text(report.content):
+        db.add(
+            IntelReportVersion(
+                report_id=report.id,
+                version=report.version,
+                content=report.content,
+                change_description="Before regenerate",
+                created_by=user.id,
+            )
+        )
+        report.version += 1
 
     report.content = content
     flag_modified(report, "content")

@@ -43,6 +43,51 @@ def real_date_or_none(value: datetime | None) -> datetime | None:
     return None if aware <= PLACEHOLDER_DATE_CUTOFF else value
 
 
+class AdapterHTTPError(Exception):
+    """An API a feed adapter reads answered with a failure status.
+
+    Adapters raise this instead of returning an empty list, so the fetch is
+    counted as a failure and not as "nothing new". The message becomes the
+    feed's `last_error`. A plain failure reads "HTTP <status>: ...", the form
+    auto-pause recognises as a client error when the status is 4xx. A
+    rate-limit answer reads "Rate limited (HTTP <status>): ...": it backs the
+    feed off like any error, but is not a sign the source is gone, so it never
+    counts toward auto-pause.
+    """
+
+    def __init__(self, status_code: int, what: str, *, rate_limited: bool = False):
+        self.status_code = status_code
+        self.rate_limited = rate_limited
+        prefix = f"Rate limited (HTTP {status_code})" if rate_limited else f"HTTP {status_code}"
+        super().__init__(f"{prefix}: {what}")
+
+
+def _header(response, name: str) -> str | None:
+    value = response.headers.get(name) if getattr(response, "headers", None) is not None else None
+    return value if isinstance(value, str) else None
+
+
+def github_rate_limited(response) -> bool:
+    """GitHub answers 429, or 403 with the quota at zero or a Retry-After, when rate limiting."""
+    if response.status_code == 429:
+        return True
+    if response.status_code != 403:
+        return False
+    return _header(response, "x-ratelimit-remaining") == "0" or _header(response, "retry-after") is not None
+
+
+def raise_for_adapter_status(response, what: str, *, rate_limited: bool | None = None) -> None:
+    """Raise AdapterHTTPError unless the response is a 200.
+
+    ``rate_limited`` overrides the default rule that only a 429 is a rate limit.
+    """
+    if response.status_code == 200:
+        return
+    if rate_limited is None:
+        rate_limited = response.status_code == 429
+    raise AdapterHTTPError(response.status_code, what, rate_limited=rate_limited)
+
+
 @dataclass
 class ParsedEntry:
     """Normalized entry from any feed type."""

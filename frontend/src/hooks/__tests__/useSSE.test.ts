@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import type { ReactNode } from "react";
+import { MemoryRouter } from "react-router-dom";
 
 // Mock the auth store
 let mockToken: string | null = null;
@@ -20,7 +21,13 @@ vi.mock("@/api/client", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+}));
+
+// The reconnect catch-up has its own tests; here it only has to be called.
+vi.mock("@/hooks/ransomwareAlerts", () => ({
+  catchUpRansomwareAlerts: vi.fn(() => Promise.resolve()),
+  markRansomwareAlertsSeen: vi.fn(() => Promise.resolve()),
 }));
 
 import api from "@/api/client";
@@ -61,7 +68,7 @@ function createWrapper() {
     defaultOptions: { queries: { retry: false } },
   });
   return function Wrapper({ children }: { children: ReactNode }) {
-    return createElement(QueryClientProvider, { client: queryClient }, children);
+    return createElement(MemoryRouter, null, createElement(QueryClientProvider, { client: queryClient }, children));
   };
 }
 
@@ -136,5 +143,20 @@ describe("useSSE", () => {
     await Promise.resolve();
 
     expect(MockEventSource.instances).toHaveLength(0);
+  });
+
+  it("asks for missed watchlist alerts each time the connection opens", async () => {
+    const { catchUpRansomwareAlerts } = await import("@/hooks/ransomwareAlerts");
+    mockToken = "test-jwt-token";
+    mockedApi.post.mockResolvedValueOnce({ data: { ticket: "test-ticket" } });
+
+    renderHook(() => useSSE(), { wrapper: createWrapper() });
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+    expect(catchUpRansomwareAlerts).not.toHaveBeenCalled();
+
+    MockEventSource.instances[0].onopen?.();
+    MockEventSource.instances[0].onopen?.();
+
+    expect(catchUpRansomwareAlerts).toHaveBeenCalledTimes(2);
   });
 });

@@ -13,21 +13,12 @@ import type {
   TelemetryGapsResponse,
   VersionDiff,
 } from "@/api/types";
+import type { DetectionRuleCreateBody } from "@/utils/ruleCreatePayload";
 
 export function useCreateDetectionRule() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: {
-      title: string;
-      rule_type: string;
-      rule_content: string;
-      description?: string;
-      is_draft?: boolean;
-      tags?: string[];
-      source_ttps?: string[];
-      source_entries?: string[];
-      source_actors?: string[];
-    }) => {
+    mutationFn: async (body: DetectionRuleCreateBody) => {
       const { data } = await api.post<DetectionRule>("/detection-rules", body);
       return data;
     },

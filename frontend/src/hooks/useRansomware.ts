@@ -25,6 +25,10 @@ export interface Disclosure {
   leak_site_url: string | null;
   source: string;
   is_new: boolean;
+  /** When this server stored the posting; `posted_at` is the leak site's own date. */
+  created_at?: string | null;
+  /** Why it is on the signed-in user's watchlist ("watched org", "watched group", "watched sector"), if it is. */
+  watch_reason?: string | null;
 }
 
 export interface TimeseriesPoint {

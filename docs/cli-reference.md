@@ -33,23 +33,29 @@ Set these environment variables:
 | Variable | Required | What it does |
 |---|---|---|
 | `INTELFEED_API_URL` | Yes | Your server's address, for example `https://intelfeed.example.com` or `http://localhost:8000`. There is no default. |
-| `INTELFEED_USERNAME` | Yes | Your IntelFeed username. |
-| `INTELFEED_PASSWORD` | Yes | Your IntelFeed password. Keep it in a secrets store or an untracked file. |
+| `INTELFEED_TOKEN` | Yes, or the username and password | A personal access token. Create it under Settings > Account > API tokens with the "Run registry tools" scope (`tools:execute`); add "Write to the API" (`api:write`) if the CLI should run tools that change data. Keep it in a secrets store or an untracked file. |
+| `INTELFEED_USERNAME` | Only without a token | Your IntelFeed username. |
+| `INTELFEED_PASSWORD` | Only without a token | Your IntelFeed password. Keep it in a secrets store or an untracked file. |
 | `INTELFEED_READ_ONLY` | No | Full CLI only. Set to `1`, `true`, `yes` or `on` to block every write tool. See [Read-Only Mode](#read-only-mode). |
 | `INTELFEED_ALLOW_INSECURE_HTTP` | No | Set to `1` to allow plain `http://` to a host other than localhost, such as a trusted LAN or the Docker Compose network. |
-| `INTELFEED_NO_TOKEN_CACHE` | No | Set to `1` to log in on every run and keep no token file. |
+| `INTELFEED_NO_TOKEN_CACHE` | No | Password sign-in only. Set to `1` to log in on every run and keep no token file. |
 | `INTELFEED_DEBUG` | No | Set to `1` to print each login, refresh and cache step to stderr. |
 
 ```bash
 # On your machine, once per shell (or in your shell profile)
 export INTELFEED_API_URL="https://intelfeed.example.com"
-export INTELFEED_USERNAME="your-username"
-export INTELFEED_PASSWORD="your-password"
+export INTELFEED_TOKEN="ift_..."
 ```
 
-**The URL must be `https://`, or `http://` to `localhost`, `127.0.0.1` or `::1`.** The CLI sends your password on login, so it refuses plain `http://` to any other host unless you set `INTELFEED_ALLOW_INSECURE_HTTP=1`.
+Without a token, set `INTELFEED_USERNAME` and `INTELFEED_PASSWORD` instead. When `INTELFEED_TOKEN` is set, the username and password are ignored.
+
+**The URL must be `https://`, or `http://` to `localhost`, `127.0.0.1` or `::1`.** The CLI sends your token or password, so it refuses plain `http://` to any other host unless you set `INTELFEED_ALLOW_INSECURE_HTTP=1`.
 
 ### How login works
+
+With `INTELFEED_TOKEN`, the CLI sends the token as the bearer on every call. It does not log in or refresh, and it writes no file. The lite CLI needs the `tools:execute` scope only. The full CLI needs `tools:execute`, plus `api:write` for tools that change data; a token without `api:write` makes it read-only on the server side. Admin tools need a token that belongs to an admin. A token the server refuses (401) stops the run with an error; the CLI never falls back to the password.
+
+With a username and password:
 
 - The first run logs in with `POST /api/auth/login` and saves the access and refresh tokens to `~/.cache/intelfeed/token-<hash>.json`. The hash comes from the server address and username, so each server and account has its own file. The folder is readable by you only (mode 700) and so is the file (mode 600). The password is never saved.
 - Later runs read that file and do not log in. A missing, damaged or unreadable file means a normal login.
@@ -792,7 +798,9 @@ Flows are built in the editor on the Automation page, or from the CLI: `propose_
 | What you see | Likely cause | What to do |
 |---|---|---|
 | `Error: Login failed (401)` on stderr | Wrong username or password | Check `INTELFEED_USERNAME` and `INTELFEED_PASSWORD`. Try logging in to the web app. |
-| `Error: INTELFEED_USERNAME and INTELFEED_PASSWORD must be set.` | A variable is missing | Export both. |
+| `Error: No credentials. Set INTELFEED_TOKEN … or INTELFEED_USERNAME and INTELFEED_PASSWORD.` | No token, and the username or password is missing | Export `INTELFEED_TOKEN`, or both of the others. |
+| `Error: IntelFeed refused INTELFEED_TOKEN (401 …)` on stderr | The token is expired, revoked or mistyped | Create a new token under Settings > Account > API tokens and export it. |
+| `"error": "API returned 403"` with a `hint` about scopes | The token lacks `tools:execute`, or `api:write` for a tool that changes data, or the tool needs an admin | Create a token with the scopes named in `detail`. |
 | `Error: Login is rate limited (429). Try again in N seconds.` on stderr | More than 10 logins or refreshes in 5 minutes from your address | Wait the stated time. Put several tool calls in one run, and leave the token file on. |
 | `{"error": "INTELFEED_API_URL is not set. …"}` | No server address | Export `INTELFEED_API_URL`. |
 | `{"error": "INTELFEED_API_URL http://… is plain http:// to another host, …"}` | Plain http to a remote host | Use `https://`, or set `INTELFEED_ALLOW_INSECURE_HTTP=1` on a trusted network. |

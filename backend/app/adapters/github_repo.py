@@ -15,7 +15,13 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from app.adapters.base import ExtendedAdapter, ParsedEntry, ParsedFeedMeta
+from app.adapters.base import (
+    ExtendedAdapter,
+    ParsedEntry,
+    ParsedFeedMeta,
+    github_rate_limited,
+    raise_for_adapter_status,
+)
 from app.adapters.github_content_types import (
     _glob_match,
     derive_title,
@@ -447,32 +453,23 @@ class GitHubRepoAdapter(ExtendedAdapter):
             params["since"] = since.isoformat()
 
         url = f"{GITHUB_API}/repos/{owner}/{repo}/commits"
-        try:
-            response = await client.get(url, params=params)
-            _rate_limiter.update_from_headers(response.headers)
+        # A failure here raises, so the fetch is counted as failed: a missing
+        # repo (404), a bad token (401), a refusal or rate limit (403, 429), a
+        # server error or a network error. Only "nothing new" returns empty.
+        response = await client.get(url, params=params)
+        _rate_limiter.update_from_headers(response.headers)
 
-            if response.status_code == 304:
-                return []  # Not modified
-            if response.status_code == 404:
-                logger.error(f"GitHub repo not found: {owner}/{repo}")
-                return []
-            if response.status_code == 403:
-                logger.warning(f"GitHub API forbidden for {owner}/{repo} (rate limit or token issue)")
-                return []
-            if response.status_code == 401:
-                logger.error(f"GitHub authentication failed for {owner}/{repo}")
-                return []
-            if response.status_code != 200:
-                logger.warning(f"GitHub commits API returned {response.status_code} for {owner}/{repo}")
-                return []
+        if response.status_code == 304:
+            return []  # Not modified
+        if response.status_code == 409:
+            return []  # Empty repository: no commits yet
+        raise_for_adapter_status(
+            response, f"GitHub commits for {owner}/{repo}", rate_limited=github_rate_limited(response)
+        )
 
-            commits = response.json()
-            # Return in chronological order (oldest first) so latest commit wins in dedup
-            return list(reversed(commits))
-
-        except httpx.HTTPError as e:
-            logger.error(f"HTTP error fetching commits for {owner}/{repo}: {e}")
-            return []
+        commits = response.json()
+        # Return in chronological order (oldest first) so latest commit wins in dedup
+        return list(reversed(commits))
 
     async def _fetch_compare_api(
         self,

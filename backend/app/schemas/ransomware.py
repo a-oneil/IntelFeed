@@ -50,6 +50,11 @@ class DisclosureResponse(BaseModel):
     leak_site_url: str | None = None
     source: str
     is_new: bool = False
+    # When this server stored the posting (the leak site's own date is posted_at).
+    created_at: datetime | None = None
+    # Why it is on the caller's watchlist ("watched org", "watched group",
+    # "watched sector"), or None. Set by the disclosures list only.
+    watch_reason: str | None = None
 
 
 class TimeseriesPoint(BaseModel):

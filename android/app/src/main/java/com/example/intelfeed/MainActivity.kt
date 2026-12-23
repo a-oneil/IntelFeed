@@ -72,6 +72,13 @@ class MainActivity : ComponentActivity() {
                         is IntelNotificationHelper.Route.Entry -> viewModel.openEntry(route.id)
                         is IntelNotificationHelper.Route.Thread -> viewModel.openThread(route.slug, route.title)
                         is IntelNotificationHelper.Route.Campaign -> viewModel.openEntity(EntityRef(EntityType.CAMPAIGN, route.id, route.name ?: "Campaign"))
+                        IntelNotificationHelper.Route.Ransomware -> {
+                            // The tracker is a Workbench section, shown under the home route: leave whatever article or profile was open.
+                            while (viewModel.backStack.size > 1) viewModel.backStack.removeAt(viewModel.backStack.lastIndex)
+                            // setAppTab closes an open section when Workbench is already the tab, so it is only called to switch.
+                            if (uiState.currentTab != com.example.intelfeed.ui.AppTab.WORKBENCH) viewModel.setAppTab(com.example.intelfeed.ui.AppTab.WORKBENCH)
+                            viewModel.openWorkbenchSection(com.example.intelfeed.ui.WorkbenchTab.RANSOMWARE)
+                        }
                     }
                 }
             }

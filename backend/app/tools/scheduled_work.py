@@ -7,6 +7,7 @@ its watchers at most once in 14 days.
 """
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -191,7 +192,14 @@ async def _alert_disclosure_watchers(
         return {**out, "already_alerted": True}
     from app.api import events
 
+    # The live toast only reaches an open web tab. A client that was closed
+    # reads the same disclosures from GET /api/ransomware/disclosures
+    # (watched_only + created_after) the next time it opens; `alerted_at` is
+    # the server time a client stores as "told up to here".
+    alerted_at = datetime.now(UTC).isoformat()
     for w in watchers:
-        events.publish_event(w["user_id"], "ransomware_disclosure", {**record, "reason": w["reason"]})
+        events.publish_event(
+            w["user_id"], "ransomware_disclosure", {**record, "reason": w["reason"], "alerted_at": alerted_at}
+        )
     out["sent"] = len(watchers)
     return out

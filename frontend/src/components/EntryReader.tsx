@@ -620,6 +620,8 @@ export function EntryReader({ entryId }: EntryReaderProps) {
       audioUrl: audioMedia.url,
       thumbnailUrl: audioMedia.thumbnail_url,
       durationSeconds: audioMedia.duration_seconds,
+      // Has a playback row on the server, so the player resumes from the saved position.
+      kind: "podcast",
     });
   };
 

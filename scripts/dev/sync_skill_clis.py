@@ -20,7 +20,7 @@ mutating tools after the 2026-08 registry expansion, without any error.
 It also writes intelfeed-mcp/registry.json, the MCP server's offline copy of
 the registry (the server reads the live one from /api/tools/tools when it can).
 
-Usage (stack running, creds in env like the CLIs themselves):
+Usage (stack running, INTELFEED_TOKEN or username/password in env like the CLIs themselves):
     INTELFEED_API_URL=http://localhost:8000 python3 scripts/dev/sync_skill_clis.py
     python3 scripts/dev/sync_skill_clis.py --check   # exit 1 if anything would change
     python3 scripts/dev/sync_skill_clis.py --from-file registry.json
@@ -73,22 +73,21 @@ TYPE_MAP = {
 
 
 def fetch_registry(api_url: str) -> list[dict]:
-    username = os.environ.get("INTELFEED_USERNAME", "")
-    password = os.environ.get("INTELFEED_PASSWORD", "")
-    if not username or not password:
-        sys.exit("Error: INTELFEED_USERNAME and INTELFEED_PASSWORD must be set.")
-
-    def post(path: str, body: dict, headers: dict | None = None) -> dict:
+    # Same credentials as the CLIs: a personal access token (tools:execute scope), else a login.
+    token = os.environ.get("INTELFEED_TOKEN", "").strip()
+    if not token:
+        username = os.environ.get("INTELFEED_USERNAME", "")
+        password = os.environ.get("INTELFEED_PASSWORD", "")
+        if not username or not password:
+            sys.exit("Error: set INTELFEED_TOKEN, or INTELFEED_USERNAME and INTELFEED_PASSWORD.")
         req = urllib.request.Request(
-            f"{api_url}{path}",
-            data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json", **(headers or {})},
+            f"{api_url}/api/auth/login",
+            data=json.dumps({"username": username, "password": password}).encode(),
+            headers={"Content-Type": "application/json"},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=60) as resp:
-            return json.loads(resp.read())
-
-    token = post("/api/auth/login", {"username": username, "password": password})["access_token"]
+            token = json.loads(resp.read())["access_token"]
     req = urllib.request.Request(f"{api_url}/api/tools/tools", headers={"Authorization": f"Bearer {token}"})
     with urllib.request.urlopen(req, timeout=60) as resp:
         return json.loads(resp.read())
