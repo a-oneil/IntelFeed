@@ -188,7 +188,8 @@ async def test_created_after_follows_arrival_not_posting_date(client, auth_heade
     assert r.json()["total"] == 0
 
     r = await client.get("/api/ransomware/disclosures", params={"created_after": "yesterday"}, headers=auth_headers)
-    assert r.status_code == 422
+    # The app answers a request that fails validation with 400 (validation_error_handler).
+    assert r.status_code == 400
 
 
 @pytest.mark.asyncio

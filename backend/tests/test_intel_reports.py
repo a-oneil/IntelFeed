@@ -1239,8 +1239,11 @@ async def test_regenerate_saves_the_replaced_content_as_a_version(
 
     await db_session.refresh(test_report)
     assert test_report.version == 2
-    # The live report was rebuilt: the narrative text is gone from it, and only from it.
-    assert all(not (section.get("body") or "").strip() for section in test_report.content["sections"].values())
+    # The live report was rebuilt: the text that was written is gone from it, and only from it.
+    # (A data section may carry its own "nothing found" line, so only these are checked.)
+    sections = test_report.content["sections"]
+    for key in ("summary", "key_findings", "recommended_actions"):
+        assert not (sections.get(key, {}).get("body") or "").strip()
 
 
 @pytest.mark.asyncio

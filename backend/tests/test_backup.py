@@ -1134,6 +1134,8 @@ async def test_import_restores_missing_sections_once(
     from app.models.ai_task_assignment import AITaskAssignment
 
     export = (await client.get("/api/backup/export", headers=admin_headers)).json()
+    # Read before expire_all(): an expired attribute cannot be loaded outside an await.
+    task_id, provider_id = ai_config["task"].id, ai_config["provider"].id
 
     for model in (Feed, Dashboard, DetectionRule, AITaskAssignment, AIPromptTemplate):
         await db_session.execute(delete(model))
@@ -1178,8 +1180,8 @@ async def test_import_restores_missing_sections_once(
     # The assignment points at the matched provider; the prompt is active again.
     assignment = (await db_session.execute(select(AITaskAssignment))).scalar_one()
     assert (assignment.task_id, assignment.provider_id, assignment.model_name) == (
-        ai_config["task"].id,
-        ai_config["provider"].id,
+        task_id,
+        provider_id,
         "m1",
     )
     prompt = (await db_session.execute(select(AIPromptTemplate))).scalar_one()
@@ -1327,4 +1329,5 @@ async def test_import_gives_another_users_dashboard_to_no_one_else(
 @pytest.mark.asyncio
 async def test_import_rejects_a_section_of_the_wrong_shape(client: AsyncClient, admin_headers: dict):
     resp = await client.post("/api/backup/import", json={"feeds": ["https://example.com/feed"]}, headers=admin_headers)
-    assert resp.status_code == 422
+    # The app answers a request that fails validation with 400 (validation_error_handler).
+    assert resp.status_code == 400
