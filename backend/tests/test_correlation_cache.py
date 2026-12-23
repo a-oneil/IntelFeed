@@ -203,10 +203,13 @@ async def test_refresh_saves_each_pivot_once(db_session, test_threat_actor, mock
     with patch("app.intelligence.correlation_cache.get_redis", return_value=mock_redis):
         refreshed = await refresh_top_entities_cache(db_session, limit=10)
 
-    assert refreshed == 1
+    variant = confidence_cache_variant()
+    assert variant != ""
+    # The test schema's seeded sectors are refreshed along with the actor.
     saved = [call.args[0] for call in mock_redis.set.await_args_list if ":corr:pivot" in call.args[0]]
-    assert confidence_cache_variant() != ""
-    assert saved == [_pivot_key("threat_actor", str(test_threat_actor.id), confidence_cache_variant())]
+    assert _pivot_key("threat_actor", str(test_threat_actor.id), variant) in saved
+    assert all(key.endswith(variant) for key in saved)
+    assert len(saved) == len(set(saved)) == refreshed
 
 
 @pytest.mark.asyncio
