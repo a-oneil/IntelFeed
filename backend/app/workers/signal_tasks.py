@@ -5,7 +5,7 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -133,7 +133,7 @@ async def score_entry(db: AsyncSession, entry_id: uuid.UUID, *, announce: bool =
     prior_score = entry.priority_score
 
     hits = await compute_entry_signals(db, entry)
-    rates = await get_signal_rates()
+    rates = await get_signal_rates(db)
     multipliers = await get_family_multipliers()
     nudges = await get_feedback_nudges()
     if nudges:
@@ -226,7 +226,7 @@ async def score_entry(db: AsyncSession, entry_id: uuid.UUID, *, announce: bool =
     time_limit=660,
 )
 def recompute_signal_rates():
-    """Nightly: recompute 30-day firing rates (IDF self-tuning) and the 0–10 scale's cutoffs."""
+    """Nightly: recompute 30-day firing rates (IDF self-tuning) and the 0–10 scale, and re-weight stored scores."""
     start = time.monotonic()
     try:
         rates = run_async(_recompute_signal_rates())
@@ -241,57 +241,45 @@ def recompute_signal_rates():
 
 
 async def _recompute_signal_rates() -> dict[str, float]:
+    """Settle tonight's rates, nudges and scale, then re-score stored signals with them.
+
+    Every stored score is rebuilt from its signals, so two entries with the same
+    evidence have the same score whatever night each was scored on. All the
+    inputs are worked out before anything is written: Redis first (new entries
+    use them from then on), then the rows.
+    """
     import json
 
-    from app.intelligence.signals import RATES_REDIS_KEY
+    from app.intelligence.signals import (
+        FEEDBACK_NUDGE_REDIS_KEY,
+        LEGACY_THRESHOLD_REDIS_KEY,
+        RATES_REDIS_KEY,
+        SCALE_CUTOFFS_REDIS_KEY,
+        THRESHOLD_REDIS_KEY,
+        attribute_feedback_votes,
+        compute_scale_cutoffs,
+        compute_signal_rates,
+        get_family_multipliers,
+        get_scale_cutoffs,
+        raw_score_sql,
+    )
     from app.models.entry import Entry
     from app.models.entry_signal import EntrySignal
+    from app.models.entry_signal_feedback import EntrySignalFeedback
     from app.services.redis_client import get_redis
+    from app.services.system_settings import get_setting
 
     cutoff = datetime.now(UTC) - timedelta(days=30)
     async with _get_worker_session() as db:
-        # Denominator = entries scored in the window (same population as the
-        # numerator's signals) — NOT entries fetched, which diverges whenever a
-        # backfill scores older entries.
-        total_entries = (
-            await db.execute(select(func.count()).select_from(Entry).where(Entry.scored_at >= cutoff))
-        ).scalar_one()
-        if not total_entries:
+        rates = await compute_signal_rates(db)
+        if (
+            not rates
+            and not (await db.execute(select(Entry.id).where(Entry.scored_at >= cutoff).limit(1))).scalar_one_or_none()
+        ):
             return {}
-        rows = (
-            await db.execute(
-                select(EntrySignal.signal_type, func.count(func.distinct(EntrySignal.entry_id)))
-                .where(EntrySignal.created_at >= cutoff)
-                .group_by(EntrySignal.signal_type)
-            )
-        ).all()
-        # The 0–10 scale's cutoffs move with the distribution, so re-scale the
-        # stored scores against today's before the threshold is read off them.
-        from app.intelligence.signals import SCALE_CUTOFFS_REDIS_KEY, compute_scale_cutoffs
-
-        cutoffs = await compute_scale_cutoffs(db)
-        if cutoffs:
-            # Cache first: entries scored from here on use the new cutoffs, so a
-            # failure later in this job can't leave the stored scores and new
-            # scoring on two different scales.
-            await (await get_redis()).set(SCALE_CUTOFFS_REDIS_KEY, json.dumps(cutoffs))
-            rescaled = await _rescale_priority_scores(db, cutoffs)
-            logger.info("Priority scale cutoffs %s; re-scaled %d entries", cutoffs, rescaled)
-
-        # Auto radar threshold: p95 of scores over the trailing 7 days
-        p95 = (
-            await db.execute(
-                select(func.percentile_cont(0.95).within_group(Entry.priority_score.asc())).where(
-                    Entry.scored_at >= datetime.now(UTC) - timedelta(days=7),
-                    Entry.priority_score.isnot(None),
-                )
-            )
-        ).scalar_one_or_none()
 
         # Radar feedback → bounded per-family nudge (±10%): each thumb counts
         # toward the entry's top-contributing signal, not every family present.
-        from app.models.entry_signal_feedback import EntrySignalFeedback
-
         feedback_rows = (
             await db.execute(
                 select(
@@ -304,63 +292,89 @@ async def _recompute_signal_rates() -> dict[str, float]:
                 .where(EntrySignalFeedback.created_at >= cutoff)
             )
         ).all()
-
-        from app.services.system_settings import get_setting
-
         min_samples = int(await get_setting("signal_feedback_min_samples", db) or 0)
+        family_votes = attribute_feedback_votes(feedback_rows, rates)
+        # Families below the sample floor keep a neutral 1.0 nudge — a handful of
+        # votes shouldn't move scoring as much as a large sample would.
+        skipped = sorted(f for f, votes in family_votes.items() if len(votes) < min_samples)
+        if skipped:
+            logger.info("Feedback nudges skipped for %s (< %d verdicts in window)", skipped, min_samples)
+        nudges = {
+            family: round(1.0 + 0.1 * (sum(votes) / len(votes)), 4)
+            for family, votes in family_votes.items()
+            if len(votes) >= min_samples
+        }
 
-    from app.intelligence.signals import attribute_feedback_votes
+        multipliers = {k: v * nudges.get(k, 1.0) for k, v in (await get_family_multipliers()).items()}
+        raw_expr = raw_score_sql(rates, multipliers)
+        cutoffs = await compute_scale_cutoffs(db, raw_expr)
 
-    rates = {signal_type: round(count / total_entries, 5) for signal_type, count in rows}
-    family_votes = attribute_feedback_votes(feedback_rows, rates)
-    # Families below the sample floor keep a neutral 1.0 nudge — a handful of
-    # votes shouldn't move scoring as much as a large sample would.
-    skipped = sorted(f for f, votes in family_votes.items() if len(votes) < min_samples)
-    if skipped:
-        logger.info("Feedback nudges skipped for %s (< %d verdicts in window)", skipped, min_samples)
-    nudges = {
-        family: round(1.0 + 0.1 * (sum(votes) / len(votes)), 4)
-        for family, votes in family_votes.items()
-        if len(votes) >= min_samples
-    }
+        # Cache before touching rows: entries scored from here on use the new
+        # weights and scale, so a failure later in this job can't leave new and
+        # stored scores on different ones for longer than a night.
+        r = await get_redis()
+        await r.set(RATES_REDIS_KEY, json.dumps(rates))
+        # Always write (even {}) so families that fall below the sample floor — or
+        # lose all feedback — reset to neutral instead of keeping a stale nudge.
+        await r.set(FEEDBACK_NUDGE_REDIS_KEY, json.dumps(nudges))
+        if cutoffs:
+            await r.set(SCALE_CUTOFFS_REDIS_KEY, json.dumps(cutoffs))
+        rescored = await _reweight_priority_scores(db, raw_expr, cutoffs or await get_scale_cutoffs(db))
+        logger.info("Priority scale cutoffs %s; re-weighted %d entries", cutoffs, rescored)
 
-    from app.intelligence.signals import FEEDBACK_NUDGE_REDIS_KEY, LEGACY_THRESHOLD_REDIS_KEY, THRESHOLD_REDIS_KEY
+        # Auto radar threshold: p95 of the re-weighted scores over the trailing 7 days
+        p95 = (
+            await db.execute(
+                select(func.percentile_cont(0.95).within_group(Entry.priority_score.asc())).where(
+                    Entry.scored_at >= datetime.now(UTC) - timedelta(days=7),
+                    Entry.priority_score.isnot(None),
+                )
+            )
+        ).scalar_one_or_none()
 
-    r = await get_redis()
-    await r.set(RATES_REDIS_KEY, json.dumps(rates))
     await r.delete(LEGACY_THRESHOLD_REDIS_KEY)  # auto threshold from the old raw-sum scale; nothing reads it
     if p95 is not None:
         await r.set(THRESHOLD_REDIS_KEY, str(round(float(p95), 4)))
-    # Always write (even {}) so families that fall below the sample floor — or
-    # lose all feedback — reset to neutral instead of keeping a stale nudge.
-    await r.set(FEEDBACK_NUDGE_REDIS_KEY, json.dumps(nudges))
     return rates
 
 
-# Rows re-scaled per transaction, so the nightly pass never holds row locks on
+# Rows re-weighted per transaction, so the nightly pass never holds row locks on
 # entries for long while ingest workers write to the same table.
 RESCALE_BATCH_SIZE = 2000
 
 
-async def _rescale_priority_scores(db: AsyncSession, cutoffs: list[float]) -> int:
-    """Re-scale stored 0–10 scores against new cutoffs; returns rows written.
+async def _reweight_priority_scores(db: AsyncSession, raw_expr, cutoffs: list[float]) -> int:
+    """Rebuild stored raw and 0–10 scores from stored signals; returns rows written.
 
+    ``raw_expr`` is ``raw_score_sql`` with the current weights. No signal is
+    recomputed, only its weight, so this is one scan plus small batched writes.
     Covers entries scored within SCALE_RESCALE_DAYS (the ones the queue and
-    Radar surface); older scores keep the scale they were last given. One scan
-    finds the rows whose rounded value moves, then they are written in small
-    batches by primary key.
+    Radar surface); older scores stay as they were last written.
     """
     from app.intelligence.signals import SCALE_RESCALE_DAYS, scale_score_sql
     from app.models.entry import Entry
 
-    scaled = scale_score_sql(Entry.priority_raw, cutoffs)
+    scored = (
+        select(
+            Entry.id.label("id"),
+            Entry.priority_raw.label("old_raw"),
+            Entry.priority_score.label("old_score"),
+            raw_expr.label("raw"),
+        )
+        .where(
+            Entry.scored_at >= datetime.now(UTC) - timedelta(days=SCALE_RESCALE_DAYS),
+            Entry.priority_raw.isnot(None),
+        )
+        .subquery()
+    )
     ids = (
         (
             await db.execute(
-                select(Entry.id).where(
-                    Entry.scored_at >= datetime.now(UTC) - timedelta(days=SCALE_RESCALE_DAYS),
-                    Entry.priority_raw.isnot(None),
-                    Entry.priority_score.is_distinct_from(scaled),
+                select(scored.c.id).where(
+                    or_(
+                        scored.c.old_raw.is_distinct_from(scored.c.raw),
+                        scored.c.old_score.is_distinct_from(scale_score_sql(scored.c.raw, cutoffs)),
+                    )
                 )
             )
         )
@@ -368,10 +382,15 @@ async def _rescale_priority_scores(db: AsyncSession, cutoffs: list[float]) -> in
         .all()
     )
     for i in range(0, len(ids), RESCALE_BATCH_SIZE):
+        batch = (
+            select(Entry.id.label("id"), raw_expr.label("raw"))
+            .where(Entry.id.in_(ids[i : i + RESCALE_BATCH_SIZE]))
+            .subquery()
+        )
         await db.execute(
             update(Entry)
-            .where(Entry.id.in_(ids[i : i + RESCALE_BATCH_SIZE]))
-            .values(priority_score=scaled)
+            .where(Entry.id == batch.c.id)
+            .values(priority_raw=batch.c.raw, priority_score=scale_score_sql(batch.c.raw, cutoffs))
             .execution_options(synchronize_session=False)
         )
         await db.commit()

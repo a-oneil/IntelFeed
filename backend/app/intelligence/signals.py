@@ -33,6 +33,7 @@ from app.models.cve import CVE, EntryCVE
 from app.models.detection_rule import DetectionRule
 from app.models.entity_relationship import EntityRelationship
 from app.models.entry import Entry
+from app.models.entry_signal import EntrySignal
 from app.models.intelligence_requirement import IntelligenceRequirement, RequirementMatch
 from app.models.malware_family import EntryMalware, MalwareFamily
 from app.models.story_thread import StoryThread, StoryThreadEntry
@@ -56,6 +57,7 @@ DEFAULT_RADAR_THRESHOLD = 8.0
 
 SIGNAL_FAMILIES: dict[str, str] = {
     "novel_entity": "novelty",
+    "new_cve": "novelty",
     "entity_resurgence": "novelty",
     "new_pairing": "novelty",
     "scoop": "novelty",
@@ -85,7 +87,8 @@ DEFAULT_FAMILY_MULTIPLIERS: dict[str, float] = {
 # from actual 30-day data. Deliberately conservative: frequent signals start
 # down-weighted (pir_match fires on ~43% of prod entries today).
 DEFAULT_FIRING_RATES: dict[str, float] = {
-    "novel_entity": 0.02,
+    "novel_entity": 0.06,
+    "new_cve": 0.6,
     "entity_resurgence": 0.005,
     "new_pairing": 0.01,
     "scoop": 0.005,
@@ -95,10 +98,10 @@ DEFAULT_FIRING_RATES: dict[str, float] = {
     "kev_added": 0.01,
     "epss_jump": 0.005,
     "epss_high": 0.01,
-    "weaponized_poc": 0.02,
+    "weaponized_poc": 0.03,
     "critical_cvss": 0.05,
     "pir_match": 0.43,
-    "correlation_event": 0.25,
+    "correlation_event": 0.02,
     "detection_content": 0.02,
     "research_depth": 0.05,
 }
@@ -236,18 +239,50 @@ def scale_score_sql(raw_col, cutoffs: list[float] | tuple[float, ...]):
     return case(*whens, else_=literal(10.0))
 
 
-async def compute_scale_cutoffs(db: AsyncSession) -> list[float] | None:
-    """Raw cutoffs at each SCALE_ANCHORS percentile over the trailing window."""
+def raw_score_sql(rates: dict[str, float] | None = None, multipliers: dict[str, float] | None = None):
+    """SQL counterpart of compute_priority_score, over an entry's stored signals.
+
+    A correlated scalar: the weighted sum for the ``Entry`` row it is used with.
+    An entry with no stored signals keeps the raw score it has.
+    """
+    rates = {**DEFAULT_FIRING_RATES, **(rates or {})}
+    multipliers = {**DEFAULT_FAMILY_MULTIPLIERS, **(multipliers or {})}
+    whens = []
+    for signal_type, family in SIGNAL_FAMILIES.items():
+        weight = ECHO_WEIGHT if signal_type == "feed_echo" else idf_weight(rates.get(signal_type, 0.05))
+        whens.append((EntrySignal.signal_type == signal_type, literal(weight * multipliers.get(family, 1.0))))
+    # Same fallback as compute_priority_score: a 5% rate in the interest family.
+    weight = case(*whens, else_=literal(idf_weight(0.05) * multipliers.get("interest", 1.0)))
+    total = (
+        select(cast(func.round(cast(func.sum(EntrySignal.score * weight), Numeric), 4), Float))
+        .where(EntrySignal.entry_id == Entry.id)
+        .correlate(Entry)
+        .scalar_subquery()
+    )
+    return func.coalesce(total, Entry.priority_raw)
+
+
+async def compute_scale_cutoffs(db: AsyncSession, raw_expr=None) -> list[float] | None:
+    """Raw cutoffs at each SCALE_ANCHORS percentile over the trailing window.
+
+    ``raw_expr`` ranks a recomputed raw score (``raw_score_sql``) instead of the
+    stored one, so the nightly job can settle the scale before it writes any row.
+    """
     pcts = [p for _, p in SCALE_ANCHORS]
+    raws = (
+        select((Entry.priority_raw if raw_expr is None else raw_expr).label("raw"))
+        .where(
+            Entry.scored_at >= datetime.now(UTC) - timedelta(days=SCALE_WINDOW_DAYS),
+            Entry.priority_raw.isnot(None),
+        )
+        .subquery()
+    )
     cuts, n = (
         await db.execute(
             select(
-                func.percentile_cont(cast(pcts, ARRAY(Float))).within_group(Entry.priority_raw.asc()),
+                func.percentile_cont(cast(pcts, ARRAY(Float))).within_group(raws.c.raw.asc()),
                 func.count(),
-            ).where(
-                Entry.scored_at >= datetime.now(UTC) - timedelta(days=SCALE_WINDOW_DAYS),
-                Entry.priority_raw > 0,
-            )
+            ).where(raws.c.raw > 0)
         )
     ).one()
     # A handful of scored entries would make every cutoff noise.
@@ -394,12 +429,53 @@ async def _thread_signals_enabled(db: AsyncSession) -> bool:
         return False
 
 
-async def get_signal_rates() -> dict[str, float]:
+async def compute_signal_rates(db: AsyncSession) -> dict[str, float]:
+    """Share of entries scored in the trailing window that fired each signal.
+
+    The denominator is entries *scored* in the window (the population the
+    signals come from), not entries fetched, which diverges whenever a backfill
+    scores older entries. Empty when nothing was scored.
+    """
+    cutoff = datetime.now(UTC) - timedelta(days=SCALE_WINDOW_DAYS)
+    total = (await db.execute(select(func.count()).select_from(Entry).where(Entry.scored_at >= cutoff))).scalar_one()
+    if not total:
+        return {}
+    rows = (
+        await db.execute(
+            select(EntrySignal.signal_type, func.count(func.distinct(EntrySignal.entry_id)))
+            .where(EntrySignal.created_at >= cutoff)
+            .group_by(EntrySignal.signal_type)
+        )
+    ).all()
+    return {signal_type: round(count / total, 5) for signal_type, count in rows}
+
+
+async def get_signal_rates(db: AsyncSession | None = None) -> dict[str, float]:
+    """Firing rates, as last written by the rates job.
+
+    On a miss (flushed or moved Redis) a caller holding a session computes them
+    from stored signals and caches them for a day. Scoring with the defaults
+    instead would give those entries different scores from every other entry
+    with the same signals.
+    """
     try:
         r = await get_redis()
         raw = await r.get(RATES_REDIS_KEY)
         if raw:
             return {**DEFAULT_FIRING_RATES, **json.loads(raw)}
+        if db is not None:
+            scored = (
+                await db.execute(
+                    select(func.count())
+                    .select_from(Entry)
+                    .where(Entry.scored_at >= datetime.now(UTC) - timedelta(days=SCALE_WINDOW_DAYS))
+                )
+            ).scalar_one()
+            # A handful of scored entries (a new install) would make every rate noise.
+            if scored >= SCALE_MIN_SAMPLE:
+                rates = await compute_signal_rates(db)
+                await r.set(RATES_REDIS_KEY, json.dumps(rates), ex=SCALE_CUTOFFS_MISS_TTL)
+                return {**DEFAULT_FIRING_RATES, **rates}
     except Exception:
         logger.debug("Failed to read signal rates from redis, using defaults", exc_info=True)
     return dict(DEFAULT_FIRING_RATES)
@@ -561,10 +637,6 @@ async def _novel_entity(db: AsyncSession, entry: Entry, links: _EntityLinks, anc
             first_seen = row.first_seen_at
             if prior < NOVEL_ARTICLE_COUNT or (first_seen and first_seen >= recent_cutoff):
                 novel.append((label, row.name, prior))
-    for row in links.cves:
-        # CVEs have no article_count — first_seen recency is the only novelty criterion
-        if row.first_seen_at and row.first_seen_at >= recent_cutoff:
-            novel.append(("CVE", row.cve_id, 0))
     if not novel:
         return None
     novel.sort(key=lambda n: n[2])
@@ -582,6 +654,24 @@ async def _novel_entity(db: AsyncSession, entry: Entry, links: _EntityLinks, anc
         explanation,
         {"entities": [{"type": t, "name": n, "prior_articles": p} for t, n, p in novel[:5]]},
     )
+
+
+def _new_cve(links: _EntityLinks, anchor: datetime) -> SignalHit | None:
+    """A CVE first seen within NOVEL_FIRST_SEEN_DAYS of the entry.
+
+    Its own signal, not part of ``novel_entity``: new CVE numbers arrive on most
+    entries, so counting them there drove that signal's rarity weight to almost
+    nothing and a new actor or malware family stopped moving the score. CVEs
+    have no article count, so first-seen recency is the only criterion.
+    """
+    recent_cutoff = anchor - timedelta(days=NOVEL_FIRST_SEEN_DAYS)
+    new = [c for c in links.cves if c.first_seen_at and c.first_seen_at >= recent_cutoff]
+    if not new:
+        return None
+    explanation = f"New CVE {new[0].cve_id}"
+    if len(new) > 1:
+        explanation += f" (+{len(new) - 1} more)"
+    return SignalHit("new_cve", 1.0, explanation, {"cve_ids": [c.cve_id for c in new[:5]]})
 
 
 async def _entity_resurgence(db: AsyncSession, entry: Entry, links: _EntityLinks, anchor: datetime) -> SignalHit | None:
@@ -908,14 +998,19 @@ def _severity_signals(links: _EntityLinks, anchor: datetime) -> list[SignalHit]:
                 {"cve_ids": [c.cve_id for c in kev_recent[:5]]},
             )
         )
-    poc = [c for c in links.cves if (c.github_poc_count or 0) > 0 and c.exploit_availability in ("weaponized", "poc")]
+    # Public exploit code: repositories found by the GitHub scan, or a Metasploit
+    # module. Not read off exploit_availability alone: KEV CVEs are
+    # "active_exploitation", which says nothing about whether code is public.
+    poc = [c for c in links.cves if (c.github_poc_count or 0) > 0 or c.exploit_availability in ("weaponized", "poc")]
     if poc:
         worst = max(poc, key=lambda c: c.github_poc_count or 0)
+        repos = worst.github_poc_count or 0
+        found = f" ({repos} repo{'s' if repos != 1 else ''})" if repos else ""
         hits.append(
             SignalHit(
                 "weaponized_poc",
                 0.8,
-                f"Public exploit code available for {worst.cve_id} ({worst.github_poc_count} repos)",
+                f"Public exploit code available for {worst.cve_id}{found}",
                 {"cve_ids": [c.cve_id for c in poc[:5]]},
             )
         )
@@ -1057,7 +1152,12 @@ async def _interest_signals(db: AsyncSession, entry_id: uuid.UUID) -> list[Signa
                 CorrelationEventRecord.severity,
                 CorrelationEventRecord.source_entity_label,
                 CorrelationEventRecord.related_entity_label,
-            ).where(CorrelationEventRecord.entry_id == entry_id)
+            ).where(
+                CorrelationEventRecord.entry_id == entry_id,
+                # Every requirement match also records an event. pir_match above
+                # already scores it, so counting the event would score it twice.
+                CorrelationEventRecord.event_type != "requirement_match",
+            )
         )
     ).all()
     if events:
@@ -1147,6 +1247,10 @@ async def compute_entry_signals(db: AsyncSession, entry: Entry) -> list[SignalHi
         if resurgence:
             hits.append(resurgence)
 
+    new_cve = _new_cve(links, anchor)
+    if new_cve:
+        hits.append(new_cve)
+
     pairing = await _guarded("new_pairing", entry.id, _new_pairing(db, entry.id), None)
     if pairing:
         hits.append(pairing)
@@ -1191,7 +1295,7 @@ async def compute_entry_signals(db: AsyncSession, entry: Entry) -> list[SignalHi
     if under:
         hits.append(under)
 
-    if novel and not echo:
+    if (novel or new_cve) and not echo:
         reliability = getattr(getattr(entry, "feed", None), "reliability_rating", None)
         if reliability in ("A", "B"):
             hits.append(

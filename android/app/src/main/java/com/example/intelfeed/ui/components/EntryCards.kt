@@ -112,6 +112,7 @@ fun signalFamilyColor(family: String?): Color = when (family?.lowercase()) {
 fun signalLabel(type: String): String = when (type) {
     "pir_match" -> "PIR match"
     "kev_added" -> "Added to KEV"
+    "new_cve" -> "New CVE"
     "epss_jump" -> "EPSS jump"
     "epss_high" -> "High EPSS"
     "critical_cvss" -> "Critical CVSS"
@@ -136,7 +137,7 @@ fun ScoreBadge(score: Double, modifier: Modifier = Modifier) {
 
 /** List items only carry the signal type; the family comes from the engine's fixed grouping. */
 fun familyOf(type: String): String? = when (type) {
-    "novel_entity", "entity_resurgence", "new_pairing", "scoop" -> "novelty"
+    "novel_entity", "new_cve", "entity_resurgence", "new_pairing", "scoop" -> "novelty"
     "source_convergence", "under_reported", "feed_echo" -> "coverage"
     "kev_added", "epss_jump", "epss_high", "weaponized_poc", "critical_cvss" -> "severity"
     "pir_match", "correlation_event", "watchlist" -> "interest"

@@ -53,6 +53,9 @@ function parse(type: string, text: string): string | null {
         return labelled("Early coverage", m[1]);
       }
       return null;
+    case "new_cve":
+      m = text.match(/^New CVE (\S+)/);
+      return m ? labelled("New CVE", m[1]) : null;
     case "correlation_event":
       m = text.match(/^Correlation: (.+?)(?: \((?:\+\d+ more, max )?severity [^()]*\))?$/);
       return m ? labelled("Linked", m[1]) : null;

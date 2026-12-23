@@ -21,6 +21,7 @@ const FOLD_AT_CHARS = 480;
 
 const SIGNAL_LABELS: Record<string, string> = {
   novel_entity: "new",
+  new_cve: "new",
   entity_resurgence: "resurfaced",
   new_pairing: "new pairing",
   scoop: "scoop",

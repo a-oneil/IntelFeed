@@ -1023,13 +1023,15 @@ def run_github_poc_scan():
 # paces them, so a big batch on a slow bucket stops here and commits instead of
 # being killed at the 600s soft limit (120s left for a token wait + commit).
 _GITHUB_POC_BUDGET_S = 480
+# A CVE in an article this recent is scanned ahead of the backlog.
+_GITHUB_POC_RECENT_DAYS = 14
 
 
 @source_job("github_poc")
 async def _run_github_poc_scan():
     from datetime import timedelta
 
-    from sqlalchemy import case, or_
+    from sqlalchemy import case, func, or_
 
     from app.enrichment.adapters.github_poc import GitHubPoCAdapter, parse_search
     from app.enrichment.base import EnrichmentData
@@ -1063,9 +1065,13 @@ async def _run_github_poc_scan():
         batch_limit = int(settings.get("github_poc_batch_limit") or (300 if api_key else 40))
 
         # Candidates come from the whole CVE table, not just recently seen
-        # CVEs, so the older backlog is eventually scanned too. Rank by how much
-        # a PoC result matters — KEV first, then EPSS >= 0.1, then whether any
-        # article references it — and skip anything scanned recently.
+        # CVEs, so the older backlog is eventually scanned too. KEV CVEs and the
+        # rest take alternate slots: a run can end after a few dozen searches
+        # (GitHub's limit without a token), and KEV alone has more CVEs due
+        # than that, so ranking KEV first never reached any other CVE. Among
+        # the rest, CVEs in recent articles go first, since those are the ones
+        # being ranked now, then EPSS >= 0.1, then any an article references.
+        # Anything scanned recently is skipped.
         rescan_cutoff = datetime.now(UTC) - timedelta(days=int(settings.get("github_poc_rescan_days") or 30))
         # NOT EXISTS rather than NOT IN — a NULL entity_id in the subquery would
         # make NOT IN return nothing at all and silently starve the scan.
@@ -1083,22 +1089,45 @@ async def _run_github_poc_scan():
         # CVE has no stored article_count — derive "does any entry cite this" from
         # the junction, the same way the API list endpoint does.
         from app.models.cve import EntryCVE
+        from app.models.entry import Entry
 
         is_linked = select(EntryCVE.cve_id).where(EntryCVE.cve_id == CVE.id).correlate(CVE).exists()
+        # A set, not a per-row EXISTS: this one joins entries, and is tested
+        # against every CVE in the table.
+        in_recent_article = CVE.id.in_(
+            select(EntryCVE.cve_id)
+            .join(Entry, Entry.id == EntryCVE.entry_id)
+            .where(Entry.published_at >= datetime.now(UTC) - timedelta(days=_GITHUB_POC_RECENT_DAYS))
+        )
+        is_kev = func.coalesce(CVE.is_kev, False)
         priority = case(
-            (CVE.is_kev.is_(True), 3),
+            (in_recent_article, 3),
             (CVE.epss_score >= 0.1, 2),
             (is_linked, 1),
             else_=0,
         )
-        result = await db.execute(
-            select(CVE)
+        slot = func.row_number().over(
+            partition_by=is_kev,
+            order_by=(
+                priority.desc(),
+                CVE.epss_score.desc().nullslast(),
+                CVE.cvss_score.desc().nullslast(),
+                CVE.first_seen_at.desc(),
+            ),
+        )
+        candidates = (
+            select(CVE.id.label("id"), is_kev.label("is_kev"), slot.label("slot"))
             .where(
                 ~recently_scanned,
                 # Rows with no signal at all aren't worth a search call.
                 or_(CVE.is_kev.is_(True), CVE.epss_score.is_not(None), is_linked),
             )
-            .order_by(priority.desc(), CVE.epss_score.desc().nullslast(), CVE.first_seen_at.desc())
+            .subquery()
+        )
+        result = await db.execute(
+            select(CVE)
+            .join(candidates, candidates.c.id == CVE.id)
+            .order_by(candidates.c.slot, candidates.c.is_kev.desc())
             .limit(batch_limit)
         )
         cves = result.scalars().all()

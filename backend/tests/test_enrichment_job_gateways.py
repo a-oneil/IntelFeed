@@ -13,6 +13,7 @@ import uuid
 import zipfile
 from collections.abc import Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -25,8 +26,9 @@ from app.enrichment import gateway as gw
 from app.enrichment.adapters.github_poc import GitHubPoCAdapter
 from app.enrichment.adapters.nvd import NVDAdapter
 from app.enrichment.gateway import USER_AGENT, BreakerOpen, GatewayUnavailable, SourceGateway
-from app.models.cve import CVE
+from app.models.cve import CVE, EntryCVE
 from app.models.enrichment import EnrichmentSource
+from app.models.entry import Entry
 from app.models.vendor import Vendor
 
 
@@ -286,6 +288,25 @@ async def test_github_poc_scan_sends_the_fallback_token_through_its_bucket(
     # The token has its own allowance, apart from the keyless one.
     assert await SourceGateway("github_poc", api_key="fallback-token").used_today() == 3
     assert await SourceGateway("github_poc").used_today() == 0
+
+
+async def test_github_poc_scan_shares_a_short_run_with_cves_outside_kev(
+    db_session, worker_session, upstream, poc_cves, test_feed, no_settings
+):
+    """KEV alone can fill a run, so other CVEs take every second slot, those in recent articles first."""
+    backlog = CVE(cve_id="CVE-2020-72000", epss_score=0.95)
+    in_article = CVE(cve_id="CVE-2026-72001")
+    entry = Entry(feed_id=test_feed.id, title="t", guid="poc-recent", published_at=datetime.now(UTC))
+    db_session.add_all([backlog, in_article, entry])
+    await db_session.flush()
+    db_session.add(EntryCVE(entry_id=entry.id, cve_id=in_article.id))
+    await _source_row(db_session, "github_poc", daily_budget=4)
+    upstream.route("api.github.com", _poc_hit)
+
+    await tasks._run_github_poc_scan()
+
+    order = [r.url.params["q"].split('"')[1] for r in upstream.requests]
+    assert order == ["CVE-2026-71000", "CVE-2026-72001", "CVE-2026-71001", "CVE-2020-72000"]
 
 
 async def test_github_poc_scan_stops_on_a_403_and_commits_what_it_did(

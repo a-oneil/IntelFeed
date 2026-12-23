@@ -43,6 +43,7 @@ come in five families.
 **Novelty**: is this new?
 - *novel entity*: the first, or nearly first, mention of an actor, malware or
   tool
+- *new CVE*: cites a CVE first seen in the last two weeks
 - *entity resurgence*: an entity reported again after a long gap
 - *new pairing*: two entities named together for the first time
 - *scoop*: this source reported the story first

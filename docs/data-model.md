@@ -1038,7 +1038,7 @@ Table `entry_signals`: one scored, explained signal per (entry, signal type). Ro
 
   | Family | Signal types |
   |---|---|
-  | novelty | `novel_entity`, `entity_resurgence`, `new_pairing`, `scoop` |
+  | novelty | `novel_entity`, `new_cve`, `entity_resurgence`, `new_pairing`, `scoop` |
   | coverage | `source_convergence`, `under_reported`, `feed_echo` |
   | severity | `kev_added`, `epss_jump`, `epss_high`, `weaponized_poc`, `critical_cvss` |
   | interest | `pir_match`, `correlation_event` |

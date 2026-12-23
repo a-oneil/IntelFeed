@@ -23,6 +23,7 @@ from app.intelligence.signals import (
     scale_score_sql,
 )
 from app.models.entry import Entry
+from app.models.entry_signal import EntrySignal
 
 NOW = datetime.now(UTC)
 CUTS = [float(i) for i in range(1, 11)]  # scale reads back the raw sum between 1 and 10
@@ -252,21 +253,102 @@ async def test_nightly_job_rescales_stored_scores(
 
 
 @pytest.mark.asyncio
-async def test_nightly_rescale_writes_only_rows_that_move(db_session, test_feed, worker_session_is_test_session):
-    from app.workers.signal_tasks import _rescale_priority_scores
+async def test_nightly_reweight_writes_only_rows_that_move(db_session, test_feed, worker_session_is_test_session):
+    from app.workers.signal_tasks import _reweight_priority_scores
 
     for i in range(10):
         await _entry(db_session, test_feed, float(i + 1), score=scale_score(float(i + 1), CUTS))
     stale = await _entry(db_session, test_feed, 5.0, score=1.0)
     await db_session.commit()
 
-    assert await _rescale_priority_scores(db_session, CUTS) == 1
+    assert await _reweight_priority_scores(db_session, signals.raw_score_sql(), CUTS) == 1
     await db_session.refresh(stale)
     assert stale.priority_score == 5.0
 
 
+async def _signals(db_session, entry, **scores):
+    for signal_type, score in scores.items():
+        db_session.add(
+            EntrySignal(entry_id=entry.id, signal_type=signal_type, score=score, explanation="x", payload={})
+        )
+    await db_session.flush()
+
+
 @pytest.mark.asyncio
-async def test_cutoffs_are_cached_before_anything_later_can_fail(
+async def test_nightly_job_gives_identical_evidence_one_score(
+    db_session, test_feed, fake_redis, worker_session_is_test_session
+):
+    """Two entries with the same signals, scored under different weights, end up equal."""
+    from app.workers import signal_tasks
+
+    # The first was scored on default weights, the second on an old night's.
+    twins = [
+        await _entry(db_session, test_feed, 1.3059, score=6.8),
+        await _entry(db_session, test_feed, 0.16, score=1.9),
+    ]
+    for twin in twins:
+        await _signals(db_session, twin, new_cve=1.0)
+    stronger = await _entry(db_session, test_feed, 0.2, score=2.0)
+    await _signals(db_session, stronger, new_cve=1.0, kev_added=1.0)
+    for i in range(60):
+        await _signals(db_session, await _entry(db_session, test_feed, 0.1 * i), new_cve=0.5 + i / 200)
+    await db_session.commit()
+
+    await signal_tasks._recompute_signal_rates()
+
+    for row in (*twins, stronger):
+        await db_session.refresh(row)
+    assert twins[0].priority_raw == twins[1].priority_raw
+    assert twins[0].priority_score == twins[1].priority_score
+    assert stronger.priority_raw > twins[0].priority_raw
+    # And it is the score the engine gives that evidence today.
+    rates = json.loads(fake_redis.data[signals.RATES_REDIS_KEY])
+    expected = signals.compute_priority_score([signals.SignalHit("new_cve", 1.0, "")], rates)
+    assert twins[0].priority_raw == pytest.approx(expected, abs=1e-4)
+    cuts = json.loads(fake_redis.data[signals.SCALE_CUTOFFS_REDIS_KEY])
+    assert twins[0].priority_score == scale_score(twins[0].priority_raw, cuts)
+
+
+@pytest.mark.asyncio
+async def test_raw_score_sql_matches_the_engine(db_session, test_feed):
+    rates = {"kev_added": 0.04, "novel_entity": 0.05, "scoop": 0.004}
+    multipliers = {"novelty": 0.5, "severity": 1.7, "coverage": 1.2}
+    evidence = {"kev_added": 1.0, "novel_entity": 0.7, "scoop": 0.8, "feed_echo": 0.9, "retired_signal": 0.4}
+    entry = await _entry(db_session, test_feed, 99.0)
+    await _signals(db_session, entry, **evidence)
+    no_signals = await _entry(db_session, test_feed, 3.0)
+
+    rows = dict((await db_session.execute(select(Entry.id, signals.raw_score_sql(rates, multipliers)))).all())
+
+    hits = [signals.SignalHit(t, s, "") for t, s in evidence.items()]
+    assert rows[entry.id] == pytest.approx(signals.compute_priority_score(hits, rates, multipliers), abs=1e-4)
+    assert rows[no_signals.id] == 3.0
+
+
+@pytest.mark.asyncio
+async def test_rates_miss_computes_from_stored_signals(db_session, test_feed, fake_redis):
+    """A flushed or moved Redis must not score new entries on the default weights."""
+    for i in range(60):
+        entry = await _entry(db_session, test_feed, 1.0)
+        if i < 15:
+            await _signals(db_session, entry, scoop=0.8)
+
+    rates = await signals.get_signal_rates(db_session)
+
+    assert rates["scoop"] == 0.25 != signals.DEFAULT_FIRING_RATES["scoop"]
+    assert json.loads(fake_redis.data[signals.RATES_REDIS_KEY])["scoop"] == 0.25
+    assert fake_redis.ttl[signals.RATES_REDIS_KEY] == signals.SCALE_CUTOFFS_MISS_TTL
+
+
+@pytest.mark.asyncio
+async def test_rates_miss_on_a_new_install_uses_defaults(db_session, test_feed, fake_redis):
+    await _signals(db_session, await _entry(db_session, test_feed, 1.0), scoop=0.8)
+    assert await signals.get_signal_rates(db_session) == signals.DEFAULT_FIRING_RATES
+    assert signals.RATES_REDIS_KEY not in fake_redis.data
+
+
+@pytest.mark.asyncio
+async def test_nightly_job_writes_nothing_until_every_input_is_ready(
     db_session, test_feed, fake_redis, monkeypatch, worker_session_is_test_session
 ):
     from app.workers import signal_tasks
@@ -276,13 +358,19 @@ async def test_cutoffs_are_cached_before_anything_later_can_fail(
     await db_session.commit()
 
     async def boom(*_args, **_kwargs):
-        raise RuntimeError("feedback lookup failed")
+        raise RuntimeError("failed")
 
-    monkeypatch.setattr("app.services.system_settings.get_setting", boom)
+    with monkeypatch.context() as m:
+        m.setattr("app.services.system_settings.get_setting", boom)
+        with pytest.raises(RuntimeError):
+            await signal_tasks._recompute_signal_rates()
+    assert fake_redis.data == {}
+
+    # Once rows are being written, new scoring already uses the same weights and scale.
+    monkeypatch.setattr(signal_tasks, "_reweight_priority_scores", boom)
     with pytest.raises(RuntimeError):
         await signal_tasks._recompute_signal_rates()
-
-    # The stored scores were re-scaled, and new scoring already sees the same cutoffs.
+    assert signals.RATES_REDIS_KEY in fake_redis.data
     assert signals.SCALE_CUTOFFS_REDIS_KEY in fake_redis.data
 
 
@@ -365,3 +453,71 @@ def test_tests_never_share_the_live_cutoffs_key():
     """conftest swaps the key per test, so no test reads or writes dev's real cutoffs."""
     assert signals.SCALE_CUTOFFS_REDIS_KEY != "intelfeed:signal_engine:scale_cutoffs"
     assert signals.SCALE_CUTOFFS_REDIS_KEY.startswith("intelfeed:test:")
+
+
+@pytest.mark.asyncio
+async def test_migration_splits_stored_signals(db_session, test_feed, monkeypatch):
+    from sqlalchemy import text
+
+    from alembic import op
+    from app.models.correlation_event import CorrelationEventRecord
+
+    (path,) = (Path(__file__).resolve().parents[1] / "alembic" / "versions").glob("b4d6f8h0j2l4_*.py")
+    spec = importlib.util.spec_from_file_location("migration_b4d6f8h0j2l4", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    statements: list[str] = []
+    monkeypatch.setattr(op, "execute", statements.append)
+
+    def _novel(entry, *entities):
+        payload = {"entities": [{"type": t, "name": n, "prior_articles": 0} for t, n in entities]}
+        return EntrySignal(
+            entry_id=entry.id, signal_type="novel_entity", score=1.0, explanation="First", payload=payload
+        )
+
+    def _event(entry, event_type):
+        return CorrelationEventRecord(
+            event_type=event_type,
+            entry_id=entry.id,
+            source_entity_type="entry",
+            source_entity_id=entry.id,
+            source_entity_label="entry",
+            related_entity_type="requirement",
+            related_entity_id=uuid.uuid4(),
+            related_entity_label="r",
+            context="c",
+        )
+
+    cve, actor, only_pir, both = [await _entry(db_session, test_feed, 1.0) for _ in range(4)]
+    db_session.add_all(
+        [_novel(cve, ("CVE", "CVE-2026-1"), ("CVE", "CVE-2026-2")), _novel(actor, ("threat actor", "X"))]
+    )
+    for entry in (only_pir, both):
+        await _signals(db_session, entry, correlation_event=0.6, pir_match=0.3)
+        db_session.add(_event(entry, "requirement_match"))
+    db_session.add(_event(both, "coverage_gap"))
+    await db_session.flush()
+
+    async def _stored():
+        rows = await db_session.execute(select(EntrySignal.entry_id, EntrySignal.signal_type, EntrySignal.payload))
+        return {(entry_id, signal_type): payload for entry_id, signal_type, payload in rows.all()}
+
+    migration.upgrade()
+    for statement in statements:
+        await db_session.execute(text(statement))
+    stored = await _stored()
+    assert set(stored) == {
+        (cve.id, "new_cve"),
+        (actor.id, "novel_entity"),
+        (only_pir.id, "pir_match"),
+        (both.id, "pir_match"),
+        (both.id, "correlation_event"),
+    }
+    assert stored[(cve.id, "new_cve")] == {"cve_ids": ["CVE-2026-1", "CVE-2026-2"]}
+
+    statements.clear()
+    migration.downgrade()
+    for statement in statements:
+        await db_session.execute(text(statement))
+    names = [e["name"] for e in (await _stored())[(cve.id, "novel_entity")]["entities"]]
+    assert names == ["CVE-2026-1", "CVE-2026-2"]
