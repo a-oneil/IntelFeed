@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from app.adapters.base import ExtendedAdapter, ParsedEntry, ParsedFeedMeta
+from app.adapters.base import ExtendedAdapter, ParsedEntry, ParsedFeedMeta, raise_for_adapter_status
 
 logger = logging.getLogger(__name__)
 
@@ -54,9 +54,10 @@ class NVDAdapter(ExtendedAdapter):
         async with httpx.AsyncClient(timeout=60.0, headers=headers) as client:
             for search in searches:
                 response = await client.get(NVD_API_BASE, params=search)
-                if response.status_code != 200:
-                    logger.warning(f"NVD API returned {response.status_code}")
-                    continue
+                # NVD answers 403 as well as 429 when its request quota is used
+                # up. A failed search fails the whole fetch: the next one asks
+                # for changes since this one, so a skipped search would lose them.
+                raise_for_adapter_status(response, "NVD CVE API", rate_limited=response.status_code in (403, 429))
                 for vuln in response.json().get("vulnerabilities", []):
                     cve_id = vuln.get("cve", {}).get("id", "")
                     if cve_id not in seen_ids:

@@ -20,9 +20,11 @@ import { useEntryNames } from "@/hooks/useEntries";
 import { useEntityNames } from "@/hooks/useIntelligence";
 import { useSearch } from "@/hooks/useSearch";
 import type { ReportTemplateSection } from "@/api/types";
-import { ReportDocument } from "@/components/report/ReportDocument";
+import { useQueryClient } from "@tanstack/react-query";
+import { ReportDocument, type ReportDocSection } from "@/components/report/ReportDocument";
 import { dataSectionText } from "@/components/report/sectionItemsMarkdown";
 import { toast } from "sonner";
+import { confirmDialog } from "@/utils/dialog";
 import CodeMirrorEditor from "@/components/CodeMirrorEditor";
 import SimpleTagEditor from "@/components/SimpleTagEditor";
 import { formatDateTime as formatDate } from "@/utils/formatDate";
@@ -123,6 +125,13 @@ const SNIPPET_INSERTS: Array<{ label: string; snippet: string }> = [
   },
 ];
 
+/** True when report content holds any prose: a free-text body or a section body. Data rows alone do not count; they are rebuilt from the linked articles and entities. */
+function hasWrittenText(content: unknown): boolean {
+  const c = (content || {}) as { body?: unknown; sections?: Record<string, { body?: unknown } | null> };
+  if (typeof c.body === "string" && c.body.trim()) return true;
+  return Object.values(c.sections || {}).some((sec) => typeof sec?.body === "string" && !!sec.body.trim());
+}
+
 /** How many narrative sections are written out of the total, or null when all are written (or there are none). */
 function narrativeProgress(report: { content?: unknown } | null | undefined): { done: number; total: number } | null {
   if (!report) return null;
@@ -150,6 +159,7 @@ export function ReportBuilderPage() {
   // Data fetching
   const { data: report, isLoading, refetch } = useIntelReport(id);
   const { data: versions } = useIntelReportVersions(id);
+  const queryClient = useQueryClient();
   const { data: templates } = useReportTemplates();
   const createReport = useCreateIntelReport();
   const updateReport = useUpdateIntelReport();
@@ -527,6 +537,8 @@ export function ReportBuilderPage() {
       onSuccess: async () => {
         // The server clears the narrative sections before answering, so this refetch is authoritative. With nothing left unfinished (no narrative sections, or all already written) there is nothing to wait for, so don't poll for a completion event that may never arrive.
         const { data } = await refetch();
+        // The server saved the replaced text as a version.
+        queryClient.invalidateQueries({ queryKey: ["intel-report-versions", id] });
         awaitingRegenRef.current = false;
         if (!narrativeProgress(data)) setIsGenerating(false);
       },
@@ -535,10 +547,22 @@ export function ReportBuilderPage() {
         setIsGenerating(false);
       },
     });
-  }, [id, regenerateAll, refetch]);
+  }, [id, regenerateAll, refetch, queryClient]);
 
-  const handleRegenerateAll = () => {
+  const handleRegenerateAll = async () => {
     if (!id || regenerateAll.isPending) return;
+    // Nothing written, saved or unsaved, means nothing to lose, so no question.
+    const hasText =
+      hasWrittenText(report?.content) || !!body.trim() || Object.values(sections).some((text) => text.trim());
+    if (
+      hasText &&
+      !(await confirmDialog({
+        title: "Regenerate all sections",
+        message: "Every section is rewritten. The current text is saved as a version.",
+        confirmLabel: "Regenerate",
+      }))
+    )
+      return;
     if (hasChanges) {
       // Auto-save before regenerating so new entries/edits are included
       const existingContent = (report?.content || {}) as Record<string, unknown>;
@@ -597,6 +621,25 @@ export function ReportBuilderPage() {
     viewingVersion && typeof viewingVersion.content?.body === "string"
       ? viewingVersion.content.body
       : "";
+
+  // A sectioned report keeps its text under content.sections, not content.body, so a saved version is drawn from its sections: the template's order first, then any section the template no longer has.
+  const viewingSections: ReportDocSection[] = (() => {
+    const stored = ((viewingVersion?.content as { sections?: Record<string, SectionData> } | undefined)?.sections ||
+      {}) as Record<string, SectionData>;
+    const templateNames = currentTemplateSections.map((sec) => sec.name).filter((name) => name in stored);
+    const names = [...templateNames, ...Object.keys(stored).filter((name) => !templateNames.includes(name))];
+    return names.map((name) => {
+      const data = stored[name] || {};
+      const sec = currentTemplateSections.find((s) => s.name === name);
+      return {
+        name,
+        title: sec?.title || data.title || name,
+        type: sec?.type || (Array.isArray(data.items) ? "data" : "narrative"),
+        body: (typeof data.body === "string" ? data.body : "").replace(/^\s*##\s+[^\n]*\n+/, ""),
+        items: Array.isArray(data.items) ? data.items : [],
+      };
+    });
+  })();
 
   // Generation progress: count narrative sections with/without body
   const generationProgress = useMemo(() => narrativeProgress(report), [report]);
@@ -962,7 +1005,9 @@ export function ReportBuilderPage() {
                   </button>
                 </div>
               )}
-              {!viewingVersionId && currentTemplateSections.length === 0 && docView === "rendered" ? (
+              {viewingVersionId && viewingSections.length > 0 ? (
+                <ReportDocument sections={viewingSections} freeText={viewingBody} />
+              ) : !viewingVersionId && currentTemplateSections.length === 0 && docView === "rendered" ? (
                 // No sections (Manual): the free-text body is the document.
                 body.trim() ? (
                   <ReportDocument sections={[]} freeText={body} />

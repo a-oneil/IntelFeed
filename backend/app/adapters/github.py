@@ -6,7 +6,13 @@ from datetime import datetime
 
 import httpx
 
-from app.adapters.base import ExtendedAdapter, ParsedEntry, ParsedFeedMeta
+from app.adapters.base import (
+    ExtendedAdapter,
+    ParsedEntry,
+    ParsedFeedMeta,
+    github_rate_limited,
+    raise_for_adapter_status,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,9 +41,9 @@ class GitHubReleasesAdapter(ExtendedAdapter):
 
         async with httpx.AsyncClient(timeout=30.0, headers=headers) as client:
             response = await client.get(url)
-            if response.status_code != 200:
-                logger.warning(f"GitHub API returned {response.status_code} for {owner}/{repo}")
-                return ParsedFeedMeta(title=f"{owner}/{repo} releases"), []
+            raise_for_adapter_status(
+                response, f"GitHub releases for {owner}/{repo}", rate_limited=github_rate_limited(response)
+            )
 
             releases = response.json()
 
@@ -115,9 +121,7 @@ class GitHubAdvisoriesAdapter(ExtendedAdapter):
 
         async with httpx.AsyncClient(timeout=30.0, headers=headers) as client:
             response = await client.get(url, params=params)
-            if response.status_code != 200:
-                logger.warning(f"GitHub advisories API returned {response.status_code}")
-                return ParsedFeedMeta(title="GitHub Security Advisories"), []
+            raise_for_adapter_status(response, "GitHub advisories", rate_limited=github_rate_limited(response))
 
             advisories = response.json()
 

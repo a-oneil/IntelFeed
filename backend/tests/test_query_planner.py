@@ -5,9 +5,11 @@ import pytest
 from app.search.query_parser import parse_query
 from app.search.query_planner import build_execution_plan, to_sql_pattern
 
+VIEWER = "11111111-1111-1111-1111-111111111111"
 
-def plan_for(query: str):
-    return build_execution_plan(parse_query(query))
+
+def plan_for(query: str, viewer: str | None = None):
+    return build_execution_plan(parse_query(query), viewer_id=viewer)
 
 
 # ── Same-type entity OR ───────────────────────────────────
@@ -78,8 +80,8 @@ class TestMeiliFilterOr:
         # Normal form distributes the outer AND across the disjunction:
         # (a OR b) AND s  ≡  (a AND s) OR (b AND s). Both sides must carry the
         # outer filter; dropping it from either side lets rows through that fail it.
-        plan = plan_for("(tag:a OR tag:b) is:starred")
-        assert plan.meili_filters == ['((tags = "a" AND is_starred = true) OR (tags = "b" AND is_starred = true))']
+        plan = plan_for("(tag:a OR tag:b) type:rss")
+        assert plan.meili_filters == ['((tags = "a" AND feed_type = "rss") OR (tags = "b" AND feed_type = "rss"))']
 
     def test_negated_or_applies_de_morgan(self):
         # NOT (a OR b) = NOT a AND NOT b
@@ -228,9 +230,10 @@ class TestBranchExpansion:
         assert [(b.query, b.filters) for b in plan.branches] == [("", [])]
 
     def test_global_filters_apply_to_every_branch(self):
-        plan = plan_for("(APT28 OR APT29) is:starred")
+        plan = plan_for("(APT28 OR APT29) is:starred", VIEWER)
+        token = plan.pending_entry_filters[0].token
         assert len(plan.branches) == 2
-        assert all("is_starred = true" in b.filters for b in plan.branches)
+        assert all(token in b.filters for b in plan.branches)
 
     def test_branch_count_is_bounded(self):
         plan = plan_for("(a OR b) (c OR d) (e OR f) (g OR h) (i OR j)")
@@ -492,13 +495,16 @@ class TestIsFilterOr:
     OR. Planned outside it, `is:muted OR tag:x` returned the muted set with the
     tag silently dropped."""
 
-    def test_index_flags_or_into_one_clause(self):
-        plan = plan_for("is:starred OR is:bookmarked")
-        assert plan.branches[0].filters == ["(is_starred = true OR is_bookmarked = true)"]
+    def test_viewer_flags_or_into_one_clause(self):
+        plan = plan_for("is:starred OR is:bookmarked", VIEWER)
+        starred, bookmarked = plan.pending_entry_filters
+        assert (starred.kind, bookmarked.kind) == ("is.starred", "is.bookmarked")
+        assert plan.branches[0].filters == [f"({starred.token} OR {bookmarked.token})"]
 
-    def test_negation_flips_the_flag(self):
-        assert plan_for("NOT is:starred").branches[0].filters == ["is_starred = false"]
-        assert plan_for("NOT is:unread").branches[0].filters == ["is_read = true"]
+    def test_negation_is_carried_on_the_pending_filter(self):
+        plan = plan_for("NOT is:starred", VIEWER)
+        assert [(f.kind, f.negated) for f in plan.pending_entry_filters] == [("is.starred", True)]
+        assert plan.branches[0].filters == [plan.pending_entry_filters[0].token]
 
     def test_muted_holds_a_placeholder_so_it_can_or(self):
         plan = plan_for("is:muted OR tag:x")
@@ -507,10 +513,91 @@ class TestIsFilterOr:
         assert plan.branches[0].filters == [f'({token} OR tags = "x")']
 
     def test_muted_ors_with_an_index_flag(self):
-        plan = plan_for("is:muted OR is:starred")
-        token = plan.pending_entry_filters[0].token
-        assert plan.branches[0].filters == [f"({token} OR is_starred = true)"]
+        plan = plan_for("is:muted OR is:starred", VIEWER)
+        muted, starred = plan.pending_entry_filters
+        assert plan.branches[0].filters == [f"({muted.token} OR {starred.token})"]
 
     def test_repeated_is_filters_still_and(self):
-        plan = plan_for("is:starred is:unread")
-        assert plan.branches[0].filters == ["is_starred = true", "is_read = false"]
+        plan = plan_for("is:starred is:bookmarked", VIEWER)
+        starred, bookmarked = plan.pending_entry_filters
+        assert plan.branches[0].filters == [starred.token, bookmarked.token]
+
+
+class TestViewerStateIsNeverAnIndexFlag:
+    """Stars, bookmarks, notes and read marks are per-user rows in Postgres. The
+    index's `is_starred` / `is_read` / `is_bookmarked` / `has_notes` are one
+    shared copy per article, so no plan may filter on them."""
+
+    SHARED_FLAGS = ("is_starred", "is_read", "is_bookmarked", "has_notes")
+
+    def _filter_text(self, plan) -> str:
+        return " ".join(f for b in plan.branches for f in b.filters) + " ".join(plan.meili_filters)
+
+    def test_no_query_form_filters_on_a_shared_flag(self):
+        queries = [
+            "is:starred",
+            "is:bookmarked",
+            "is:noted",
+            "is:read",
+            "is:unread",
+            "NOT is:starred",
+            "NOT is:read",
+            "is:starred OR is:noted",
+            "is:read OR tag:x",
+            "ransomware is:unread is:starred",
+            "(APT28 OR APT29) is:read",
+        ]
+        for query in queries:
+            for viewer in (VIEWER, None):
+                text = self._filter_text(plan_for(query, viewer))
+                assert not any(flag in text for flag in self.SHARED_FLAGS), (query, viewer, text)
+
+    def test_read_and_unread_become_the_plans_read_state(self):
+        assert plan_for("is:unread", VIEWER).viewer_read_state is False
+        assert plan_for("is:read", VIEWER).viewer_read_state is True
+        assert plan_for("NOT is:read", VIEWER).viewer_read_state is False
+        assert plan_for("NOT is:unread", VIEWER).viewer_read_state is True
+        assert plan_for("ransomware", VIEWER).viewer_read_state is None
+
+    def test_read_state_is_not_a_filter_or_a_pending_lookup(self):
+        plan = plan_for("ransomware is:unread tag:x", VIEWER)
+        assert plan.pending_entry_filters == []
+        assert plan.branches[0].filters == [f'(tags = "x" OR user_tags = "{VIEWER}:x")']
+        assert plan.has_entry_queries
+
+    def test_read_state_alone_still_asks_for_entries(self):
+        assert plan_for("is:unread", VIEWER).has_entry_queries
+
+    def test_read_state_reaches_through_a_negated_or(self):
+        # NOT (is:read OR tag:x) = is:unread AND NOT tag:x
+        plan = plan_for("NOT (is:read OR tag:x)", VIEWER)
+        assert plan.viewer_read_state is False
+        assert plan.pending_entry_filters == []
+
+    def test_read_and_unread_together_match_nothing(self):
+        plan = plan_for("is:read is:unread", VIEWER)
+        assert plan.viewer_read_state is None
+        assert plan.branches[0].filters == ['id = "no-match"']
+
+    def test_read_state_inside_an_or_holds_a_placeholder(self):
+        # A post-filter cannot express one side of an OR, so there it is an ID
+        # clause like the other viewer flags.
+        plan = plan_for("is:unread OR tag:x", VIEWER)
+        assert plan.viewer_read_state is None
+        pending = plan.pending_entry_filters[0]
+        assert (pending.kind, pending.negated) == ("is.read", True)
+        assert pending.token in plan.branches[0].filters[0]
+
+    def test_without_a_viewer_nothing_carries_state(self):
+        for value in ("starred", "bookmarked", "noted", "read"):
+            plan = plan_for(f"is:{value}")
+            assert plan.branches[0].filters == ['id = "no-match"'], value
+            assert plan.pending_entry_filters == []
+            assert plan.viewer_read_state is None
+
+    def test_without_a_viewer_everything_is_unread_and_unstarred(self):
+        for query in ("is:unread", "NOT is:starred", "NOT is:noted"):
+            plan = plan_for(query)
+            assert plan.branches[0].filters == [], query
+            assert plan.viewer_read_state is None
+            assert plan.has_entry_queries

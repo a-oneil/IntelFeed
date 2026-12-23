@@ -2,6 +2,7 @@
 
 import { ApiError, NotSignedIn, originPattern, refreshSession, request, signIn, signOut, unlessSignedOut } from "./lib/api.js";
 import { capturePage } from "./lib/capture.js";
+import { fetchEntryByUrl, siteAllowed, siteOf } from "./lib/entry-lookup.js";
 import { notificationText } from "./lib/findings.js";
 import { lookupUrl } from "./lib/lookup.js";
 import { addFailed, enqueue, isRetryable } from "./lib/outbox.js";
@@ -266,8 +267,7 @@ async function lookupEntry(url) {
   const key = stripHash(url);
   const hit = lookups.get(key);
   if (hit && Date.now() - hit.at < LOOKUP_MAX_AGE) return hit.entry;
-  const res = await request("/api/entries/ingest/lookup", { query: { url: key }, raw: true });
-  const entry = res.status === 200 ? res.body : null;
+  const entry = await fetchEntryByUrl(key);
   if (lookups.size > 500) lookups.clear();
   lookups.set(key, { entry, at: Date.now() });
   return entry;
@@ -394,28 +394,24 @@ async function registerPageScript() {
   ]);
 }
 
-const siteOf = (url) => {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return "";
-  }
-};
-
 async function highlightAllowed(url) {
   const { features, disabledSites } = await store.load();
-  return features.highlight && !disabledSites.includes(siteOf(url));
+  return features.highlight && siteAllowed(disabledSites, url);
 }
 
 async function pageSeen(tabId, { url, feeds }) {
-  const { access, features } = await store.load();
+  const { access, features, disabledSites } = await store.load();
   if (!access) return { highlight: false };
   const page = { url, feeds: Array.isArray(feeds) ? feeds.slice(0, 50) : [] };
   const state = { url, collected: false, followable: false };
   await setTab(tabId, state);
   if (features.pageDot) {
     try {
-      const [entry, follows] = await Promise.all([lookupEntry(url), followedFeeds()]);
+      // A site turned off in the popup is not looked up: its pages' addresses stay in the browser until the user opens the popup or sends one.
+      const [entry, follows] = await Promise.all([
+        siteAllowed(disabledSites, url) ? lookupEntry(url) : null,
+        followedFeeds(),
+      ]);
       state.collected = Boolean(entry);
       const repo = githubRepo(page);
       state.followable =

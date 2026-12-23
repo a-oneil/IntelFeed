@@ -22,6 +22,7 @@ from app.database import get_db
 from app.models.ingest_batch import ITEM_CREATED, RETRYABLE_ITEM_STATUSES, IngestBatch, IngestBatchItem
 from app.models.user import User
 from app.schemas.ingest import (
+    EntryByURLRequest,
     EntryByURLResponse,
     EntryResultsResponse,
     IngestBatchCreate,
@@ -125,20 +126,15 @@ async def ingest_page(
     )
 
 
-@router.get("/ingest/lookup", response_model=EntryByURLResponse)
-async def lookup_entry_by_url(
-    url: str = Query(..., max_length=4000, description="The page URL; a #fragment is ignored"),
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """The newest entry the caller can see for this exact URL, on any feed. 404 when none."""
+async def _entry_by_url(db: AsyncSession, user: User, url: str) -> EntryByURLResponse:
+    """The newest entry `user` can see for this exact URL, on any feed. 404 when none."""
     from app.models.feed import Feed
+    from app.services.entry_results import entry_thread
     from app.services.manual_ingest import find_entry_by_url
 
     entry = await find_entry_by_url(db, url.strip(), user.id)
     if entry is None:
         raise AppError(code="not_found", message="No entry for this URL", status_code=404)
-    from app.services.entry_results import entry_thread
 
     feed_title = (await db.execute(select(Feed.title).where(Feed.id == entry.feed_id))).scalar_one_or_none()
     return EntryByURLResponse(
@@ -151,6 +147,33 @@ async def lookup_entry_by_url(
         fetched_at=entry.fetched_at,
         thread=await entry_thread(db, entry.id),
     )
+
+
+@router.post("/ingest/lookup", response_model=EntryByURLResponse)
+async def lookup_entry_by_url_body(
+    body: EntryByURLRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The newest entry the caller can see for this exact URL, on any feed. 404 when none.
+
+    The URL is in the body so it stays out of web server access logs, which
+    record query strings. It changes nothing, but as a POST a personal access
+    token needs api:write to call it."""
+    return await _entry_by_url(db, user, body.url)
+
+
+# Kept for older clients (browser extension releases that predate the POST
+# form) and read-only tokens. New callers use the POST: this one puts the
+# page address in the query string, which access logs record.
+@router.get("/ingest/lookup", response_model=EntryByURLResponse)
+async def lookup_entry_by_url(
+    url: str = Query(..., max_length=4000, description="The page URL; a #fragment is ignored"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The same lookup with the URL in the query string. Prefer the POST form."""
+    return await _entry_by_url(db, user, url)
 
 
 @router.get("/ingest/coverage", response_model=PageCoverageResponse)

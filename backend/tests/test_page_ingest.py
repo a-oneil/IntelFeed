@@ -172,6 +172,43 @@ async def test_lookup_finds_polled_and_sent_pages(client: AsyncClient, auth_head
     assert sent.json()["id"] == str(polled.id)
 
 
+@pytest.mark.asyncio
+async def test_lookup_by_post_takes_the_url_in_the_body(client: AsyncClient, auth_headers, db_session):
+    """The POST form answers exactly as the GET does, with the URL out of the query string."""
+    missing = await client.post(
+        "/api/entries/ingest/lookup", json={"url": "https://example.com/x"}, headers=auth_headers
+    )
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "not_found"
+
+    feed = Feed(title="Vendor blog", url=f"https://vendor.example/{uuid.uuid4().hex}/feed")
+    db_session.add(feed)
+    await db_session.flush()
+    polled = Entry(feed_id=feed.id, guid="g1", url="https://vendor.example/post", title="Post")
+    db_session.add(polled)
+    await db_session.flush()
+
+    by_post = await client.post(
+        "/api/entries/ingest/lookup", json={"url": "https://vendor.example/post#top"}, headers=auth_headers
+    )
+    by_get = await client.get(
+        "/api/entries/ingest/lookup", params={"url": "https://vendor.example/post#top"}, headers=auth_headers
+    )
+    assert by_post.status_code == 200
+    assert by_post.json()["id"] == str(polled.id)
+    assert by_post.json() == by_get.json()
+
+    assert (await client.post("/api/entries/ingest/lookup", json={"url": "https://example.com/x"})).status_code in (
+        401,
+        403,
+    )
+    too_long = await client.post(
+        "/api/entries/ingest/lookup", json={"url": "https://example.com/" + "a" * 4000}, headers=auth_headers
+    )
+    assert too_long.status_code == 400  # request validation errors are 400 here
+    assert (await client.post("/api/entries/ingest/lookup", json={}, headers=auth_headers)).status_code == 400
+
+
 # ── results after sending, story context ─────────────────────────────
 
 

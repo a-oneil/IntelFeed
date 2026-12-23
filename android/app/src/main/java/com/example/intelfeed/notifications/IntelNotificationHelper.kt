@@ -26,7 +26,7 @@ object IntelNotificationHelper {
 
     const val CHANNEL_ID = "intel_alerts"
     private const val CHANNEL_NAME = "Intel Alerts"
-    private const val CHANNEL_DESCRIPTION = "Alerts for tracked campaigns, saved searches, and priority intelligence"
+    private const val CHANNEL_DESCRIPTION = "Alerts for tracked campaigns, saved searches, priority intelligence, and watched ransomware victims"
     private const val PERIODIC_WORK_NAME = "intel_periodic_sync"
     private const val IMMEDIATE_WORK_NAME = "intel_immediate_sync"
 
@@ -40,12 +40,16 @@ object IntelNotificationHelper {
     const val EXTRA_ROUTE_CAMPAIGN_NAME = "route_campaign_name"
     const val EXTRA_ROUTE_THREAD_SLUG = "route_thread_slug"
     const val EXTRA_ROUTE_THREAD_TITLE = "route_thread_title"
+    const val EXTRA_ROUTE_SECTION = "route_section"
+    const val SECTION_RANSOMWARE = "ransomware"
 
     /** Where a notification tap should go, after validation by the private notification target. */
     sealed interface Route {
         data class Entry(val id: String) : Route
         data class Campaign(val id: String, val name: String?) : Route
         data class Thread(val slug: String, val title: String?) : Route
+        /** The Workbench's Ransomware tracker. */
+        data object Ransomware : Route
     }
 
     private val ID_PATTERN = Regex("^[A-Za-z0-9-]{1,64}$")
@@ -63,6 +67,7 @@ object IntelNotificationHelper {
         text(EXTRA_ROUTE_ENTRY_ID)?.takeIf { ID_PATTERN.matches(it) }?.let { return Route.Entry(it) }
         text(EXTRA_ROUTE_THREAD_SLUG)?.takeIf { SLUG_PATTERN.matches(it) }?.let { return Route.Thread(it, text(EXTRA_ROUTE_THREAD_TITLE)) }
         text(EXTRA_ROUTE_CAMPAIGN_ID)?.takeIf { ID_PATTERN.matches(it) }?.let { return Route.Campaign(it, text(EXTRA_ROUTE_CAMPAIGN_NAME)) }
+        if (text(EXTRA_ROUTE_SECTION) == SECTION_RANSOMWARE) return Route.Ransomware
         return null
     }
 
@@ -183,6 +188,8 @@ object IntelNotificationHelper {
         campaignName: String? = null,
         threadSlug: String? = null,
         threadTitle: String? = null,
+        // A Workbench section to open instead of an article, story or campaign (SECTION_RANSOMWARE).
+        section: String? = null,
         // Priority Queue alerts carry PRIORITY_TAG, so a story can later replace the article alerts it absorbed (and only those).
         tag: String? = null,
         // Posted without sound or vibration: a story replacing alerts that already made a sound.
@@ -197,6 +204,7 @@ object IntelNotificationHelper {
             campaignName?.let { putExtra(EXTRA_ROUTE_CAMPAIGN_NAME, it) }
             threadSlug?.let { putExtra(EXTRA_ROUTE_THREAD_SLUG, it) }
             threadTitle?.let { putExtra(EXTRA_ROUTE_THREAD_TITLE, it) }
+            section?.let { putExtra(EXTRA_ROUTE_SECTION, it) }
         }
 
         val pendingIntent = PendingIntent.getActivity(
@@ -247,7 +255,7 @@ object IntelNotificationHelper {
             context = context,
             id = 9999,
             title = "IntelFeed Alert System Active",
-            message = "Tracking active campaigns, saved searches, and priority intelligence in the background."
+            message = "Tracking active campaigns, saved searches, priority intelligence, and watched ransomware victims in the background."
         )
     }
 }

@@ -513,7 +513,9 @@ async def test_fetch_entries_removed_file():
 
 @pytest.mark.asyncio
 async def test_fetch_entries_404_repo():
-    """404 response should return empty entries, not crash."""
+    """A missing repo is a failed fetch, written the way auto-pause reads a 4xx."""
+    from app.adapters.base import AdapterHTTPError
+
     adapter = GitHubRepoAdapter()
 
     async def mock_get(url, **kwargs):
@@ -526,14 +528,18 @@ async def test_fetch_entries_404_repo():
         _rate_limiter._remaining = None
 
         config = {"owner": "nonexistent", "repo": "repo"}
-        meta, entries = await adapter.fetch_entries(config, since=None)
+        with pytest.raises(AdapterHTTPError) as err:
+            await adapter.fetch_entries(config, since=None)
 
-        assert entries == []
+    assert str(err.value).startswith("HTTP 404")
+    assert not err.value.rate_limited
 
 
 @pytest.mark.asyncio
 async def test_fetch_entries_403_rate_limit():
-    """403 response should return empty entries gracefully."""
+    """A 403 with the quota at zero is a rate limit: an error, but not a dead-feed 4xx."""
+    from app.adapters.base import AdapterHTTPError
+
     adapter = GitHubRepoAdapter()
 
     async def mock_get(url, **kwargs):
@@ -546,9 +552,60 @@ async def test_fetch_entries_403_rate_limit():
         _rate_limiter._remaining = None
 
         config = {"owner": "SigmaHQ", "repo": "sigma"}
-        meta, entries = await adapter.fetch_entries(config, since=None)
+        with pytest.raises(AdapterHTTPError) as err:
+            await adapter.fetch_entries(config, since=None)
 
-        assert entries == []
+    assert err.value.rate_limited
+    assert str(err.value).startswith("Rate limited (HTTP 403)")
+
+
+@pytest.mark.asyncio
+async def test_fetch_entries_403_without_rate_limit_headers_is_a_client_error():
+    adapter = GitHubRepoAdapter()
+
+    async def mock_get(url, **kwargs):
+        resp = AsyncMock()
+        resp.headers = _mock_headers()
+        resp.status_code = 403
+        return resp
+
+    from app.adapters.base import AdapterHTTPError
+
+    with patch.object(httpx.AsyncClient, "get", side_effect=mock_get):
+        _rate_limiter._remaining = None
+        with pytest.raises(AdapterHTTPError) as err:
+            await adapter.fetch_entries({"owner": "SigmaHQ", "repo": "sigma"}, since=None)
+
+    assert str(err.value).startswith("HTTP 403")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [304, 409])
+async def test_fetch_entries_nothing_new_is_not_an_error(status):
+    """304 (not modified) and 409 (empty repository) mean there is nothing to list."""
+    adapter = GitHubRepoAdapter()
+
+    async def mock_get(url, **kwargs):
+        resp = AsyncMock()
+        resp.headers = _mock_headers()
+        resp.status_code = status
+        return resp
+
+    with patch.object(httpx.AsyncClient, "get", side_effect=mock_get):
+        _rate_limiter._remaining = None
+        _meta, entries = await adapter.fetch_entries({"owner": "SigmaHQ", "repo": "sigma"}, since=None)
+
+    assert entries == []
+
+
+@pytest.mark.asyncio
+async def test_fetch_entries_network_error_is_raised():
+    adapter = GitHubRepoAdapter()
+
+    with patch.object(httpx.AsyncClient, "get", side_effect=httpx.ConnectError("refused")):
+        _rate_limiter._remaining = None
+        with pytest.raises(httpx.ConnectError):
+            await adapter.fetch_entries({"owner": "SigmaHQ", "repo": "sigma"}, since=None)
 
 
 @pytest.mark.asyncio

@@ -473,7 +473,8 @@ Manual ingest adds articles by hand. See [adapters.md](adapters.md#manual-ingest
 | POST | `/api/entries/ingest/url` | User | Add one web page now (`{"url"}`). Errors: 409 `duplicate`, 422 `extraction_failed`, 400 `invalid_url` |
 | POST | `/api/entries/ingest/pdf` | User | Add one PDF now (multipart `file`, optional `title`, `url`, `note`, `tag_ids`). `url` (http or https) is stored as the entry's address; `note` and `tag_ids` are applied as `/ingest/page` applies them, to the existing entry too when the file is a duplicate. A duplicate answers 409 with `details: [{"entry_id"}]`. The original is kept for download |
 | POST | `/api/entries/ingest/page` | User | Add the page a browser is showing (`{"url", "html"?, "title"?, "selection"?, "published_at"?, "author"?, "tag_ids"?, "note"?, "client"?}`). With `html` the URL is not fetched, so pages behind a login or paywall can be sent. 201 with `created: true`, or 200 with the existing entry and `created: false` when the URL is already in IntelFeed; tags and the note (a Note on the entry) are applied in both cases. `html` is capped at 2,000,000 characters; a page with no readable text is a 422 `extraction_failed`. New entries go on the shared Manual Uploads feed, which every user can see, including pages from intranets or behind a login. Used by the [browser extension](browser-extension.md) |
-| GET | `/api/entries/ingest/lookup` | User | The newest entry the caller can see whose URL is `?url=` (fragment ignored), on any feed: `id`, `title`, `feed_title`, `published_at`, and `thread` (the story thread it belongs to, or null). 404 when none |
+| POST | `/api/entries/ingest/lookup` | User | The newest entry the caller can see whose URL is the body's `url` (`{"url"}`, fragment ignored), on any feed: `id`, `title`, `feed_title`, `published_at`, and `thread` (the story thread it belongs to, or null). 404 `not_found` when none. It changes nothing; the URL is in the body so access logs do not record it. Used by the [browser extension](browser-extension.md) |
+| GET | `/api/entries/ingest/lookup` | User | The same lookup with the URL in `?url=`, for older extension versions and tokens with `api:read` only. The query string is recorded in web server access logs |
 | GET | `/api/entries/ingest/coverage` | User | Recent entries telling the same story as a page not yet collected (`?title=`, `url=` to leave that page out): matches from the last 14 days whose titles share at least 40% of the title's search keywords (and at least two), `outlet_count` (distinct sites), up to five `entries`, and the `thread` most of them belong to |
 | GET | `/api/entries/ingest/{entry_id}/results` | User | What the pipeline found in an entry: `state`: `processing` (stages still to run, including a new entry waiting for its first stage), `done`, `errored` (a stage failed), or `unknown` (no pipeline record on an entry older than 30 minutes), and the findings: `actors`, `malware`, `tools`, `cves`, `ttps`, `rule_count`, `observable_count`, `thread`. The browser extension polls it after a send |
 | GET | `/api/entries/ingest/capabilities` | User | Accepted file types and limits (`max_file_mb`, `max_batch_items`, `zip_max_members`) |
@@ -1334,7 +1335,7 @@ Enrichment fills in entity details from outside sources (NVD, EPSS, CISA KEV, Ma
 | PUT, DELETE | `/api/intel-reports/templates/{template_id}` | Owner | Change or delete a custom template (built-in ones are fixed) |
 | POST | `/api/intel-reports/templates/{template_id}/clone` | User | Copy a template |
 | GET | `/api/intelligence/exposure` | User | CVEs affecting your vendor and product stack, ranked, with detection status |
-| GET | `/api/ransomware/disclosures` | User | Newest ransomware leak-site victim posts |
+| GET | `/api/ransomware/disclosures` | User | Newest ransomware leak-site victim posts. `watched_only=true` keeps the posts that hit the caller's watched organizations, groups or sectors, the same set the watchlist alert covers, and each row's `watch_reason` says which watch matched. `since=N` reads the leak site's posting date (last N days); `created_after=<ISO time>` reads when this server stored the post, which is what a client uses to ask for posts that are new to it |
 | GET | `/api/ransomware/stats` | User | Totals for the ransomware dashboard |
 | GET | `/api/ransomware/victims/{victim_id}` | User | One victim's posts and details |
 | GET | `/api/ransomware/groups/{actor_id}/victims` | User | Victims listed by one group |
@@ -1532,9 +1533,36 @@ See [engine.md](engine.md) and [engine-settings.md](engine-settings.md).
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
 | GET | `/api/backup/export` | Admin | Download the configuration as JSON |
-| POST | `/api/backup/import` | Admin | Import a backup (JSON body). Merges; deletes nothing |
+| POST | `/api/backup/import` | Admin | Import a configuration export (JSON body). Merges; deletes nothing |
 
-For a full database backup use `scripts/ops/backup.sh` instead (see [operations.md](operations.md)).
+The export holds eleven sections, and the import restores each of them:
+
+| Section | Matched on | When the instance has no match |
+| --- | --- | --- |
+| `user` | The calling admin | Settings in the file are merged into the caller's settings (keys the file lacks stay) and `custom_css` is set. This is the one section that changes an existing row |
+| `categories` | The folder's id, then its name under the same parent | Created, parents first, with `position` and `feed_defaults` |
+| `feeds` | URL | Created in the restored folder with title, type, mute, retention, fetch interval, active flag, title filter, pipeline settings and `adapter_config`. Archived feeds are not exported. A Telegram or Bluesky feed, and any API-based feed whose file entry has no `adapter_config`, is skipped: credentials (`app_password`, `token`, `api_key`) are never exported |
+| `tags` | Name | Created |
+| `ai_providers` | Id, then type and name | Never created: the file holds no API keys. The match is used to restore task assignments |
+| `ai_task_assignments` | The AI task (by `task_name`, then id) | Created when the task has no assignment and its provider was matched |
+| `ai_prompt_templates` | The AI task and the prompt text | Created as a new version. It becomes the active prompt only when the task has none |
+| `saved_searches`, `dashboards` | The name, in the account named by `owner` or the caller's | Created for the calling admin, dashboards with their widgets |
+| `detection_rules` | Rule type and rule content, ignoring whitespace | Created as a draft |
+| `themes` | Name | Created |
+
+A row the instance already has is left as it is, so importing the same file twice changes nothing the second time. The whole import is one transaction: an error restores nothing. A section may hold at most 20,000 rows (200,000 for `detection_rules`).
+
+The response lists what happened per section, and `not_restored` names everything that was left out and why, including sections this version does not know (they are skipped, not rejected) and the `automation_rules` of older exports:
+
+```json
+{
+  "imported": {"feeds": 12, "tags": 0},
+  "sections": {"feeds": {"created": 12, "updated": 0, "matched": 40, "skipped": 1}},
+  "not_restored": [{"section": "feeds", "count": 1, "reason": "The file has no adapter settings for this feed type"}]
+}
+```
+
+`imported` repeats the `created` count of every section. Automation flows are not in the file; they are backed up with the Node-RED data volume. For a full database backup use `scripts/ops/backup.sh` instead (see [operations.md](operations.md)).
 
 #### Logs
 

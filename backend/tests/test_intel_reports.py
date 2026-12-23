@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.intelligence.reporting import render_markdown
@@ -1211,3 +1212,69 @@ async def test_attach_keeps_a_data_section_the_analyst_rewrote(
     assert section["body"] == "- My own rule list"
     assert section["items"] == []
     assert section["items_edited"] is True
+
+
+@pytest.mark.asyncio
+async def test_regenerate_saves_the_replaced_content_as_a_version(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, test_report: IntelReport
+):
+    """Regenerate clears every narrative section, so what was there is kept as one version first."""
+    before = dict(test_report.content)
+    with patch("app.workers.report_tasks.generate_full_report") as mock_task:
+        mock_task.delay.return_value = MagicMock(id="regen-task")
+        resp = await client.post(f"/api/intel-reports/{test_report.id}/regenerate", headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    mock_task.delay.assert_called_once()
+
+    versions = (
+        (await db_session.execute(select(IntelReportVersion).where(IntelReportVersion.report_id == test_report.id)))
+        .scalars()
+        .all()
+    )
+    assert len(versions) == 1
+    assert versions[0].version == 1
+    assert versions[0].change_description == "Before regenerate"
+    assert versions[0].content == before
+    assert versions[0].content["sections"]["summary"]["body"] == "Critical RCE found in Apache Log4j"
+
+    await db_session.refresh(test_report)
+    assert test_report.version == 2
+    # The live report was rebuilt: the text that was written is gone from it, and only from it.
+    # (A data section may carry its own "nothing found" line, so only these are checked.)
+    sections = test_report.content["sections"]
+    for key in ("summary", "key_findings", "recommended_actions"):
+        assert not (sections.get(key, {}).get("body") or "").strip()
+
+
+@pytest.mark.asyncio
+async def test_regenerate_with_nothing_written_saves_no_version(
+    client: AsyncClient, auth_headers: dict, db_session: AsyncSession, test_user: User
+):
+    """A report with no text yet has nothing to keep, so regenerate does not add an empty version."""
+    report = IntelReport(
+        created_by=test_user.id,
+        title="Not generated yet",
+        template_type="flash_alert",
+        content={
+            "sections": {
+                "summary": {"title": "Summary", "body": ""},
+                "references": {"title": "References", "items": [{"title": "Advisory", "url": "https://example.org"}]},
+            }
+        },
+    )
+    db_session.add(report)
+    await db_session.flush()
+
+    with patch("app.workers.report_tasks.generate_full_report") as mock_task:
+        mock_task.delay.return_value = MagicMock(id="regen-task")
+        resp = await client.post(f"/api/intel-reports/{report.id}/regenerate", headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+
+    count = (
+        (await db_session.execute(select(IntelReportVersion).where(IntelReportVersion.report_id == report.id)))
+        .scalars()
+        .all()
+    )
+    assert count == []
+    await db_session.refresh(report)
+    assert report.version == 1

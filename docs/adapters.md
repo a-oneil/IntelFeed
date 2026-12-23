@@ -233,8 +233,8 @@ The steps, in order:
    200 or 304 is remembered in `adapter_config.fetch_health.client`, and later
    polls start with it. Blocks by IP address can't be worked around this way.
 5. **YouTube retries.** YouTube's feed sometimes answers 404 or 5xx for no
-   reason. The worker retries twice, 5 seconds apart. If both fail, it skips
-   this cycle without counting an error.
+   reason. The worker retries twice, 5 seconds apart. If both fail, the fetch
+   counts as a failure like any other non-200 answer.
 6. **Other errors.** Any other non-200 answer counts as a failure (see
    [Feed Reliability](#feed-reliability--breakage-alerts)). After 3 or more
    404s in a row on an `rss`, `atom` or `podcast` feed, the worker looks for
@@ -380,9 +380,20 @@ pipeline starts, so it is searchable and the intelligence stages see it.
 ## Feed Reliability & Breakage Alerts
 
 - **`error_count`** goes up on every failed fetch (network error, non-200
-  answer, adapter error, HTML instead of a feed) and goes back to 0 on any
-  good fetch. So it counts failures *in a row*. `error_since` records when the
-  streak began.
+  answer, adapter error, HTML instead of a feed, a fetch that crashes or runs
+  into the 10-minute time limit) and goes back to 0 on any good fetch. So it
+  counts failures *in a row*. `error_since` records when the streak began. A
+  crash is counted once, however many times the task retries it, and its
+  `last_error` starts with "Fetch failed:".
+- **One bad item.** An item the database refuses (a value too long for its
+  column, for example) is skipped with a warning in the log, and the rest of
+  the feed is stored. `author` is cut to 500 characters before it is saved.
+- **API adapters.** Reddit, GitHub (releases, advisories, repo), Mastodon and
+  NVD raise on a failure status, so `last_error` reads "HTTP 404: ..." and the
+  fetch counts as a failure. A rate-limit answer (a 429; for GitHub a 403 with
+  the quota at zero or a `Retry-After`; for NVD a 403) reads "Rate limited
+  (HTTP 429): ...". It backs the feed off like any failure but never counts
+  toward auto-pause.
 - **`feed_error` events.** Once `error_count` reaches 3, a `feed_error`
   correlation event is created, so broken feeds show up in the events stream.
 - **`check_feed_health`** (every 6 hours, at minute 30) creates:
@@ -1177,8 +1188,12 @@ and the `ingest_url` tool:
 
 5. **Handle errors.** Log with enough context to debug (feed, endpoint). An
    exception from `fetch_entries()` counts as a failed fetch, with the
-   message saved in `last_error`. For a quiet "nothing this time" (a 429, say)
-   return an empty list instead.
+   message saved in `last_error`. For a failure status call
+   `raise_for_adapter_status()` (`backend/app/adapters/base.py`): it raises
+   `AdapterHTTPError` with the status in the message, and
+   `rate_limited=True` marks an answer that must not count toward auto-pause.
+   Return an empty list only when the source really has nothing new (a 304,
+   an empty result).
 
 6. **Keep state between fetches** by returning it in
    `feed_meta.extra["_adapter_state"] = {...}` (Bluesky does this with

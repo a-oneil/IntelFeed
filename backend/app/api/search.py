@@ -55,6 +55,7 @@ async def _fetch_entries_by_ids(
     offset: int = 0,
     sort: str = "relevance",
     unread_for_user: uuid.UUID | None = None,
+    read_for_user: uuid.UUID | None = None,
 ) -> dict:
     """Fetch entries directly from PostgreSQL by ID list.
 
@@ -65,6 +66,7 @@ async def _fetch_entries_by_ids(
 
     `unread_for_user` drops the entries that user has read, counted total
     included — read state is per-user, so it can only be applied here.
+    `read_for_user` is the reverse (`is:read`): only what that user has read.
     """
     from sqlalchemy.orm import selectinload
 
@@ -78,6 +80,8 @@ async def _fetch_entries_by_ids(
         conditions.append(Entry.priority_score.isnot(None))
     if unread_for_user is not None:
         conditions.append(_unread_condition(unread_for_user))
+    if read_for_user is not None:
+        conditions.append(~_unread_condition(read_for_user))
 
     # Count total
     count_stmt = select(func.count()).select_from(Entry).where(*conditions)
@@ -254,28 +258,9 @@ def _unread_condition(user_id: uuid.UUID):
 
 async def _drop_read_ids(db: AsyncSession, user_id: uuid.UUID, entry_ids: list[str]) -> list[str]:
     """`entry_ids` minus the ones this user has read, order preserved."""
-    if not entry_ids:
-        return []
-    uuids = []
-    for eid in entry_ids:
-        try:
-            uuids.append(uuid.UUID(eid))
-        except (TypeError, ValueError):
-            continue
-    if not uuids:
-        return []
-    # One bind per ID, which asyncpg caps at 32767 — fine for a scan bounded by
-    # HIDE_READ_SCAN_CAP, and the reason that cap cannot grow without switching
-    # this to the array form `entry_id_condition` uses.
-    result = await db.execute(
-        select(UserEntryState.entry_id).where(
-            UserEntryState.user_id == user_id,
-            UserEntryState.entry_id.in_(uuids),
-            UserEntryState.is_read.is_(True),
-        )
-    )
-    read = {str(row) for row in result.scalars().all()}
-    return [eid for eid in entry_ids if eid not in read]
+    from app.search.query_planner import filter_ids_by_read_state
+
+    return await filter_ids_by_read_state(db, user_id, entry_ids, keep_read=False)
 
 
 async def _search_unread_page(
@@ -285,14 +270,20 @@ async def _search_unread_page(
     entry_id_constraint: list[str] | None,
     limit: int,
     offset: int,
+    keep_read: bool = False,
 ) -> dict:
     """One page of a search, restricted to what this user has not read.
 
     Filtering the fetched page instead — which is what the results list used to
     do client-side — hides an unread article that ranks below the page break and
     then reports "nothing matched" over a search with unread hits in it.
+
+    `keep_read` turns it round for `is:read`: only what this user has read.
+    Hide Read, `is:unread` and `is:read` all come through here, because the
+    index's own read flag is one shared copy and not this user's.
     """
     from app.search.meili_builder import execute_entry_search
+    from app.search.query_planner import filter_ids_by_read_state
 
     scan = execute_entry_search(
         plan,
@@ -307,11 +298,12 @@ async def _search_unread_page(
         # page past the cap comes back empty. Log it so the total is not read as
         # exact.
         logger.warning(
-            "Hide Read scan hit its %d-hit cap for query %r; unread total is a floor",
+            "Read-state scan hit its %d-hit cap for query %r; the %s total is a floor",
             HIDE_READ_SCAN_CAP,
             plan.meili_query,
+            "read" if keep_read else "unread",
         )
-    unread_ids = await _drop_read_ids(db, user_id, scanned)
+    unread_ids = await filter_ids_by_read_state(db, user_id, scanned, keep_read=keep_read)
     # `limit` is capped at 500 by the request schema, which is exactly what the
     # builder will accept in an ID filter — so the page below never loses a row.
     page_ids = unread_ids[offset : offset + limit]
@@ -600,8 +592,9 @@ async def unified_search(
     plan = build_execution_plan(ast, viewer_id=user.id)
 
     # Resolve the Postgres-backed filters: feed names, category, signal, url,
-    # feed ratings, is:muted/archived/translated/image, and the default that
-    # keeps deleted feeds' articles out.
+    # feed ratings, is:muted/archived/translated/image, the viewer's own
+    # is:starred/bookmarked/noted, and the default that keeps deleted feeds'
+    # articles out.
     from app.search.query_planner import resolve_deferred_filters
 
     await resolve_deferred_filters(db, plan)
@@ -637,9 +630,19 @@ async def unified_search(
             db, plan.meili_query.strip(), limit=body.entity_limit, include_stories=True
         )
 
+    # Read state is this user's own, so it never comes from the index: Hide Read
+    # and `is:unread` keep what they have not read, `is:read` what they have.
+    # Asking for both at once (Hide Read over `is:read`) leaves nothing.
+    want_unread = body.hide_read or plan.viewer_read_state is False
+    want_read = plan.viewer_read_state is True
+    unread_user = user.id if want_unread else None
+    read_user = user.id if want_read else None
+
     # Execute entry search
     entry_result: dict = {"hits": [], "estimatedTotalHits": 0, "processingTimeMs": 0}
-    if plan.has_entry_queries or (plan.has_entity_queries and plan.join_mode == "AND"):
+    if want_unread and want_read:
+        pass
+    elif plan.has_entry_queries or (plan.has_entity_queries and plan.join_mode == "AND"):
         # `sort:radar` orders by the signal engine's priority_score, which lives
         # in Postgres and not the search index — so it takes the PG fetch path
         # rather than a Meilisearch sort.
@@ -650,7 +653,8 @@ async def unified_search(
                 limit=body.limit,
                 offset=body.offset,
                 sort="radar",
-                unread_for_user=user.id if body.hide_read else None,
+                unread_for_user=unread_user,
+                read_for_user=read_user,
             )
             entry_hits = entry_result.get("hits", [])
             await _enrich_hits_with_user_state(entry_hits, user.id, db)
@@ -698,10 +702,13 @@ async def unified_search(
                 limit=body.limit,
                 offset=body.offset,
                 sort=plan.sort,
-                unread_for_user=user.id if body.hide_read else None,
+                unread_for_user=unread_user,
+                read_for_user=read_user,
             )
-        elif body.hide_read:
-            entry_result = await _search_unread_page(db, user.id, plan, entry_id_constraint, body.limit, body.offset)
+        elif want_unread or want_read:
+            entry_result = await _search_unread_page(
+                db, user.id, plan, entry_id_constraint, body.limit, body.offset, keep_read=want_read
+            )
         else:
             entry_result = execute_entry_search(
                 plan,
@@ -732,7 +739,8 @@ async def unified_search(
                     limit=remaining,
                     offset=0,
                     sort=plan.sort,
-                    unread_for_user=user.id if body.hide_read else None,
+                    unread_for_user=unread_user,
+                    read_for_user=read_user,
                 )
                 entry_result["hits"] = entry_result.get("hits", []) + linked_result.get("hits", [])
                 entry_result["estimatedTotalHits"] = entry_result.get("estimatedTotalHits", 0) + linked_result.get(

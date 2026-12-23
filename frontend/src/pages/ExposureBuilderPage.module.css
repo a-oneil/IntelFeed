@@ -74,6 +74,16 @@
   color: var(--text-primary);
 }
 
+.ghostBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ghostBtn:disabled:hover {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
 .primaryBtn {
   background: var(--accent);
   border-color: var(--accent);

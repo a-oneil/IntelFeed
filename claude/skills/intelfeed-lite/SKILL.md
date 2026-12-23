@@ -17,11 +17,11 @@ The CLI is `scripts/intelfeed_cli.py` in this skill's base directory (Claude Cod
 python3 <skill>/scripts/intelfeed_cli.py <tool_name> '<json_args>'
 ```
 
-It requires three environment variables (already configured):
+It needs the server address and one credential (already configured):
 
 - `INTELFEED_API_URL` — Base URL of the IntelFeed API
-- `INTELFEED_USERNAME` — Username for authentication
-- `INTELFEED_PASSWORD` — Password for authentication
+- `INTELFEED_TOKEN` — A personal access token from Settings > Account > API tokens, with the "Run registry tools" scope (`tools:execute`). No other scope is needed
+- `INTELFEED_USERNAME` and `INTELFEED_PASSWORD` — Used only when no token is set
 
 ### Batching for Efficiency
 
@@ -471,7 +471,7 @@ When a call fails, do not only report the error. Try to work around it.
 
 **Empty entry intelligence:** If `get_entry` returns an entry with no extracted TTPs / CVEs / actors / malware, report that the entry has not been processed yet.
 
-**Authentication errors (401):** The CLI handles token refresh automatically. If 401s persist, ask the user to check their `INTELFEED_USERNAME` and `INTELFEED_PASSWORD` environment variables.
+**Authentication errors (401, 403):** With `INTELFEED_TOKEN`, a 401 means the token is expired or revoked and a 403 names a missing scope; ask the user to create a new token under Settings > Account > API tokens. With a username and password the CLI refreshes its session automatically; if 401s persist, ask the user to check `INTELFEED_USERNAME` and `INTELFEED_PASSWORD`.
 
 **`Login is rate limited (429)`:** The server allows 10 logins per 5 minutes per address. The CLI keeps its token in `~/.cache/intelfeed/` between runs, so this is rare. Wait the number of seconds the message gives, then batch the remaining calls into one invocation.
 

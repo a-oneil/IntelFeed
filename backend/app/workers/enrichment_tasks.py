@@ -2529,6 +2529,10 @@ OSV_RECORD_URL = "https://osv-vulnerabilities.storage.googleapis.com/{path}.json
 #: How far back the first run reads.
 OSV_FIRST_WINDOW = timedelta(days=2)
 _OSV_COMMIT_EVERY = 200
+#: When a run stops asking for records, so it ends by itself before the task's
+#: 900 s soft limit. The gap covers the last record's download and the commit.
+_OSV_RUN_SECONDS = 12 * 60
+_OSV_RECORD_TIMEOUT = 30.0
 
 
 @celery_app.task(name="app.workers.enrichment_tasks.run_osv_delta_sync", soft_time_limit=900, time_limit=960)
@@ -2568,8 +2572,10 @@ async def _run_osv_delta_sync():
     ``last_synced_at``, keep the CVE records ("CVE-…" ids, under GIT/ or
     Linux/) of CVEs IntelFeed tracks, then fetch and apply each, oldest first,
     through the field map as a lookup's answer. The cursor moves only past
-    what was applied: a refusal stops the run there, and a record that failed
-    holds it, so the next run fetches that record again."""
+    what was applied, and is saved with every commit: a refusal or
+    ``_OSV_RUN_SECONDS`` stops the run there and the next one carries on, and
+    a record that failed holds it, so the next run fetches that record again.
+    A record OSV no longer has (404) doesn't hold it."""
     import httpx
 
     from app.enrichment.adapters.osv import TTL_HOURS, parse_vuln
@@ -2580,6 +2586,7 @@ async def _run_osv_delta_sync():
 
     stats = {"fetched": 0, "changed": 0, "written": 0, "listed": 0, "tracked": 0, "failed": 0, "stopped": None}
     now = datetime.now(UTC)
+    deadline = time.monotonic() + _OSV_RUN_SECONDS
     async with _get_worker_session() as db:
         row = (
             await db.execute(select(EnrichmentSource).where(EnrichmentSource.source_type == "osv"))
@@ -2618,12 +2625,30 @@ async def _run_osv_delta_sync():
                     tracked[cve_id] = pk
             stats["tracked"] = len(tracked)
 
+            row = (
+                await db.execute(select(EnrichmentSource).where(EnrichmentSource.source_type == "osv"))
+            ).scalar_one_or_none()
             cursor = since
             cache: dict = {}
             due = sorted((changed[c][0], changed[c][1], c) for c in tracked)
             for n, (when, path, cve_id) in enumerate(due, 1):
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    logger.info("OSV delta sync out of time: %d of %d records left", len(due) - n + 1, len(due))
+                    stats["stopped"] = "out_of_time"
+                    break
+                # A token wait never carries the run past its budget.
+                gateway.max_wait = min(JOB_TOKEN_WAIT, left)
+                # Two changes can share a timestamp: the cursor passes it only
+                # with the last of them, since a run reads what came after it.
+                last_at_when = n == len(due) or due[n][0] > when
                 try:
-                    resp = await client.get(OSV_RECORD_URL.format(path=path))
+                    resp = await client.get(OSV_RECORD_URL.format(path=path), timeout=_OSV_RECORD_TIMEOUT)
+                    if resp.status_code == 404:
+                        logger.info("OSV no longer has record %s", path)
+                        if last_at_when and not stats["failed"]:
+                            cursor = when
+                        continue
                     resp.raise_for_status()
                     vuln = resp.json()
                 except SOURCE_REFUSALS as e:
@@ -2643,14 +2668,13 @@ async def _run_osv_delta_sync():
                 applied = await apply_source_result(db, "cve", tracked[cve_id], "osv", data, cache)
                 stats["changed"] += applied.changed
                 stats["written"] += applied.written
-                if not stats["failed"]:
+                if last_at_when and not stats["failed"]:
                     cursor = when
-                if n % _OSV_COMMIT_EVERY == 0:
+                if stats["fetched"] % _OSV_COMMIT_EVERY == 0:
+                    if row is not None:
+                        row.last_synced_at = cursor
                     await db.commit()
 
-            row = (
-                await db.execute(select(EnrichmentSource).where(EnrichmentSource.source_type == "osv"))
-            ).scalar_one_or_none()
             # A run that applied everything reads up to now next time; one that
             # stopped, or had a record fail, resumes after the last record it
             # applied before that.

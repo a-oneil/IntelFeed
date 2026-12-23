@@ -194,7 +194,7 @@ class TestUnifiedConstraintRouting:
         async def fake_entities(db, nodes, limit=200, user_id=None):
             return entities, set(ids)
 
-        async def fake_pg(db, entry_ids, limit=20, offset=0, sort="relevance", unread_for_user=None):
+        async def fake_pg(db, entry_ids, limit=20, offset=0, sort="relevance", **read_state):
             fake_pg.seen = entry_ids
             return {"hits": [], "estimatedTotalHits": len(entry_ids), "processingTimeMs": 0}
 

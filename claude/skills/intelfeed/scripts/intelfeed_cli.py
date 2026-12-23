@@ -7,8 +7,10 @@ JSON results to stdout. Zero external dependencies — stdlib only.
 Environment variables:
     INTELFEED_API_URL       Base URL of your IntelFeed instance (required); https://, or http://localhost
     INTELFEED_ALLOW_INSECURE_HTTP  1 to allow plain http:// to another host (a trusted LAN or compose network)
-    INTELFEED_USERNAME      Username for authentication
-    INTELFEED_PASSWORD      Password for authentication
+    INTELFEED_TOKEN         Personal access token with the tools:execute scope (Settings > Account).
+                            When set it is the whole credential: no login, no refresh, nothing cached
+    INTELFEED_USERNAME      Username, used with INTELFEED_PASSWORD when no token is set
+    INTELFEED_PASSWORD      Password
     INTELFEED_NO_TOKEN_CACHE  1 to log in on every run instead of reusing ~/.cache/intelfeed/token-*.json
     INTELFEED_DEBUG         1 to print login/cache steps to stderr
 
@@ -45,6 +47,8 @@ import urllib.request
 # ---------------------------------------------------------------------------
 
 API_URL = os.environ.get("INTELFEED_API_URL", "").strip().rstrip("/")
+# A personal access token is the whole credential: no login, no refresh, no cache file.
+TOKEN = os.environ.get("INTELFEED_TOKEN", "").strip()
 USERNAME = os.environ.get("INTELFEED_USERNAME", "")
 PASSWORD = os.environ.get("INTELFEED_PASSWORD", "")
 # Tokens are kept in ~/.cache/intelfeed/ between runs unless this is set.
@@ -78,8 +82,8 @@ def insecure_url_problem(url: str) -> str | None:
         if parts.hostname in ("localhost", "127.0.0.1", "::1") or allow:
             return None
         return (
-            f"INTELFEED_API_URL {url} is plain http:// to another host, which would send the password "
-            "unencrypted. Use https://, or set INTELFEED_ALLOW_INSECURE_HTTP=1 for a trusted network."
+            f"INTELFEED_API_URL {url} is plain http:// to another host, which would send the token or "
+            "password unencrypted. Use https://, or set INTELFEED_ALLOW_INSECURE_HTTP=1 for a trusted network."
         )
     return f"INTELFEED_API_URL {url!r} must start with https:// (or http://localhost)."
 
@@ -5451,16 +5455,25 @@ class IntelFeedClient:
     # -- authentication ------------------------------------------------------
 
     def authenticate(self) -> None:
-        """Get a usable token: the cached pair, else a login."""
+        """Get a usable token: INTELFEED_TOKEN, else the cached pair, else a login."""
+        if TOKEN:
+            _debug("using INTELFEED_TOKEN (no login, no cache)")
+            self.access_token = TOKEN
+            return
         if self._load_cache():
             _debug("using cached token (no login)")
             return
         self.login()
 
     def login(self) -> None:
+        if TOKEN:
+            # Never fall back to a password login when a token was given.
+            self._token_refused(401, "")
         if not USERNAME or not PASSWORD:
             print(
-                "Error: INTELFEED_USERNAME and INTELFEED_PASSWORD must be set.",
+                "Error: No credentials. Set INTELFEED_TOKEN (a personal access token with the "
+                "tools:execute scope, from Settings > Account), or INTELFEED_USERNAME and "
+                "INTELFEED_PASSWORD.",
                 file=sys.stderr,
             )
             sys.exit(1)
@@ -5495,13 +5508,50 @@ class IntelFeedClient:
     def _auth_headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.access_token}"}
 
+    @staticmethod
+    def _server_message(data: dict | str) -> str:
+        """The server's own words for an error: `detail`, or `error.message`."""
+        if isinstance(data, dict):
+            error = data.get("error")
+            if isinstance(error, dict) and error.get("message"):
+                return str(error["message"])
+            if data.get("detail"):
+                return str(data["detail"])
+        return str(data)
+
+    def _token_refused(self, status: int, data: dict | str) -> None:
+        """INTELFEED_TOKEN was not accepted. Say so and stop; never try the password."""
+        said = self._server_message(data) if data else ""
+        print(
+            f"Error: IntelFeed refused INTELFEED_TOKEN ({status}{': ' + said if said else ''}). "
+            "The token is expired, revoked or mistyped. Create a new one under Settings > Account "
+            "with the tools:execute scope. INTELFEED_USERNAME and INTELFEED_PASSWORD are not used "
+            "while INTELFEED_TOKEN is set.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     def execute_tool(self, tool_name: str, args: dict) -> str:
         status, data = self._post(
             "/api/tools/execute",
             {"tool_name": tool_name, "args": args},
             headers=self._auth_headers(),
         )
-        if status == 401:
+        if TOKEN:
+            if status == 401:
+                self._token_refused(status, data)
+            if status == 403:
+                # A missing scope (tools:execute; api:write for a tool that changes
+                # data) or a tool the token owner's role may not run.
+                return json.dumps(
+                    {
+                        "error": "API returned 403",
+                        "detail": self._server_message(data),
+                        "hint": "INTELFEED_TOKEN needs the tools:execute scope, and the api:write "
+                        "scope for tools that change data. Admin tools need an admin's token.",
+                    }
+                )
+        elif status == 401:
             self._refresh()
             status, data = self._post(
                 "/api/tools/execute",

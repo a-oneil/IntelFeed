@@ -116,12 +116,13 @@ network unencrypted.
 | When | Request | Contents |
 | --- | --- | --- |
 | Signing in | `POST /api/auth/login` | Username and password |
-| Opening the toolbar popup on a page | `GET /api/entries/ingest/lookup?url=`, `GET /api/tags`, `GET /api/feeds`, `GET /api/telemetry-sources/catalog`, `GET /api/telemetry-sources`, `GET /api/telemetry-sources/notes/suggest`, `GET /api/intel-reports?status=draft` | The page's URL and title |
+| Opening the toolbar popup on a page | `POST /api/entries/ingest/lookup`, `GET /api/tags`, `GET /api/feeds`, `GET /api/telemetry-sources/catalog`, `GET /api/telemetry-sources`, `GET /api/telemetry-sources/notes/suggest`, `GET /api/intel-reports?status=draft` | The page's URL and title |
 | Opening the toolbar popup on a page already in IntelFeed | `GET /api/entries/ingest/{id}/results`, every 5 seconds while it is still processing and the popup is open | The entry's ID |
 | Opening the toolbar popup on a page not yet in IntelFeed | `GET /api/entries/ingest/coverage` | The page's URL and title |
 | Opening the toolbar popup on a page that advertises no feed (not a subreddit, GitHub repo or PDF) | `POST /api/feeds/discover` (one answer per site, kept for a day) | The page's URL |
 | Typing in **Save as note** → **Entity** | `GET /api/intelligence/search` | What you typed |
-| Loading a page, with the dot on | `GET /api/entries/ingest/lookup?url=` (cached 5 minutes per URL), `GET /api/feeds` (cached 30 minutes) | The page's URL |
+| Loading a page, with the dot on and the site not turned off in the popup | `POST /api/entries/ingest/lookup` (cached 5 minutes per URL) | The page's URL, in the request body |
+| Loading a page, with the dot on | `GET /api/feeds` (cached 30 minutes) | Nothing about the page |
 | Loading a page, with highlighting on for the site | `POST /api/autolink/scan` (cached 10 minutes per URL), `GET /api/intelligence/watchlist` (cached 5 minutes) | Up to 120,000 characters of the page's visible text |
 | Hovering an underlined name | `GET /api/entities/{type}/{id}/entries-window` (cached 5 minutes per entity) | The entity's type and ID |
 | Hovering an underlined name, then Watch / Add to intel profile | `GET`/`PUT`/`DELETE /api/intelligence/watchlist`, `GET /api/intel-profiles`, `GET`/`PUT /api/intel-profiles/{id}` | The entity's type and ID |
@@ -142,7 +143,14 @@ network unencrypted.
 Until you grant the all-sites permission (Settings → **Web pages**), nothing
 is sent from a page you only visit: the extension reads a page only when you open its popup or use its
 right-click menu. After it, every page's address goes to your server while the
-dot is on, and its visible text while highlighting is on for that site. Pages
+dot is on, and its visible text while highlighting is on for that site. The
+address is sent in the body of a `POST`, not in the query string, so web
+server access logs do not record it. Turning a site off in the popup stops
+both for that site: its pages are not looked up and their text is not sent
+until you open the popup or send a page. An IntelFeed server older than the
+`POST` lookup answers 404 or 405; the extension then uses
+`GET /api/entries/ingest/lookup?url=` for that server and tries the `POST`
+again after a day. Pages
 of any IntelFeed instance are skipped: the signed-in server's host by match
 pattern, and any other instance by the `application-name` meta tag the web app
 carries. The full page HTML is sent only

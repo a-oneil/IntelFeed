@@ -68,7 +68,7 @@ async def _compute_counts_inline(
     """
     from app.search.meili_builder import execute_entry_search
     from app.search.query_parser import ParseError, parse_query
-    from app.search.query_planner import build_execution_plan
+    from app.search.query_planner import build_execution_plan, filter_ids_by_read_state
 
     if hit_lists is None:
         hit_lists = {}
@@ -109,6 +109,11 @@ async def _compute_counts_inline(
                 )
                 entry_ids = [hit["id"] for hit in ids_result.get("hits", []) if "id" in hit]
                 hit_lists[key] = entry_ids
+            if plan.viewer_read_state is not None:
+                # `is:read` / `is:unread` in the saved query: this user's own
+                # read marks, applied after the shared scan so the hit list
+                # above stays reusable across owners.
+                entry_ids = await filter_ids_by_read_state(db, user_id, entry_ids, keep_read=plan.viewer_read_state)
             # Use actual hit count rather than estimatedTotalHits which can overcount
             total = len(entry_ids)
 

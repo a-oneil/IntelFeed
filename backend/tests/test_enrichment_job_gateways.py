@@ -15,6 +15,7 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -982,6 +983,78 @@ async def test_osv_delta_holds_the_cursor_before_a_record_that_failed(
     # Nothing before the failed record was applied, so the next run starts where this one did.
     await db_session.refresh(row)
     assert row.last_synced_at == cursor
+
+
+async def test_osv_delta_out_of_time_resumes_where_it_stopped(
+    db_session, worker_session, upstream, osv_changes, monkeypatch
+):
+    cursor, at, csv = osv_changes
+    row = await _source_row(db_session, "osv", last_synced_at=cursor)
+    first, second, _ = await _osv_cves(db_session)
+    upstream.route("modified_id.csv", lambda: httpx.Response(200, text=csv))
+    upstream.route("GIT/CVE-2026-70301.json", _osv_record("CVE-2026-70301", "GHSA-1111-1111-1111"))
+
+    # The job's own clock, not the event loop's: the first record uses up the run.
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr(tasks, "time", SimpleNamespace(monotonic=lambda: clock.now))
+
+    def record_that_uses_up_the_run():
+        clock.now += tasks._OSV_RUN_SECONDS
+        return _osv_record("CVE-2026-70302", "GHSA-2222-2222-2222")()
+
+    upstream.route("Linux/CVE-2026-70302.json", record_that_uses_up_the_run)
+
+    stats = await tasks._run_osv_delta_sync()
+
+    assert (stats["fetched"], stats["stopped"]) == (1, "out_of_time")
+    await db_session.refresh(row)
+    assert row.last_synced_at == at[30]
+
+    # The next run asks only for what the first one left.
+    asked = len(upstream.requests)
+    stats = await tasks._run_osv_delta_sync()
+    assert (stats["fetched"], stats["stopped"]) == (1, None)
+    assert [r.url.path.rsplit("/", 1)[-1] for r in upstream.requests[asked + 1 :]] == ["CVE-2026-70301.json"]
+
+
+async def test_osv_delta_saves_its_place_before_a_run_is_cut_off(
+    db_session, worker_session, upstream, osv_changes, monkeypatch
+):
+    cursor, at, csv = osv_changes
+    row = await _source_row(db_session, "osv", last_synced_at=cursor)
+    await _osv_cves(db_session)
+    monkeypatch.setattr(tasks, "_OSV_COMMIT_EVERY", 1)
+    upstream.route("modified_id.csv", lambda: httpx.Response(200, text=csv))
+    upstream.route("Linux/CVE-2026-70302.json", _osv_record("CVE-2026-70302", "GHSA-2222-2222-2222"))
+
+    def cut_off():
+        raise RuntimeError("time limit")
+
+    upstream.route("GIT/CVE-2026-70301.json", cut_off)
+
+    with pytest.raises(RuntimeError, match="time limit"):
+        await tasks._run_osv_delta_sync()
+
+    await db_session.refresh(row)
+    assert row.last_synced_at == at[30]
+
+
+async def test_osv_delta_moves_past_a_record_osv_no_longer_has(db_session, worker_session, upstream, osv_changes):
+    from datetime import UTC, datetime
+
+    cursor, _, csv = osv_changes
+    row = await _source_row(db_session, "osv", last_synced_at=cursor)
+    await _osv_cves(db_session)
+    upstream.route("modified_id.csv", lambda: httpx.Response(200, text=csv))
+    upstream.route("Linux/CVE-2026-70302.json", _status(404))
+    upstream.route("GIT/CVE-2026-70301.json", _osv_record("CVE-2026-70301", "GHSA-1111-1111-1111"))
+    started = datetime.now(UTC)
+
+    stats = await tasks._run_osv_delta_sync()
+
+    assert (stats["fetched"], stats["failed"], stats["stopped"]) == (1, 0, None)
+    await db_session.refresh(row)
+    assert row.last_synced_at >= started
 
 
 async def test_osv_delta_first_run_reads_a_window_back(db_session, worker_session, upstream, osv_changes):
