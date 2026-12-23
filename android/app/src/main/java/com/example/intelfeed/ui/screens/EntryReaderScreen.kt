@@ -133,6 +133,7 @@ import com.example.intelfeed.ui.components.tagColor
 import com.example.intelfeed.ui.entity.EntityRef
 import com.example.intelfeed.ui.reader.ReaderFontSize
 import com.example.intelfeed.ui.reader.ReaderUiState
+import com.example.intelfeed.ui.reader.ArticleMediaSection
 import com.example.intelfeed.ui.reader.ArticleSpeaker
 import com.example.intelfeed.ui.reader.entityTerms
 import com.example.intelfeed.util.ArticleLinker
@@ -299,6 +300,7 @@ fun EntryReaderScreen(
                 }
                 append(body)
             }
+            app.audioPlayback.pause()
             speaker.speak(detail.id, textToRead, language = lang, speechRate = speechRate)
         }
     }
@@ -496,7 +498,8 @@ fun EntryReaderScreen(
                     onTagClick = onSearchTag,
                     onKeywordClick = onSearchKeyword,
                     onSearchQuery = onSearchQuery,
-                    onToggleTranslation = pageVm::toggleShowOriginal
+                    onToggleTranslation = pageVm::toggleShowOriginal,
+                    onPlayMedia = { if (speaker.isSpeaking) speaker.stop() }
                 )
             }
         }
@@ -547,7 +550,9 @@ fun EntryReaderScreen(
     }
     if (showTagPicker) {
         TagPickerSheet(
-            state = activeState,
+            tags = activeState.tags,
+            allTags = activeState.allTags,
+            allTagsLoading = activeState.allTagsLoading,
             onDismiss = { showTagPicker = false },
             onAdd = activeVm::addTag,
             onRemove = activeVm::removeTag,
@@ -566,7 +571,7 @@ fun EntryReaderScreen(
     }
 }
 
-private data class NoteDraft(val existing: EntryNote?, val title: String, val body: String, val pinned: Boolean)
+internal data class NoteDraft(val existing: EntryNote?, val title: String, val body: String, val pinned: Boolean)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -594,7 +599,9 @@ private fun ReaderBody(
     onTagClick: (String) -> Unit,
     onKeywordClick: (String) -> Unit,
     onSearchQuery: (String) -> Unit = {},
-    onToggleTranslation: () -> Unit = {}
+    onToggleTranslation: () -> Unit = {},
+    // Before the article's audio or video starts.
+    onPlayMedia: () -> Unit = {}
 ) {
     val context = LocalContext.current
     // The web reader's popovers: a tapped entity name or glossary term.
@@ -796,6 +803,8 @@ private fun ReaderBody(
             )
         }
 
+        ArticleMediaSection(detail, state.serverUrl, isCurrent, onPlayMedia, Modifier.padding(top = 14.dp))
+
         // The web reader's summary card: the AI summary under a small label naming the model and its age.
         state.aiSummary?.let { summary ->
             Spacer(Modifier.height(14.dp))
@@ -989,7 +998,7 @@ fun NoteCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteEditorSheet(
+internal fun NoteEditorSheet(
     draft: NoteDraft,
     onDismiss: () -> Unit,
     onSave: (title: String, body: String, pinned: Boolean, done: (Boolean) -> Unit) -> Unit
@@ -1078,8 +1087,10 @@ fun NoteEditor(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun TagPickerSheet(
-    state: ReaderUiState,
+internal fun TagPickerSheet(
+    tags: List<TagEntity>,
+    allTags: List<TagEntity>,
+    allTagsLoading: Boolean,
     onDismiss: () -> Unit,
     onAdd: (TagEntity) -> Unit,
     onRemove: (TagEntity) -> Unit,
@@ -1088,17 +1099,17 @@ private fun TagPickerSheet(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var tagToDelete by remember { mutableStateOf<TagEntity?>(null) }
-    val applied = state.tags.mapNotNull { it.id }.toSet()
-    val matches = state.allTags.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
-    val exact = state.allTags.any { it.name.equals(query.trim(), ignoreCase = true) }
+    val applied = tags.mapNotNull { it.id }.toSet()
+    val matches = allTags.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+    val exact = allTags.any { it.name.equals(query.trim(), ignoreCase = true) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SlateDark800) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("Tags", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Text("Tags are shared across your IntelFeed server. Tap to add/remove, long-press to delete.", fontSize = 12.sp, color = TextMuted)
             Spacer(Modifier.height(10.dp))
-            if (state.tags.isNotEmpty()) {
+            if (tags.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    state.tags.forEach { tag -> Pill("#${tag.name}  ✕", tagColor(tag.color), onClick = { onRemove(tag) }) }
+                    tags.forEach { tag -> Pill("#${tag.name}  ✕", tagColor(tag.color), onClick = { onRemove(tag) }) }
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -1116,11 +1127,11 @@ private fun TagPickerSheet(
                 TextButton(onClick = { onCreate(query); query = "" }) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Create \"${query.trim().lowercase().replace(Regex("\\s+"), "-")}\"")
+                    Text("Create \"${com.example.intelfeed.data.model.tagName(query)}\"")
                 }
             }
             Spacer(Modifier.height(8.dp))
-            if (state.allTagsLoading) {
+            if (allTagsLoading) {
                 Text("Loading tags…", color = TextMuted, fontSize = 13.sp)
             } else {
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {

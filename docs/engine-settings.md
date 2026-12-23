@@ -249,7 +249,7 @@ Settings → Engine → **Enrichment**: the keys under **Keys**, each job's sett
 | `github_token` | secret, empty | GitHub token for repo feeds, exploit (PoC) search and the `github-repo-sync` job. No scopes needed for public repos. Set under Engine → Enrichment → Keys. |
 | `wikimedia_contact_email` | empty | Email added to the User-Agent of Wikipedia and Wikidata requests, as Wikimedia's User-Agent policy asks. Set on the Wikipedia or Wikidata source's Limits tab under Engine → Enrichment. |
 | `cve_reenrich_batch_size` | int, `150` | CVEs re-fetched from NVD per `reenrich-cve-nvd` run. |
-| `github_poc_batch_limit` | int, `0` | CVEs searched per `github-poc-scan` run. `0` means 300 with a token, 40 without (GitHub blocks unauthenticated search quickly). |
+| `github_poc_batch_limit` | int, `0` | CVEs searched per `github-poc-scan` run. `0` means 300 with a token, 40 without (GitHub blocks unauthenticated search quickly). KEV CVEs and other CVEs take alternate places, and CVEs in the last 14 days of articles go first among the others. |
 | `github_poc_rescan_days` | int, `30` | Days before a CVE is searched again. |
 | `enrichment_paused` | bool, `false` | Refuses every request to outside sources; queued lookups wait and scheduled jobs stop. The console's **Pause all sources** button sets it (it reads **Resume all sources** while paused). The `enrichment-pause-sync` job copies it onto Redis every minute. |
 

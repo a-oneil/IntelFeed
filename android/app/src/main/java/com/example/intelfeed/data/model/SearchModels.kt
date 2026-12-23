@@ -10,7 +10,9 @@ data class UnifiedSearchRequest(
     val offset: Int = 0,
     // The web's values: up to 200 entities in all, with no practical cap per type (500). A cap of 25 per type would let a search matching 200 CVEs list only 25 of them.
     @SerialName("entity_limit") val entityLimit: Int = 200,
-    @SerialName("entity_group_limit") val entityGroupLimit: Int = 500
+    @SerialName("entity_group_limit") val entityGroupLimit: Int = 500,
+    // Leaves out articles this user has read, and counts only the rest.
+    @SerialName("hide_read") val hideRead: Boolean = false
 )
 
 @Serializable

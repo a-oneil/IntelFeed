@@ -19,7 +19,8 @@ const FAMILY_LABELS: Record<string, string> = {
 };
 
 const SIGNAL_DESCRIPTIONS: Record<string, string> = {
-  novel_entity: "Links an actor/malware/CVE first seen in the last 14 days or with ≤3 prior articles",
+  novel_entity: "Links an actor, malware or tool first seen in the last 14 days or with fewer than 3 earlier articles",
+  new_cve: "Links a CVE first seen in the last 14 days",
   entity_resurgence: "A known entity is mentioned again after 90+ days without articles",
   new_pairing: "First article that pairs two entities (actor+malware, actor+country, malware+CVE)",
   scoop: "A reliable (A/B) feed reports a new entity before any other source",
@@ -29,10 +30,10 @@ const SIGNAL_DESCRIPTIONS: Record<string, string> = {
   kev_added: "Links a CVE added to CISA KEV within a week of publication",
   epss_jump: "A linked CVE's EPSS exploitation-probability jumped significantly this week",
   epss_high: "A linked CVE sits at the 95th+ percentile of EPSS exploitation probability",
-  weaponized_poc: "A linked CVE has public PoC/weaponized exploit code on GitHub",
+  weaponized_poc: "A linked CVE has public exploit code: a GitHub repository or a Metasploit module",
   critical_cvss: "Links a CVE with CVSS ≥9",
   pir_match: "Matches one of your priority intelligence requirements",
-  correlation_event: "Triggered correlation events (new technique for an actor, coverage gap, trends)",
+  correlation_event: "Triggered correlation events (new technique for an actor, coverage gap); requirement matches count as PIR matches only",
   detection_content: "Article contains extractable detection rules",
   research_depth: "Long-form research (1500+ words with TTPs, rules, or code)",
 };

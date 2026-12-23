@@ -208,6 +208,7 @@ async def entity_whats_new(
 
     interesting = (
         "novel_entity",
+        "new_cve",
         "entity_resurgence",
         "new_pairing",
         "scoop",
@@ -283,7 +284,7 @@ async def entity_whats_new(
 
 
 _NOVEL_TYPE_SLUGS = {"CVE": "cve", "threat actor": "threat_actor", "malware": "malware", "tool": "tool"}
-_CVE_SUBJECT_SIGNALS = ("kev_added", "epss_jump", "weaponized_poc", "under_reported", "critical_cvss")
+_CVE_SUBJECT_SIGNALS = ("new_cve", "kev_added", "epss_jump", "weaponized_poc", "under_reported", "critical_cvss")
 
 
 def _whats_new_subject(sig) -> tuple[str, str] | None:

@@ -71,7 +71,7 @@ Prefer a precise filter over free text. `cve.kev:true` is a fact; "known exploit
 
 ### Signal & Source Filters
 
-- `signal:` — Why the signal engine ranked an entry. All 16 values, grouped by family. Coverage: `under_reported`, `source_convergence`, `feed_echo`; severity: `kev_added`, `epss_high`, `epss_jump`, `weaponized_poc`, `critical_cvss`; novelty: `novel_entity`, `entity_resurgence`, `new_pairing`, `scoop`; interest: `pir_match`, `correlation_event`; content: `detection_content`, `research_depth`
+- `signal:` — Why the signal engine ranked an entry. All 17 values, grouped by family. Coverage: `under_reported`, `source_convergence`, `feed_echo`; severity: `kev_added`, `epss_high`, `epss_jump`, `weaponized_poc`, `critical_cvss`; novelty: `novel_entity`, `new_cve`, `entity_resurgence`, `new_pairing`, `scoop`; interest: `pir_match`, `correlation_event`; content: `detection_content`, `research_depth`
 - `sector:` — Sector mentioned in the article (`sector:healthcare`)
 - `feed.reliability:` / `feed.timeliness:` / `feed.relevance:` — Source Admiralty grade, exact letter (`feed.reliability:B`; ranges are not supported)
 

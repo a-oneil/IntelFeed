@@ -23,7 +23,7 @@ class EntrySignal(Base):
         UUID(as_uuid=True), ForeignKey("entries.id", ondelete="CASCADE"), nullable=False, index=True
     )
     signal_type: Mapped[str] = mapped_column(String(40), nullable=False)
-    # novelty: novel_entity, entity_resurgence, new_pairing, scoop
+    # novelty: novel_entity, new_cve, entity_resurgence, new_pairing, scoop
     # coverage: source_convergence, under_reported, feed_echo (negative)
     # severity: kev_added, epss_jump, weaponized_poc, critical_cvss
     # interest: pir_match, correlation_event, watchlist (read-time only, not stored)

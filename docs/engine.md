@@ -143,30 +143,31 @@ Signals are meant to be rare. The score adds them up, and each signal type's wei
 
 ### Signal catalog
 
-16 signal types in 5 families (`SIGNAL_FAMILIES`, `backend/app/intelligence/signals.py:57`). Each signal has a strength from 0 to 1.
+17 signal types in 5 families (`SIGNAL_FAMILIES`, `backend/app/intelligence/signals.py:57`). Each signal has a strength from 0 to 1.
 
 | Signal | Family | Fires when |
 |---|---|---|
-| `novel_entity` | novelty | A linked actor, malware or tool has ≤3 earlier articles or was first seen within 14 days. CVEs count by first-seen date only (`_novel_entity`, `backend/app/intelligence/signals.py:529`) |
-| `entity_resurgence` | novelty | A known entity's last coverage is over 90 days old; strength grows with the gap, up to 365 days. Checked only when `novel_entity` did not fire (`_entity_resurgence`, `backend/app/intelligence/signals.py:587`) |
-| `new_pairing` | novelty | A co-occurrence relationship created in the last hour has this entry as its only evidence, for actor+malware, actor+country, malware+CVE or actor+tool (`_new_pairing`, `backend/app/intelligence/signals.py:625`) |
-| `scoop` | novelty | `novel_entity` fired, the entry is not an echo, and the feed's `reliability_rating` is A or B |
+| `novel_entity` | novelty | A linked actor, malware or tool has ≤3 earlier articles or was first seen within 14 days. A new CVE is not a novel entity; it has its own signal (`_novel_entity`, `backend/app/intelligence/signals.py:605`) |
+| `new_cve` | novelty | A linked CVE was first seen within 14 days of the article. Kept apart from `novel_entity` because most articles that cite a CVE cite a new one: counted together, a new actor or malware family would carry almost no weight (`_new_cve`, `backend/app/intelligence/signals.py:659`) |
+| `entity_resurgence` | novelty | A known entity's last coverage is over 90 days old; strength grows with the gap, up to 365 days. Checked only when `novel_entity` did not fire (`_entity_resurgence`, `backend/app/intelligence/signals.py:677`) |
+| `new_pairing` | novelty | A co-occurrence relationship created in the last hour has this entry as its only evidence, for actor+malware, actor+country, malware+CVE or actor+tool (`_new_pairing`, `backend/app/intelligence/signals.py:715`) |
+| `scoop` | novelty | `novel_entity` or `new_cve` fired, the entry is not an echo, and the feed's `reliability_rating` is A or B |
 | `source_convergence` | coverage | ≥3 independent outlets carry the entry's [story thread](story-threads.md). For an entry in no thread: ≥3 sources (distinct domains, not feeds) share ≥2 entities within 24 hours |
-| `under_reported` | coverage | A severe CVE (KEV, CVSS ≥9, EPSS ≥0.5, or weaponized) that ≤2 feeds have ever covered, counted per CVE (`_under_reported`, `backend/app/intelligence/signals.py:978`) |
+| `under_reported` | coverage | A severe CVE (KEV, CVSS ≥9, EPSS ≥0.5, or weaponized) that ≤2 feeds have ever covered, counted per CVE (`_under_reported`, `backend/app/intelligence/signals.py:1074`) |
 | `feed_echo` | coverage | The story thread marks the entry as a re-report. For an entry in no thread: an earlier entry within 72 hours shares ≥70% of its ≥3 entities. This one **lowers** the score |
-| `kev_added` | severity | A linked CVE was added to CISA KEV within 7 days of the entry's date (`_severity_signals`, `backend/app/intelligence/signals.py:892`) |
+| `kev_added` | severity | A linked CVE was added to CISA KEV within 7 days of the entry's date (`_severity_signals`, `backend/app/intelligence/signals.py:983`) |
 | `epss_jump` | severity | A linked CVE's EPSS score rose within the last 7 days |
 | `epss_high` | severity | A linked CVE is at or above the 95th EPSS percentile |
-| `weaponized_poc` | severity | A linked CVE has public PoC repos and `exploit_availability` of `weaponized` or `poc` |
+| `weaponized_poc` | severity | A linked CVE has public exploit code: PoC repositories found by the GitHub scan, or an `exploit_availability` of `weaponized` (a Metasploit module) or `poc`. `active_exploitation` alone does not count, because it says nothing about public code |
 | `critical_cvss` | severity | A linked CVE with CVSS ≥9 first seen in the last 90 days (so old critical CVEs in a retrospective article do not raise the score forever) |
-| `pir_match` | interest | The entry matches an intelligence requirement; strength = matches ÷ 3, capped at 1 (`_interest_signals`, `backend/app/intelligence/signals.py:1026`) |
-| `correlation_event` | interest | A correlation event was recorded; strength by highest severity (high 1.0, medium 0.6, low 0.3) |
-| `detection_content` | content | The entry has extracted detection rules (`_content_signals`, `backend/app/intelligence/signals.py:1085`) |
+| `pir_match` | interest | The entry matches an intelligence requirement; strength = matches ÷ 3, capped at 1 (`_interest_signals`, `backend/app/intelligence/signals.py:1122`) |
+| `correlation_event` | interest | A correlation event was recorded; strength by highest severity (high 1.0, medium 0.6, low 0.3). `requirement_match` events are left out, since `pir_match` already scores them |
+| `detection_content` | content | The entry has extracted detection rules (`_content_signals`, `backend/app/intelligence/signals.py:1186`) |
 | `research_depth` | content | ≥1500 words and (≥3 TTPs or detection rules) |
 
 **Coverage signals use story threads first.** When the thread sweeper has placed an entry, its verdict is the answer: `role = 'echo'` is an echo, the thread's source count is the corroboration, and an update (a new development) is never an echo however many entities it shares. Threading runs up to 30 minutes behind ingest, so this takes effect on a rescore: the sweeper queues `rescore_entries_for_threads` for every thread whose membership changed, so one more outlet rescores the whole story. Switch: Engine → Score stage → Story threads → **Score From Threads** (`thread_signals_enabled`, default on). When it is off, or for entries too short to thread, the entity-overlap check is used.
 
-The entity-overlap checks share one query (`_feed_echo`, `backend/app/intelligence/signals.py:761`) and ignore entities linked to more than 500 articles (`MEGA_ENTITY_ARTICLE_COUNT`, `backend/app/intelligence/signals.py:113`), so "Microsoft"-sized entities do not make everything an echo. Time windows are measured from the entry's own date (`published_at`, else `fetched_at`), so a rescore gives the same answer.
+The entity-overlap checks share one query (`_feed_echo`, `backend/app/intelligence/signals.py:851`) and ignore entities linked to more than 500 articles (`MEGA_ENTITY_ARTICLE_COUNT`, `backend/app/intelligence/signals.py:113`), so "Microsoft"-sized entities do not make everything an echo. Time windows are measured from the entry's own date (`published_at`, else `fetched_at`), so a rescore gives the same answer.
 
 ### Weights: IDF, multipliers, echo
 
@@ -178,7 +179,8 @@ score = Σ strength × idf_weight(firing_rate) × family_multiplier
 ```
 
 - `idf_weight(rate) = log(1/rate) / log(1/0.05)`, clamped to 0.1–3.0. A 5% firing rate gives weight 1.0 (`idf_weight`, `backend/app/intelligence/signals.py:139`).
-- Firing rates come from Redis (`intelfeed:signal_engine:rates`). Before the first nightly run, defaults are used (`DEFAULT_FIRING_RATES`, `backend/app/intelligence/signals.py:87`). For example `pir_match` starts at 0.43 because it fires often and must be weighted down.
+- Firing rates come from Redis (`intelfeed:signal_engine:rates`). If they are missing (Redis was flushed or moved), the first scoring run computes them from stored signals and caches them for a day. A new install with fewer than 50 scored entries uses the defaults (`DEFAULT_FIRING_RATES`, `backend/app/intelligence/signals.py:87`). For example `pir_match` starts at 0.43 because it fires often and must be weighted down.
+- Stored scores follow the weights. Every night `signal-rate-recompute` rebuilds `priority_raw` from each entry's stored signals with that night's weights (`raw_score_sql`, `backend/app/intelligence/signals.py:242`), so entries with the same signals have the same score whatever day each was scored.
 - Family multipliers (`novelty`, `coverage`, `severity`, `interest`, `content`; default 1.0, admin-set, 0–2) steer whole families (`DEFAULT_FAMILY_MULTIPLIERS`, `backend/app/intelligence/signals.py:76`).
 - `feed_echo` has a fixed weight (`ECHO_WEIGHT`, `backend/app/intelligence/signals.py:108`). It lowers the score of re-reports; it does not get stronger as it gets rarer.
 
@@ -195,7 +197,7 @@ The sum has no upper bound, so it is stored as `Entry.priority_raw` and mapped o
 | 9 | 95th percentile (top 5%) |
 | 10 | 99th percentile and above (top 1%) |
 
-These anchors are `SCALE_ANCHORS` (`backend/app/intelligence/signals.py:173`). Between two anchors the score is interpolated and rounded to one decimal. The raw value at each anchor (the *cutoffs*) is recomputed nightly by `signal-rate-recompute` and cached in Redis, so a new entry gets its 0–10 score as soon as it is scored. The same nightly job re-scales stored scores from the last 90 days (`SCALE_RESCALE_DAYS`) against the new cutoffs, writing only rows that changed, 2,000 at a time. Older entries keep the scale they were last scored on. The new cutoffs reach Redis before the re-scale starts, so new and stored scores always use the same scale. Ordering uses `priority_raw`, which is never clamped or rounded.
+These anchors are `SCALE_ANCHORS` (`backend/app/intelligence/signals.py:173`). Between two anchors the score is interpolated and rounded to one decimal. The raw value at each anchor (the *cutoffs*) is recomputed nightly by `signal-rate-recompute` and cached in Redis, so a new entry gets its 0–10 score as soon as it is scored. The same nightly job rebuilds the stored scores of the last 90 days (`SCALE_RESCALE_DAYS`) with the new weights and cutoffs, writing only rows that changed, 2,000 at a time. Older entries keep the score they last had. The new weights and cutoffs reach Redis before the first row is written, so an entry scored meanwhile uses the same ones. Ordering uses `priority_raw`, which is never clamped or rounded.
 
 ### Persistence
 
@@ -209,31 +211,31 @@ Tasks in `backend/app/workers/signal_tasks.py`, scheduled through `backend/app/w
 
 | Job key | Task | Schedule (UTC) | What it does |
 |---|---|---|---|
-| `signal-rate-recompute` | `recompute_signal_rates` | Daily 04:20 | Recomputes 30-day firing rates (entries with the signal ÷ entries *scored* in the window, so backfills do not skew it), the 0–10 cutoffs (then re-scales recent scores), the auto Radar threshold (95th percentile of `priority_score` over 7 days), and the family feedback nudges. Writes all four to Redis |
+| `signal-rate-recompute` | `recompute_signal_rates` | Daily 04:20 | Recomputes 30-day firing rates (entries with the signal ÷ entries *scored* in the window, so backfills do not skew it) and the 0–10 cutoffs, then rebuilds recent stored scores with both; the auto Radar threshold (95th percentile of `priority_score` over 7 days), and the family feedback nudges. Writes all four to Redis |
 | `signal-rescore-recent` | `rescore_recent_entries` | Every 6 hours at :35 | Rescores recent entries (default 72 hours, 500 entries) so late KEV adds and EPSS jumps reach stored scores. Never-scored entries in the window go first, so a scoring failure is corrected on the next run |
 | `signal-personal-weight-fit` | `fit_user_signal_weights` | Daily 04:35 | Fits each analyst's family weights from their own votes into `user_signal_weights`; drops rows whose votes aged out or fell below the minimum |
 | `signal-rescore-all` | `rescore_all_entries` | Off by default; run from the Jobs view | Rescores every scored entry |
-| — | `rescore_entries_for_cve` | On event | Rescores entries linked to one CVE (default 14 days, 200 entries) when its KEV, EPSS or exploit facts change (`dispatch_cve_rescore`, `backend/app/workers/signal_tasks.py:537`) |
-| — | `rescore_entries_for_threads` | On event | Rescores the members of threads whose membership changed (`dispatch_thread_rescore`, `backend/app/workers/signal_tasks.py:526`) |
-| — | `backfill_entry_scores` | Never scheduled | Scores entries with `scored_at IS NULL` from the last 14 days, 500 at a time (`backfill_entry_scores`, `backend/app/workers/signal_tasks.py:577`) |
+| — | `rescore_entries_for_cve` | On event | Rescores entries linked to one CVE (default 14 days, 200 entries) when its KEV, EPSS or exploit facts change (`dispatch_cve_rescore`, `backend/app/workers/signal_tasks.py:556`) |
+| — | `rescore_entries_for_threads` | On event | Rescores the members of threads whose membership changed (`dispatch_thread_rescore`, `backend/app/workers/signal_tasks.py:545`) |
+| — | `backfill_entry_scores` | Never scheduled | Scores entries with `scored_at IS NULL` from the last 14 days, 500 at a time (`backfill_entry_scores`, `backend/app/workers/signal_tasks.py:596`) |
 
-**Radar feedback.** Analysts vote on Radar items (`RadarFeedbackButtons.tsx` → `PUT /api/engine/radar-feedback`; 1 = useful, −1 = noise, 0 clears), one vote per user per entry in `entry_signal_feedback`. Each vote is credited to the one family that contributed most to that entry's score. The nightly job averages votes per family and writes a nudge of `1.0 + 0.1 × mean(vote)`, read back clamped to 0.9–1.1 (`get_feedback_nudges`, `backend/app/intelligence/signals.py:419`). A family with fewer than `signal_feedback_min_samples` votes (default 20) stays at 1.0, and the nudge is rewritten every night, so a family that drops below the floor resets. Nudges multiply the admin family multipliers at score time, so votes shift the ranking by at most ±10%.
+**Radar feedback.** Analysts vote on Radar items (`RadarFeedbackButtons.tsx` → `PUT /api/engine/radar-feedback`; 1 = useful, −1 = noise, 0 clears), one vote per user per entry in `entry_signal_feedback`. Each vote is credited to the one family that contributed most to that entry's score. The nightly job averages votes per family and writes a nudge of `1.0 + 0.1 × mean(vote)`, read back clamped to 0.9–1.1 (`get_feedback_nudges`, `backend/app/intelligence/signals.py:495`). A family with fewer than `signal_feedback_min_samples` votes (default 20) stays at 1.0, and the nudge is rewritten every night, so a family that drops below the floor resets. Nudges multiply the admin family multipliers at score time, so votes shift the ranking by at most ±10%.
 
-**Learned Radar weights (per analyst).** The nudge above pools everyone's votes into the shared score. `fit_user_signal_weights` keeps each analyst's votes separate and fits a personal family weight: `1 + 0.35 × mean(vote) × n/(n+8)`, clamped to 0.65–1.35 (`fit_personal_weight`, `backend/app/intelligence/signals.py:342`). The `n/(n+8)` term stops three votes from moving a family as far as thirty.
+**Learned Radar weights (per analyst).** The nudge above pools everyone's votes into the shared score. `fit_user_signal_weights` keeps each analyst's votes separate and fits a personal family weight: `1 + 0.35 × mean(vote) × n/(n+8)`, clamped to 0.65–1.35 (`fit_personal_weight`, `backend/app/intelligence/signals.py:377`). The `n/(n+8)` term stops three votes from moving a family as far as thirty.
 
 These weights apply **when reading only** (`backend/app/services/radar_personalization.py`). The Radar query adds a per-entry lift, `Σ strength × idf_weight × (w − 1)`, to the score and orders by score + exposure lift + personal lift. Because each signal's contribution is linear, that equals what the engine would have scored with the analyst's weights, with no rescoring. Personalization **re-orders** a `GET /api/entries?sort=radar` page but never changes which entries are on it: the Radar threshold still gates on the shared score. The ranked queue (`GET /api/entries/priority-queue`) sorts on the stored score it displays; the lifts only add extra entries (such as a stack-relevant CVE below the threshold) and label them.
 
 It needs `radar_personalization_enabled` (instance-wide) and the user's own opt-in (`User.settings["radar_personalized"]`). Settings → Reading → "Your Radar" shows each family's weight and votes, a toggle, and a reset. `GET`/`PUT`/`DELETE /api/engine/my-radar` back that panel. The reader's "Why it's ranked" card adds a *Tuned for you* row naming the families that moved the entry.
 
-**Radar threshold.** A value on the 0–10 scale. `get_radar_threshold()` (`backend/app/intelligence/signals.py:431`) returns the manual override (`intelfeed:signal_engine:threshold_override10`) if set, else the nightly auto value, else 8.0. An override in the raw-sum key `intelfeed:signal_engine:threshold_override` is converted to the 0–10 scale on first read once real cutoffs exist. The threshold decides what the Radar shows and which entries get chips.
+**Radar threshold.** A value on the 0–10 scale. `get_radar_threshold()` (`backend/app/intelligence/signals.py:507`) returns the manual override (`intelfeed:signal_engine:threshold_override10`) if set, else the nightly auto value, else 8.0. An override in the raw-sum key `intelfeed:signal_engine:threshold_override` is converted to the 0–10 scale on first read once real cutoffs exist. The threshold decides what the Radar shows and which entries get chips.
 
 ### Redis state
 
-All tuning state is in Redis (key names at `backend/app/intelligence/signals.py:46-55`); Postgres holds only per-entry results. Losing these keys is safe: everything falls back to defaults and the nightly job rewrites them.
+All tuning state is in Redis (key names at `backend/app/intelligence/signals.py:46-55`); Postgres holds only per-entry results. Losing these keys is safe: rates and cutoffs are recomputed from stored signals on the next scoring run, and the nightly job rewrites the rest. Only the admin's family multipliers and a manual threshold have to be set again.
 
 | Key | Written by | Read by |
 |---|---|---|
-| `intelfeed:signal_engine:rates` | `recompute_signal_rates` | `get_signal_rates()` at score time, `GET /api/engine/signals/stats` |
+| `intelfeed:signal_engine:rates` | `recompute_signal_rates` (after a flush, the first scoring run computes it and caches it for a day) | `get_signal_rates()` at score time, `GET /api/engine/signals/stats` |
 | `intelfeed:signal_engine:multipliers` | `PUT /api/engine/signals/settings` | `get_family_multipliers()` at score time |
 | `intelfeed:signal_engine:scale_cutoffs` | `recompute_signal_rates` (after a flush, the first scoring run computes it and caches it for a day) | `get_scale_cutoffs()` at score time, Priority sort scores |
 | `intelfeed:signal_engine:threshold10` | `recompute_signal_rates` (auto, 0–10) | `get_radar_threshold()` |
@@ -444,7 +446,7 @@ On a fresh install `signal_engine_shadow` and `signal_engine_surface` are both o
 - **Turning off run logging** stops new `entry_pipeline_runs` rows; existing rows stay until they are pruned.
 - **Retry re-runs one stage only.** Stages are idempotent (they upsert), so a retry is safe, but it does not re-trigger the stages after it.
 - **`feed_echo` never hides anything.** It lowers the score and sets `is_echo`; dimming is a display choice, not a filter.
-- **A failed signal check drops only that signal.** Each check is wrapped (`_guarded`, `backend/app/intelligence/signals.py:1114`): an exception logs a warning, increments `intelfeed_signal_probe_failures_total{probe}`, and the entry is scored without that signal. `intelfeed_entry_signals_fired_total{signal_type}` counts firings. `_collect_links` is not wrapped, because every signal needs it; its failure fails and retries the task.
+- **A failed signal check drops only that signal.** Each check is wrapped (`_guarded`, `backend/app/intelligence/signals.py:1215`): an exception logs a warning, increments `intelfeed_signal_probe_failures_total{probe}`, and the entry is scored without that signal. `intelfeed_entry_signals_fired_total{signal_type}` counts firings. `_collect_links` is not wrapped, because every signal needs it; its failure fails and retries the task.
 
 ---
 

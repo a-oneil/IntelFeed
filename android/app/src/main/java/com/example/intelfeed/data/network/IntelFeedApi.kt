@@ -390,11 +390,30 @@ interface IntelFeedApi {
     @POST("api/notes/entry/{entryId}")
     suspend fun createEntryNote(@Path("entryId") entryId: String, @Body request: NoteRequest): EntryNote
 
+    /** A story's notes: on the story itself, then on its articles. */
+    @GET("api/notes/thread/{threadId}")
+    suspend fun getThreadNotes(@Path("threadId") threadId: String): com.example.intelfeed.data.model.ThreadNotes
+
+    @POST("api/notes/thread/{threadId}")
+    suspend fun createThreadNote(@Path("threadId") threadId: String, @Body request: NoteRequest): EntryNote
+
     @PUT("api/notes/{id}")
     suspend fun updateNote(@Path("id") id: String, @Body request: NoteRequest): EntryNote
 
     @DELETE("api/notes/{id}")
     suspend fun deleteNote(@Path("id") id: String): Response<Unit>
+
+    // Playback of podcasts and other media (shared with the web player)
+
+    /** Null when the item was never played. */
+    @GET("api/playback/{mediaId}/progress")
+    suspend fun getPlaybackProgress(@Path("mediaId") mediaId: String): kotlinx.serialization.json.JsonElement
+
+    @PUT("api/playback/{mediaId}/progress")
+    suspend fun savePlaybackProgress(@Path("mediaId") mediaId: String, @Body request: com.example.intelfeed.data.model.PlaybackUpdate): Response<Unit>
+
+    @PUT("api/playback/{mediaId}/complete")
+    suspend fun markPlaybackComplete(@Path("mediaId") mediaId: String): Response<Unit>
 
     // Tags
 
@@ -412,6 +431,15 @@ interface IntelFeedApi {
 
     @DELETE("api/tags/entries/{entryId}/{tagId}")
     suspend fun removeEntryTag(@Path("entryId") entryId: String, @Path("tagId") tagId: String): Response<Unit>
+
+    @GET("api/tags/threads/{threadId}")
+    suspend fun getThreadTags(@Path("threadId") threadId: String): List<TagEntity>
+
+    @POST("api/tags/threads/{threadId}")
+    suspend fun addThreadTags(@Path("threadId") threadId: String, @Body request: TagIdsRequest): Response<Unit>
+
+    @DELETE("api/tags/threads/{threadId}/{tagId}")
+    suspend fun removeThreadTag(@Path("threadId") threadId: String, @Path("tagId") tagId: String): Response<Unit>
 
     @DELETE("api/tags/{tagId}")
     suspend fun deleteTag(@Path("tagId") tagId: String): Response<Unit>

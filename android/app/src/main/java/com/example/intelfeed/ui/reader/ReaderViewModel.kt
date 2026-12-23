@@ -10,6 +10,9 @@ import com.example.intelfeed.data.model.PirMatch
 import com.example.intelfeed.data.model.SimilarEntry
 import com.example.intelfeed.data.model.TagEntity
 import com.example.intelfeed.data.model.UserProfile
+import com.example.intelfeed.data.model.canEdit
+import com.example.intelfeed.data.model.noteTitle
+import com.example.intelfeed.data.model.tagName
 import com.example.intelfeed.data.repository.IntelFeedRepository
 import com.example.intelfeed.ui.ErrorText
 import com.example.intelfeed.ui.UiMessenger
@@ -60,11 +63,7 @@ data class ReaderUiState(
     val targetLanguage: String = "en",
     val targetLanguageName: String = "English"
 ) {
-    /** Notes are shared across the instance; only the author or an admin may change one. */
-    fun canEdit(note: EntryNote): Boolean {
-        val user = currentUser ?: return false
-        return user.role.equals("admin", ignoreCase = true) || (note.createdBy != null && note.createdBy == user.id)
-    }
+    fun canEdit(note: EntryNote): Boolean = currentUser.canEdit(note)
 }
 
 /**
@@ -312,8 +311,7 @@ class ReaderViewModel(
     fun saveNote(existing: EntryNote?, title: String, body: String, pinned: Boolean, onResult: (Boolean) -> Unit) {
         val cleanBody = body.trim()
         if (cleanBody.isEmpty()) return
-        // The server wants a title; derive one from the first line like a notes app would.
-        val cleanTitle = title.trim().ifEmpty { cleanBody.lineSequence().first().take(60).trim().ifEmpty { "Untitled Note" } }
+        val cleanTitle = noteTitle(title, cleanBody)
         viewModelScope.launch {
             val result = if (existing == null) repository.createNote(entryId, cleanTitle, cleanBody, pinned)
             else repository.updateNote(existing.id, cleanTitle, cleanBody, pinned)
@@ -378,7 +376,7 @@ class ReaderViewModel(
 
     /** Tags are shared across the instance, so an existing tag with the same name is reused. */
     fun createAndAddTag(name: String) {
-        val clean = name.trim().lowercase().replace(Regex("\\s+"), "-")
+        val clean = tagName(name)
         if (clean.isEmpty()) return
         _state.value.allTags.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.let { addTag(it); return }
         viewModelScope.launch {

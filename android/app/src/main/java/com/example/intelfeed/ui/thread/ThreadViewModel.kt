@@ -2,7 +2,12 @@ package com.example.intelfeed.ui.thread
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.intelfeed.data.model.EntryNote
+import com.example.intelfeed.data.model.TagEntity
 import com.example.intelfeed.data.model.ThreadDetail
+import com.example.intelfeed.data.model.UserProfile
+import com.example.intelfeed.data.model.noteTitle
+import com.example.intelfeed.data.model.tagName
 import com.example.intelfeed.data.repository.BulkAction
 import com.example.intelfeed.data.repository.IntelFeedRepository
 import com.example.intelfeed.ui.ErrorText
@@ -20,7 +25,16 @@ data class ThreadUiState(
     val detail: ThreadDetail? = null,
     val loading: Boolean = true,
     val error: String? = null,
-    val coverageSort: CoverageSort = CoverageSort.NEWEST
+    val coverageSort: CoverageSort = CoverageSort.NEWEST,
+    // Tags and notes on the story itself; its articles keep their own.
+    val tags: List<TagEntity> = emptyList(),
+    val allTags: List<TagEntity> = emptyList(),
+    val allTagsLoading: Boolean = false,
+    val notes: List<EntryNote> = emptyList(),
+    val articleNotes: List<EntryNote> = emptyList(),
+    val notesLoading: Boolean = false,
+    val notesError: String? = null,
+    val currentUser: UserProfile? = null
 )
 
 /** A story thread: the spine of what changed, and every outlet's article folded under it. */
@@ -33,7 +47,11 @@ class ThreadViewModel(
     private val _state = MutableStateFlow(ThreadUiState())
     val state: StateFlow<ThreadUiState> = _state.asStateFlow()
 
+    // Set once the user adds or removes a tag, so a slower tag load can't overwrite their change.
+    private var tagsEdited = false
+
     init {
+        viewModelScope.launch { repository.currentUser.collect { user -> _state.update { it.copy(currentUser = user) } } }
         viewModelScope.launch {
             repository.entryUpdates.collect { u ->
                 val read = u.isRead ?: return@collect
@@ -53,6 +71,10 @@ class ThreadViewModel(
             repository.getThread(slug).fold(
                 onSuccess = { detail ->
                     _state.update { it.copy(detail = detail, loading = false) }
+                    detail.id?.let { id ->
+                        launch { loadNotes(id) }
+                        launch { repository.getThreadTags(id).onSuccess { tags -> if (!tagsEdited) _state.update { it.copy(tags = tags) } } }
+                    }
                     // Same as the web reader: stamps the thread as seen, which resets "new since opened".
                     detail.id?.let { repository.markThreadOpened(it) }
                 },
@@ -91,6 +113,140 @@ class ThreadViewModel(
                 onFailure = { e ->
                     _state.update { it.copy(detail = it.detail?.copy(isBookmarked = current)) }
                     messenger.showError("bookmark the story", e)
+                }
+            )
+        }
+    }
+
+    // NOTES
+
+    private suspend fun loadNotes(id: String) {
+        _state.update { it.copy(notesLoading = true, notesError = null) }
+        repository.getThreadNotes(id).fold(
+            onSuccess = { notes -> _state.update { it.copy(notes = notes.story, articleNotes = notes.articles, notesLoading = false) } },
+            onFailure = { e -> _state.update { it.copy(notesLoading = false, notesError = "Couldn't load notes. ${ErrorText.describe(e)}") } }
+        )
+    }
+
+    fun retryNotes() {
+        val id = _state.value.detail?.id ?: return
+        viewModelScope.launch { loadNotes(id) }
+    }
+
+    /** Adds a note to the story, or saves changes to [existing] (on the story or one of its articles). [onResult] true = saved. The editor keeps the text on failure. */
+    fun saveNote(existing: EntryNote?, title: String, body: String, pinned: Boolean, onResult: (Boolean) -> Unit) {
+        val id = _state.value.detail?.id ?: return onResult(false)
+        val cleanBody = body.trim()
+        if (cleanBody.isEmpty()) return onResult(false)
+        val cleanTitle = noteTitle(title, cleanBody)
+        viewModelScope.launch {
+            val result = if (existing == null) repository.createThreadNote(id, cleanTitle, cleanBody, pinned)
+            else repository.updateNote(existing.id, cleanTitle, cleanBody, pinned)
+            result.fold(
+                onSuccess = { saved ->
+                    _state.update { s ->
+                        if (existing != null && s.articleNotes.any { it.id == existing.id }) {
+                            // The update response has no article title, which the row shows.
+                            s.copy(articleNotes = s.articleNotes.map { if (it.id == saved.id) saved.copy(entryTitle = it.entryTitle, feedTitle = it.feedTitle) else it })
+                        } else {
+                            s.copy(notes = (listOf(saved) + s.notes.filterNot { it.id == saved.id }).sortedByDescending { it.isPinned })
+                        }
+                    }
+                    messenger.show(if (existing == null) "Note added" else "Note updated")
+                    onResult(true)
+                },
+                onFailure = {
+                    messenger.showError(if (existing == null) "save the note" else "update the note", it)
+                    onResult(false)
+                }
+            )
+        }
+    }
+
+    fun deleteNote(note: EntryNote) {
+        val id = _state.value.detail?.id ?: return
+        _state.update { s -> s.copy(notes = s.notes.filterNot { it.id == note.id }, articleNotes = s.articleNotes.filterNot { it.id == note.id }) }
+        viewModelScope.launch {
+            repository.deleteNote(note.id).fold(
+                onSuccess = { messenger.show("Note deleted") },
+                onFailure = {
+                    messenger.showError("delete the note", it)
+                    loadNotes(id)
+                }
+            )
+        }
+    }
+
+    // TAGS
+
+    fun loadAllTags() {
+        if (_state.value.allTags.isNotEmpty() || _state.value.allTagsLoading) return
+        _state.update { it.copy(allTagsLoading = true) }
+        viewModelScope.launch {
+            repository.getTags().fold(
+                onSuccess = { tags -> _state.update { it.copy(allTags = tags, allTagsLoading = false) } },
+                onFailure = {
+                    _state.update { s -> s.copy(allTagsLoading = false) }
+                    messenger.showError("load tags", it)
+                }
+            )
+        }
+    }
+
+    fun addTag(tag: TagEntity) {
+        val threadId = _state.value.detail?.id ?: return
+        val id = tag.id ?: return
+        if (_state.value.tags.any { it.id == id }) return
+        tagsEdited = true
+        _state.update { it.copy(tags = it.tags + tag) }
+        viewModelScope.launch {
+            repository.addThreadTag(threadId, id).onFailure {
+                _state.update { s -> s.copy(tags = s.tags.filterNot { t -> t.id == id }) }
+                messenger.showError("add the tag", it)
+            }
+        }
+    }
+
+    /** An existing tag with the same name is reused. */
+    fun createAndAddTag(typed: String) {
+        val name = tagName(typed)
+        if (name.isEmpty()) return
+        _state.value.allTags.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return addTag(it) }
+        viewModelScope.launch {
+            repository.createTag(name).fold(
+                onSuccess = { tag ->
+                    _state.update { it.copy(allTags = (it.allTags + tag).sortedBy { t -> t.name.lowercase() }) }
+                    addTag(tag)
+                },
+                onFailure = { messenger.showError("create the tag", it) }
+            )
+        }
+    }
+
+    fun removeTag(tag: TagEntity) {
+        val threadId = _state.value.detail?.id ?: return
+        val id = tag.id ?: return
+        tagsEdited = true
+        _state.update { it.copy(tags = it.tags.filterNot { t -> t.id == id }) }
+        viewModelScope.launch {
+            repository.removeThreadTag(threadId, id).onFailure {
+                _state.update { s -> s.copy(tags = s.tags + tag) }
+                messenger.showError("remove the tag", it)
+            }
+        }
+    }
+
+    /** Deletes the tag from the server, not just from this story. */
+    fun deleteTag(tag: TagEntity) {
+        val id = tag.id ?: return
+        val before = _state.value
+        _state.update { it.copy(tags = it.tags.filterNot { t -> t.id == id }, allTags = it.allTags.filterNot { t -> t.id == id }) }
+        viewModelScope.launch {
+            repository.deleteTag(id).fold(
+                onSuccess = { messenger.show("Deleted tag #${tag.name}") },
+                onFailure = {
+                    messenger.showError("delete the tag", it)
+                    _state.update { s -> s.copy(tags = before.tags, allTags = before.allTags) }
                 }
             )
         }

@@ -9,12 +9,14 @@ import com.example.intelfeed.data.local.AuthPreferences
 import com.example.intelfeed.data.local.UserPreferences
 import com.example.intelfeed.data.repository.IntelFeedRepository
 import com.example.intelfeed.notifications.IntelNotificationHelper
+import com.example.intelfeed.media.AudioPlayback
 import com.example.intelfeed.ui.UiMessenger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** Holds the process-wide singletons. There must be one repository per process: it owns the OkHttp client and the token-refresh lock, and the server rotates refresh tokens, so two instances refreshing at once would log the user out. That is why MainActivity does not build its own on a configuration change. */
@@ -28,11 +30,24 @@ class IntelFeedApplication : Application(), ImageLoaderFactory {
     val repository: IntelFeedRepository by lazy { IntelFeedRepository(authPreferences) }
     val messenger: UiMessenger by lazy { UiMessenger() }
 
+    /** One client, so players share its connections. */
+    val mediaHttpClient: okhttp3.OkHttpClient by lazy { repository.mediaHttpClient() }
+    val audioPlayback: AudioPlayback by lazy { AudioPlayback(this, repository) }
+
     // Process-wide background work that must not be tied to a screen.
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /** Finishes even if the screen or service that started it goes away. */
+    fun launchInBackground(block: suspend () -> Unit) {
+        appScope.launch { block() }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        // Signing out stops what's playing.
+        appScope.launch(Dispatchers.Main) {
+            authPreferences.isLoggedIn.distinctUntilChanged().drop(1).collect { signedIn -> if (!signedIn) audioPlayback.stop() }
+        }
         // Protect a session saved by an older version (plain-text tokens) without signing out.
         appScope.launch { runCatching { authPreferences.encryptStoredTokens() } }
         IntelNotificationHelper.createNotificationChannel(this)

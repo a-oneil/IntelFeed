@@ -268,7 +268,8 @@ Without `*`, `url:` matches anywhere in the link. With `*`, the pattern must mat
 
 | Signal | Meaning |
 |--------|---------|
-| `novel_entity` | Mentions an entity not seen before |
+| `novel_entity` | Mentions an actor, malware or tool not seen before |
+| `new_cve` | Cites a CVE first seen in the last 14 days |
 | `entity_resurgence` | An entity that had gone quiet is back |
 | `new_pairing` | Two entities appear together for the first time |
 | `scoop` | First source to report it |

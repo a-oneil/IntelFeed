@@ -14,6 +14,7 @@ from app.intelligence.signals import (
     compute_priority_score,
     idf_weight,
 )
+from app.models.correlation_event import CorrelationEventRecord
 from app.models.country import Country
 from app.models.cve import CVE, EntryCVE
 from app.models.entry import Entry
@@ -197,8 +198,8 @@ async def test_new_pairing_gated_on_trust_ladder(db_session, reliable_feed):
 
 
 @pytest.mark.asyncio
-async def test_novel_entity_cve_first_seen_only(db_session, reliable_feed):
-    """CVEs have no article_count — novelty fires on first_seen recency alone, not on old CVEs."""
+async def test_new_cve_is_its_own_signal(db_session, reliable_feed):
+    """A new CVE fires new_cve on first_seen recency alone, and never counts as a novel entity."""
     entry = await _make_entry(db_session, reliable_feed)
     fresh = CVE(cve_id="CVE-2026-5555")  # first_seen_at defaults to now
     stale = CVE(cve_id="CVE-2020-0001")
@@ -209,15 +210,76 @@ async def test_novel_entity_cve_first_seen_only(db_session, reliable_feed):
     await db_session.flush()
 
     hits = await compute_entry_signals(db_session, entry)
-    novel = next((h for h in hits if h.signal_type == "novel_entity"), None)
-    assert novel is not None
-    assert "CVE-2026-5555" in novel.explanation
+    new_cve = next((h for h in hits if h.signal_type == "new_cve"), None)
+    assert new_cve is not None
+    assert "CVE-2026-5555" in new_cve.explanation
+    assert "novel_entity" not in {h.signal_type for h in hits}
 
     old_entry = await _make_entry(db_session, reliable_feed)
     db_session.add(EntryCVE(entry_id=old_entry.id, cve_id=stale.id))
     await db_session.flush()
     hits_old = await compute_entry_signals(db_session, old_entry)
-    assert "novel_entity" not in {h.signal_type for h in hits_old}
+    assert "new_cve" not in {h.signal_type for h in hits_old}
+
+
+@pytest.mark.asyncio
+async def test_requirement_match_is_not_also_a_correlation_event(db_session, reliable_feed):
+    def _event(event_type, severity):
+        return CorrelationEventRecord(
+            event_type=event_type,
+            entry_id=entry.id,
+            source_entity_type="entry",
+            source_entity_id=entry.id,
+            source_entity_label="entry",
+            related_entity_type="requirement",
+            related_entity_id=uuid.uuid4(),
+            related_entity_label="Ransomware",
+            context="matched",
+            severity=severity,
+        )
+
+    entry = await _make_entry(db_session, reliable_feed)
+    pir = IntelligenceRequirement(title="Ransomware", priority="high", keywords=["ransomware"])
+    db_session.add(pir)
+    await db_session.flush()
+    db_session.add(RequirementMatch(requirement_id=pir.id, entry_id=entry.id, match_type="keyword", matched_on="x"))
+    db_session.add(_event("requirement_match", "medium"))
+    await db_session.flush()
+
+    types = {h.signal_type for h in await compute_entry_signals(db_session, entry)}
+    assert "pir_match" in types
+    assert "correlation_event" not in types
+
+    # An event about anything else still counts, at its own severity.
+    db_session.add(_event("coverage_gap", "low"))
+    await db_session.flush()
+    hits = {h.signal_type: h for h in await compute_entry_signals(db_session, entry)}
+    assert hits["correlation_event"].score == 0.3
+    assert hits["correlation_event"].payload["count"] == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("availability", "pocs", "fires"),
+    [
+        ("active_exploitation", 3, True),  # a KEV CVE with public code
+        ("active_exploitation", 0, False),  # exploited, but no public code known
+        ("weaponized", None, True),  # a Metasploit module, never scanned on GitHub
+        (None, 0, False),
+    ],
+)
+async def test_weaponized_poc_reads_public_code_not_status(db_session, reliable_feed, availability, pocs, fires):
+    entry = await _make_entry(db_session, reliable_feed)
+    cve = CVE(cve_id="CVE-2026-4444", exploit_availability=availability, github_poc_count=pocs)
+    db_session.add(cve)
+    await db_session.flush()
+    db_session.add(EntryCVE(entry_id=entry.id, cve_id=cve.id))
+    await db_session.flush()
+
+    hits = {h.signal_type: h for h in await compute_entry_signals(db_session, entry)}
+    assert ("weaponized_poc" in hits) is fires
+    if fires:
+        assert ("3 repos" in hits["weaponized_poc"].explanation) is bool(pocs)
 
 
 @pytest.mark.asyncio

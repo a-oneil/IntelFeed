@@ -725,7 +725,7 @@ After post-processing, `score_entry_task` (`backend/app/workers/signal_tasks.py`
 
 | Family | Signals |
 |---|---|
-| novelty | `novel_entity`, `entity_resurgence`, `new_pairing`, `scoop` |
+| novelty | `novel_entity`, `new_cve`, `entity_resurgence`, `new_pairing`, `scoop` |
 | coverage | `source_convergence`, `under_reported`, `feed_echo` (negative) |
 | severity | `kev_added`, `epss_jump`, `epss_high`, `weaponized_poc`, `critical_cvss` |
 | interest | `pir_match`, `correlation_event` |

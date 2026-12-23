@@ -71,6 +71,7 @@ export const FIELD_GROUPS: QueryFieldGroup[] = [
           "epss_jump",
           "feed_echo",
           "kev_added",
+          "new_cve",
           "new_pairing",
           "novel_entity",
           "pir_match",

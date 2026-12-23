@@ -407,7 +407,7 @@ The sender gets `202` (an empty `200` for a Slack webhook) as soon as the reques
 | `content_text` | The article text, only when requested (`includeContent`, a keyword on the in node, or a `content_contains` condition). |
 | `feed` | `{id, category_id, type, title}` |
 | `priority_score` | The signal engine's score, or `null`. |
-| `signals` | `[{type, score}]`. Types: `new_pairing`, `scoop`, `source_convergence`, `under_reported`, `feed_echo`, `kev_added`, `epss_jump`, `epss_high`, `weaponized_poc`, `critical_cvss`, `pir_match`, `correlation_event`, `detection_content`, `research_depth`. |
+| `signals` | `[{type, score}]`. Types: `new_cve`, `new_pairing`, `scoop`, `source_convergence`, `under_reported`, `feed_echo`, `kev_added`, `epss_jump`, `epss_high`, `weaponized_poc`, `critical_cvss`, `pir_match`, `correlation_event`, `detection_content`, `research_depth`. |
 | `cves` | `[{id, cvss, kev, epss}]` |
 | `observables` | `[{kind, value, role, source, created_via, confidence, status, infra_tag, denied, added_at}]`. `source` is how this article came to carry the observable, `added_at` when. An `observable.captured` event is about the rows whose `added_at` is later than its payload's `since`. |
 | `entities` | An object keyed by entity type (`threat_actor`, `malware`, `tool`, `cve`, `product`, `ttp`), each a list of `{id, name}`. A type with nothing on the entry is absent. |

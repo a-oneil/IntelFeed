@@ -179,7 +179,8 @@ fun MainNavigation(
                                 onBack = { viewModel.goBack() },
                                 onOpenEntry = { id, context -> viewModel.openEntry(id, context) },
                                 onOpenEntity = { type, id, name -> viewModel.openEntity(type.key, id, name) },
-                                onOpenThread = { slug, title -> viewModel.openThread(slug, title) }
+                                onOpenThread = { slug, title -> viewModel.openThread(slug, title) },
+                                onSearchTag = { tag -> viewModel.searchTag(tag) }
                             )
                         }
                         Route.Requirements -> NavEntry(route) {

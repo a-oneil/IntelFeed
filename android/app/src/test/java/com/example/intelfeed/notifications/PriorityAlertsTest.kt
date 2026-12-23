@@ -95,6 +95,35 @@ class PriorityAlertsTest {
         assertEquals(emptyList<PriorityAlerts.Fold>(), outcome.folds)
     }
 
+    private fun EntryItem.published(daysAgo: Long) =
+        copy(publishedAt = java.time.Instant.ofEpochMilli(now - daysAgo * 86_400_000).toString())
+
+    @Test fun anOldArticleWhoseScoreRisesDoesNotAlert() {
+        val rows = listOf(article("old", 10.0).published(4), article("new", 9.6).published(1))
+        val outcome = PriorityAlerts.plan(rows, 9.5, emptySet(), nowMs = now)
+        assertEquals(listOf("new"), outcome.alerts.map { it.id })
+        assertEquals(listOf("e:new"), outcome.record)
+    }
+
+    @Test fun anOldStoryAlertsOnceANewArticleJoinsIt() {
+        val quiet = PriorityAlerts.plan(listOf(story("s", 9.8, listOf("m1")).published(5)), 9.5, emptySet(), nowMs = now)
+        assertEquals(emptyList<EntryItem>(), quiet.alerts)
+        assertEquals(emptyList<String>(), quiet.record)
+
+        val active = PriorityAlerts.plan(listOf(story("s", 9.8, listOf("m1", "m2")).published(0)), 9.5, quiet.record.toSet(), nowMs = now)
+        assertEquals(listOf("thread:s"), active.alerts.map { it.id })
+    }
+
+    @Test fun anOldStoryStillFoldsTheArticlesThatAlerted() {
+        val outcome = PriorityAlerts.plan(listOf(story("s", 9.8, listOf("m1", "m2")).published(3)), 9.5, setOf("e:m1"), nowMs = now)
+        assertEquals(listOf("m1"), outcome.folds.single().alertedEntryIds)
+    }
+
+    @Test fun aBaselineRecordsOldRowsToo() {
+        val outcome = PriorityAlerts.plan(listOf(article("old", 9.9).published(9)), 9.5, emptySet(), baseline = true, nowMs = now)
+        assertEquals(listOf("e:old"), outcome.record)
+    }
+
     @Test fun cutOffIsClampedToTheSettingsRangeAndStep() {
         assertEquals(7.0, PriorityAlerts.clampCutoff(3.0), 0.0)
         assertEquals(10.0, PriorityAlerts.clampCutoff(12.0), 0.0)
