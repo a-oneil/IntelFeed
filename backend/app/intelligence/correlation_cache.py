@@ -228,9 +228,8 @@ async def refresh_top_entities_cache(db: AsyncSession, limit: int = 100, time_bu
             # Skip entities whose pivot is still cached (ttl == -2 means absent).
             if await get_pivot_ttl(entity_type, str(entity_id)) != -2:
                 continue
-            pivot_data = await pivot_from_entity(db, entity_type, entity_id)
-            if pivot_data:
-                await set_cached_pivot(entity_type, str(entity_id), pivot_data)
+            # pivot_from_entity caches its own result under the key readers use.
+            if await pivot_from_entity(db, entity_type, entity_id):
                 refreshed += 1
 
     if budget_exhausted:
