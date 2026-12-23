@@ -86,7 +86,15 @@ import com.example.intelfeed.ui.components.Pill
 import com.example.intelfeed.ui.components.ScoreBadge
 import com.example.intelfeed.ui.components.SectionHeader
 import com.example.intelfeed.ui.components.color
+import com.example.intelfeed.ui.thread.ThreadUiState
 import com.example.intelfeed.ui.thread.ThreadViewModel
+import com.example.intelfeed.data.model.EntryNote
+import com.example.intelfeed.data.model.canEdit
+import com.example.intelfeed.theme.CyberRed
+import com.example.intelfeed.ui.components.tagColor
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material3.AlertDialog
 import com.example.intelfeed.util.DateUtils
 import java.util.Locale
 
@@ -98,8 +106,12 @@ fun ThreadScreen(
     onBack: () -> Unit,
     onOpenEntry: (String, List<String>) -> Unit,
     onOpenEntity: (EntityType, String, String) -> Unit,
-    onOpenThread: (String, String?) -> Unit
+    onOpenThread: (String, String?) -> Unit,
+    onSearchTag: (String) -> Unit = {}
 ) {
+    var showTagPicker by remember { mutableStateOf(false) }
+    var editingNote by remember { mutableStateOf<NoteDraft?>(null) }
+    var noteToDelete by remember { mutableStateOf<EntryNote?>(null) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val detail = state.detail
 
@@ -160,9 +172,46 @@ fun ThreadScreen(
                 detail, Modifier.padding(padding), onOpenEntry, onOpenEntity, onOpenThread,
                 onMarkAllRead = viewModel::markAllRead,
                 coverageSort = state.coverageSort,
-                onCoverageSort = viewModel::setCoverageSort
+                onCoverageSort = viewModel::setCoverageSort,
+                state = state,
+                onTagClick = onSearchTag,
+                onEditTags = { viewModel.loadAllTags(); showTagPicker = true },
+                onEditNote = { note -> editingNote = note?.let { NoteDraft(it, it.title.orEmpty(), it.displayText, it.isPinned) } ?: NoteDraft(null, "", "", false) },
+                onDeleteNote = { noteToDelete = it },
+                onRetryNotes = viewModel::retryNotes
             )
         }
+    }
+
+    if (showTagPicker) {
+        TagPickerSheet(
+            tags = state.tags,
+            allTags = state.allTags,
+            allTagsLoading = state.allTagsLoading,
+            onDismiss = { showTagPicker = false },
+            onAdd = viewModel::addTag,
+            onRemove = viewModel::removeTag,
+            onCreate = viewModel::createAndAddTag,
+            onDelete = viewModel::deleteTag
+        )
+    }
+    editingNote?.let { draft ->
+        NoteEditorSheet(
+            draft = draft,
+            onDismiss = { editingNote = null },
+            onSave = { title, body, pinned, done ->
+                viewModel.saveNote(draft.existing, title, body, pinned) { saved -> done(saved); if (saved) editingNote = null }
+            }
+        )
+    }
+    noteToDelete?.let { note ->
+        AlertDialog(
+            onDismissRequest = { noteToDelete = null },
+            title = { Text("Delete this note?") },
+            text = { Text("It's removed for everyone on the server.") },
+            confirmButton = { TextButton(onClick = { viewModel.deleteNote(note); noteToDelete = null }) { Text("Delete", color = CyberRed) } },
+            dismissButton = { TextButton(onClick = { noteToDelete = null }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -176,7 +225,14 @@ private fun ThreadBody(
     onOpenThread: (String, String?) -> Unit,
     onMarkAllRead: () -> Unit,
     coverageSort: CoverageSort,
-    onCoverageSort: (CoverageSort) -> Unit
+    onCoverageSort: (CoverageSort) -> Unit,
+    state: ThreadUiState,
+    onTagClick: (String) -> Unit,
+    onEditTags: () -> Unit,
+    // Null = a new note on the story.
+    onEditNote: (EntryNote?) -> Unit,
+    onDeleteNote: (EntryNote) -> Unit,
+    onRetryNotes: () -> Unit
 ) {
     val coverage = remember(detail.members, coverageSort) { coverageRows(detail.members, coverageSort) }
     val fresh = remember(detail.members) { newForYou(detail.members) }
@@ -243,6 +299,13 @@ private fun ThreadBody(
                         }
                     }
                 }
+                if (detail.id != null) {
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        state.tags.forEach { tag -> Pill("#${tag.name}", tagColor(tag.color), onClick = { onTagClick(tag.name) }) }
+                        Pill(if (state.tags.isEmpty()) "Add tag" else "Edit tags", TextSecondary, leadingIcon = Icons.Default.Tag, onClick = onEditTags)
+                    }
+                }
             }
         }
 
@@ -299,6 +362,44 @@ private fun ThreadBody(
             }
         }
 
+        if (detail.id != null) {
+            item(key = "notes-header", contentType = "header") {
+                val count = state.notes.size + state.articleNotes.size
+                SectionHeader("Notes" + if (count > 0) " ($count)" else "", trailing = {
+                    TextButton(onClick = { onEditNote(null) }) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add note")
+                    }
+                })
+            }
+            when {
+                state.notesError != null -> item(key = "notes-error") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(state.notesError, color = CyberAmber, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onRetryNotes) { Text("Retry") }
+                    }
+                }
+                state.notes.isEmpty() && state.articleNotes.isEmpty() -> item(key = "notes-empty") {
+                    Text(if (state.notesLoading) "Loading notes…" else "No notes yet. Notes are visible to everyone on your IntelFeed server.", color = TextMuted, fontSize = 13.sp)
+                }
+            }
+            items(state.notes, key = { "note:" + it.id }, contentType = { "note" }) { note ->
+                StoryNote(note, state.currentUser.canEdit(note), onEdit = { onEditNote(note) }, onDelete = { onDeleteNote(note) })
+            }
+            // Notes on the story's articles, each under a link to its article, as the web lists them.
+            items(state.articleNotes, key = { "anote:" + it.id }, contentType = { "article-note" }) { note ->
+                Column {
+                    note.entryId?.let { entryId ->
+                        TextButton(onClick = { onOpenEntry(entryId, memberIds) }, contentPadding = PaddingValues(0.dp)) {
+                            Text("On: " + (note.entryTitle ?: titles[entryId] ?: "an article"), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    StoryNote(note, state.currentUser.canEdit(note), onEdit = { onEditNote(note) }, onDelete = { onDeleteNote(note) })
+                }
+            }
+        }
+
         if (detail.nearest.isNotEmpty()) {
             item(key = "nearest-header", contentType = "header") { SectionHeader("Related stories") }
             items(detail.nearest, key = { "n:" + it.slug }, contentType = { "nearest" }) { near ->
@@ -319,6 +420,21 @@ private fun ThreadBody(
         }
         item(key = "end", contentType = "spacer") { Spacer(Modifier.height(24.dp)) }
     }
+}
+
+@Composable
+private fun StoryNote(note: EntryNote, canEdit: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
+    NoteCard(
+        title = note.title,
+        body = note.displayText,
+        author = note.creatorUsername,
+        time = note.updatedAt ?: note.createdAt,
+        pinned = note.isPinned,
+        canEdit = canEdit,
+        onEdit = onEdit,
+        onDelete = onDelete,
+        modifier = Modifier.padding(vertical = 4.dp)
+    )
 }
 
 @Composable

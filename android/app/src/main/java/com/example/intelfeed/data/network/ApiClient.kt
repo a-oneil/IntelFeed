@@ -33,6 +33,7 @@ class ApiClient(private val authPreferences: AuthPreferences) {
     companion object {
         /** Request header (seconds) for a call that needs a longer read timeout than the default 30 s. Stripped before sending. */
         const val READ_TIMEOUT_HEADER = "X-IntelFeed-Read-Timeout"
+        private const val TELEGRAM_MEDIA_PATH = "/api/telegram-media/"
     }
 
 
@@ -147,7 +148,10 @@ class ApiClient(private val authPreferences: AuthPreferences) {
     private fun HttpUrl.isSameOrigin(server: HttpUrl): Boolean =
         scheme == server.scheme && host.equals(server.host, ignoreCase = true) && port == server.port
 
-    /** Client for article images (Coil). The server serves feed images through an authenticated proxy (/api/proxy/image), so requests to that proxy carry the access token. Other paths on the server and third-party image hosts never receive it: article HTML comes from arbitrary feeds, and an <img> pointing at another API path would otherwise make an authenticated GET. */
+    private fun HttpUrl.isServerPath(server: HttpUrl, path: String): Boolean =
+        isSameOrigin(server) && encodedPath.startsWith(server.encodedPath.trimEnd('/') + path)
+
+    /** Client for article images (Coil). The server serves feed images through an authenticated proxy (/api/proxy/image) and Telegram files from /api/telegram-media, so requests to those carry the access token. Other paths on the server and third-party image hosts never receive it: article HTML comes from arbitrary feeds, and an <img> pointing at another API path would otherwise make an authenticated GET. */
     // Built from the API client so both share one connection pool: proxied images come from the IntelFeed server, and reusing the API's open HTTP/2 connection avoids a new TLS handshake per image. The API client's interceptors (auth refresh, logging) are removed.
     fun imageHttpClient(): OkHttpClient = okHttpClient.newBuilder()
         .apply { interceptors().clear() }
@@ -158,10 +162,21 @@ class ApiClient(private val authPreferences: AuthPreferences) {
         .addInterceptor { chain ->
             val request = chain.request()
             val server = authPreferences.getCachedServerUrl()?.let { sessionServer() }
-            val isImageProxy = server != null && request.url.isSameOrigin(server) &&
-                request.url.encodedPath.startsWith(server.encodedPath.trimEnd('/') + "/api/proxy/")
-            val token = if (isImageProxy) authPreferences.getCachedAccessToken() else null
+            val needsToken = server != null &&
+                (request.url.isServerPath(server, "/api/proxy/") || request.url.isServerPath(server, TELEGRAM_MEDIA_PATH))
+            val token = if (needsToken) authPreferences.getCachedAccessToken() else null
             chain.proceed(if (token.isNullOrBlank()) request else request.withBearer(token))
+        }
+        .build()
+
+    /** Client for audio and video. Only the server's Telegram files get the token (refreshed when it has expired, since a long video outlives it): media addresses come from arbitrary feeds, like image ones. */
+    fun mediaHttpClient(): OkHttpClient = okHttpClient.newBuilder()
+        .apply { interceptors().clear() }
+        .dispatcher(Dispatcher())
+        .addInterceptor { chain ->
+            val server = sessionServer()
+            if (server != null && chain.request().url.isServerPath(server, TELEGRAM_MEDIA_PATH)) authInterceptor.intercept(chain)
+            else chain.proceed(chain.request())
         }
         .build()
 

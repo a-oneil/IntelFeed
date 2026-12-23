@@ -288,8 +288,10 @@ data class EntryDetail(
 data class EntryMedia(
     val id: String? = null,
     val url: String? = null,
+    // audio, video, photo or document
     @SerialName("media_type") val mediaType: String? = null,
-    val title: String? = null
+    @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
+    @SerialName("duration_seconds") val durationSeconds: Int? = null
 )
 
 /** Entities linked to one entry, assembled from the per-type /api/entries/{id}/… endpoints. */

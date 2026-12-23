@@ -212,6 +212,9 @@ class IntelFeedRepository(
     /** HTTP client for article images: sends the session token only to the IntelFeed server itself. */
     fun imageHttpClient(): OkHttpClient = apiClient.imageHttpClient()
 
+    /** HTTP client for audio and video: sends the session token only for the server's own Telegram files. */
+    fun mediaHttpClient(): OkHttpClient = apiClient.mediaHttpClient()
+
     /** Like runCatching, but lets coroutine cancellation propagate. The ViewModels cancel stale loads; reporting that cancellation as a failure would show a bogus error. */
     private inline fun <T> apiCall(block: () -> T): Result<T> {
         return try {
@@ -681,6 +684,15 @@ class IntelFeedRepository(
         getApi().createEntryNote(entryId, NoteRequest(title = title, contentMarkdown = body, isPinned = pinned))
     }
 
+    suspend fun getThreadNotes(threadId: String): Result<com.example.intelfeed.data.model.ThreadNotes> = apiCall {
+        val notes = getApi().getThreadNotes(threadId)
+        notes.copy(story = notes.story.sortedWith(compareByDescending<EntryNote> { it.isPinned }.thenByDescending { it.updatedAt ?: it.createdAt }))
+    }
+
+    suspend fun createThreadNote(threadId: String, title: String, body: String, pinned: Boolean): Result<EntryNote> = apiCall {
+        getApi().createThreadNote(threadId, NoteRequest(title = title, contentMarkdown = body, isPinned = pinned))
+    }
+
     suspend fun updateNote(id: String, title: String, body: String, pinned: Boolean): Result<EntryNote> = apiCall {
         getApi().updateNote(id, NoteRequest(title = title, contentMarkdown = body, isPinned = pinned))
     }
@@ -702,6 +714,32 @@ class IntelFeedRepository(
     suspend fun removeEntryTag(entryId: String, tagId: String): Result<Unit> = apiCall {
         getApi().removeEntryTag(entryId, tagId).requireSuccess()
     }
+
+    suspend fun getThreadTags(threadId: String): Result<List<TagEntity>> = apiCall { getApi().getThreadTags(threadId) }
+
+    suspend fun addThreadTag(threadId: String, tagId: String): Result<Unit> = apiCall {
+        getApi().addThreadTags(threadId, TagIdsRequest(listOf(tagId))).requireSuccess()
+    }
+
+    suspend fun removeThreadTag(threadId: String, tagId: String): Result<Unit> = apiCall {
+        getApi().removeThreadTag(threadId, tagId).requireSuccess()
+    }
+
+    // PLAYBACK
+
+    /** Where to resume a media item, in seconds: 0 when it was never played or was finished. */
+    suspend fun getPlaybackPosition(mediaId: String): Result<Int> = apiCall {
+        val element = getApi().getPlaybackProgress(mediaId)
+        if (element is JsonNull) 0
+        else apiClient.json.decodeFromJsonElement(com.example.intelfeed.data.model.PlaybackProgress.serializer(), element)
+            .let { if (it.isCompleted) 0 else it.positionSeconds }
+    }
+
+    suspend fun savePlaybackPosition(mediaId: String, seconds: Int): Result<Unit> = apiCall {
+        getApi().savePlaybackProgress(mediaId, com.example.intelfeed.data.model.PlaybackUpdate(seconds)).requireSuccess()
+    }
+
+    suspend fun markPlaybackComplete(mediaId: String): Result<Unit> = apiCall { getApi().markPlaybackComplete(mediaId).requireSuccess() }
 
     suspend fun deleteTag(tagId: String): Result<Unit> = apiCall {
         getApi().deleteTag(tagId).requireSuccess()

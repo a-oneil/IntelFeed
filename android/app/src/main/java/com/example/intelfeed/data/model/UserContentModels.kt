@@ -33,6 +33,26 @@ data class EntryNote(
 }
 
 /** POST /api/notes/entry/{id} and PUT /api/notes/{id} (same body the web client sends). */
+/** GET /api/notes/thread/{id}: notes on the story itself, and notes on its articles. */
+@Serializable
+data class ThreadNotes(
+    val story: List<EntryNote> = emptyList(),
+    val articles: List<EntryNote> = emptyList()
+)
+
+/** Notes are shared across the instance; only the author or an admin may change one. */
+fun UserProfile?.canEdit(note: EntryNote): Boolean {
+    val user = this ?: return false
+    return user.role.equals("admin", ignoreCase = true) || (note.createdBy != null && note.createdBy == user.id)
+}
+
+/** The title a note is saved with: the server wants one, so an empty [title] takes the first line of [body], like a notes app would. */
+fun noteTitle(title: String, body: String): String =
+    title.trim().ifEmpty { body.trim().lineSequence().first().take(60).trim().ifEmpty { "Untitled Note" } }
+
+/** A typed tag name as the server stores it. */
+fun tagName(typed: String): String = typed.trim().lowercase().replace(Regex("\\s+"), "-")
+
 @Serializable
 data class NoteRequest(
     val title: String,
@@ -43,6 +63,15 @@ data class NoteRequest(
 @Serializable
 data class TagIdsRequest(
     @SerialName("tag_ids") val tagIds: List<String>
+)
+
+@Serializable
+data class PlaybackUpdate(@SerialName("position_seconds") val positionSeconds: Int)
+
+@Serializable
+data class PlaybackProgress(
+    @SerialName("position_seconds") val positionSeconds: Int = 0,
+    @SerialName("is_completed") val isCompleted: Boolean = false
 )
 
 @Serializable
