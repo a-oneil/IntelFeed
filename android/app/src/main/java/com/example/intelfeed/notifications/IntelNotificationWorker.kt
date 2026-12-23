@@ -47,7 +47,7 @@ class IntelNotificationWorker(
         val notified = app.userPreferences.getNotifiedAlertKeys().toHashSet()
         val newlyNotified = mutableListOf<String>()
         fun firstAlert(key: String): Boolean = notified.add(key).also { if (it) newlyNotified += key }
-        fun isNew(entry: EntryItem) = AlertTiming.arrivedAtMs(entry) > lastSyncMs
+        fun isNew(entry: EntryItem) = AlertTiming.arrivedAtMs(entry) > lastSyncMs && AlertTiming.isRecent(entry, currentSyncMs)
 
         try {
             var syncComplete = true
@@ -79,24 +79,30 @@ class IntelNotificationWorker(
 
             // 2. Poll Saved Searches
             app.repository.getSavedSearches().onSuccess { savedSearches ->
+                // As it stood before this check, so one search's first run doesn't hide a match from another search.
+                val knownMatches = notified.toHashSet()
                 for (saved in savedSearches) {
-                    if ((saved.unreadCount ?: 0) > 0) {
-                        app.repository.searchEntries(query = saved.query, limit = 5).onSuccess { searchPage ->
-                            val newUnread = searchPage.items.filter { entry ->
-                                !entry.isRead && isNew(entry) && "e:${entry.id}" !in notified
-                            }
-                            if (newUnread.isNotEmpty()) {
-                                newUnread.forEach { firstAlert("e:${it.id}") }
-                                val top = newUnread.first()
-                                IntelNotificationHelper.postNotification(
-                                    context = applicationContext,
-                                    id = saved.id.hashCode(),
-                                    title = "Saved search: ${saved.label}",
-                                    message = "${newUnread.size} new match${if (newUnread.size > 1) "es" else ""}: ${top.title}",
-                                    entryId = top.id
-                                )
-                            }
-                        }.onFailure { syncComplete = false }
+                    if (saved.query.isBlank()) continue
+                    // Not gated on saved.unreadCount: the server caches it for 30 minutes, so it can still say 0 after a match arrives.
+                    val query = SavedSearchAlerts.newestFirst(saved.query)
+                    val outcome = SavedSearchAlerts.check(saved.id, saved.query, knownMatches, currentSyncMs) { offset ->
+                        app.repository.searchUnreadEntries(query, offset, SavedSearchAlerts.PAGE_SIZE)
+                    }
+                    if (outcome == null) {
+                        syncComplete = false
+                        continue
+                    }
+                    newlyNotified += outcome.record
+                    val newUnread = outcome.matches.filter { firstAlert("e:${it.id}") }
+                    if (newUnread.isNotEmpty()) {
+                        val top = newUnread.first()
+                        IntelNotificationHelper.postNotification(
+                            context = applicationContext,
+                            id = saved.id.hashCode(),
+                            title = "Saved search: ${saved.label}",
+                            message = "${newUnread.size} new match${if (newUnread.size > 1) "es" else ""}: ${top.title}",
+                            entryId = top.id
+                        )
                     }
                 }
             }.onFailure { syncComplete = false }
@@ -182,7 +188,7 @@ class IntelNotificationWorker(
         } finally {
             // Also after a failure or cancellation part-way: whatever was posted must not repeat.
             if (newlyNotified.isNotEmpty()) {
-                withContext(NonCancellable) { runCatching { app.userPreferences.addNotifiedAlertKeys(newlyNotified) } }
+                withContext(NonCancellable) { runCatching { app.userPreferences.addNotifiedAlertKeys(newlyNotified.distinct()) } }
             }
         }
 

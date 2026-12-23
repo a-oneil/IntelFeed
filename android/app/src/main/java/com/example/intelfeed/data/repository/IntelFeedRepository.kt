@@ -1018,6 +1018,15 @@ class IntelFeedRepository(
         OffsetPage(hits, total, hits.isNotEmpty() && offset + hits.size < total, offset + hits.size)
     }
 
+    /** One page of a search's unread articles, for the background alerts. Without entities (entity_limit 0), plain text matches only the articles themselves, as the saved search's own unread count does. */
+    suspend fun searchUnreadEntries(query: String, offset: Int, limit: Int): Result<OffsetPage<EntryItem>> = apiCall {
+        val res = getApi().searchUnified(
+            UnifiedSearchRequest(q = query, limit = limit, offset = offset, entityLimit = 0, entityGroupLimit = 1, hideRead = true)
+        )
+        val hits = res.entries.hits
+        OffsetPage(hits, res.entries.estimatedTotalHits, hits.isNotEmpty() && offset + hits.size < res.entries.estimatedTotalHits, offset + hits.size)
+    }
+
     suspend fun autocomplete(query: String): Result<List<SearchSuggestion>> = apiCall { getApi().autocomplete(query) }
 
     suspend fun getSavedSearches(): Result<List<SavedSearch>> = apiCall { getApi().getSavedSearches() }

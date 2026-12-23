@@ -41,9 +41,9 @@ class UserPreferences(private val context: Context) {
         private val LEGACY_KEYWORD_KEYS = listOf(stringPreferencesKey("tracked_keywords"), stringPreferencesKey("keyword_seen_ids"))
         private val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         private val KEY_LAST_NOTIFICATION_SYNC_MS = longPreferencesKey("last_notification_sync_ms")
-        // Campaign, saved-search and priority alerts already posted ("e:<entry id>", "t:<story slug>"). A story records its articles too, so the cap leaves room for them.
+        // Campaign, saved-search and priority alerts already posted ("e:<entry id>", "t:<story slug>"), and what saved searches have seen ("s:", "m:"; see SavedSearchAlerts). A story records its articles too, so the cap leaves room for them.
         private val KEY_NOTIFIED_ALERTS = stringPreferencesKey("notified_alert_keys")
-        private const val MAX_NOTIFIED_ALERTS = 3000
+        private const val MAX_NOTIFIED_ALERTS = 5000
         // "<server>|<username>" the alert state above belongs to (see claimAlertState).
         private val KEY_ALERT_STATE_OWNER = stringPreferencesKey("alert_state_owner")
         // Lowest priority score that notifies (Settings), and the cut-off the queue was last recorded at without alerting (see IntelNotificationWorker).
