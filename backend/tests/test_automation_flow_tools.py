@@ -34,6 +34,16 @@ EXISTING = {
 }
 
 
+# Node-RED's own flow set: the tabs, their nodes, and the subflows built in
+# the editor. A subflow is not an installed module, so "GET nodes" never
+# mentions it and a subflow instance has to be checked against this.
+FLOWS = [
+    {"id": "tab-1", "type": "tab", "label": "Briefing"},
+    {"id": "sf-1", "type": "subflow", "name": "Post to Discord"},
+    {"id": "a1", "type": "inject", "z": "tab-1", "wires": [[]]},
+]
+
+
 class _FakeResponse:
     def __init__(self, status_code=200, body=None):
         self.status_code = status_code
@@ -65,6 +75,8 @@ class _FakeNodeRed:
         )
         if (method, path) == ("GET", "nodes"):
             return _FakeResponse(200, NODE_SETS)
+        if (method, path) == ("GET", "flows"):
+            return _FakeResponse(200, json.loads(json.dumps(FLOWS)))
         if (method, path) == ("POST", "flow"):
             return _FakeResponse(200, {"id": "tab-new"})
         if (method, path) == ("GET", "flow/tab-1"):
@@ -222,10 +234,32 @@ async def test_delete_is_two_step(db_session: AsyncSession, admin_user: User, no
     assert done == {"deleted": True, "tab_id": "tab-1", "label": "Briefing"}
 
 
+async def test_a_subflow_instance_is_a_deployable_type(db_session: AsyncSession, admin_user: User, node_red):
+    """A flow built in the editor survives a round trip through the tools.
+
+    Its delivery step is one node of type ``subflow:<id>``, which the node
+    list never offers, so the type is checked against the runtime's flows.
+    """
+    nodes = [
+        {"id": "n1", "type": "intelfeed-in", "types": "entry.scored", "wires": [["n2"]]},
+        {"id": "n2", "type": "subflow:sf-1", "wires": [[]]},
+    ]
+    out = await _propose_automation_flow(db_session, admin_user.id, "With a subflow", nodes)
+    assert out["created"] is True
+    # Node ids are replaced; the subflow the type names is left alone.
+    assert json.loads(_sent(node_red, "POST")["content"])["nodes"][1]["type"] == "subflow:sf-1"
+
+    gone = [{"id": "n1", "type": "subflow:sf-nope", "wires": [[]]}]
+    assert "subflow:sf-nope" in (await _propose_automation_flow(db_session, admin_user.id, "X", gone))["error"]
+
+
 async def test_node_types_and_templates(db_session: AsyncSession, admin_user: User, node_red):
-    modules = (await _list_automation_node_types(db_session, admin_user.id))["modules"]
+    out = await _list_automation_node_types(db_session, admin_user.id)
+    modules = out["modules"]
     assert modules["node-red-intelfeed"] == ["intelfeed-entry", "intelfeed-in"]
     assert "exec" not in modules["node-red"]
+    # The editor's subflows are usable too, so they are listed with them.
+    assert out["subflows"] == [{"type": "subflow:sf-1", "name": "Post to Discord"}]
 
     template = await _get_automation_template(db_session, admin_user.id, "triage/tag-kev")
     assert template["id"] == "triage/tag-kev"

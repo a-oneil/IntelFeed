@@ -367,12 +367,13 @@ All have audience `admin`. A SIEM can read this set straight from the stream wit
 
 ## The IntelFeed nodes
 
-The package `node-red-intelfeed` is built into the image and ships 17 nodes. Each has help text in the editor. No node has a server or credentials field: the address and the token come from the container.
+The package `node-red-intelfeed` is built into the image and ships 18 nodes. Each has help text in the editor. No node has a server or credentials field: the address and the token come from the container.
 
 | Node | Does |
 | --- | --- |
 | intelfeed in | Receives events. Fields: Event types, Keyword (text or regex over title and text), Min CVE severity (low, medium, high or critical), Attach facts (loads the article's facts into `msg.entry`; see [Filters](#filters-the-condition-language)), Catch up after downtime (minutes). Keeps its stream cursor in the file context store |
 | intelfeed webhook in | Starts a flow from one [inbound webhook](#inbound-webhooks), picked from a list. `msg.payload` is the request body |
+| intelfeed event sample | Sends an event that already happened, in the shape the in node sends a live one, so a flow can be built and tried before its trigger ever fires. Fields: Event types, How many (up to 50, oldest first), Attach facts. Takes an input (an inject node) rather than starting a flow itself, reads `GET /api/events/recent`, and sets `msg.sample` to `true` so a flow can hold back a side effect while it is being tried. Replace it with an in node once the flow works |
 | intelfeed facts | Loads `msg.entry` or `msg.entries` for the ids on the message |
 | intelfeed entries | Returns the articles that match a search query in the last N hours, for digests |
 | intelfeed filter | Tests the conditions over `msg.entry`. Two outputs: match and no match |
@@ -397,7 +398,7 @@ The edit forms read this instance's configuration:
 - The filter node is a condition builder: one row per condition, joined by "every condition" or "any condition".
 - The api node has an operation picker grouped by API tag, read from this instance's OpenAPI document (`node-red/packages/node-red-intelfeed/lib/openapi.js`). Picking an operation fills Method and Path and shows the same typed fields as the tool node, in three groups: path parameters, query parameters and body fields, each with its description and default. A path parameter shows in the path as `{name}` and takes its value from the field of that name. The Body field, which takes JSON as text, shows only when the operation's body has no named fields or the path is typed by hand.
 - The collect node lists campaigns.
-- The in node's Add event type list holds the [event types](#event-types).
+- The in and event sample nodes' Add event type lists hold the [event types](#event-types).
 - The webhook in node lists the inbound webhooks by name.
 
 The lists come from `/automation/intelfeed-options/…`, which the runtime plugin serves by reading IntelFeed with the service token. A prompt added in Settings shows up the next time a form opens.

@@ -15,6 +15,7 @@ const NODE_TYPES = [
     "intelfeed-email",
     "intelfeed-entries",
     "intelfeed-entry",
+    "intelfeed-event-sample",
     "intelfeed-extract",
     "intelfeed-facts",
     "intelfeed-file",
@@ -302,6 +303,49 @@ test("a field the flow leaves out is what the editor would have set", () => {
             assert.deepEqual(editor[key], value, `${type}.${key}: the editor form and lib/defaults.js differ`);
         }
     }
+});
+
+// The event sample node sends one message per event, so collect them all.
+function runCollecting(node, msg) {
+    return new Promise((resolve, reject) => {
+        const sent = [];
+        node.handlers.input(
+            msg,
+            (m) => sent.push(m),
+            (err) => (err ? reject(err) : resolve(sent))
+        );
+    });
+}
+
+test("event sample node sends past events in the in node's shape", async (t) => {
+    // Newest first, as /api/events/recent returns them.
+    const events = [
+        { id: 9, type: "cve.poc_published", entry_id: null, subject_id: "CVE-2026-1", payload: { count: 2 } },
+        { id: 8, type: "cve.poc_published", entry_id: null, subject_id: "CVE-2026-0", payload: { count: 1 } },
+    ];
+    const calls = stubFetch(t, async () => ({ ok: true, status: 200, text: async () => JSON.stringify(events) }));
+    const node = new (load()["intelfeed-event-sample"])({ types: "cve.poc_published", count: 2, attachFacts: false });
+    const sent = await runCollecting(node, {});
+
+    assert.match(calls[0].url, /\/api\/events\/recent\?limit=2&types=cve\.poc_published$/);
+    // Oldest first out of the node, the order the stream would have used.
+    assert.deepEqual(
+        sent.map((m) => m.event.id),
+        [8, 9]
+    );
+    assert.equal(sent[0].topic, "cve.poc_published");
+    assert.equal(sent[0].entry_id, null);
+    assert.equal(sent[0].payload, sent[0].event);
+    // Marks a replay, so a flow can hold back a side effect while tried.
+    assert.equal(sent[0].sample, true);
+});
+
+test("event sample node warns and sends nothing when the type has not fired", async (t) => {
+    stubFetch(t, async () => ({ ok: true, status: 200, text: async () => "[]" }));
+    const node = new (load()["intelfeed-event-sample"])({ types: "thread.peaked" });
+    assert.deepEqual(await runCollecting(node, {}), []);
+    assert.match(node.warnings[0], /no event of thread\.peaked/);
+    assert.equal(node.statuses.at(-1).fill, "yellow");
 });
 
 test("an in node built without its optional fields listens for the editor's default event type", async (t) => {
