@@ -44,6 +44,19 @@ ENTITY_MODEL_MAP = {
 }
 
 
+async def _dossier_value(db: AsyncSession, entity, attr: str):
+    """An entity's value for one dossier line, None when it has none.
+
+    ``Vendor.country`` is a relationship, not a column as on ``ThreatActor``:
+    reading it off the row would lazy-load outside the async context
+    (MissingGreenlet), so its name is queried."""
+    if attr == "country" and isinstance(entity, Vendor):
+        if entity.country_id is None:
+            return None
+        return await db.scalar(select(Country.name).where(Country.id == entity.country_id))
+    return getattr(entity, attr, None)
+
+
 async def generate_entity_assessment(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -118,7 +131,7 @@ async def generate_entity_assessment(
         "severity",
         "targeted_sectors",
     ]:
-        val = getattr(entity, attr, None)
+        val = await _dossier_value(db, entity, attr)
         if val:
             meta_parts.append(f"{attr}: {val}")
 

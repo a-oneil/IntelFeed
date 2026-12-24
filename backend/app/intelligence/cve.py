@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Integer, and_, func, literal_column, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -691,6 +692,26 @@ async def _lookup_pending(db: AsyncSession, cve_id: uuid.UUID) -> bool:
     return found is not None
 
 
+async def create_cve(db: AsyncSession, cve_id: str, **values) -> tuple[CVE, bool]:
+    """Create a CVE the caller found no row for: (row, whether this call made it).
+
+    Another worker can commit the same id after the caller looked, so the
+    insert runs in a savepoint: losing that race returns the other worker's
+    row and leaves the caller's transaction usable. An ORM insert, so the
+    created-rows hook emits cve.created (app/models/outbox_hooks.py)."""
+    cve = CVE(cve_id=cve_id, **values)
+    try:
+        async with db.begin_nested():
+            db.add(cve)
+            await db.flush()
+    except IntegrityError:
+        existing = (await db.execute(select(CVE).where(CVE.cve_id == cve_id))).scalar_one_or_none()
+        if existing is None:
+            raise
+        return existing, False
+    return cve, True
+
+
 async def extract_and_store_cves(
     db: AsyncSession,
     entry_id: uuid.UUID,
@@ -712,7 +733,9 @@ async def extract_and_store_cves(
 
     stored = []
     to_enqueue: list[CVE] = []
-    for cve_id in cve_ids:
+    # In id order, so two workers storing the same CVEs lock them in the same
+    # order and can't deadlock on each other.
+    for cve_id in sorted(cve_ids):
         result = await db.execute(select(CVE).where(CVE.cve_id == cve_id))
         existing = result.scalar_one_or_none()
 
@@ -743,11 +766,8 @@ async def extract_and_store_cves(
                 logger.info("Skipping CVE %s: a stored CVE plus a glued score digit", cve_id)
                 continue
 
-            cve_obj = CVE(cve_id=cve_id, created_via="ai_extraction", created_from_entry_id=entry_id)
-            db.add(cve_obj)
-            # cve.created is emitted by the created-rows hook (app/models/outbox_hooks.py).
-            await db.flush()
-            if enrich:
+            cve_obj, created = await create_cve(db, cve_id, created_via="ai_extraction", created_from_entry_id=entry_id)
+            if enrich and created:
                 to_enqueue.append(cve_obj)
 
         # Link to entry (atomic upsert — prevents duplicates under concurrency)

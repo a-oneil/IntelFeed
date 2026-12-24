@@ -185,7 +185,10 @@ async def store_ttps(
 
     stored: list[tuple[TTP, bool]] = []
     seen_resolved: set[str] = set()
-    for candidate_id, ttp_data in candidates.items():
+    # In technique id order, so two workers bumping the same techniques lock
+    # them in the same order. The sort is stable: the first of two candidates
+    # resolving to one technique still wins.
+    for candidate_id, ttp_data in sorted(candidates.items(), key=lambda c: resolution.get(c[0]) or ""):
         technique_id = resolution.get(candidate_id)
         if not technique_id or technique_id in seen_resolved:
             continue  # unknown/gated id, or two candidates resolved to the same replacement

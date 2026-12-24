@@ -426,6 +426,42 @@ async def _value(v):
     return v
 
 
+async def test_nvd_refresh_asks_again_after_a_dropped_connection_or_5xx(
+    db_session, worker_session, upstream, no_settings, monkeypatch
+):
+    monkeypatch.setattr(tasks, "_NVD_PAGE_RETRY_WAITS", (0.0, 0.0))
+    row = await _source_row(db_session, "nvd")
+    db_session.add(CVE(cve_id="CVE-2026-72110", nvd_data={"id": "CVE-2026-72110"}))
+    await db_session.flush()
+
+    def dropped():
+        raise httpx.RemoteProtocolError("peer closed connection")
+
+    upstream.route("services.nvd.nist.gov", dropped, _status(500), _nvd_record("CVE-2026-72110"))
+
+    stats = await tasks._run_cve_nvd_refresh()
+
+    assert (stats["checked"], stats["stopped"], len(upstream.requests)) == (1, None, 3)
+    await db_session.refresh(row)
+    assert row.last_synced_at is not None
+
+
+@pytest.mark.parametrize(("status", "requests"), [(500, 3), (404, 1)])
+async def test_nvd_refresh_that_keeps_failing_raises_and_keeps_its_window(
+    db_session, worker_session, upstream, no_settings, monkeypatch, status, requests
+):
+    monkeypatch.setattr(tasks, "_NVD_PAGE_RETRY_WAITS", (0.0, 0.0))
+    row = await _source_row(db_session, "nvd")
+    upstream.route("services.nvd.nist.gov", _status(status))
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await tasks._run_cve_nvd_refresh()
+
+    assert len(upstream.requests) == requests
+    await db_session.refresh(row)
+    assert row.last_synced_at is None
+
+
 async def test_reenrich_cve_nvd_stops_cleanly_when_refused(
     db_session, worker_session, upstream, no_settings, fast_nvd_pace
 ):
