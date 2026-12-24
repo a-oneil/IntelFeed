@@ -32,6 +32,10 @@ _REFUSED_TYPES = {
 
 # Node-RED ids: letters, digits, dot, dash and underscore.
 _ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+# A subflow instance is a node whose type is "subflow:<the subflow's id>".
+# Node-RED's node list covers installed modules, not the subflows someone
+# built in the editor, so those types are checked against its own flows.
+_SUBFLOW_TYPE_RE = re.compile(r"^subflow:([A-Za-z0-9._-]{1,64})$")
 # Template ids are "<category>/<name>", as list_automation_templates returns them.
 _TEMPLATE_RE = re.compile(r"^[a-z0-9-]+/[a-z0-9-]+$")
 
@@ -136,6 +140,26 @@ async def _installed_types(db: AsyncSession, user_id: uuid.UUID) -> set[str] | d
     return {t for s in sets if s.get("enabled", True) for t in s.get("types") or []}
 
 
+async def _installed_subflows(db: AsyncSession, user_id: uuid.UUID) -> list[dict] | dict:
+    """The subflows the runtime holds, as [{id, name}], or {'error': …}.
+
+    A subflow is a reusable block of nodes built in the editor. A tab uses
+    one as a single node of type ``subflow:<id>``. It is not an installed
+    module, so it never appears in Node-RED's node list.
+    """
+    out = await _admin_api(db, user_id, "GET", "flows")
+    if isinstance(out, dict):
+        return out
+    status, flows = out
+    if status != 200 or not isinstance(flows, list):
+        return {"error": f"Node-RED did not list its flows (HTTP {status})"}
+    return [
+        {"id": str(n.get("id")), "name": str(n.get("name") or "")}
+        for n in flows
+        if isinstance(n, dict) and n.get("type") == "subflow" and n.get("id")
+    ]
+
+
 async def _check_nodes(db: AsyncSession, user_id: uuid.UUID, nodes: list[dict]) -> dict | None:
     """Why this node list can't be deployed, or None when it can."""
     if not nodes:
@@ -159,6 +183,15 @@ async def _check_nodes(db: AsyncSession, user_id: uuid.UUID, nodes: list[dict]) 
     if isinstance(installed, dict):
         return installed
     unknown = sorted({str(n.get("type") or "") for n in nodes} - installed)
+    # A subflow instance is as deployable as an installed type, as long as
+    # the runtime still holds that subflow. Without this, a flow built in
+    # the editor cannot be read and written back by these tools at all.
+    if any(_SUBFLOW_TYPE_RE.match(t) for t in unknown):
+        subflows = await _installed_subflows(db, user_id)
+        if isinstance(subflows, dict):
+            return subflows
+        held = {s["id"] for s in subflows}
+        unknown = sorted(t for t in unknown if not ((m := _SUBFLOW_TYPE_RE.match(t)) and m.group(1) in held))
     if unknown:
         return {
             "error": f"Node types not installed in this Node-RED: {', '.join(unknown)}. "
@@ -281,7 +314,16 @@ async def _list_automation_node_types(db: AsyncSession, user_id: uuid.UUID) -> d
     for node_set in sets:
         if node_set.get("enabled", True):
             modules.setdefault(str(node_set.get("module") or "node-red"), []).extend(node_set.get("types") or [])
-    return {"modules": {name: sorted(types) for name, types in sorted(modules.items())}}
+    out = {"modules": {name: sorted(types) for name, types in sorted(modules.items())}}
+    # The subflows built in the editor. A tab uses one as a node of type
+    # "subflow:<id>", which the flow tools accept like an installed type.
+    subflows = await _installed_subflows(db, user_id)
+    if not isinstance(subflows, dict):
+        out["subflows"] = [
+            {"type": f"subflow:{s['id']}", "name": s["name"]}
+            for s in sorted(subflows, key=lambda s: (s["name"], s["id"]))
+        ]
+    return out
 
 
 @_tool(

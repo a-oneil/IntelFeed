@@ -611,6 +611,38 @@
             },
         });
 
+        reg("intelfeed-event-sample", {
+            defaults: {
+                name: { value: "" },
+                types: { value: "" },
+                count: { value: 1, validate: function (v) { return Number(v) >= 1 && Number(v) <= 50; } },
+                attachFacts: { value: true },
+            },
+            inputs: 1,
+            outputs: 1,
+            paletteLabel: "intelfeed event sample",
+            label: function () { return this.name || (this.types ? "sample: " + this.types : "intelfeed event sample"); },
+            oneditprepare: function () {
+                // The same picker as the in node: it appends to the comma
+                // list, and a type it does not list can still be typed in.
+                var picker = $("#intelfeed-event-sample-add-type");
+                picker.append($("<option>").val("").text("Add an event type…"));
+                EVENT_GROUPS.forEach(function (group) {
+                    var og = $("<optgroup>").attr("label", group[0]).appendTo(picker);
+                    group[1].forEach(function (t) { og.append($("<option>").val(t).text(t)); });
+                });
+                picker.on("change", function () {
+                    var t = picker.val();
+                    if (!t) return;
+                    var input = $("#node-input-types");
+                    var list = String(input.val() || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+                    if (list.indexOf(t) === -1) list.push(t);
+                    input.val(list.join(", "));
+                    picker.val("");
+                });
+            },
+        });
+
         reg("intelfeed-facts", {
             defaults: { name: { value: "" }, includeContent: { value: false } },
             inputs: 1,
@@ -1192,6 +1224,55 @@
     and an empty field replays all of it. IntelFeed keeps request bodies for
     a limited time. A request whose body is no longer stored is skipped with
     a warning.</p>
+</script>
+
+<script type="text/html" data-template-name="intelfeed-event-sample">
+    <div class="form-row"><label for="node-input-types">Event types</label><input type="text" id="node-input-types" placeholder="empty = the latest event of any type"></div>
+    <div class="form-row"><label for="intelfeed-event-sample-add-type">Add event type</label><select id="intelfeed-event-sample-add-type"></select></div>
+    <div class="form-row"><label for="node-input-count">How many</label><input type="number" id="node-input-count" min="1" max="50"></div>
+    <div class="form-row"><label for="node-input-attachFacts">Attach facts</label><input type="checkbox" id="node-input-attachFacts" style="width:auto"></div>
+    <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+</script>
+<script type="text/html" data-help-name="intelfeed-event-sample">
+    <p>Sends an event that already happened, in the same shape the intelfeed
+    in node sends a live one. Use it to build and try a flow without waiting
+    for its trigger to fire, and to see what a type's payload actually holds.</p>
+    <h3>Inputs</h3>
+    <dl class="message-properties">
+        <dt>any <span class="property-type">any</span></dt>
+        <dd>any message starts it. Wire an inject node in front and press its button.</dd>
+    </dl>
+    <h3>Outputs</h3>
+    <dl class="message-properties">
+        <dt>event <span class="property-type">object</span></dt>
+        <dd>the event, with the same fields the in node sets: <code>id</code>, <code>type</code>, <code>occurred_at</code>, <code>entry_id</code>, <code>subject_type</code>/<code>subject_id</code> and <code>payload</code>.</dd>
+        <dt>topic <span class="property-type">string</span></dt>
+        <dd>the event type.</dd>
+        <dt>entry_id <span class="property-type">string | null</span></dt>
+        <dd>the entry the event is about, when it is about one.</dd>
+        <dt class="optional">entry <span class="property-type">object</span></dt>
+        <dd>the entry's facts, when "Attach facts" is on.</dd>
+        <dt>sample <span class="property-type">boolean</span></dt>
+        <dd>always <code>true</code>. The in node never sets it, so a flow can tell a sampled run from a real one and hold back a side effect while it is being tried.</dd>
+        <dt>payload <span class="property-type">object</span></dt>
+        <dd><code>msg.entry</code> when facts were fetched, otherwise the event.</dd>
+    </dl>
+    <h3>Details</h3>
+    <p>Leave Event types empty to sample the latest event of any type, or
+    name one type to see that type's payload. Several types may be listed,
+    separated by commas, as on the in node.</p>
+    <p>"How many" sends more than one, up to 50, oldest first, so a flow that
+    groups or counts can be tried on a run of events. Each is a separate
+    message.</p>
+    <p>This node reads past events rather than the live stream, so it is not
+    a trigger: it acts only when a message reaches it, and it never starts a
+    flow on its own. Replace it with an intelfeed in node once the flow
+    works. Nothing stops it from running in a deployed flow, so take it out
+    or disable it, or its messages will reach the flow's real actions.</p>
+    <p>IntelFeed keeps events for a limited time (14 days by default), so a
+    type that has not fired recently has nothing to sample: the node warns
+    and sends no message. It sees the same events the flow's own account
+    may see.</p>
 </script>
 
 <script type="text/html" data-template-name="intelfeed-facts">

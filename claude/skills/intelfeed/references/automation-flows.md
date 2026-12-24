@@ -37,6 +37,7 @@ Rules the tools enforce:
 - `http in` and `http response` are refused. Flow-built HTTP endpoints are not reachable from outside the container. To start a flow from an outside system, see [Start a flow from an inbound webhook](#start-a-flow-from-an-inbound-webhook).
 - Every id in `wires` must be the id of a node in the same list.
 - Every `type` must be installed. An unknown type returns an error naming it.
+- A **subflow instance** is the exception to "installed": a reusable block someone built in the editor is used as one node of type `subflow:<the subflow's id>`, which no module provides. It is accepted as long as the runtime still holds that subflow, so a flow built by hand can be read with `get_automation_flow` and written back unchanged. `list_automation_node_types` lists them under `subflows` with their names. Send the node back with its existing `id`: that is what keeps the instance's own configuration.
 
 Other facts:
 
@@ -75,7 +76,7 @@ Fields marked "template" below take `{{path}}`, a dotted path into `msg`: `{{ent
 
 ## IntelFeed nodes
 
-Sixteen node types. All but `intelfeed-in` have one input. All but `intelfeed-filter` have one output. Every node takes `name`. When a node fails it raises a Node-RED error, shows the message in its status, and sends nothing on, so a failed step stops that message's path.
+Seventeen node types. All but `intelfeed-in` have one input. All but `intelfeed-filter` have one output. Every node takes `name`. When a node fails it raises a Node-RED error, shows the message in its status, and sends nothing on, so a failed step stops that message's path.
 
 Each IntelFeed node calls IntelFeed with the Node-RED container's own service token and address. A flow never needs IntelFeed's URL or a token: do not add either to a node.
 
@@ -111,6 +112,27 @@ Starts a flow from one inbound webhook. No input, one output, one message per ve
 | `catchUpMinutes` | A number or `""` | `60` | As on `intelfeed-in`. |
 
 Sets `msg.payload` (the request body), `msg.webhook` (`id`, `name`, `headers`), `msg.content_type`, `msg.delivery_id`, `msg.event` and `msg.topic` (`webhook.received`). A request whose stored body is already deleted is skipped with a warning.
+
+### intelfeed-event-sample
+
+Sends an event that already happened, shaped exactly as `intelfeed-in` shapes a live one. Use it while building a flow: wire it where the in node will go, put an `inject` node in front, and the rest of the flow can be run on demand instead of waiting for the trigger to fire. It is also how to see what a type's `payload` really holds before writing `{{event.payload.…}}`.
+
+| Field | Values | Default | Meaning |
+| --- | --- | --- | --- |
+| `types` | Comma-separated event types | `""` | Empty samples the latest event of any type. Same strings as `intelfeed-in`. |
+| `count` | 1 to 50 | `1` | How many of the latest to send, oldest first, one message each. |
+| `attachFacts` | `true`, `false` | `true` | Fetches the entry's facts into `msg.entry`. |
+
+Sets `msg.event`, `msg.topic`, `msg.entry_id`, `msg.entry` (when facts were fetched), `msg.payload` (`msg.entry` when present, otherwise the event) and `msg.sample` (always `true`).
+
+- It takes an input and has no stream cursor, so it is **not** a trigger: it never starts a flow on its own and replays nothing by itself. Swap it for `intelfeed-in` once the flow works.
+- Nothing stops it running in a deployed flow. Remove it, or disable it with `"d": true`, or its messages reach the flow's real actions.
+- `msg.sample` is the flag to branch on while testing: a `switch` on `msg.sample` can route a sampled message to a `debug` node instead of the webhook or email node.
+- IntelFeed keeps events for a limited time (14 days by default), so a type that has not fired recently has nothing to send: the node warns and sends no message.
+
+```json
+{"id": "n1", "type": "intelfeed-event-sample", "name": "", "types": "cve.poc_published", "count": 1, "attachFacts": true, "x": 320, "y": 120, "wires": [["n2"]]}
+```
 
 ### intelfeed-facts
 

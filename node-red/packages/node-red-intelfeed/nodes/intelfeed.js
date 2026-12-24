@@ -225,6 +225,62 @@ module.exports = function (RED) {
     }
     RED.nodes.registerType("intelfeed-webhook-in", IntelFeedWebhookInNode);
 
+    // ── event sample: the latest event of a type, for building a flow ──
+    // The in node only sends what happens next, so a half-built flow cannot
+    // be tried against a real payload until its trigger fires. This node
+    // reads events that already happened and sends them in the same shape,
+    // so the rest of the flow can be run on demand.
+    const SAMPLE_MAX = 50;
+    function IntelFeedEventSampleNode(config) {
+        RED.nodes.createNode(this, config);
+        config = withDefaults("intelfeed-event-sample", config);
+        const node = this;
+        const client = clientWithEventDepth(node);
+        const types = String(config.types || "").split(",").map((s) => s.trim()).filter(Boolean);
+        const attachFacts = Boolean(config.attachFacts);
+        node.on("input", async (msg, send, done) => {
+            try {
+                const count = Math.min(SAMPLE_MAX, Math.max(1, Number(config.count) || 1));
+                const query = new URLSearchParams({ limit: String(count) });
+                if (types.length) query.set("types", types.join(","));
+                const recent = await client.request("GET", `/api/events/recent?${query.toString()}`);
+                const events = (Array.isArray(recent) ? recent : []).slice(0, count);
+                if (!events.length) {
+                    const of = types.length ? ` of ${types.join(", ")}`.slice(0, 40) : "";
+                    node.status({ fill: "yellow", shape: "ring", text: `no events${of} yet` });
+                    node.warn(
+                        `IntelFeed holds no event${of} to sample. Events are kept for a limited time, ` +
+                            "so a type that has not fired recently has nothing to send."
+                    );
+                    done();
+                    return;
+                }
+                // Oldest first, so a sample arrives in the order the stream
+                // would have sent it.
+                for (const data of events.reverse()) {
+                    const out = { ...msg, event: data, topic: data.type || "", entry_id: data.entry_id || null };
+                    // Marks the message as a replay of an old event, so a
+                    // flow can hold back a side effect while it is tried.
+                    out.sample = true;
+                    if (attachFacts && data.entry_id) {
+                        try {
+                            out.entry = await client.facts(data.entry_id);
+                        } catch (err) {
+                            node.warn(`facts fetch failed for ${data.entry_id}: ${err.message || err}`);
+                        }
+                    }
+                    out.payload = out.entry || data;
+                    send(out);
+                }
+                node.status({ fill: "green", shape: "dot", text: `${events.length} event(s) sent` });
+                done();
+            } catch (err) {
+                fail(node, err, done);
+            }
+        });
+    }
+    RED.nodes.registerType("intelfeed-event-sample", IntelFeedEventSampleNode);
+
     // ── facts ─────────────────────────────────────────────────────────
     function IntelFeedFactsNode(config) {
         RED.nodes.createNode(this, config);

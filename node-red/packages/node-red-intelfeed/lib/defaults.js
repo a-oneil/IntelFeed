@@ -15,6 +15,7 @@ const DEFAULTS = {
         catchUpMinutes: 60,
     },
     "intelfeed-webhook-in": { catchUpMinutes: 60 },
+    "intelfeed-event-sample": { count: 1, attachFacts: true },
     "intelfeed-entries": { sinceHours: 24, limit: 50, sort: "newest" },
     "intelfeed-entry": { action: "tag" },
     "intelfeed-extract": { kind: "ttps" },
