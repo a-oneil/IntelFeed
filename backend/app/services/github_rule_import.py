@@ -906,21 +906,18 @@ async def link_entry_cves(
     if not cve_ids:
         return []
 
-    linked: list[CVE] = []
-    for cve_id in cve_ids:
-        cve_id = normalize_cve_id(cve_id)
-        if not cve_id:
-            continue
+    from app.intelligence.cve import create_cve
 
+    linked: list[CVE] = []
+    # In id order, as extract_and_store_cves stores them, so the two can't deadlock.
+    for cve_id in sorted({c for raw in cve_ids if (c := normalize_cve_id(raw))}):
         result = await db.execute(select(CVE).where(CVE.cve_id == cve_id))
         cve = result.scalar_one_or_none()
 
         if cve:
             cve.updated_at = datetime.now(UTC)
         else:
-            cve = CVE(cve_id=cve_id)
-            db.add(cve)
-            await db.flush()
+            cve, _ = await create_cve(db, cve_id)
 
         # Create EntryCVE link if not exists
         link_result = await db.execute(

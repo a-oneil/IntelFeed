@@ -8,7 +8,8 @@ from datetime import UTC, datetime
 import redis as sync_redis
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, Header, Query, Request
-from sqlalchemy import func, or_, select
+from sqlalchemy import BigInteger, any_, cast, func, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette.sse import EventSourceResponse
 
@@ -211,7 +212,9 @@ async def fetch_outbox_events(
     if upto is not None:
         q = q.where(OutboxEvent.id <= upto)
     if ids is not None:
-        q = q.where(OutboxEvent.id.in_(ids))
+        # One array argument: IN sends one per id, and a long transaction's
+        # late events can outnumber the 32,767 a query may have.
+        q = q.where(OutboxEvent.id == any_(cast(ids, ARRAY(BigInteger))))
     return list((await db.execute(q)).scalars().all())
 
 

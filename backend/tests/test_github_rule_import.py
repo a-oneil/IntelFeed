@@ -192,6 +192,8 @@ def _make_db():
     db.execute.return_value = MockScalarResult(None)
     db.flush = AsyncMock()
     db.add = MagicMock()
+    # A savepoint: ``async with db.begin_nested()`` that lets errors through.
+    db.begin_nested = MagicMock(return_value=MagicMock(__aenter__=AsyncMock(), __aexit__=AsyncMock(return_value=False)))
     return db
 
 

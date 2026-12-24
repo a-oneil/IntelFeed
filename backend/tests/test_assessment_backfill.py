@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.country import Country
 from app.models.cve import CVE, EntryCVE
 from app.models.entry import Entry
 from app.models.feed import Feed
@@ -203,6 +204,26 @@ async def test_generates_and_saves_summary(db_session: AsyncSession, test_user):
     assert kwargs["target_id"] == actor.id
     # force: otherwise run_task's dedup guard replays a stored parse_error forever.
     assert kwargs["force"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_vendor_with_a_country_is_assessed(db_session: AsyncSession, test_user):
+    """``Vendor.country`` is a relationship; reading it off the row raised MissingGreenlet."""
+    country = Country(name="Testland")
+    db_session.add(country)
+    await db_session.flush()
+    vendor = Vendor(name="Countried Vendor", country_id=country.id)
+    db_session.add(vendor)
+    await db_session.flush()
+    vendor_id = vendor.id
+    db_session.expunge_all()  # as in a worker, where the country was never loaded
+
+    run_task = AsyncMock(return_value={"summary": "Drafted", "_extraction_status": "success"})
+    with patch("app.ai.engine.run_task", run_task):
+        result = await generate_entity_assessment(db_session, test_user.id, "vendor", vendor_id, only_if_empty=True)
+
+    assert result == {"status": "updated", "summary": "Drafted"}
+    assert "country: Testland" in run_task.await_args.kwargs["variables"]["content"]
 
 
 @pytest.mark.asyncio

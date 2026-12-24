@@ -609,10 +609,22 @@ async def _scan_entry_observables(entry_id: str):
         return stats
 
 
-@celery_app.task(name="app.workers.intel_feed_tasks.extract_entry_intel_task", soft_time_limit=300, time_limit=360)
+@celery_app.task(
+    name="app.workers.intel_feed_tasks.extract_entry_intel_task",
+    soft_time_limit=300,
+    time_limit=360,
+    autoretry_for=(DBAPIError,),
+    retry_backoff=True,
+    retry_jitter=True,
+    max_retries=3,
+)
 @pipeline_stage("extract")
 def extract_entry_intel_task(entry_id: str):
-    """Run regex-based TTP/CVE extraction for a single entry on ingest."""
+    """Run regex-based TTP/CVE extraction for a single entry on ingest.
+
+    Retries on transient database failures (serialization/deadlock), as
+    autolink_entry_task does and for the same reason: it is a chord header.
+    """
     start = time.monotonic()
     try:
         stats = run_async(_extract_entry_intel(entry_id))

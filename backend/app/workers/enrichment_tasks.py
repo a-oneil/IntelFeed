@@ -733,8 +733,29 @@ def run_cve_nvd_refresh():
 
 
 _NVD_REFRESH_BUDGET_S = 780
+#: Waits before asking NVD for a page again after a timeout, dropped connection or 5xx.
+_NVD_PAGE_RETRY_WAITS = (5.0, 20.0)
 #: How far back a first run (no window read yet) looks for changes.
 _NVD_REFRESH_FIRST_WINDOW = timedelta(days=8)
+
+
+async def _nvd_changes_page(deadline: float, *args) -> tuple[list[dict], int]:
+    """``fetch_nvd_changes(*args)``, asked again after a transient failure
+    while the run has time left. The last failure raises, as does any other."""
+    import httpx
+
+    from app.intelligence.cve import fetch_nvd_changes
+
+    for wait in (*_NVD_PAGE_RETRY_WAITS, None):
+        try:
+            return await fetch_nvd_changes(*args)
+        except (httpx.TransportError, httpx.HTTPStatusError) as e:
+            permanent = isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500
+            if permanent or wait is None or time.monotonic() + wait >= deadline:
+                raise
+            logger.warning("NVD page request failed, asking again in %ds: %r", wait, e)
+            await asyncio.sleep(wait)
+    raise AssertionError("unreachable")
 
 
 @source_job("nvd")
@@ -752,7 +773,7 @@ async def _run_cve_nvd_refresh():
     Each answer goes through the NVD source's field map, so a newer NVD score
     replaces NVD's own (or a lower-ranked source's) but never an analyst's."""
     from app.intelligence.correlation_events import create_cve_score_change_event
-    from app.intelligence.cve import NVD_MAX_WINDOW, apply_nvd, fetch_nvd_changes, nvd_gateway
+    from app.intelligence.cve import NVD_MAX_WINDOW, apply_nvd, nvd_gateway
     from app.models.cve import CVE
     from app.models.enrichment import EnrichmentSource
 
@@ -777,7 +798,7 @@ async def _run_cve_nvd_refresh():
                 stats["stopped"] = "out_of_time"
                 break
             try:
-                records, stats["total"] = await fetch_nvd_changes(since, now, gateway, api_key, index)
+                records, stats["total"] = await _nvd_changes_page(deadline, since, now, gateway, api_key, index)
             except SOURCE_REFUSALS as e:
                 logger.warning("CVE NVD refresh stopping at %d/%d: %s", index, stats["total"], e)
                 stats["stopped"] = e.status

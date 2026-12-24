@@ -487,3 +487,17 @@ async def test_a_cursor_past_the_newest_event_is_reset(db_session: AsyncSession,
     # The stream goes on from the newest id, and says so.
     positions = [json.loads(f["data"])["id"] for f in frames if f["event"] == "stream.position"]
     assert positions and positions[0] <= reset["newest"] + 1
+
+
+async def test_more_late_ids_than_a_query_may_have_arguments(db_session: AsyncSession, admin_user: User):
+    """A long transaction can commit more events than PostgreSQL's 32,767 arguments per query."""
+    from app.api.events import fetch_outbox_events
+
+    event = await emit_event(db_session, "test.one_of_many")
+    await db_session.flush()
+    ids = [event.id, *range(event.id + 1, event.id + 40_000)]
+
+    rows = await fetch_outbox_events(db_session, user=admin_user, after=0, types=None, limit=len(ids), ids=ids)
+
+    assert [r.id for r in rows] == [event.id]
+    assert await fetch_outbox_events(db_session, user=admin_user, after=0, types=None, ids=[]) == []
