@@ -11,6 +11,7 @@ from datetime import timedelta
 
 import pytest
 
+from app.models.entry_state import UserEntryState
 from tests.test_priority_queue import (  # noqa: F401  (surfaced and subscribed_feed are fixtures)
     NOW,
     make_entry,
@@ -679,3 +680,66 @@ async def test_a_forged_story_count_in_the_cursor_is_a_400(client, auth_headers,
     cursor = base64.b64encode(json.dumps(state).encode()).decode()
     res = await client.get(URL, params={"sort": state["sort"], "cursor": cursor}, headers=auth_headers)
     assert res.status_code == 400
+
+
+class TestUnreadRows:
+    """The unread counts agree with the unread list, row for row."""
+
+    async def counts(self, client, auth_headers) -> dict:
+        res = await client.get("/api/entries/unread-rows", params={"tz": "UTC"}, headers=auth_headers)
+        assert res.status_code == 200, res.text
+        body = res.json()
+        listed = (await client.get(URL, params={"unread_only": "true"}, headers=auth_headers)).json()
+        assert body["total"] == listed["total"] == len(listed["items"])
+        return body
+
+    async def test_a_story_is_one_row_on_the_day_of_its_newest_article(
+        self, client, auth_headers, db_session, test_user, subscribed_feed
+    ):
+        # The story's newest article is read; the unread one is from two days before.
+        newest = await make_entry(db_session, subscribed_feed, title="Newest", score=0.2, published=on_day(1, 9))
+        older = await make_entry(db_session, subscribed_feed, title="Older", score=0.2, published=on_day(3, 9))
+        await mark_read(db_session, test_user, newest)
+        await story(db_session, "Story", [newest, older], on_day(1, 9))
+        await make_entry(db_session, subscribed_feed, title="Loose", score=0.2, published=on_day(1, 8))
+        await db_session.commit()
+
+        assert await self.counts(client, auth_headers) == {"total": 2, "days": {day_key(1): 2}}
+
+        window = {"since": on_day(1, 0).isoformat(), "before": on_day(0, 0).isoformat()}
+        res = await client.post(
+            "/api/entries/mark-all-read", json={**window, "include_stories": True}, headers=auth_headers
+        )
+        assert res.json()["marked"] == 2
+        assert await self.counts(client, auth_headers) == {"total": 0, "days": {}}
+
+    async def test_what_the_unread_list_leaves_out_is_not_counted(
+        self, client, auth_headers, db_session, test_user, subscribed_feed
+    ):
+        await make_entry(db_session, subscribed_feed, title="Arrived old", score=0.2, published=on_day(400, 9))
+        hidden = await make_entry(db_session, subscribed_feed, title="Hidden", score=0.2, published=on_day(1, 9))
+        db_session.add(UserEntryState(user_id=test_user.id, entry_id=hidden.id, is_read=False, is_hidden=True))
+        echo = await make_entry(db_session, subscribed_feed, title="Re-report", score=0.2, published=on_day(1, 9))
+        beat = await make_entry(db_session, subscribed_feed, title="Original", score=0.2, published=on_day(1, 8))
+        await mark_read(db_session, test_user, beat)
+        await make_thread(db_session, title="Read story", members=[echo, beat], source_count=2, echoes=1)
+        await db_session.commit()
+
+        assert await self.counts(client, auth_headers) == {"total": 0, "days": {}}
+
+        # The feed's own number leaves out the old and hidden ones; the re-report is an article there.
+        from app.api.entries import _invalidate_unread_cache
+
+        await _invalidate_unread_cache(test_user.id)
+        feeds = (await client.get("/api/feeds", headers=auth_headers)).json()["items"]
+        assert [f["unread_count"] for f in feeds if f["id"] == str(subscribed_feed.id)] == [1]
+
+    async def test_a_future_dated_article_counts_under_today(self, client, auth_headers, db_session, subscribed_feed):
+        await make_entry(db_session, subscribed_feed, title="Future", score=0.2, published=NOW + timedelta(days=3))
+        await db_session.commit()
+
+        assert (await self.counts(client, auth_headers))["total"] == 1
+
+    async def test_an_unknown_time_zone_is_a_400(self, client, auth_headers):
+        res = await client.get("/api/entries/unread-rows", params={"tz": "Mars/Base"}, headers=auth_headers)
+        assert res.status_code == 400

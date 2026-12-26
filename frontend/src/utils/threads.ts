@@ -164,3 +164,8 @@ export function interleaveThreadsByDate<T extends { type: string; entry?: Entry;
   while (r < sortedRows.length) out.push(sortedRows[r++].row);
   return out;
 }
+
+/** How many articles in a story are new to the reader. An unread re-report of an article already read is not: the unread list and its counts leave it out. */
+export function storyUnread(thread: Pick<StoryThread, "unread_beats" | "unread_count">): number {
+  return thread.unread_beats ?? thread.unread_count;
+}

@@ -88,7 +88,7 @@ export interface ThreadRef {
   slug: string;
 }
 
-type ThreadPatch = Partial<Pick<StoryThreadDetail, "is_starred" | "is_bookmarked" | "unread_count">>;
+type ThreadPatch = Partial<Pick<StoryThreadDetail, "is_starred" | "is_bookmarked" | "unread_count" | "unread_beats">>;
 
 /** Patch the story's detail, every cached thread list and its rows in the main reading list in place, returning a function that puts the old values back. */
 function patchThreadCaches(queryClient: QueryClient, ref: ThreadRef, patch: (t: StoryThread) => ThreadPatch) {
@@ -178,7 +178,10 @@ export function useMarkThreadRead() {
     onMutate: async ({ thread, read }) => {
       if (isVisitorNow()) return undefined;
       await queryClient.cancelQueries({ queryKey: ["thread", thread.slug] });
-      const restore = patchThreadCaches(queryClient, thread, () => ({ unread_count: read ? 0 : thread.entry_ids.length }));
+      const restore = patchThreadCaches(queryClient, thread, (t) => ({
+        unread_count: read ? 0 : thread.entry_ids.length,
+        unread_beats: read ? 0 : Math.max(1, thread.entry_ids.length - t.echo_count),
+      }));
       const detailKey = ["thread", thread.slug];
       const detail = queryClient.getQueryData<StoryThreadDetail>(detailKey);
       if (detail) {

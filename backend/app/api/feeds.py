@@ -52,6 +52,7 @@ from app.services.feed_visibility import (
     visible_feed_ids_query,
 )
 from app.services.public_view import strip_feed_for_visitor
+from app.services.read_state import exclude_stale_on_arrival
 from app.services.title_filter import matching_pattern, normalize_patterns, parse_patterns
 
 # Extended adapter feed types that skip URL discovery. Derived from the adapter
@@ -205,9 +206,12 @@ async def list_feeds(
                 .where(
                     Entry.feed_id.in_(feed_ids),
                     (UserEntryState.is_read == False) | (UserEntryState.id == None),  # noqa: E711, E712
+                    UserEntryState.is_hidden.isnot(True),
                 )
                 .group_by(Entry.feed_id)
             )
+            # The unread lists treat an article that arrived already old as read.
+            unread_query = exclude_stale_on_arrival(unread_query)
             unread_result = await db.execute(unread_query)
             unread_map = {row.feed_id: row.cnt for row in unread_result.all()}
 

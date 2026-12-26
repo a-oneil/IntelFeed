@@ -146,6 +146,9 @@ class MarkAllReadRequest(BaseModel):
     is_bookmarked: bool | None = None
     watched: bool | None = None
     change_type: str | None = None
+    # With since/before: also mark every article of the open stories whose newest
+    # article is in the window, since the main list files a story under that day.
+    include_stories: bool = False
 
     model_config = ConfigDict(
         json_schema_extra={

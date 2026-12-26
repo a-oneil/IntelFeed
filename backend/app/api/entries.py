@@ -55,6 +55,7 @@ from app.schemas.priority_queue import (
     ReadingListDay,
     ReadingListResponse,
     ReadingListRow,
+    UnreadRowsResponse,
 )
 from app.schemas.thread import ThreadSummary
 from app.services import meilisearch_client, translation
@@ -63,17 +64,10 @@ from app.services.entry_tags import load_entry_tags
 from app.services.feed_archive import archived_feed_ids_query
 from app.services.feed_visibility import subscriptions_enabled, visible_feed_ids_query
 from app.services.iso_codes import ALPHA2_TO_ALPHA3
-from app.services.read_state import has_no_state_for_user
+from app.services.read_state import exclude_stale_on_arrival, has_no_state_for_user
 from app.services.sanitizer import sanitize_html
 from app.services.system_settings import get_setting
 from app.services.triage import get_triage_entries
-
-# Entries that arrive already older than this (backdated publish date vs. when we
-# first fetched them — e.g. NVD backfilling old CVEs, blogs reposting old content)
-# are treated as already-read for the Hide-Read view so they don't sit unread at
-# the bottom of the feed. Tunable; promote to a system setting if it needs to be
-# UI-editable.
-_STALE_ON_ARRIVAL_DAYS = 14
 
 _VALID_COUNTRY_ROLES = {"origin", "target", "infrastructure", "mentioned"}
 
@@ -162,23 +156,6 @@ def _apply_entity_filters(query, entity_type: str | None, entity_id: uuid.UUID |
     if sector:
         query = query.where(Entry.id.in_(select(EntrySector.entry_id).where(EntrySector.sector == sector)))
     return query
-
-
-def _exclude_stale_on_arrival(query):
-    """Drop entries that arrived already older than ``_STALE_ON_ARRIVAL_DAYS``.
-
-    Backdated content (an old ``published_at`` fetched only now) otherwise sinks to
-    the bottom of the feed as unread entries nobody scrolls to. We treat
-    it as already-read for unread views only — it stays visible when Hide-Read is
-    off (sorted by its publish date) and is always reachable via search. Entries
-    with no publish date are never considered stale.
-    """
-    return query.where(
-        or_(
-            Entry.published_at.is_(None),
-            Entry.published_at >= Entry.fetched_at - timedelta(days=_STALE_ON_ARRIVAL_DAYS),
-        )
-    )
 
 
 @router.get("/triage")
@@ -569,6 +546,7 @@ async def _entry_page(
     undated: bool = False,
     threshold_override: float | None = None,
     count_out: dict[str, int] | None = None,
+    count_day_tz: str | None = None,
 ) -> CursorPaginatedResponse[EntryResponse]:
     """Shared body behind GET /api/entries and the surfaces built on it.
 
@@ -607,6 +585,9 @@ async def _entry_page(
 
     A dict passed as ``count_out`` turns the call into a count: ``total`` is set
     to the number of entries the filters match and the returned page is empty.
+    With ``count_day_tz`` (an IANA zone) it also gets one count per local publish
+    day, keyed YYYY-MM-DD, a future-dated entry filing under today. Undated
+    entries are in ``total`` only.
     """
     if country_role is not None and country_role not in _VALID_COUNTRY_ROLES:
         raise AppError(
@@ -667,7 +648,7 @@ async def _entry_page(
             query = query.where(
                 or_(UserEntryState.is_read == False, UserEntryState.id.is_(None))  # noqa: E712
             )  # noqa: E711, E712
-            query = _exclude_stale_on_arrival(query)
+            query = exclude_stale_on_arrival(query)
 
     if is_starred is True:
         query = query.where(UserEntryState.is_starred == True)  # noqa: E712
@@ -981,6 +962,16 @@ async def _entry_page(
     elif outside_queue:
         # Not surfacing: the queue is every entry, ranked, so it leaves nothing out.
         query = query.where(false())
+
+    if count_out is not None and count_day_tz:
+        published = case((Entry.published_at.is_(None), None), else_=func.least(Entry.published_at, func.now()))
+        by_day = query.with_only_columns(
+            func.date(func.timezone(count_day_tz, published)).label("day"), maintain_column_froms=True
+        ).subquery()
+        counted = (await db.execute(select(by_day.c.day, func.count()).group_by(by_day.c.day))).all()
+        count_out.update({day.isoformat(): int(n) for day, n in counted if day is not None})
+        count_out["total"] = sum(int(n) for _, n in counted)
+        return CursorPaginatedResponse(items=[], next_cursor=None, has_more=False)
 
     if count_out is not None:
         counted = await db.execute(query.with_only_columns(func.count(), maintain_column_froms=True).order_by(None))
@@ -1311,7 +1302,7 @@ async def count_entries(
                 or_(UserEntryState.is_read == False, UserEntryState.id.is_(None))  # noqa: E712
             )  # noqa: E711, E712
             if not include_stale:
-                query = _exclude_stale_on_arrival(query)
+                query = exclude_stale_on_arrival(query)
 
     if is_starred is True:
         query = query.where(UserEntryState.is_starred == True)  # noqa: E712
@@ -1373,6 +1364,39 @@ async def count_entries(
     result = await db.execute(query)
     total = result.scalar_one() or 0
     return {"total": int(total)}
+
+
+@router.get("/unread-rows", response_model=UnreadRowsResponse, summary="Unread rows in the main list")
+async def unread_rows(
+    exclude_thread_ids: list[uuid.UUID] = Query(
+        [], description="Threads to leave out entirely. Their members count as standalone entries."
+    ),
+    tz: str = Query("UTC", description="IANA time zone the days are counted in"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """How many rows the reading list holds with `unread_only`, in all and per local day.
+
+    A story counts once, under the day of its newest article, and its articles are not counted.
+    What that list leaves out is not counted either: articles that arrived already old, duplicate
+    copies, hidden articles, and stories whose only unread articles are re-reports.
+    """
+    try:
+        ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise AppError(code="bad_request", message=f"Unknown time zone: {tz}", status_code=400)
+
+    live, member_ids = await _foldable_threads(db, user, unread_only=True, exclude_thread_ids=exclude_thread_ids)
+    counted: dict[str, int] = {}
+    await _entry_page(
+        db, user, is_read=False, dedup=True, exclude_ids=member_ids or None, count_out=counted, count_day_tz=tz
+    )
+    total = counted.pop("total", 0) + len(live)
+    for row in live:
+        day = _local_day(row.get("last_seen"), tz)
+        if day is not None:
+            counted[day.isoformat()] = counted.get(day.isoformat(), 0) + 1
+    return UnreadRowsResponse(total=total, days=counted)
 
 
 @router.get("/priority-unread-count")
@@ -1491,7 +1515,7 @@ async def priority_unread_count(
     )
     # Backdated stragglers are hidden from the Hide-Read list, so keep them out of
     # its badge too.
-    query = _exclude_stale_on_arrival(query)
+    query = exclude_stale_on_arrival(query)
     total = (await db.execute(query)).scalar_one() or 0
     return {"unread_count": int(total) + len(live)}
 
@@ -3953,10 +3977,28 @@ async def mark_all_read(
 
     # Subquery: all entry IDs matching the filter
     entry_sub = select(Entry.id).where(Entry.feed_id.in_(feed_ids))
+    window = []
     if request.since:
-        entry_sub = entry_sub.where(Entry.published_at >= request.since)
+        window.append(Entry.published_at >= request.since)
     if request.before:
-        entry_sub = entry_sub.where(Entry.published_at <= request.before)
+        window.append(Entry.published_at <= request.before)
+    if window:
+        in_window = and_(*window)
+        if request.include_stories:
+            # A story is listed under the day of its newest article, so the ones
+            # listed in this window can hold unread articles from before it.
+            stories = await story_threads.list_threads(db, user.id, status="open", limit=_QUEUE_THREAD_LIMIT)
+            story_entry_ids = {
+                eid
+                for row in stories
+                if row.get("last_seen") is not None
+                and (request.since is None or row["last_seen"] >= request.since)
+                and (request.before is None or row["last_seen"] <= request.before)
+                for eid in (row.get("entry_ids") or [])
+            }
+            if story_entry_ids:
+                in_window = or_(in_window, Entry.id.in_(story_entry_ids))
+        entry_sub = entry_sub.where(in_window)
     if request.change_type:
         entry_sub = entry_sub.where(Entry.metadata_["change_type"].astext == request.change_type)
     # Virtual folders: mark only what the folder lists, not the whole feed scope.
