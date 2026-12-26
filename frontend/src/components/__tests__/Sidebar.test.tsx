@@ -34,6 +34,7 @@ vi.mock("@/components/EngineStatusButton", () => ({ EngineStatusBar: () => null 
 vi.mock("@/hooks/useEntries", () => ({
   useMarkAllRead: vi.fn(() => ({ mutate: vi.fn() })),
   useVisitorArticleCount: vi.fn(() => undefined),
+  useUnreadRows: vi.fn(() => ({ data: { total: 9, days: {} } })),
   usePriorityQueueCount: vi.fn(() => 0),
 }));
 
@@ -354,8 +355,9 @@ describe("Sidebar", () => {
 
   it("shows unread counts", () => {
     renderSidebar();
-    // Total unread is 5 + 12 = 17
-    expect(screen.getByText("17")).toBeInTheDocument();
+    // The total is the main list's unread rows, not the feeds' 5 + 12.
+    expect(screen.queryByText("17")).not.toBeInTheDocument();
+    expect(screen.getByText("9")).toBeInTheDocument();
     // "5" appears only on the category badge (feeds collapsed)
     expect(screen.getAllByText("5")).toHaveLength(1);
     expect(screen.getByText("12")).toBeInTheDocument();

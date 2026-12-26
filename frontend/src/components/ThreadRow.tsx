@@ -1,6 +1,7 @@
 import { IconStack2 } from "@tabler/icons-react";
 import { Hint } from "@/components/primitives";
 import type { StoryThread } from "@/api/types";
+import { storyUnread } from "@/utils/threads";
 import { formatAge, formatDate } from "@/utils/formatDate";
 import { useIsVisitor } from "@/stores/authStore";
 import { ThreadSignalLine } from "./EntryIntelLine";
@@ -47,7 +48,7 @@ export function ThreadRow({
 }: ThreadRowProps) {
   const isVisitor = useIsVisitor();
   const compact = viewMode === "compact";
-  const read = thread.unread_count === 0 || isVisitor;
+  const read = storyUnread(thread) === 0 || isVisitor;
   const updated = formatDate(thread.last_seen, "");
   const hasCheck = isChecked || isIndeterminate;
 

@@ -2,6 +2,7 @@ import { IconStack2 } from "@tabler/icons-react";
 import { Hint } from "@/components/primitives";
 import type { StoryThread } from "@/api/types";
 import { useIsVisitor } from "@/stores/authStore";
+import { storyUnread } from "@/utils/threads";
 import { RowDate, ThreadSignalLine } from "./EntryIntelLine";
 import { ThreadStateMarks } from "./ThreadStateMarks";
 import entryStyles from "./EntryList.module.css";
@@ -49,7 +50,7 @@ export function MagazineThreadCard({
   return (
     <div
       className={`${entryStyles.magazineCard} ${styles.story} ${
-        thread.unread_count === 0 ? entryStyles.magazineCardRead : ""
+        storyUnread(thread) === 0 ? entryStyles.magazineCardRead : ""
       } ${isSelected ? styles.selected : ""} ${
         hasCheck ? `${entryStyles.magazineCardChecked} ${styles.checked}` : ""
       } ${bulkMode ? entryStyles.magazineBulkMode : ""}`}

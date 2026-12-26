@@ -2,7 +2,7 @@ import { IconBolt, IconChevronRight, IconFileText, IconFoldDown, IconFoldUp, Ico
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, type ReactNode } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useCategories, useFeeds, useDeleteFeed, useRefreshFeed, useUpdateFeed, useCreateCategory, useUpdateCategory, useDeleteCategory } from "@/hooks/useFeeds";
-import { useMarkAllRead, useVisitorArticleCount } from "@/hooks/useEntries";
+import { useMarkAllRead, useUnreadRows, useVisitorArticleCount } from "@/hooks/useEntries";
 import { useBulkExtract, useBulkTranslate } from "@/hooks/useIntelligence";
 import { useSavedSearches, useDeleteSavedSearch, useUpdateSavedSearch } from "@/hooks/useSearch";
 import { logoutDestination, useAuthStore, useIsVisitor } from "@/stores/authStore";
@@ -211,7 +211,8 @@ export function Sidebar() {
   }, [categories, collapsedCategories]);
 
   const feeds = feedsData?.items || [];
-  const totalUnread = feeds.reduce((sum, sub) => sub.is_muted ? sum : sum + sub.unread_count, 0);
+  // Rows of the main list, not a sum over feeds: a story is one row, and a copy of an article already read elsewhere is none.
+  const totalUnread = useUnreadRows().data?.total ?? 0;
 
   // Group feeds by category
   const sortByTitle = (a: Feed, b: Feed) =>

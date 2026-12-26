@@ -10,7 +10,7 @@ import type { EntryIntelCounts } from "@/hooks/useEntryIntelBadges";
 import { FeedTypeIcon } from "@/components/FeedTypeIcon";
 import { DataTable, type DataTableColumn, type SortDir } from "@/components/table/DataTable";
 import table from "@/components/table/DataTable.module.css";
-import { threadSummaryLine } from "@/utils/threads";
+import { storyUnread, threadSummaryLine } from "@/utils/threads";
 import { SignalChip } from "./SignalChip";
 import { Chip, Hint } from "@/components/primitives";
 import { fileTypeLabel, ingestFileUrl, originalState, uploadMeta } from "@/utils/ingest";
@@ -120,7 +120,7 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
   {
     key: "status", label: "State", width: 84, minWidth: 48, hideable: true,
     sortValue: (r) => r.kind === "thread"
-      ? (r.thread.unread_count > 0 ? 0 : 1) + (r.thread.is_starred ? -2 : 0)
+      ? (storyUnread(r.thread) > 0 ? 0 : 1) + (r.thread.is_starred ? -2 : 0)
       : (r.entry.is_read ? 1 : 0) + (r.entry.is_starred ? -2 : 0),
     choices: [
       { value: "all", label: "All" },
@@ -132,8 +132,8 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
     ],
     choiceMatch: (r, v) => {
       if (r.kind === "thread") {
-        return v === "unread" ? r.thread.unread_count > 0
-          : v === "read" ? r.thread.unread_count === 0
+        return v === "unread" ? storyUnread(r.thread) > 0
+          : v === "read" ? storyUnread(r.thread) === 0
             : v === "starred" ? !!r.thread.is_starred
               : v === "bookmarked" ? !!r.thread.is_bookmarked
                 : v === "shared" ? !!r.shared
@@ -148,11 +148,11 @@ const COLUMNS: DataTableColumn<TableRow>[] = [
     },
     render: (r) => r.kind === "thread" ? (
       <span className={styles.statusCell}>
-        {r.thread.unread_count > 0 && (
-          <Hint title={`${r.thread.unread_count} unread in this story`}>
+        {storyUnread(r.thread) > 0 && (
+          <Hint title={`${storyUnread(r.thread)} unread in this story`}>
             <span
               className={styles.unreadDot}
-              aria-label={`${r.thread.unread_count} unread in this story`} role="img"
+              aria-label={`${storyUnread(r.thread)} unread in this story`} role="img"
             />
           </Hint>
         )}
@@ -452,7 +452,7 @@ const VISITOR_COLUMNS = COLUMNS.filter((c) => !VISITOR_HIDDEN_COLUMNS.has(c.key)
 
 const rowClass = (r: TableRow) =>
   (r.kind === "thread"
-    ? [r.thread.unread_count === 0 ? table.rowMuted : ""]
+    ? [storyUnread(r.thread) === 0 ? table.rowMuted : ""]
     : [r.entry.is_read ? table.rowMuted : "", r.entry.is_echo ? table.rowDim : ""]
   ).filter(Boolean).join(" ");
 

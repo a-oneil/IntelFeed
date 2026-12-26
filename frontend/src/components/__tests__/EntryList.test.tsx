@@ -9,6 +9,7 @@ vi.mock("@/hooks/useEntries", () => ({
   useEntries: vi.fn(),
   useReadingList: vi.fn(),
   useEntriesCount: vi.fn(() => ({ data: undefined })),
+  useUnreadRows: vi.fn(() => ({ data: undefined })),
   useMarkRead: vi.fn(() => ({ mutate: vi.fn() })),
   useMarkAllRead: vi.fn(() => ({ mutate: vi.fn() })),
   useToggleStar: vi.fn(() => ({ mutate: vi.fn() })),

@@ -15,11 +15,36 @@ helpers instead of hand-rolling the subquery.
 """
 
 import uuid
+from datetime import timedelta
 
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, or_, select
 
 from app.models.entry import Entry
 from app.models.entry_state import UserEntryState
+
+# Entries that arrive already older than this (backdated publish date vs. when we
+# first fetched them — e.g. NVD backfilling old CVEs, blogs reposting old content)
+# are treated as already-read for the unread views and counts, so they don't sit
+# unread at the bottom of the feed. Tunable; promote to a system setting if it
+# needs to be UI-editable.
+_STALE_ON_ARRIVAL_DAYS = 14
+
+
+def exclude_stale_on_arrival(query):
+    """Drop entries that arrived already older than ``_STALE_ON_ARRIVAL_DAYS``.
+
+    Backdated content (an old ``published_at`` fetched only now) otherwise sinks to
+    the bottom of the feed as unread entries nobody scrolls to. We treat
+    it as already-read for unread views and counts only — it stays visible when
+    Hide-Read is off (sorted by its publish date) and is always reachable via
+    search. Entries with no publish date are never considered stale.
+    """
+    return query.where(
+        or_(
+            Entry.published_at.is_(None),
+            Entry.published_at >= Entry.fetched_at - timedelta(days=_STALE_ON_ARRIVAL_DAYS),
+        )
+    )
 
 
 def unread_by_user(user_id: uuid.UUID) -> ColumnElement[bool]:

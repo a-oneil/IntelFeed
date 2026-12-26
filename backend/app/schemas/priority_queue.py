@@ -116,3 +116,13 @@ class ReadingListResponse(BaseModel):
             "of its two parts holds in all. A day that continues from the previous page is not repeated."
         ),
     )
+
+
+class UnreadRowsResponse(BaseModel):
+    """Unread rows of the reader's main list. A story is one row."""
+
+    total: int = Field(description="Every unread row, undated ones included")
+    days: dict[str, int] = Field(
+        description="Unread rows per local day, keyed YYYY-MM-DD. A day with none is left out",
+        json_schema_extra={"example": {"2026-12-25": 2}},
+    )

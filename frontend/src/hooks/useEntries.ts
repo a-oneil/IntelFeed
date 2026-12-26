@@ -3,6 +3,7 @@ import { currentReadingPrefs, useReadingPrefs } from "@/hooks/useReadingPrefs";
 import { useCallback, useMemo } from "react";
 import api from "@/api/client";
 import { isVisitorNow, useIsVisitor } from "@/stores/authStore";
+import { useUIStore } from "@/stores/uiStore";
 import type {
   CursorPaginatedResponse,
   Entry,
@@ -148,6 +149,26 @@ export function useEntriesCount(filters: EntryFilters, enabled = true) {
     },
     staleTime: 30_000,
     // Keep the last count on screen while a refetch runs (e.g. filter/window change) instead of flashing to undefined.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Unread rows of the main list, in all and per local day (YYYY-MM-DD; a day with none is absent). A story is one row, under the day of its newest article. Counted by the server with the same rules as the Hide Read list, so it is zero exactly when that list is empty. */
+export function useUnreadRows(enabled = true) {
+  const dismissed = useUIStore((s) => s.dismissedThreadIds);
+  const isVisitor = useIsVisitor();
+  const excluded = [...(dismissed ?? [])].sort();
+  return useQuery({
+    // Under the entries-count key, so everything that refreshes the counts reaches this one too.
+    queryKey: ["entries-count", "unread-rows", excluded],
+    enabled: enabled && !isVisitor,
+    queryFn: async () => {
+      const params = new URLSearchParams({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      for (const id of excluded) params.append("exclude_thread_ids", id);
+      const res = await api.get<{ total: number; days: Record<string, number> }>(`/entries/unread-rows?${params}`);
+      return res.data;
+    },
+    staleTime: 30_000,
     placeholderData: keepPreviousData,
   });
 }
@@ -406,6 +427,8 @@ export interface MarkAllReadScope {
   is_bookmarked?: boolean;
   watched?: boolean;
   change_type?: string;
+  /** With since/before: also every article of the stories listed in that window. */
+  include_stories?: boolean;
 }
 
 function invalidateReadCaches(queryClient: QueryClient) {
