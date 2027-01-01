@@ -20,7 +20,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.caller import Caller
@@ -75,7 +75,8 @@ async def requeue_failed_analyses(
     if entry_id is not None:
         conds.append(Req.entry_id == entry_id)
     if since is not None:
-        conds.append(Req.created_at >= since)
+        # When it failed, not when it was queued: a row queued before the window can fail inside it.
+        conds.append(func.coalesce(Req.completed_at, Req.created_at) >= since)
     if outage_only:
         conds.append(Req.attempts < ANALYSIS_OUTAGE_MAX_ATTEMPTS)
         conds.append(Req.error.op("~*")(_OUTAGE_ERROR_SQL))
