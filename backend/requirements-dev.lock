@@ -3081,9 +3081,9 @@ sqlalchemy==2.1.6 \
     #   -c requirements.lock
     #   intelfeed (pyproject.toml)
     #   alembic
-sse-starlette==3.5.0 \
-    --hash=sha256:3e6e1070df3f0f5d9cea81496de92dbb72f6721871d99748ece67441dd8b7997 \
-    --hash=sha256:75de713aa8a9441513cc283220826da079d982770965b951e9437720e8bafdb2
+sse-starlette==4.0.2 \
+    --hash=sha256:525f5965119cfe176966e305a54cd21ffe804df812e8d77263626c4e15859cc5 \
+    --hash=sha256:e35ab25d2e5331e7e3bdb86dff5b962561445e599f0e3877bc63721dd5d8b0d3
     # via
     #   -c requirements.lock
     #   intelfeed (pyproject.toml)
