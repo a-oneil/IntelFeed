@@ -1,6 +1,12 @@
 import { IconGripVertical, IconSettings, IconX } from "@tabler/icons-react";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Responsive, WidthProvider, type Layout, type LayoutItem } from "react-grid-layout/legacy";
+import {
+  Responsive as ResponsiveGridLayout,
+  useContainerWidth,
+  verticalCompactor,
+  type Layout,
+  type LayoutItem,
+} from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import {
   useDashboards,
@@ -29,7 +35,6 @@ import { PageHeader, Hint } from "@/components/primitives";
 import styles from "./DashboardPage.module.css";
 import { useIsVisitor } from "@/stores/authStore";
 
-const ResponsiveGridLayout = WidthProvider(Responsive);
 const ROW_HEIGHT = scalePx(80);
 const COLS = 12;
 const TRIAGE_PREFIX = "__triage__/";
@@ -147,6 +152,9 @@ export function DashboardPage() {
   const layouts = useMemo(() => ({ lg: layout, md: layout, sm: layout }), [layout]);
   const breakpoints = useMemo(() => ({ lg: 1200, md: 768, sm: 0 }), []);
   const cols = useMemo(() => ({ lg: COLS, md: COLS, sm: 1 }), []);
+  const dragConfig = useMemo(() => ({ enabled: !dashboardLocked, handle: `.${styles.dragHandle}` }), [dashboardLocked]);
+  const resizeConfig = useMemo(() => ({ enabled: !dashboardLocked }), [dashboardLocked]);
+  const { width: gridWidth, containerRef: gridContainerRef } = useContainerWidth();
 
   const handleAddWidget = async (widgetType: string, title: string, width: number, height: number) => {
     if (!dashboardId) return;
@@ -257,21 +265,21 @@ export function DashboardPage() {
       />
 
       {/* ── Widget Area ── */}
-      <div className={styles.widgetSection}>
+      <div className={styles.widgetSection} ref={gridContainerRef}>
         {dashboardId && dashboard && dashboard.widgets.length > 0 ? (
           <ResponsiveGridLayout
             key={dashboardId}
+            width={gridWidth}
             className={styles.widgetGrid}
             layouts={layouts}
             breakpoints={breakpoints}
             cols={cols}
             rowHeight={ROW_HEIGHT}
-            draggableHandle={`.${styles.dragHandle}`}
             onDragStop={(layout) => handleUserLayoutChange(layout)}
             onResizeStop={(layout) => handleUserLayoutChange(layout)}
-            isResizable={!dashboardLocked}
-            isDraggable={!dashboardLocked}
-            compactType="vertical"
+            dragConfig={dragConfig}
+            resizeConfig={resizeConfig}
+            compactor={verticalCompactor}
             margin={[12, 12]}
             /* react-grid-layout defaults containerPadding to `margin`, which insets the whole grid by 12px and makes the widgets narrower than the controls bar directly above them. Zero it so both align. */
             containerPadding={[0, 0]}
