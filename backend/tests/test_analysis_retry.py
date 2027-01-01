@@ -92,3 +92,34 @@ async def test_retry_endpoints_requeue_failed_analyses(client, db_session, admin
     assert resp.status_code == 200 and resp.json()["by_stage"] == {"analyze": 1}
     await db_session.refresh(other)
     assert other.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_error_filter_lists_what_the_check_engine_light_counts(client, db_session, admin_headers):
+    """The check-engine banner's "Show them" asks the console for status=error
+    with no stage. A failed analysis has no pipeline run, and an older entry's
+    analysis can fail today: both must show up, and in the errors count."""
+    fresh = await _request(db_session, completed_at=datetime.now(UTC))
+    old = await _request(db_session, completed_at=datetime.now(UTC))
+    old_entry = await db_session.get(Entry, old.entry_id)
+    old_entry.created_at = datetime.now(UTC) - timedelta(days=3)
+    stale = await _request(db_session, completed_at=datetime.now(UTC) - timedelta(days=2))
+    await db_session.commit()
+
+    light = {
+        s["name"]: s["runs_24h"]
+        for s in (await client.get("/api/engine/pipeline", headers=admin_headers)).json()["stages"]
+    }
+    assert light["analyze"]["error"] >= 2
+
+    for params in ({"status": "error"}, {"status": "error", "stage": "analyze"}):
+        body = (
+            await client.get(
+                "/api/engine/processing", headers=admin_headers, params={**params, "window": "24h", "limit": 200}
+            )
+        ).json()
+        ids = {e["id"] for e in body["entries"]}
+        assert str(fresh.entry_id) in ids and str(old.entry_id) in ids, params
+        assert str(stale.entry_id) not in ids, params
+        assert body["stats"]["errored"] >= 2
+        assert body["stats"]["by_stage_errors"].get("analyze", 0) >= 2
