@@ -100,7 +100,7 @@ services:
           memory: 1536M
 
   libretranslate:
-    image: libretranslate/libretranslate:v1.10.0
+    image: libretranslate/libretranslate:v1.11.0
     restart: unless-stopped
     logging: *default-logging
     # On-demand only: preloading ~20 language models pins ~740MB resident 24/7,
@@ -142,7 +142,7 @@ services:
   # baked into the image, so it needs no internet access. One inference at a
   # time; celery-worker-tts sends it one chunk at a time.
   kokoro:
-    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.10.0
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.11.0
     restart: unless-stopped
     logging: *default-logging
     profiles: ["kokoro"]
