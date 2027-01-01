@@ -905,7 +905,8 @@ async def retry_pipeline_errors(
 
     "Stuck" means the entry's latest run at that stage is an error — a later
     success or retry run supersedes it, so an entry already re-run green is
-    left alone. Entries are scoped to the ingest window; ``stage`` narrows to
+    left alone. Errors are scoped to the window by when they happened, as the
+    console's error filter is; ``stage`` narrows to
     one column. Stages that cannot be re-dispatched from a bare entry id
     (translate) are counted in ``skipped``. The adjudicate stage is
     re-queued the same way the single-entry retry does it. The analyze stage
@@ -934,7 +935,7 @@ async def retry_pipeline_errors(
     q = (
         select(Run.entry_id, Run.stage)
         .join(Entry, Entry.id == Run.entry_id)
-        .where(Entry.created_at >= cutoff, Run.status == "error", ~superseded)
+        .where(Run.created_at >= cutoff, Run.status == "error", ~superseded)
         .distinct()
     )
     if body.stage:
@@ -1160,7 +1161,7 @@ async def processing_flow(
         None,
         description=(
             "Bucket filter: complete, errored/error, in_flight/processing, or retrying/retry "
-            "(entries whose latest run at a stage is a retry made in the window)"
+            "(errored and retrying take runs made in the window, whenever the entry came in)"
         ),
     ),
     stage: str | None = Query(
@@ -1177,9 +1178,11 @@ async def processing_flow(
 
     Pivots ``entry_pipeline_runs`` (latest run per stage) into one row per entry,
     newest first, cursor-paginated on ``entries.created_at``. ``status`` buckets:
-    ``complete`` (score succeeded), ``errored`` (a stage's latest run failed and
-    not yet complete), ``in_flight`` (neither), ``retrying`` (a stage's latest
-    run is a retry made in the window, whenever the entry came in). ``stage`` +
+    ``complete`` (score succeeded), ``errored`` (a stage's latest run is an
+    error made in the window, or the analysis failed in the window, whenever
+    the entry came in: the set the check-engine light counts), ``in_flight``
+    (neither complete nor errored), ``retrying`` (a stage's latest run is a
+    retry made in the window, whenever the entry came in). ``stage`` +
     ``status`` narrows to entries whose latest run at that stage matches (e.g.
     errored-at-extract, retrying-at-translate).
     """
@@ -1233,15 +1236,29 @@ async def processing_flow(
         )
         return exists().where(and_(*conds, ~superseded))
 
-    # Retrying is about the run, not the entry: an entry ingested last week that
-    # a re-run sent into retry this hour is retrying now. So the retrying filter
-    # takes retry runs made in the window, whenever the entry came in (as the
-    # check-engine light does). Every other filter takes entries that came in
-    # during the window.
+    # Errors and retries are about the run, not the entry: an entry ingested
+    # last week that a re-run sent into error or retry this hour is failing now.
+    # So those filters take runs made in the window, whenever the entry came in
+    # (as the check-engine light does). Every other filter takes entries that
+    # came in during the window.
     retry_filter = status in ("retry", "retrying")
+    error_filter = status in ("error", "errored") or (stage is not None and status is None)
+    run_filter = retry_filter or error_filter
+
+    from app.models.ai_analysis import AIAnalysisRequest as _Req
+
+    def _analysis_failed():
+        """The entry's analysis queue row failed within the window."""
+        return exists().where(
+            and_(
+                _Req.entry_id == Entry.id,
+                _Req.status == "failed",
+                func.coalesce(_Req.completed_at, _Req.created_at) >= cutoff,
+            )
+        )
 
     # --- base entry query (window + optional feed/search) -------------------
-    base = select(Entry) if retry_filter else select(Entry).where(Entry.created_at >= cutoff)
+    base = select(Entry) if run_filter else select(Entry).where(Entry.created_at >= cutoff)
     if feed_id:
         try:
             base = base.where(Entry.feed_id == _uuid.UUID(feed_id))
@@ -1256,12 +1273,11 @@ async def processing_flow(
         if stage not in PROCESSING_STAGE_ORDER:
             raise HTTPException(status_code=422, detail=f"Unknown stage: {stage}")
         stage_status = status or "error"
-        if stage == "analyze":
+        if stage == "analyze" and stage_status == "error":
+            base = base.where(_analysis_failed())
+        elif stage == "analyze":
             # No pipeline runs: the analysis queue row is the stage's state.
-            from app.models.ai_analysis import AIAnalysisRequest as _Req
-
             req_cond = {
-                "error": _Req.status == "failed",
                 "success": _Req.status.in_(["completed", "reused_echo"]),
                 "queued": _Req.status.in_(["pending", "submitted"]),
                 "skipped": _Req.status.like("skipped\\_%"),
@@ -1271,7 +1287,7 @@ async def processing_flow(
             base = base.where(exists().where(and_(_Req.entry_id == Entry.id, req_cond)))
         elif stage_status == "error":
             # Only entries still stuck at this stage — not ones already re-run green.
-            base = base.where(_latest_is("error", stage))
+            base = base.where(_latest_is("error", stage, since=cutoff))
         elif retry_filter:
             # Still waiting on a retry at this stage, not ones whose retry already ran.
             base = base.where(_latest_is("retry", stage, since=cutoff))
@@ -1283,8 +1299,9 @@ async def processing_flow(
         base = base.where(_latest_is("retry", since=cutoff))
     elif status == "complete":
         base = base.where(_score_success_exists())
-    elif status in ("error", "errored"):
-        base = base.where(_latest_is("error"), ~_score_success_exists())
+    elif error_filter:
+        # Stuck at any stage, the analysis included: the set the check-engine light counts.
+        base = base.where(or_(_latest_is("error", since=cutoff), _analysis_failed()))
     elif status in ("in_flight", "processing"):
         base = base.where(~_score_success_exists(), ~_latest_is("error"))
 
@@ -1505,9 +1522,7 @@ async def processing_flow(
     ).scalar_one()
     errored_ct = (
         await db.execute(
-            select(func.count())
-            .select_from(Entry)
-            .where(Entry.created_at >= cutoff, _latest_is("error"), ~_score_success_exists())
+            select(func.count()).select_from(Entry).where(or_(_latest_is("error", since=cutoff), _analysis_failed()))
         )
     ).scalar_one()
     # Per-stage: entries whose latest run at the stage is an error (still stuck)
@@ -1524,8 +1539,10 @@ async def processing_flow(
         await db.execute(
             select(func.count())
             .select_from(AIAnalysisRequest)
-            .join(Entry, Entry.id == AIAnalysisRequest.entry_id)
-            .where(Entry.created_at >= cutoff, AIAnalysisRequest.status == "failed")
+            .where(
+                AIAnalysisRequest.status == "failed",
+                func.coalesce(AIAnalysisRequest.completed_at, AIAnalysisRequest.created_at) >= cutoff,
+            )
         )
     ).scalar_one()
     if analyze_failed:
