@@ -804,16 +804,22 @@ jobs:
       # a comment naming the package, why it is unfixable, and what pulls it
       # in — otherwise this list silently becomes the place vulnerabilities go
       # to be forgotten. Anything with a fix version available gets a re-lock
-      # (`./lock.sh --upgrade-package <name>`), not an ignore. The list is
-      # empty today: add a flag below the --progress-spinner line when an
-      # entry is needed.
+      # (`./lock.sh --upgrade-package <name>`), not an ignore.
+      #
+      # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): pillow, ImageMath integer
+      # division and modulo can raise a hardware exception. The advisory marks
+      # 13.0.0, the latest release, as last affected, so there is no fixed
+      # version to lock. Pillow is a direct dependency and also comes in
+      # through weasyprint; nothing in backend/app calls ImageMath. Drop the
+      # flag once a fixed pillow is out and re-locked.
       - name: Audit backend dependencies
         if: needs.changes.outputs.python == 'true'
         working-directory: backend
         run: |
           pipx install pip-audit==2.10.1
           pip-audit -r requirements-dev.lock --require-hashes --disable-pip \
-            --progress-spinner off
+            --progress-spinner off \
+            --ignore-vuln CVE-2026-137940
 
       - uses: pnpm/action-setup@v6
         if: needs.changes.outputs.node == 'true'
